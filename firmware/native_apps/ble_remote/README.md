@@ -1,9 +1,11 @@
 # 蓝牙遥控
 
-蓝牙遥控 Native App 复用了既有 Native Content 和受控多点输入，提供触控板与空中鼠标两种模式：触控板内圈发送相对移动，外圈发送滚轮，点击发送左键；空中鼠标消费 IMU 加速度，并保留触摸点击降级。
+从 Launcher 打开“蓝牙遥控”。触控板内圈移动、外圈滚轮、轻点左键、双指轻点右键；静止长按 350 ms 后拖动持有左键。顶部切换空中鼠标，底部打开电脑与设置。空中鼠标使用真实 gyro 样本，保持静止完成 12 个新样本的偏置校准后才移动；暂停、取消、换模式或换会话会重新校准，不重播运动残留。
 
-当前 ESPocket 的 BLE HAL 是通用 GATT Peripheral。它尚未公开标准 HID Device 的 Report Map、Report Reference、HID Control Point 和配对/键盘鼠标报告 Owner，因此 `espocket_hid::create_board_endpoint()` 明确返回 `unavailable`。App 不把鼠标报告伪装成 GATT notification，也不在 App 内初始化第二套蓝牙栈。真实 HID endpoint 接入后，可以替换该 factory 而不改变玩法状态机。
+电脑与设置提供已配对电脑切换、按电脑保存五档灵敏度、手动配对／重试和明确确认的忘记配对。配对窗口与已配对主机的重连广播均为 30 秒；实际连接由电脑发起。设置保存在 Core 提供的 AppData，bond 密钥只归 BLE Owner。没有隐藏长按清空，也没有新增 AI 鼠标或配对接口。
 
-Report protocol 使用四字节鼠标 payload（按键、X、Y、滚轮），Boot protocol 使用三字节 payload（按键、X、Y），均不含 report ID。后续 HID Owner 必须让 Report Map、Protocol Mode 与发送特征匹配，不能把四字节布局当作标准 Boot Mouse。
+App 使用 [设备输入 API](../../../docs/development/device-input-api.md) 和既有自绘／受控多点输入。平台的标准 HOGP profile 在现有 BLE Owner 内实现，App 不调用 NimBLE/BSP、不关闭 Wi-Fi。Quick Settings 释放输入并保留连接，息屏或 Home 释放输入并断开；暂停期间原因升级也处理。连接、加密、bond、订阅齐备后才发送带 session 的四字节 Report payload，未声明 Boot 协议。
 
-Host tests 覆盖两种 payload 编码、±127 限幅、触控板点击/移动/滚轮、空中鼠标样本和断连清理。拖动持键、主机管理与配对 UI 仍未完成；当前移动测试不代表拖动验收。配对、Report Map 被 macOS/Windows 接受、连接间隔、延迟、Wi-Fi 共存和真实 IMU 轴向仍属于 [028/09](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。
+IMU 不可用时显示原因并可切回触控板；蓝牙启动／发送失败提供可操作的设置与重试。停止、主机切换、失去触点、取消与迟到 timer 均清理本地持键。通知入队只能证明本地受理，不能证明电脑收到释放。
+
+Host 测试覆盖实际模型、App 生命周期、按键释放、取消、长按、双指分批抬起、旧 session、校准、主机管理和确认。标准 GATT profile 与异步 endpoint 另有实际生产代码回归。macOS/Windows 配对、真实鼠标输入、轴向、延迟、显示与无线共存仍归 [028/09](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。

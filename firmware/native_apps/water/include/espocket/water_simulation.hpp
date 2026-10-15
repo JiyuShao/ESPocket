@@ -6,6 +6,7 @@
 #include <memory>
 namespace espocket::water {
 inline constexpr int center = 233, canvas_size = 466, bowl_radius = 222, particle_count = 380;
+struct Gravity { float x_g = 0, y_g = 1; };
 struct Impulse { float x = 0, y = 0, vx = 0, vy = 0, burst = 0; bool active = false; };
 // The worker writes only a pool slot with no reader. A published frame is immutable.
 struct Frame {
@@ -30,7 +31,7 @@ public:
     Simulation(const Simulation &) = delete;
     Simulation &operator=(const Simulation &) = delete;
     bool initialize();
-    bool advance(unsigned elapsed_ms, const Impulse &, Frame &, const std::atomic_bool &cancelled);
+    bool advance(unsigned elapsed_ms, const Impulse &, Frame &, const std::atomic_bool &cancelled, Gravity gravity = {});
     Diagnostics diagnostics() const;
 private:
     struct State;

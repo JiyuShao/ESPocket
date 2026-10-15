@@ -5,6 +5,7 @@
 - [App Page、Card 与 Back 开发 API](app-navigation-card-api.md)：App 声明、导航、Back、Card 生命周期及错误处理；包含[主题开发规范](app-navigation-card-api.md#主题开发规范)，界面优先使用主题样式与颜色变量。
 - [App 暂停与用户活动](app-suspension-and-activity.md)：同次实例、重叠暂停原因、异步完成及有效活动准入。
 - [Native App 自绘与多点输入](native-content-api.md)：App 容器挂载、token 失效、资源清理与受控多点帧。
+- [Native App 的 IMU 与鼠标输入](device-input-api.md)：共享传感器使用权、样本有效性、标准 HID、安全连接与有界配对。
 - [Runtime 包发行输入](runtime-release.md)：签名包、metadata 和真实发布门槛。
 - [交互自动化测试协议](interaction-test-protocol.md)：开发者模式、USB 命令、快照和证据边界。
 

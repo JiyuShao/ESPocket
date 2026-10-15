@@ -23,16 +23,24 @@ const char *error_name(Error error)
     case Error::not_started: return "not_started";
     case Error::paused: return "paused";
     case Error::disconnected: return "disconnected";
+    case Error::not_ready: return "not_ready";
+    case Error::stale_session: return "stale_session";
+    case Error::busy: return "busy";
     case Error::invalid_report: return "invalid_report";
     case Error::io: return "io";
     }
     return "unknown";
 }
 
-std::expected<void, Error> UnavailableEndpoint::start() { return std::unexpected(Error::unavailable); }
+std::expected<void, Error> UnavailableEndpoint::start(const std::string &) { return std::unexpected(Error::unavailable); }
 std::expected<void, Error> UnavailableEndpoint::stop() { return {}; }
-std::expected<void, Error> UnavailableEndpoint::pause() { return {}; }
+std::expected<void, Error> UnavailableEndpoint::pause(PausePolicy) { return {}; }
 std::expected<void, Error> UnavailableEndpoint::resume() { return std::unexpected(Error::unavailable); }
-std::expected<void, Error> UnavailableEndpoint::send(const MouseReport &) { return std::unexpected(Error::unavailable); }
+std::expected<void, Error> UnavailableEndpoint::send(const MouseReport &,uint64_t) { return std::unexpected(Error::unavailable); }
+std::expected<void, Error> UnavailableEndpoint::pair() { return std::unexpected(Error::unavailable); }
+std::expected<void, Error> UnavailableEndpoint::select_peer(const std::string &) { return std::unexpected(Error::unavailable); }
+std::expected<void, Error> UnavailableEndpoint::forget(const std::string &) { return std::unexpected(Error::unavailable); }
+#ifndef ESP_PLATFORM
 std::shared_ptr<Endpoint> create_board_endpoint() { return std::make_shared<UnavailableEndpoint>(); }
+#endif
 } // namespace espocket::hid

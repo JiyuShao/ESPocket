@@ -145,6 +145,10 @@
     {
       "file": "008-experimental-software-aec-reference.patch",
       "sha256": "8809c12f72cb7f23b00aab1e06b24cb2c6a73881316ad1b2284238208716ec6f"
+    },
+    {
+      "file": "009-mouse-profile-in-ble-owner.patch",
+      "sha256": "f6a7229a7e892f9e090b956680b3acc2904329d0a9b5573fffac40811d128ad1"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
@@ -187,9 +191,9 @@
     "src/audio/processor_type_converter.hpp": "2f48bd178f92a1d54ed2a85d9ed41d817d80e7626dbec28b3613fef3a1cb65ac",
     "src/bluetooth/a2dp_sink.cpp": "d98ce743aef08be6f20b0117fa853b3ec927294fbf744deaef99105b5459bd8b",
     "src/bluetooth/a2dp_sink.hpp": "0a8879ef9c1848b4082b701448da070d6b9f96d0e5e2ca8f387d2131aadde747",
-    "src/bluetooth/ble/backend.cpp": "cab133d98ebe98dc6656284f6761576bb6b87b008c4bd07d19bdfe2932f5babc",
-    "src/bluetooth/ble/backend.hpp": "32ce5ff4fd329fd38f500f46dc38f65949141993604cc4fe686c1e5150615d3b",
-    "src/bluetooth/ble/device.cpp": "126b77ed4e710b9a9e32e2fa09c002468b4e75f35e71100979ebbf1c9b41abc5",
+    "src/bluetooth/ble/backend.cpp": "530b974e89007ae0c224b075602a34b75e56d45724d0750063beb790b8bb5aea",
+    "src/bluetooth/ble/backend.hpp": "6f7670c66d4566280b1a3cab6e25538ef70315f2caad874ce1942a86f2931317",
+    "src/bluetooth/ble/device.cpp": "7b39becf2e04a88d0d9e3a4743a4b8b68e5838e5c5d08ec2faa1be1f678e83f3",
     "src/bluetooth/device.cpp": "f9c470b74084d350a981a17ae5db1d5a62c8bb610a4f88ab0309b5b145deed5a",
     "src/bluetooth/host_coordinator.cpp": "d4487f8e4d2c373b9c72f061902572813d0ab4f056eddd4bafd48480c07a49f8",
     "src/bluetooth/host_coordinator.hpp": "7dbe94e2f25d61645a05cdef02c5508e6f24d4a856ec0853adfda819b8c4a10c",
@@ -263,7 +267,10 @@
     "test_apps/sdkconfig.defaults.esp32s31": "191e47ca8a6e4259c6b700b50b0f2e512fd886e6a9eef28e68fb1efe41e8b3f5",
     "tools/media_lib_sal_esp_tls_idf6.patch": "a1f2e9ae82188bff575f86a8cc0e0a3949f73d53219d1acb67779291b25eef43",
     "src/audio/playback_capture_guard.hpp": "ed0593dbc2f423bc6c26200d34d0f982f8d7314ed04ef5404658284d33183c21",
-    "src/audio/software_aec_reference.hpp": "17963ca9ec8b6b662396bf52d159552bb5d440d093f8003cc6ef1b799bffd451"
+    "src/audio/software_aec_reference.hpp": "17963ca9ec8b6b662396bf52d159552bb5d440d093f8003cc6ef1b799bffd451",
+    "include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp": "6263229673c558fbc8e2d286b494a0bc89ffbc13e9decec4a6f994ce8d77fb36",
+    "src/bluetooth/ble/mouse_profile.cpp": "1c7b4590e46b4e69337802b43836615d0403235c18e6aee09ca2676254f9c9c0",
+    "src/bluetooth/ble/mouse_profile.hpp": "3e909c39e6073312fd7b01c800723d6e6d1d3a05ad005484489ef8ec4be6e051"
   },
   "decoder_gain_issue": ".scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md",
   "active_close_issue": ".scratch/005-m5-application-ecosystem/issues/13-xiaozhi-and-launcher-performance.md",
@@ -274,5 +281,7 @@
   "wifi_latency_issue": ".scratch/020-local-runtime-apps/issues/03-conversation-stutter-echo.md",
   "wifi_latency_reason": "Default-off startup policy keeps modem sleep upstream unless the product opts into measured low-latency audio; apply before WiFi start and reject live reconfiguration.",
   "software_aec_issue": ".scratch/020-local-runtime-apps/issues/05-aec-interruption-candidate.md",
-  "software_aec_reason": "Default-off bounded timestamped left-DAC reference replaces second capture slot only in an explicit 16 kHz stereo diagnostic candidate; physical delay/channel alignment and echo/double-talk must pass device tests before product enablement."
+  "software_aec_reason": "Default-off bounded timestamped left-DAC reference replaces second capture slot only in an explicit 16 kHz stereo diagnostic candidate; physical delay/channel alignment and echo/double-talk must pass device tests before product enablement.",
+  "hid_issue": ".scratch/028-badge-native-app-migration/issues/05-ble-hid-capability.md",
+  "hid_reason": "Exclusive standard HOGP mouse profile inside the existing BLE host Owner; encrypted bonded subscribed report sessions, explicit bounded pairing, stable bond identity and neutral input cleanup. Remove when the locked upstream exposes an equivalent verified profile."
 }

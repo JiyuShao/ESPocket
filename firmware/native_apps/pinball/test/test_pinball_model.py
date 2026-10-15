@@ -14,6 +14,20 @@ def run(code):
         subprocess.run([str(binary)], check=True, timeout=10)
 
 class PinballModelTest(unittest.TestCase):
+    def test_tilt_changes_physics_and_rejects_nonfinite_rates(self):
+        run(r'''
+#include <cassert>
+#include <cmath>
+#include <limits>
+#include "espocket/pinball_model.hpp"
+using namespace espocket::pinball;
+void setup(Model&m){auto&s=const_cast<State&>(m.state());s.phase=Phase::Playing;s.x=233;s.y=230;s.vx=s.vy=0;}
+int main(){Model flat,tilted;setup(flat);setup(tilted);tilted.set_tilt(1,0);
+ flat.advance(20,true,false,1,{});tilted.advance(20,true,false,1,{});assert(tilted.state().x>flat.state().x);
+ tilted.set_tilt(std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity());
+ tilted.advance(20,true,false,2,{});assert(std::isfinite(tilted.state().x)&&std::isfinite(tilted.state().y));}
+''')
+
     def test_board_collisions_scores_targets_drain_and_game_over(self):
         run(r'''
 #include <cassert>

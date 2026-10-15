@@ -641,7 +641,7 @@ bool Simulation::initialize()
     return true;
 }
 bool Simulation::advance(unsigned elapsed_ms, const Impulse &touch, Frame &frame,
-    const std::atomic_bool &cancelled)
+    const std::atomic_bool &cancelled, Gravity gravity)
 {
     if (!state_ || cancelled.load()) return false;
     auto &s = *state_;
@@ -657,12 +657,20 @@ bool Simulation::advance(unsigned elapsed_ms, const Impulse &touch, Frame &frame
             s.vy_[i] += weight * (touch.vy + dy * inv * touch.burst);
         }
     }
+    float gx = std::isfinite(gravity.x_g) ? std::clamp(gravity.x_g, -1.0f, 1.0f) : 0;
+    float gy = std::isfinite(gravity.y_g) ? std::clamp(gravity.y_g, -1.0f, 1.0f) : 1;
+    const float magnitude = std::hypot(gx, gy);
+    // This toy uses direction with constant gravity. Near-flat projection keeps
+    // the screen-down default, rather than normalizing sensor noise.
+    if (magnitude < 0.05f) { gx = 0; gy = 1; }
+    else { gx /= magnitude; gy /= magnitude; }
+    s.gux_ = gx; s.guy_ = gy;
     const float dt = std::clamp(elapsed_ms, 1u, 100u) * 0.001f;
     const int sub = std::min(10, static_cast<int>(dt / 0.010f) + 1);
     const float step_dt = std::min(0.010f, dt / sub);
     for (int i = 0; i < sub; ++i) {
         if (cancelled.load()) return false;
-        s.fluid_step(step_dt, 0, BOAT_G);
+        s.fluid_step(step_dt, gx * BOAT_G, gy * BOAT_G);
     }
     if (cancelled.load()) return false;
     s.advance_boat(dt);

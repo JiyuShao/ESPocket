@@ -12,7 +12,7 @@ def run(code):
         cpp, binary = Path(d) / 'test.cpp', Path(d) / 'test'
         cpp.write_text(code)
         subprocess.run([os.environ.get('CXX', 'clang++'), '-std=c++23', '-Wall', '-Wextra',
-                        '-I', str(ROOT / 'include'), str(cpp), str(ROOT / 'src/brick_model.cpp'),
+                        '-I', str(ROOT / 'include'), '-I', str(ROOT.parents[1] / 'components/espocket_imu/include'), str(ROOT.parents[1] / 'components/espocket_imu/src/imu_source.cpp'), str(cpp), str(ROOT / 'src/brick_model.cpp'),
                         '-o', str(binary)], check=True)
         subprocess.run([str(binary)], check=True, timeout=10)
 
@@ -24,6 +24,7 @@ class BrickBreakerTest(unittest.TestCase):
         run(r'''
 #include <algorithm>
 #include <cassert>
+#include "espocket/sampling_session.hpp"
 #include <expected>
 #include <functional>
 #include <memory>
@@ -51,6 +52,7 @@ struct Timer{bool fail=false;int next=1,stops=0;std::expected<int,std::string>st
 struct AppContext{System s;Gui g;Timer t;auto&system_service(){return s;}auto&gui(){return g;}auto&timer(){return t;}};
 }
 struct BrickBreakerApp{
+ imu::SamplingSession imu_;
  brick::Model model_;std::shared_ptr<BrickContent>content_;std::unique_ptr<ShortEffect>sound_=std::make_unique<ShortEffect>();
  int mount_=0,timer_=0;uint64_t instance_=0;int64_t last_tick_us_=0;bool running_=false,has_frame_=false;uint32_t last_sequence_=0;
  std::expected<void,std::string>on_start(core::AppContext&);std::expected<void,std::string>on_pause(core::AppContext&);

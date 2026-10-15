@@ -1,5 +1,4 @@
 #pragma once
-
 #include <array>
 #include <cstdint>
 #include <expected>
@@ -9,57 +8,55 @@
 #include <vector>
 
 namespace espocket::hid {
-
-enum class Error { unavailable, not_started, paused, disconnected, invalid_report, io };
-
-struct MouseReport {
-    uint8_t buttons = 0;
-    int dx = 0;
-    int dy = 0;
-    int wheel = 0;
-};
-
-// Report protocol payload: three buttons, relative X/Y, and wheel. A backend
-// must declare this layout in its Report Map; the report ID is not in the payload.
-std::array<uint8_t, 4> encode_mouse_report(const MouseReport &report);
-// Boot protocol has no wheel byte. Protocol selection belongs to the HID Owner.
-std::array<uint8_t, 3> encode_boot_mouse_report(const MouseReport &report);
+enum class Error { unavailable, not_started, paused, disconnected, not_ready, stale_session, invalid_report, busy, io };
+struct MouseReport { uint8_t buttons = 0; int dx = 0, dy = 0, wheel = 0; };
+// Report payload excludes its descriptor's ID. Boot payload has no wheel byte.
+std::array<uint8_t,4> encode_mouse_report(const MouseReport &report);
+std::array<uint8_t,3> encode_boot_mouse_report(const MouseReport &report);
 const char *error_name(Error error);
-
-struct Peer {
-    std::string address;
-    std::string name;
+struct Peer { std::string identity; };
+enum class Phase { unavailable, starting, stopping, idle, advertising, pairing, connected, ready, paused, failed };
+enum class PausePolicy { keep_connection, disconnect };
+enum class ReleaseResult { queued, disconnected, not_ready, failed };
+struct Snapshot {
+    Phase phase = Phase::unavailable;
+    uint64_t session = 0;
+    bool connected = false, ready = false;
+    std::optional<Peer> peer;
+    std::vector<Peer> peers;
+    std::optional<Error> error;
 };
-
 class Endpoint {
 public:
     virtual ~Endpoint() = default;
     Endpoint() = default;
     Endpoint(const Endpoint &) = delete;
     Endpoint &operator=(const Endpoint &) = delete;
-
-    virtual std::expected<void, Error> start() = 0;
-    virtual std::expected<void, Error> stop() = 0;
-    virtual std::expected<void, Error> pause() = 0;
-    virtual std::expected<void, Error> resume() = 0;
-    virtual bool connected() const = 0;
-    virtual std::optional<Peer> peer() const = 0;
-    virtual std::expected<void, Error> send(const MouseReport &report) = 0;
-    virtual void clear_buttons() = 0;
+    // start/management requests are accepted asynchronously; inspect snapshot().
+    virtual std::expected<void,Error> start(const std::string &preferred_peer = {}) = 0;
+    virtual std::expected<void,Error> stop() = 0;
+    virtual std::expected<void,Error> pause(PausePolicy = PausePolicy::keep_connection) = 0;
+    virtual std::expected<void,Error> resume() = 0;
+    virtual Snapshot snapshot() const = 0;
+    virtual std::expected<void,Error> send(const MouseReport &, uint64_t session = 0) = 0;
+    // queued is local acceptance only; it never proves host delivery.
+    virtual ReleaseResult clear_buttons() = 0;
+    virtual std::expected<void,Error> pair() = 0;
+    virtual std::expected<void,Error> select_peer(const std::string &identity) = 0;
+    virtual std::expected<void,Error> forget(const std::string &identity) = 0;
 };
-
 class UnavailableEndpoint final : public Endpoint {
 public:
-    std::expected<void, Error> start() override;
-    std::expected<void, Error> stop() override;
-    std::expected<void, Error> pause() override;
-    std::expected<void, Error> resume() override;
-    bool connected() const override { return false; }
-    std::optional<Peer> peer() const override { return std::nullopt; }
-    std::expected<void, Error> send(const MouseReport &) override;
-    void clear_buttons() override {}
+    std::expected<void,Error> start(const std::string &preferred_peer = {}) override;
+    std::expected<void,Error> stop() override;
+    std::expected<void,Error> pause(PausePolicy = PausePolicy::keep_connection) override;
+    std::expected<void,Error> resume() override;
+    Snapshot snapshot() const override { return {}; }
+    std::expected<void,Error> send(const MouseReport &,uint64_t = 0) override;
+    ReleaseResult clear_buttons() override { return ReleaseResult::disconnected; }
+    std::expected<void,Error> pair() override;
+    std::expected<void,Error> select_peer(const std::string &) override;
+    std::expected<void,Error> forget(const std::string &) override;
 };
-
 std::shared_ptr<Endpoint> create_board_endpoint();
-
-} // namespace espocket::hid
+}

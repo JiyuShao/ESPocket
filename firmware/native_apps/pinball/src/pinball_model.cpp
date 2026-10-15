@@ -13,7 +13,7 @@ float distance(float x, float y) { return std::sqrt(x * x + y * y); }
 }
 void Model::reset()
 {
-    state_ = {};
+    state_ = {}; tilt_x_ = tilt_y_ = 0;
     state_.x = center + 96; state_.y = center - 150; state_.vx = -1.2f; state_.vy = 0.6f;
     constexpr float bx[bumper_count] = {0, -78, 78, -46, 46};
     constexpr float by[bumper_count] = {-128, -58, -58, 26, 26};
@@ -29,6 +29,12 @@ void Model::cancel_input()
 {
     state_.flippers[0].on = state_.flippers[1].on = false;
     have_sequence_ = false; wait_release_ = true; consume_touch_ = false;
+}
+void Model::set_tilt(float x_g, float y_g)
+{
+    state_.imu_available = std::isfinite(x_g) && std::isfinite(y_g);
+    tilt_x_ = std::isfinite(x_g) ? std::clamp(x_g, -1.0f, 1.0f) : 0;
+    tilt_y_ = std::isfinite(y_g) ? std::clamp(y_g, -1.0f, 1.0f) : 0;
 }
 bool Model::input(bool valid, bool cancelled, uint32_t sequence, const std::vector<Point> &points)
 {
@@ -116,7 +122,7 @@ bool Model::substep(std::vector<Tone> &tones, const std::array<float, 2> &omega,
 }
 bool Model::step(std::vector<Tone> &tones)
 {
-    state_.vy += gravity; state_.vx *= damping; state_.vy *= damping;
+    state_.vx += tilt_x_ * 0.15f; state_.vy += gravity + tilt_y_ * 0.15f; state_.vx *= damping; state_.vy *= damping;
     const float speed = distance(state_.vx, state_.vy);
     if (speed > 14) { state_.vx *= 14 / speed; state_.vy *= 14 / speed; }
     std::array<float, 2> omega{}; std::array<bool, 2> kicked{};

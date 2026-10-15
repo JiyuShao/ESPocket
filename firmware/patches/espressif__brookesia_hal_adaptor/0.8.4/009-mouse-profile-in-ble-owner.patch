@@ -1,0 +1,604 @@
+--- /dev/null
++++ b/include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp
+@@ -0,0 +1,34 @@
++// SPDX-License-Identifier: Apache-2.0
++#pragma once
++#include <array>
++#include <cstdint>
++#include <string>
++#include <vector>
++#include "brookesia/hal_interface/interface.hpp"
++
++namespace esp_brookesia::hal::bluetooth::ble {
++struct MousePeer { std::string identity; };
++struct MouseStatus {
++    uint64_t session = 0;
++    bool connected = false, encrypted = false, bonded = false, subscribed = false;
++    bool suspended = false, pairing = false, advertising = false;
++    std::string peer_identity;
++    bool ready() const { return connected && encrypted && bonded && subscribed && !suspended; }
++};
++// Exclusive HID profile on the existing BLE device. It cannot run beside the
++// generic GATT profile. A successful notify means queued locally, not delivered.
++class MouseIface : public Interface {
++public:
++    static constexpr const char *NAME = "BleMouse";
++    MouseIface() : Interface(NAME) {}
++    virtual bool open() = 0;
++    virtual bool close() = 0;
++    virtual MouseStatus status() const = 0;
++    virtual bool send(uint64_t session, const std::array<uint8_t,4> &report) = 0;
++    virtual bool release() = 0;
++    virtual bool advertise(bool pairing, const std::string &identity) = 0;
++    virtual bool disconnect() = 0;
++    virtual std::vector<MousePeer> peers() const = 0;
++    virtual bool forget(const std::string &identity) = 0;
++};
++}
+--- a/src/bluetooth/ble/backend.cpp
++++ b/src/bluetooth/ble/backend.cpp
+@@ -43,6 +43,10 @@
+ #include "private/utils.hpp"
+ #include "../host_coordinator.hpp"
+ #include "backend.hpp"
++#include "mouse_profile.hpp"
++#include "host/ble_store.h"
++#include "host/ble_sm.h"
++extern "C" void ble_store_config_init(void);
+ 
+ #if !CONFIG_BT_NIMBLE_ENABLED
+ #   error "The BLE HAL adaptor requires CONFIG_BT_NIMBLE_ENABLED=y"
+@@ -159,6 +163,7 @@
+         std::lock_guard lock(mutex_);
+         BROOKESIA_CHECK_FALSE_RETURN(!initialized_ && !started_, false, "Cannot configure an initialized BLE backend");
+ 
++        mouse_profile_ = false;
+         config_ = bluetooth::ble::normalize_peripheral_config(config);
+         callbacks_ = std::move(callbacks);
+         configured_ = true;
+@@ -220,9 +225,12 @@
+         ble_hs_cfg.sync_cb = on_stack_sync;
+         ble_hs_cfg.gatts_register_cb = on_gatt_registered;
+         ble_hs_cfg.store_status_cb = nullptr;
++        if (mouse_profile_) ble_store_config_init();
+         ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
+-        ble_hs_cfg.sm_sc = 0;
+-        ble_hs_cfg.sm_bonding = 0;
++        ble_hs_cfg.sm_sc = mouse_profile_ ? 1 : 0;
++        ble_hs_cfg.sm_bonding = mouse_profile_ ? 1 : 0;
++        ble_hs_cfg.sm_our_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
++        ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+         ble_hs_cfg.sm_mitm = 0;
+ 
+         const auto mtu_result = ble_att_set_preferred_mtu(config_.preferred_mtu);
+@@ -267,11 +275,12 @@
+             return true;
+         }
+ 
+-        bool success = stop();
++        if (!stop()) return false;
++        bool success = true;
+         const auto result = nimble_port_deinit();
+         if (result != ESP_OK) {
+             emit_error("deinit", result, "nimble_port_deinit failed");
+-            success = false;
++            return false;
+         }
+         if (!release_controller()) {
+             success = false;
+@@ -309,6 +318,8 @@
+             gatt_needs_readd_ = false;
+         }
+ 
++        if (mouse_profile_) mouse_.begin();
++
+         // The host task self-deletes after nimble_port_stop(). This avoids a quick restart deleting the new task.
+         nimble_port_freertos_init(host_task);
+ #if MYNEWT_VAL(BLE_HS_AUTO_START)
+@@ -343,6 +354,7 @@
+             advertising_requested_ = false;
+         }
+ 
++        if (mouse_profile_) { mouse_.release(); mouse_.end(); }
+         bool success = stop_advertising_internal();
+ 
+         auto connection_id = get_connection_id();
+@@ -511,6 +523,33 @@
+         return true;
+     }
+ 
++    bool open_mouse()
++    {
++        {
++            std::lock_guard lock(mutex_);
++            if (initialized_ || started_) return false;
++            config_ = {}; config_.device_name = "ESPocket Mouse"; config_.preferred_mtu = 23;
++            config_.auto_restart_advertising = false;
++            configured_ = true; mouse_profile_ = true; callbacks_ = {};
++        }
++        if (!init()) return false;
++        if (!start()) { deinit(); return false; }
++        return true;
++    }
++    bool close_mouse() { return mouse_profile_ && deinit(); }
++    bluetooth::ble::MouseStatus mouse_status() const { return mouse_.status(); }
++    bool mouse_send(uint64_t session, const std::array<uint8_t,4> &report) { return mouse_.send(session,report); }
++    bool mouse_release() { return mouse_.release(); }
++    bool mouse_advertise(bool pairing, const std::string &identity)
++    {
++        if (!mouse_profile_ || !stop_advertising()) return false;
++        if (!mouse_.prepare_advertising(pairing,identity)) return false;
++        return start_advertising();
++    }
++    bool mouse_disconnect() { return stop_advertising() && mouse_.disconnect(); }
++    auto mouse_peers() const { return mouse_.peers(); }
++    bool mouse_forget(const std::string &identity) { return mouse_.forget(identity); }
++
+ private:
+     bool prepare_controller()
+     {
+@@ -569,6 +608,7 @@
+         services_.clear();
+         service_definitions_.clear();
+         advertised_uuids_.clear();
++        if (mouse_profile_) return true;
+ 
+         try {
+             services_.reserve(config_.services.size());
+@@ -649,6 +689,8 @@
+             BROOKESIA_LOGW("Set GAP device name failed (%1%); advertising name remains available", name_result);
+         }
+ 
++        if (mouse_profile_) return mouse_.register_services();
++
+         const auto count_result = ble_gatts_count_cfg(service_definitions_.data());
+         if (count_result != 0) {
+             emit_error("init", count_result, "ble_gatts_count_cfg failed");
+@@ -684,6 +726,11 @@
+             fields.uuids128 = advertised_uuids_.data();
+             fields.num_uuids128 = static_cast<uint8_t>(advertised_uuids_.size());
+             fields.uuids128_is_complete = 1;
++        }
++        ble_uuid16_t mouse_uuid = BLE_UUID16_INIT(0x1812);
++        if (mouse_profile_) {
++            fields.uuids16 = &mouse_uuid; fields.num_uuids16 = 1; fields.uuids16_is_complete = 1;
++            fields.appearance = 0x03c2; fields.appearance_is_present = 1;
+         }
+         auto result = ble_gap_adv_set_fields(&fields);
+         if (result != 0) {
+@@ -705,7 +752,7 @@
+         parameters.conn_mode = BLE_GAP_CONN_MODE_UND;
+         parameters.disc_mode = BLE_GAP_DISC_MODE_GEN;
+         result = ble_gap_adv_start(
+-                     own_address_type_, nullptr, BLE_HS_FOREVER, &parameters, on_gap_event, this
++                     own_address_type_, nullptr, mouse_profile_ ? 30000 : BLE_HS_FOREVER, &parameters, on_gap_event, this
+                  );
+         if ((result != 0) && (result != BLE_HS_EALREADY)) {
+             emit_error("start_advertising", result, "ble_gap_adv_start failed");
+@@ -760,6 +807,10 @@
+ 
+     int handle_gap_event(ble_gap_event *event)
+     {
++        if (mouse_profile_) {
++            if (event->type == BLE_GAP_EVENT_REPEAT_PAIRING) return BLE_GAP_REPEAT_PAIRING_IGNORE;
++            mouse_.gap(event);
++        }
+         switch (event->type) {
+         case BLE_GAP_EVENT_CONNECT:
+             handle_connection_event(event);
+@@ -856,6 +907,7 @@
+         {
+             std::lock_guard lock(mutex_);
+             // reason=0 normally means advertising ended because a connection is being established.
++            if (mouse_profile_) advertising_requested_ = false;
+             should_restart = (event->adv_complete.reason != 0) && started_ && advertising_requested_ &&
+                              !connection_.has_value() && !shutting_down_;
+         }
+@@ -934,6 +986,7 @@
+ 
+     void set_advertising_state(bool advertising)
+     {
++        if (mouse_profile_) mouse_.set_advertising(advertising);
+         bluetooth::ble::PeripheralIface::Callbacks callbacks;
+         bool changed = false;
+         {
+@@ -1035,6 +1088,7 @@
+     static void on_stack_reset(int reason)
+     {
+         if (active_instance_ != nullptr) {
++            active_instance_->mouse_.end();
+             active_instance_->emit_error("stack_reset", reason, "NimBLE host reset");
+         }
+     }
+@@ -1092,6 +1146,8 @@
+ 
+     inline static Impl *active_instance_ = nullptr;
+ 
++    MouseProfile mouse_;
++    bool mouse_profile_ = false;
+     mutable std::mutex mutex_;
+     bluetooth::ble::PeripheralConfig config_;
+     bluetooth::ble::PeripheralIface::Callbacks callbacks_;
+@@ -1191,3 +1247,15 @@
+ }
+ 
+ } // namespace esp_brookesia::hal
++
++namespace esp_brookesia::hal {
++bool BleEspBackend::open_mouse() { return impl_->open_mouse(); }
++bool BleEspBackend::close_mouse() { return impl_->close_mouse(); }
++bluetooth::ble::MouseStatus BleEspBackend::mouse_status() const { return impl_->mouse_status(); }
++bool BleEspBackend::mouse_send(uint64_t session, const std::array<uint8_t,4> &report) { return impl_->mouse_send(session,report); }
++bool BleEspBackend::mouse_release() { return impl_->mouse_release(); }
++bool BleEspBackend::mouse_advertise(bool pairing, const std::string &identity) { return impl_->mouse_advertise(pairing,identity); }
++bool BleEspBackend::mouse_disconnect() { return impl_->mouse_disconnect(); }
++std::vector<bluetooth::ble::MousePeer> BleEspBackend::mouse_peers() const { return impl_->mouse_peers(); }
++bool BleEspBackend::mouse_forget(const std::string &identity) { return impl_->mouse_forget(identity); }
++}
+--- a/src/bluetooth/ble/backend.hpp
++++ b/src/bluetooth/ble/backend.hpp
+@@ -6,6 +6,7 @@
+ #pragma once
+ 
+ #include <memory>
++#include "brookesia/hal_adaptor/bluetooth/ble/mouse.hpp"
+ #include <vector>
+ #include "brookesia/hal_interface/interfaces/bluetooth/ble/peripheral.hpp"
+ 
+@@ -16,6 +17,15 @@
+     BleEspBackend();
+     ~BleEspBackend();
+ 
++    bool open_mouse();
++    bool close_mouse();
++    bluetooth::ble::MouseStatus mouse_status() const;
++    bool mouse_send(uint64_t session, const std::array<uint8_t,4> &report);
++    bool mouse_release();
++    bool mouse_advertise(bool pairing, const std::string &identity);
++    bool mouse_disconnect();
++    std::vector<bluetooth::ble::MousePeer> mouse_peers() const;
++    bool mouse_forget(const std::string &identity);
+     bool configure(const bluetooth::ble::PeripheralConfig &config, bluetooth::ble::PeripheralIface::Callbacks callbacks);
+     bool clear_callbacks();
+     bool init();
+--- a/src/bluetooth/ble/device.cpp
++++ b/src/bluetooth/ble/device.cpp
+@@ -16,10 +16,27 @@
+ #include "brookesia/hal_adaptor/bluetooth/ble/device.hpp"
+ #include "brookesia/hal_interface/interfaces/bluetooth/ble/peripheral.hpp"
+ #include "backend.hpp"
++#include "brookesia/hal_adaptor/bluetooth/ble/mouse.hpp"
+ 
+ namespace esp_brookesia::hal {
+ 
+ namespace {
++
++class BleMouseAdaptorIface final : public bluetooth::ble::MouseIface {
++public:
++    explicit BleMouseAdaptorIface(std::shared_ptr<BleEspBackend> backend) : backend_(std::move(backend)) {}
++    bool open() override { return backend_->open_mouse(); }
++    bool close() override { return backend_->close_mouse(); }
++    bluetooth::ble::MouseStatus status() const override { return backend_->mouse_status(); }
++    bool send(uint64_t session, const std::array<uint8_t,4> &report) override { return backend_->mouse_send(session,report); }
++    bool release() override { return backend_->mouse_release(); }
++    bool advertise(bool pairing,const std::string &identity) override { return backend_->mouse_advertise(pairing,identity); }
++    bool disconnect() override { return backend_->mouse_disconnect(); }
++    std::vector<bluetooth::ble::MousePeer> peers() const override { return backend_->mouse_peers(); }
++    bool forget(const std::string &identity) override { return backend_->mouse_forget(identity); }
++private:
++    std::shared_ptr<BleEspBackend> backend_;
++};
+ 
+ class BlePeripheralAdaptorIface: public bluetooth::ble::PeripheralIface {
+ public:
+@@ -138,7 +155,8 @@
+ 
+ std::vector<InterfaceSpec> BleDevice::get_interface_specs() const
+ {
+-    return {{bluetooth::ble::PeripheralIface::NAME, PERIPHERAL_IFACE_NAME}};
++    return {{bluetooth::ble::PeripheralIface::NAME, PERIPHERAL_IFACE_NAME},
++            {bluetooth::ble::MouseIface::NAME, "BLE:Mouse"}};
+ }
+ 
+ bool BleDevice::on_init()
+@@ -148,6 +166,7 @@
+     BROOKESIA_CHECK_EXCEPTION_RETURN(
+         backend_ = std::make_shared<BleEspBackend>(), false, "Failed to create BLE ESP backend"
+     );
++    interfaces_.emplace("BLE:Mouse", std::make_shared<BleMouseAdaptorIface>(backend_));
+     interfaces_.emplace(PERIPHERAL_IFACE_NAME, std::make_shared<BlePeripheralAdaptorIface>(backend_));
+     return true;
+ }
+@@ -156,6 +175,7 @@
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
++    interfaces_.erase("BLE:Mouse");
+     interfaces_.erase(PERIPHERAL_IFACE_NAME);
+     backend_.reset();
+ }
+--- /dev/null
++++ b/src/bluetooth/ble/mouse_profile.cpp
+@@ -0,0 +1,238 @@
++// SPDX-License-Identifier: Apache-2.0
++#include "mouse_profile.hpp"
++#include <algorithm>
++#include <cstdio>
++#include "esp_timer.h"
++#include "host/ble_att.h"
++#include "host/ble_hs.h"
++#include "host/ble_hs_mbuf.h"
++#include "host/ble_store.h"
++#include "os/os_mbuf.h"
++
++namespace esp_brookesia::hal {
++namespace {
++const ble_uuid16_t service_uuid = BLE_UUID16_INIT(0x1812);
++const ble_uuid16_t info_uuid = BLE_UUID16_INIT(0x2a4a);
++const ble_uuid16_t map_uuid = BLE_UUID16_INIT(0x2a4b);
++const ble_uuid16_t control_uuid = BLE_UUID16_INIT(0x2a4c);
++const ble_uuid16_t report_uuid = BLE_UUID16_INIT(0x2a4d);
++const ble_uuid16_t reference_uuid = BLE_UUID16_INIT(0x2908);
++// Report ID 1: 3 buttons, 5 padding bits, relative signed X/Y/wheel.
++constexpr uint8_t report_map[] = {
++    0x05,0x01,0x09,0x02,0xa1,0x01,0x85,0x01,0x09,0x01,0xa1,0x00,
++    0x05,0x09,0x19,0x01,0x29,0x03,0x15,0x00,0x25,0x01,0x95,0x03,0x75,0x01,0x81,0x02,
++    0x95,0x01,0x75,0x05,0x81,0x03,0x05,0x01,0x09,0x30,0x09,0x31,0x09,0x38,
++    0x15,0x81,0x25,0x7f,0x75,0x08,0x95,0x03,0x81,0x06,0xc0,0xc0
++};
++std::string identity(const ble_addr_t &a)
++{
++    char out[24]{};
++    snprintf(out,sizeof(out),"%u:%02x:%02x:%02x:%02x:%02x:%02x",a.type,
++             a.val[5],a.val[4],a.val[3],a.val[2],a.val[1],a.val[0]);
++    return out;
++}
++std::vector<ble_addr_t> bonded_addresses()
++{
++    std::vector<ble_addr_t> result(MYNEWT_VAL(BLE_STORE_MAX_BONDS));
++    int count = 0;
++    if (ble_store_util_bonded_peers(result.data(), &count, result.size()) != 0) return {};
++    result.resize(count);
++    return result;
++}
++}
++bool MouseProfile::register_services()
++{
++    descriptors_ = {};
++    descriptors_[0].uuid = &reference_uuid.u;
++    descriptors_[0].att_flags = BLE_ATT_F_READ | BLE_ATT_F_READ_ENC;
++    descriptors_[0].access_cb = access; descriptors_[0].arg = this;
++    characteristics_ = {};
++    const ble_uuid_t *uuids[] = {&info_uuid.u,&map_uuid.u,&control_uuid.u,&report_uuid.u};
++    for (size_t i=0; i<4; ++i) {
++        auto &c = characteristics_[i]; c.uuid = uuids[i]; c.access_cb = access; c.arg = this;
++        c.flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_READ_ENC;
++    }
++    characteristics_[2].flags = BLE_GATT_CHR_F_WRITE_NO_RSP | BLE_GATT_CHR_F_WRITE_ENC;
++    characteristics_[3].flags |= BLE_GATT_CHR_F_NOTIFY;
++    characteristics_[3].val_handle = &report_handle_;
++    characteristics_[3].descriptors = descriptors_.data();
++    services_ = {};
++    services_[0].type = BLE_GATT_SVC_TYPE_PRIMARY; services_[0].uuid = &service_uuid.u;
++    services_[0].characteristics = characteristics_.data();
++    return ble_gatts_count_cfg(services_.data()) == 0 && ble_gatts_add_svcs(services_.data()) == 0;
++}
++void MouseProfile::begin()
++{
++    std::lock_guard lock(mutex_);
++    const auto session = state_.session + 1;
++    state_ = {}; state_.session = session; enabled_ = true; neutral_required_ = true;
++    connection_ = BLE_HS_CONN_HANDLE_NONE; last_report_ = {}; pairing_deadline_us_ = 0;
++}
++void MouseProfile::end()
++{
++    std::lock_guard lock(mutex_);
++    enabled_ = false; ++state_.session; state_.connected = state_.subscribed = state_.encrypted = state_.bonded = false;
++    state_.advertising = state_.pairing = false; connection_ = BLE_HS_CONN_HANDLE_NONE;
++    last_report_ = {}; neutral_required_ = true; pairing_deadline_us_ = 0;
++}
++bluetooth::ble::MouseStatus MouseProfile::status() const
++{
++    std::lock_guard lock(mutex_);
++    auto value = state_; value.pairing = value.advertising && pairing_deadline_us_ > static_cast<uint64_t>(esp_timer_get_time());
++    return value;
++}
++bool MouseProfile::notify_locked(const std::array<uint8_t,4> &report)
++{
++    auto *buffer = ble_hs_mbuf_from_flat(report.data(), report.size());
++    return buffer && ble_gatts_notify_custom(connection_,report_handle_,buffer) == 0;
++}
++bool MouseProfile::send(uint64_t session, const std::array<uint8_t,4> &report)
++{
++    std::lock_guard lock(mutex_);
++    if (!enabled_ || session != state_.session || !state_.ready()) return false;
++    if (neutral_required_) {
++        if (!notify_locked({})) return false;
++        neutral_required_ = false;
++    }
++    if (!notify_locked(report)) { neutral_required_ = true; last_report_ = {}; return false; }
++    last_report_ = report;
++    return true;
++}
++bool MouseProfile::release()
++{
++    std::lock_guard lock(mutex_);
++    last_report_ = {}; neutral_required_ = true;
++    if (!enabled_ || !state_.ready()) return false;
++    const bool sent = notify_locked({});
++    neutral_required_ = !sent;
++    return sent;
++}
++bool MouseProfile::prepare_advertising(bool pairing, const std::string &selected)
++{
++    std::lock_guard lock(mutex_);
++    if (!enabled_ || state_.connected) return false;
++    if (!pairing && !selected.empty()) {
++        const auto bonds = bonded_addresses();
++        if (std::none_of(bonds.begin(),bonds.end(),[&](const auto &a){return identity(a)==selected;})) return false;
++    }
++    selected_ = selected;
++    pairing_deadline_us_ = pairing ? esp_timer_get_time() + 30000000ULL : 0;
++    return true;
++}
++void MouseProfile::set_advertising(bool active)
++{
++    std::lock_guard lock(mutex_); state_.advertising = active;
++    if (!active) state_.pairing = false;
++}
++bool MouseProfile::disconnect()
++{
++    std::lock_guard lock(mutex_);
++    neutral_required_ = true; last_report_ = {};
++    if (connection_ == BLE_HS_CONN_HANDLE_NONE) return true;
++    // Invalidate reports immediately; don't wait for an asynchronous GAP completion.
++    ++state_.session; state_.subscribed = false;
++    const int result = ble_gap_terminate(connection_,BLE_ERR_REM_USER_CONN_TERM);
++    return result == 0 || result == BLE_HS_EALREADY || result == BLE_HS_ENOTCONN;
++}
++std::vector<bluetooth::ble::MousePeer> MouseProfile::peers() const
++{
++    std::lock_guard lock(mutex_);
++    std::vector<bluetooth::ble::MousePeer> result;
++    for (const auto &a : bonded_addresses()) result.push_back({identity(a)});
++    return result;
++}
++bool MouseProfile::forget(const std::string &key)
++{
++    std::lock_guard lock(mutex_);
++    if (state_.connected) return false;
++    for (const auto &a : bonded_addresses()) if (identity(a) == key) return ble_store_util_delete_peer(&a) == 0;
++    return false;
++}
++void MouseProfile::update_security(uint16_t handle)
++{
++    ble_gap_conn_desc desc{};
++    if (ble_gap_conn_find(handle,&desc) != 0) return;
++    state_.peer_identity = identity(desc.peer_id_addr);
++    state_.encrypted = desc.sec_state.encrypted; state_.bonded = desc.sec_state.bonded;
++    if (!selected_.empty() && state_.peer_identity != selected_) {
++        ble_gap_terminate(handle,BLE_ERR_REM_USER_CONN_TERM);
++        state_.encrypted = state_.bonded = false;
++    }
++}
++void MouseProfile::gap(ble_gap_event *event)
++{
++    std::lock_guard lock(mutex_);
++    if (!enabled_) return;
++    switch (event->type) {
++    case BLE_GAP_EVENT_CONNECT:
++        if (event->connect.status != 0) break;
++        connection_ = event->connect.conn_handle; ++state_.session;
++        state_.connected = true; state_.subscribed = state_.suspended = false;
++        neutral_required_ = true; last_report_ = {};
++        update_security(connection_);
++        {
++            const auto bonds = bonded_addresses();
++            const bool known = std::any_of(bonds.begin(),bonds.end(),[&](const auto&a){return identity(a)==state_.peer_identity;});
++            if ((!known && pairing_deadline_us_ <= static_cast<uint64_t>(esp_timer_get_time())) ||
++                (!selected_.empty() && selected_ != state_.peer_identity) ||
++                ble_gap_security_initiate(connection_) != 0) {
++                ble_gap_terminate(connection_,BLE_ERR_REM_USER_CONN_TERM);
++                state_.connected = false;
++            }
++        }
++        break;
++    case BLE_GAP_EVENT_DISCONNECT:
++        if (event->disconnect.conn.conn_handle != connection_) break;
++        connection_ = BLE_HS_CONN_HANDLE_NONE; ++state_.session;
++        state_.connected = state_.encrypted = state_.bonded = state_.subscribed = false;
++        last_report_ = {}; neutral_required_ = true;
++        break;
++    case BLE_GAP_EVENT_ENC_CHANGE:
++        if (event->enc_change.conn_handle != connection_) break;
++        ++state_.session;
++        if (event->enc_change.status != 0) { state_.encrypted = false; ble_gap_terminate(connection_,BLE_ERR_REM_USER_CONN_TERM); }
++        else update_security(connection_);
++        neutral_required_ = true;
++        break;
++    case BLE_GAP_EVENT_SUBSCRIBE:
++        if (event->subscribe.conn_handle != connection_ || event->subscribe.attr_handle != report_handle_) break;
++        state_.subscribed = event->subscribe.cur_notify != 0;
++        ++state_.session;
++        neutral_required_ = true; last_report_ = {};
++        break;
++    default: break;
++    }
++}
++int MouseProfile::access(uint16_t handle, uint16_t, ble_gatt_access_ctxt *context, void *arg)
++{
++    return static_cast<MouseProfile*>(arg)->on_access(handle,context);
++}
++int MouseProfile::on_access(uint16_t connection, ble_gatt_access_ctxt *context)
++{
++    std::lock_guard lock(mutex_);
++    if (!enabled_ || connection != connection_) return BLE_ATT_ERR_UNLIKELY;
++    if (context->op == BLE_GATT_ACCESS_OP_READ_DSC) {
++        constexpr uint8_t reference[]{1,1};
++        return os_mbuf_append(context->om,reference,sizeof(reference)) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
++    }
++    if (context->op == BLE_GATT_ACCESS_OP_READ_CHR) {
++        const auto uuid = ble_uuid_u16(context->chr->uuid);
++        const uint8_t *data = nullptr; size_t length = 0;
++        constexpr uint8_t information[]{0x11,0x01,0x00,0x02};
++        if (uuid == 0x2a4a) { data=information; length=sizeof(information); }
++        else if (uuid == 0x2a4b) { data=report_map; length=sizeof(report_map); }
++        else if (uuid == 0x2a4d) { data=last_report_.data(); length=last_report_.size(); }
++        else return BLE_ATT_ERR_READ_NOT_PERMITTED;
++        return os_mbuf_append(context->om,data,length) == 0 ? 0 : BLE_ATT_ERR_INSUFFICIENT_RES;
++    }
++    if (context->op == BLE_GATT_ACCESS_OP_WRITE_CHR && ble_uuid_u16(context->chr->uuid)==0x2a4c) {
++        uint8_t control=0;
++        if (OS_MBUF_PKTLEN(context->om)!=1 || os_mbuf_copydata(context->om,0,1,&control)!=0 || control>1)
++            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
++        if (control == 0 && state_.ready()) notify_locked({});
++        state_.suspended = control == 0; neutral_required_ = true; last_report_ = {}; ++state_.session;
++        return 0;
++    }
++    return BLE_ATT_ERR_WRITE_NOT_PERMITTED;
++}
++}
+--- /dev/null
++++ b/src/bluetooth/ble/mouse_profile.hpp
+@@ -0,0 +1,41 @@
++// SPDX-License-Identifier: Apache-2.0
++#pragma once
++#include <mutex>
++#include "brookesia/hal_adaptor/bluetooth/ble/mouse.hpp"
++#include "host/ble_gap.h"
++#include "host/ble_gatt.h"
++
++namespace esp_brookesia::hal {
++// GATT/security/report state only. Host task, controller, sync and teardown stay
++// with BleEspBackend. No callbacks escape to an App or outlive this Owner.
++class MouseProfile {
++public:
++    bool register_services();
++    void begin();
++    void end();
++    void gap(ble_gap_event *event);
++    bluetooth::ble::MouseStatus status() const;
++    bool send(uint64_t session, const std::array<uint8_t,4> &report);
++    bool release();
++    void set_advertising(bool active);
++    bool prepare_advertising(bool pairing, const std::string &identity);
++    bool disconnect();
++    std::vector<bluetooth::ble::MousePeer> peers() const;
++    bool forget(const std::string &identity);
++private:
++    static int access(uint16_t, uint16_t, ble_gatt_access_ctxt *, void *);
++    int on_access(uint16_t handle, ble_gatt_access_ctxt *);
++    bool notify_locked(const std::array<uint8_t,4> &);
++    void update_security(uint16_t handle);
++    mutable std::mutex mutex_;
++    bluetooth::ble::MouseStatus state_;
++    uint16_t connection_ = BLE_HS_CONN_HANDLE_NONE, report_handle_ = 0;
++    bool enabled_ = false, neutral_required_ = true;
++    uint64_t pairing_deadline_us_ = 0;
++    std::string selected_;
++    std::array<uint8_t,4> last_report_{};
++    std::array<ble_gatt_dsc_def,2> descriptors_{};
++    std::array<ble_gatt_chr_def,5> characteristics_{};
++    std::array<ble_gatt_svc_def,2> services_{};
++};
++}

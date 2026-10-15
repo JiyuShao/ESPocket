@@ -96,8 +96,8 @@ void BrickContent::paint(const brick::Model &model)
             put(obstacles_[i], brick::center + std::sin(a) * 124, brick::center - std::cos(a) * 124, 26);
         }
     }
-    if (!painted_ || painted_->level != s.level || painted_->remaining != s.remaining || painted_->lives != s.lives) {
-        lv_label_set_text_fmt(score_, "第%d关  %d  生命%d", s.level + 1, s.brick_count - s.remaining, s.lives);
+    if (!painted_ || painted_->level != s.level || painted_->remaining != s.remaining || painted_->lives != s.lives || painted_->imu_available != s.imu_available) {
+        lv_label_set_text_fmt(score_, "第%d关  %d  生命%d\n%s", s.level + 1, s.brick_count - s.remaining, s.lives, s.imu_available ? "倾斜可用" : "倾斜不可用 · 拖动控制");
         lv_obj_align(score_, LV_ALIGN_CENTER, 0, 168);
     }
     if (!painted_ || painted_->phase != s.phase) {

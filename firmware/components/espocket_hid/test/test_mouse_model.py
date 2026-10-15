@@ -65,14 +65,42 @@ int main() {
 }
 ''')
 
-    def test_air_sample_and_disconnect_drop_reports(self):
+    def test_air_calibration_duplicate_pointer_sequence_and_no_motion_backlog(self):
+        run(r'''
+#include <cassert>
+#include <limits>
+#include "espocket/mouse_model.hpp"
+using namespace espocket::hid; using espocket::imu::Sample;
+int main() {
+ MouseModel m;m.set_connected(true);m.toggle_mode();m.set_imu_available(true);
+ m.advance(15,true,false,1,{});Sample s{.timestamp_us=1000000,.generation=1,.gyro_valid=true};
+ for(int i=0;i<12;++i){s.timestamp_us+=10000;assert(m.advance(15,true,false,1,{},s).empty());}
+ assert(!m.state().calibrating);s.gyro_z_dps=100;s.timestamp_us+=10000;
+ auto out=m.advance(15,true,false,1,{},s);assert(!out.empty()&&out[0].dx<0);
+ assert(m.advance(15,true,false,1,{},s).empty()); // same sensor sample isn't replayed
+ s.gyro_z_dps=100000;s.timestamp_us+=10000;out=m.advance(15,true,false,1,{},s);assert(out.size()==1&&out[0].dx==-127);
+ s.gyro_z_dps=0;s.timestamp_us+=10000;assert(m.advance(15,true,false,1,{},s).empty()); // clamped excess is discarded
+ s.gyro_z_dps=std::numeric_limits<float>::quiet_NaN();s.timestamp_us+=10000;assert(m.advance(15,true,false,1,{},s).empty());
+ s.gyro_z_dps=100;s.generation=2;s.timestamp_us+=10000;assert(m.advance(15,true,false,1,{},s).empty()&&m.state().calibrating);
+ m.set_connected(false);assert(m.advance(50,true,false,2,{},s).empty());
+}
+''')
+
+    def test_actual_held_drag_cancel_and_track_replacement(self):
         run(r'''
 #include <cassert>
 #include "espocket/mouse_model.hpp"
-using namespace espocket::hid; using espocket::imu::Sample;
-int main() { MouseModel m; m.set_connected(true); m.toggle_mode(); int seq=0; m.advance(15,true,false,++seq,{});
-  Sample s{.accel_x_mg=0,.accel_y_mg=0,.accel_z_mg=1000,.accel_valid=true}; m.advance(15,true,false,++seq,{},s); s.accel_y_mg=1000; auto out=m.advance(50,true,false,++seq,{},s); assert(!out.empty());
-  m.set_connected(false); assert(m.advance(50,true,false,++seq,{},s).empty());
+using namespace espocket::hid;
+int main(){
+ MouseModel m;m.set_connected(true);m.advance(15,true,false,1,{});m.advance(15,true,false,2,{{233,233,1}});
+ for(int i=0;i<6;i++)assert(m.advance(50,true,false,2,{{233,233,1}}).empty());
+ auto down=m.advance(50,true,false,2,{{233,233,1}});assert(down.size()==1&&down[0].buttons==1&&m.state().button_down);
+ auto move=m.advance(15,true,false,3,{{260,233,1}});assert(move.size()==1&&move[0].buttons==1&&move[0].dx>0);
+ auto cancelled=m.advance(15,false,true,4,{{260,233,1}});assert(cancelled.size()==1&&cancelled[0].buttons==0&&!m.state().button_down);
+ assert(m.advance(50,true,false,5,{{270,233,1}}).empty()); // held input cannot rearm itself
+ m.advance(15,true,false,6,{});m.advance(15,true,false,7,{{233,233,2}});
+ assert(m.advance(15,true,false,8,{{234,233,3}}).empty());assert(m.advance(15,true,false,9,{}).empty()); // no synthetic click after replacing a track
+ m.advance(15,true,false,10,{{233,233,4},{260,233,5}});assert(m.advance(15,true,false,11,{{260,233,5}}).empty());auto right=m.advance(15,true,false,12,{});assert(right.size()==2&&right[0].buttons==2&&right[1].buttons==0);
 }
 ''')
 

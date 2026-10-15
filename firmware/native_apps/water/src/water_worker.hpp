@@ -20,14 +20,14 @@ public:
     std::expected<void, std::string> pause();
     std::expected<void, std::string> resume();
     std::expected<void, std::string> stop();
-    void submit(uint64_t now_ms, Impulse);
+    void submit(uint64_t now_ms, Impulse, Gravity gravity = {});
     void cancel_input();
     std::shared_ptr<const Frame> take_frame();
     Status status() const;
 private:
     void run() noexcept;
     void request_stop();
-    struct Update { uint64_t now_ms = 0; Impulse touch; };
+    struct Update { uint64_t now_ms = 0; Impulse touch; Gravity gravity; };
     mutable std::mutex mutex_;
     std::condition_variable wake_, settled_;
     std::thread thread_;

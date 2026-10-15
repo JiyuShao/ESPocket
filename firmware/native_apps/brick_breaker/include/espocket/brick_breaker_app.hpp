@@ -1,4 +1,5 @@
 #pragma once
+#include "espocket/sampling_session.hpp"
 #include "brookesia/system_core.hpp"
 #include "espocket/page_navigator.hpp"
 #include "espocket/brick_model.hpp"
@@ -7,7 +8,7 @@ class BrickContent;
 class ShortEffect;
 class BrickBreakerApp final : public esp_brookesia::system::core::IApp {
 public:
-    BrickBreakerApp();
+    BrickBreakerApp(std::shared_ptr<imu::Source> source = imu::create_board_source());
     ~BrickBreakerApp() override;
     PageDeclaration get_page_declaration() const;
     bool present_page(std::string_view from, std::string_view to) const;
@@ -20,6 +21,7 @@ public:
     std::expected<void, std::string> on_timer(esp_brookesia::system::core::AppContext &,
         esp_brookesia::system::core::TimerId, std::string_view) override;
 private:
+    imu::SamplingSession imu_;
     brick::Model model_;
     std::shared_ptr<BrickContent> content_;
     std::unique_ptr<ShortEffect> sound_;

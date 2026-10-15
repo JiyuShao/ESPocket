@@ -2,7 +2,7 @@
 #include <memory>
 #include "brookesia/system_core.hpp"
 #include "espocket/gravity_maze_model.hpp"
-#include "espocket/imu_source.hpp"
+#include "espocket/sampling_session.hpp"
 #include "espocket/page_navigator.hpp"
 
 namespace espocket {
@@ -22,14 +22,12 @@ public:
     std::expected<void, std::string> on_timer(esp_brookesia::system::core::AppContext &, esp_brookesia::system::core::TimerId, std::string_view) override;
 private:
     gravity_maze::Model model_;
-    std::shared_ptr<imu::Source> imu_;
+    imu::SamplingSession imu_;
     std::shared_ptr<GravityMazeContent> content_;
     esp_brookesia::gui::NativeContentToken mount_;
     esp_brookesia::system::core::TimerId timer_ = 0;
     uint64_t instance_ = 0;
     int64_t last_tick_us_ = 0;
-    uint64_t last_sample_timestamp_us_ = 0;
     bool running_ = false;
-    bool imu_started_ = false;
 };
 }

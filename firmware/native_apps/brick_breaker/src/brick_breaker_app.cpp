@@ -6,7 +6,7 @@
 namespace espocket {
 namespace core = esp_brookesia::system::core;
 extern const char brick_breaker_gui_json_start[] asm("_binary_brick_breaker_gui_json_start");
-BrickBreakerApp::BrickBreakerApp() : sound_(std::make_unique<ShortEffect>("espocket.app.brick_breaker.effect")) {}
+BrickBreakerApp::BrickBreakerApp(std::shared_ptr<imu::Source> source) : imu_(std::move(source)), sound_(std::make_unique<ShortEffect>("espocket.app.brick_breaker.effect")) {}
 BrickBreakerApp::~BrickBreakerApp() = default;
 PageDeclaration BrickBreakerApp::get_page_declaration() const
 {
@@ -42,23 +42,26 @@ std::expected<void, std::string> BrickBreakerApp::on_start(core::AppContext &con
     mount_ = *mounted;
     auto timer = context.timer().start_periodic("brick.tick", 20);
     if (!timer) { context.gui().unmount_native_content(mount_); content_.reset(); return std::unexpected(timer.error()); }
-    timer_ = *timer; running_ = true; last_tick_us_ = esp_timer_get_time();
+    timer_ = *timer; imu_.start(); running_ = true; last_tick_us_ = esp_timer_get_time();
     return {};
 }
 std::expected<void, std::string> BrickBreakerApp::on_pause(core::AppContext &)
 {
-    running_ = false; model_.suspend(); has_frame_ = false; sound_->close(); return {};
+    running_ = false; model_.suspend(); has_frame_ = false; sound_->close(); auto stopped = imu_.stop();
+    if (!stopped) return std::unexpected(imu::error_name(stopped.error()));
+    return {};
 }
 std::expected<void, std::string> BrickBreakerApp::on_resume(core::AppContext &)
 {
-    model_.suspend(); has_frame_ = false; last_tick_us_ = esp_timer_get_time(); running_ = true; return {};
+    model_.suspend(); has_frame_ = false; last_tick_us_ = esp_timer_get_time(); imu_.start(); running_ = true; return {};
 }
 std::expected<void, std::string> BrickBreakerApp::on_stop(core::AppContext &context)
 {
-    running_ = false; instance_ = 0; model_.cancel_input(); sound_->close();
+    running_ = false; instance_ = 0; auto imu_stopped = imu_.stop(); model_.cancel_input(); sound_->close();
     if (timer_) context.timer().stop(timer_);
     timer_ = 0;
     context.gui().unmount_native_content(mount_); content_.reset();
+    if (!imu_stopped) return std::unexpected(imu::error_name(imu_stopped.error()));
     return {};
 }
 std::expected<void, std::string> BrickBreakerApp::on_timer(core::AppContext &context, core::TimerId id, std::string_view)
@@ -72,6 +75,8 @@ std::expected<void, std::string> BrickBreakerApp::on_timer(core::AppContext &con
     last_tick_us_ = now;
     std::vector<brick::Point> points;
     for (const auto &point : frame->points) points.push_back({point.x, point.y, point.track_id});
+    if (auto sample = imu_.read(now)) model_.set_tilt(sample->accel_x_mg / 1000.0f, sample->accel_y_mg / 1000.0f);
+    else if (!imu_.available()) model_.clear_tilt();
     const auto tones = model_.advance(elapsed, frame->valid, frame->cancelled, frame->sequence, points);
     if (frame->valid && !frame->cancelled && !points.empty() && state->activity_epoch &&
         (!has_frame_ || frame->sequence != last_sequence_))

@@ -18,12 +18,15 @@ struct State {
     std::array<bool, target_count> target_up{};
     std::array<Flipper, 2> flippers{};
     Phase phase = Phase::Ready;
+    bool imu_available = false;
 };
 class Model {
 public:
     Model() { reset(); }
     void reset();
     void cancel_input();
+    void set_tilt(float x_g, float y_g);
+    void clear_tilt() { tilt_x_ = tilt_y_ = 0; state_.imu_available = false; }
     void suspend() { cancel_input(); accumulated_ms_ = 0; }
     std::vector<Tone> advance(uint32_t elapsed_ms, bool valid, bool cancelled,
         uint32_t sequence, const std::vector<Point> &points);
@@ -35,6 +38,7 @@ private:
         std::array<bool, 2> &kicked);
     void lose_ball(std::vector<Tone> &tones);
     State state_;
+    float tilt_x_ = 0, tilt_y_ = 0;
     uint32_t accumulated_ms_ = 0, last_sequence_ = 0;
     bool have_sequence_ = false, wait_release_ = true, consume_touch_ = false;
 };

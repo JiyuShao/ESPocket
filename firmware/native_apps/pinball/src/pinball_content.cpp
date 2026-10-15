@@ -57,7 +57,7 @@ void PinballContent::paint(const pinball::Model &model)
             lv_line_set_points(flippers_[i], points_[i].data(), 2);
         }
     }
-    if (!painted_ || painted_->points != s.points || painted_->balls != s.balls) { lv_label_set_text_fmt(score_, "%d  球%d", s.points, s.balls); lv_obj_align(score_, LV_ALIGN_CENTER, 0, 116); }
+    if (!painted_ || painted_->points != s.points || painted_->balls != s.balls || painted_->imu_available != s.imu_available) { lv_label_set_text_fmt(score_, "%d  球%d\n%s", s.points, s.balls, s.imu_available ? "倾斜可用" : "倾斜不可用 · 触摸挡板"); lv_obj_align(score_, LV_ALIGN_CENTER, 0, 116); }
     if (!painted_ || painted_->phase != s.phase) { visible(ready_, s.phase != pinball::Phase::Playing); lv_label_set_text(ready_, s.phase == pinball::Phase::GameOver ? "游戏结束，点击重新开始" : "点击开始"); lv_obj_align(ready_, LV_ALIGN_CENTER, 0, 168); }
     painted_ = s;
 }

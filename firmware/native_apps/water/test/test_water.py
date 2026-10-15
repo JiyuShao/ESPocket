@@ -15,11 +15,25 @@ def run(code, sources=('water_simulation.cpp',), extra_files=None, flags=()):
             (Path(d) / name).write_text(contents)
         subprocess.run([os.environ.get('CXX', 'clang++'), '-std=c++23', '-Wall', '-Wextra', '-Werror',
                         '-pthread', '-I', d, '-I', str(ROOT / 'include'), '-I', str(ROOT / 'src'),
-                        *flags, str(cpp), *(str(ROOT / 'src' / s) for s in sources), '-o', str(binary)], check=True)
+                        *flags, '-I', str(ROOT.parents[1] / 'components/espocket_imu/include'), str(ROOT.parents[1] / 'components/espocket_imu/src/imu_source.cpp'), str(cpp), *(str(ROOT / 'src' / s) for s in sources), '-o', str(binary)], check=True)
         subprocess.run([str(binary)], check=True, timeout=45)
 
 
 class WaterTest(unittest.TestCase):
+    def test_tilt_changes_solver_and_boat_gravity_without_invalid_state(self):
+        run(r'''
+#include <cassert>
+#include <limits>
+#include "espocket/water_simulation.hpp"
+using namespace espocket::water;
+int main(){
+ Simulation flat,tilted;assert(flat.initialize()&&tilted.initialize());auto a=Frame::create(),b=Frame::create();std::atomic_bool cancel{false};
+ for(int i=0;i<20;++i){assert(flat.advance(33,{},*a,cancel));assert(tilted.advance(33,{},*b,cancel,{1,0}));}
+ const auto fa=flat.diagnostics(),tb=tilted.diagnostics();assert(fa.finite&&tb.finite&&fa.escaped==0&&tb.escaped==0&&fa.fingerprint!=tb.fingerprint);
+ assert(tilted.advance(33,{},*b,cancel,{std::numeric_limits<float>::quiet_NaN(),0}));assert(tilted.diagnostics().finite);
+}
+''')
+
     def test_particles_boat_touch_bounds_and_per_buffer_clearing(self):
         # Also run the actual incremental painter with two exclusive image histories.
         run(r'''

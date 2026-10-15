@@ -9,6 +9,7 @@ class WaterAppTest(unittest.TestCase):
         methods=source[source.index('std::expected<void, std::string> WaterApp::on_start('):]
         run(r'''
 #include <cassert>
+#include "espocket/sampling_session.hpp"
 #include <expected>
 #include <memory>
 #include <optional>
@@ -27,11 +28,11 @@ struct Worker {
  std::expected<void,std::string>stop(){++stops;return fail_stop?std::expected<void,std::string>{std::unexpected("stop")}:std::expected<void,std::string>{};}
  std::expected<void,std::string>pause(){++pauses;return fail_pause?std::expected<void,std::string>{std::unexpected("pause")}:std::expected<void,std::string>{};}
  std::expected<void,std::string>resume(){++resumes;return fail_resume?std::expected<void,std::string>{std::unexpected("resume")}:std::expected<void,std::string>{};}
- void submit(uint64_t,Impulse){++submits;}void cancel_input(){++cancels;}
+ void submit(uint64_t,Impulse,Gravity){++submits;}void cancel_input(){++cancels;}
  auto take_frame(){auto out=image;image.reset();return out;}auto status(){return current;}
 };
 }
-struct WaterContent {void paint(std::shared_ptr<const water::Frame>){}void show_failure(){}};
+struct WaterContent {void paint(std::shared_ptr<const water::Frame>,bool){}void show_failure(){}};
 namespace core {
 using TimerId=int;
 struct State {uint64_t instance=1;bool paused=false;std::optional<uint64_t>activity_epoch=5;bool suspended()const{return paused;}};
@@ -48,6 +49,7 @@ struct Timer {bool fail=false;int next=1,stops=0;std::expected<int,std::string>s
 struct AppContext {System s;Gui g;Timer t;auto&system_service(){return s;}auto&gui(){return g;}auto&timer(){return t;}};
 }
 struct WaterApp {
+ imu::SamplingSession imu_;water::Gravity gravity_;
  water::Input input_;std::unique_ptr<water::Worker>worker_=std::make_unique<water::Worker>();std::shared_ptr<WaterContent>content_;
  int mount_=0,timer_=0;uint64_t instance_=0;bool running_=false,has_frame_=false,failed_=false;uint32_t last_sequence_=0;
  std::expected<void,std::string>on_start(core::AppContext&);std::expected<void,std::string>on_pause(core::AppContext&);std::expected<void,std::string>on_resume(core::AppContext&);std::expected<void,std::string>on_stop(core::AppContext&);std::expected<void,std::string>on_timer(core::AppContext&,int,std::string_view);

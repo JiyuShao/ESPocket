@@ -8,7 +8,9 @@ std::expected<void, Error> UnavailableSource::pause() { return {}; }
 std::expected<void, Error> UnavailableSource::resume() { return std::unexpected(Error::unavailable); }
 std::expected<Sample, Error> UnavailableSource::read() { return std::unexpected(Error::unavailable); }
 
-std::shared_ptr<Source> create_board_source() { return std::make_shared<UnavailableSource>(); }
+#ifndef ESP_PLATFORM
+std::shared_ptr<Source> create_board_source(Channels) { return std::make_shared<UnavailableSource>(); }
+#endif
 
 const char *error_name(Error error)
 {
@@ -18,6 +20,7 @@ const char *error_name(Error error)
     case Error::paused: return "paused";
     case Error::io: return "io";
     case Error::invalid_sample: return "invalid_sample";
+    case Error::not_ready: return "not_ready";
     }
     return "unknown";
 }

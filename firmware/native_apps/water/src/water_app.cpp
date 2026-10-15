@@ -6,7 +6,7 @@
 namespace espocket {
 namespace core = esp_brookesia::system::core;
 extern const char water_gui_json_start[] asm("_binary_water_gui_json_start");
-WaterApp::WaterApp() : worker_(std::make_unique<water::Worker>()) {}
+WaterApp::WaterApp(std::shared_ptr<imu::Source> source) : imu_(std::move(source)), worker_(std::make_unique<water::Worker>()) {}
 WaterApp::~WaterApp() = default;
 PageDeclaration WaterApp::get_page_declaration() const
 {
@@ -32,7 +32,7 @@ core::AppGuiDescriptor WaterApp::get_gui_descriptor() const
 }
 std::expected<void, std::string> WaterApp::on_start(core::AppContext &context)
 {
-    input_.cancel(); has_frame_ = failed_ = false;
+    input_.cancel(); gravity_ = {}; has_frame_ = failed_ = false;
     const auto execution = context.system_service().execution_state();
     if (!execution) return std::unexpected("Running instance unavailable");
     instance_ = execution->instance;
@@ -53,29 +53,34 @@ std::expected<void, std::string> WaterApp::on_start(core::AppContext &context)
         context.gui().unmount_native_content(mount_); content_.reset();
         return started;
     }
-    running_ = true;
+    imu_.start(); running_ = true;
     return {};
 }
 std::expected<void, std::string> WaterApp::on_pause(core::AppContext &)
 {
     running_ = false; input_.cancel(); has_frame_ = false;
-    return worker_->pause();
+    auto stopped = imu_.stop();
+    auto paused = worker_->pause();
+    if (!stopped) return std::unexpected(imu::error_name(stopped.error()));
+    return paused;
 }
 std::expected<void, std::string> WaterApp::on_resume(core::AppContext &)
 {
     input_.cancel(); has_frame_ = false;
     auto resumed = worker_->resume();
-    if (resumed) running_ = true;
+    if (resumed) { imu_.start(); running_ = true; }
     return resumed;
 }
 std::expected<void, std::string> WaterApp::on_stop(core::AppContext &context)
 {
     running_ = false; instance_ = 0; input_.cancel();
+    auto imu_stopped = imu_.stop();
     if (timer_) context.timer().stop(timer_);
     timer_ = 0;
     auto stopped = worker_->stop();
     if (!stopped) return stopped; // Keep all resource owners alive until work really stops.
     context.gui().unmount_native_content(mount_); content_.reset();
+    if (!imu_stopped) return std::unexpected(imu::error_name(imu_stopped.error()));
     return {};
 }
 std::expected<void, std::string> WaterApp::on_timer(core::AppContext &context, core::TimerId id, std::string_view)
@@ -99,10 +104,13 @@ std::expected<void, std::string> WaterApp::on_timer(core::AppContext &context, c
     if (touch.active && state->activity_epoch && (!has_frame_ || frame->sequence != last_sequence_))
         context.system_service().report_user_activity(instance_, *state->activity_epoch);
     has_frame_ = frame->valid && !frame->cancelled; last_sequence_ = frame->sequence;
-    worker_->submit(static_cast<uint64_t>(esp_timer_get_time() / 1000), touch);
+    const uint64_t now = esp_timer_get_time();
+    if (auto sample = imu_.read(now)) gravity_ = {sample->accel_x_mg / 1000.0f, sample->accel_y_mg / 1000.0f};
+    else if (!imu_.available()) gravity_ = {};
+    worker_->submit(now / 1000, touch, gravity_);
     if (auto image = worker_->take_frame()) {
-        return context.gui().invoke_native_content(mount_, [image = std::move(image)](auto &content) {
-            static_cast<WaterContent &>(content).paint(image);
+        return context.gui().invoke_native_content(mount_, [image = std::move(image), available = imu_.available()](auto &content) {
+            static_cast<WaterContent &>(content).paint(image, available);
         });
     }
     return {};

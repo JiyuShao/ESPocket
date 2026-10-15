@@ -13,7 +13,10 @@ enum class Error {
     paused,
     io,
     invalid_sample,
+    not_ready,
 };
+
+enum class Channels { acceleration, acceleration_and_gyro };
 
 struct Sample {
     // Linear acceleration in milli-g and angular rate in degrees/second.
@@ -53,9 +56,10 @@ public:
     std::expected<Sample, Error> read() override;
 };
 
-// Board setup owns the bus and sensor registration. Until a board declares an
-// IMU device, the production factory is deliberately explicit and safe.
-std::shared_ptr<Source> create_board_source();
+// Each source is an independent lease. Pausing or stopping releases its channels;
+// the last lease powers down the sensor and releases the shared board bus.
+// Reads are synchronous and bounded. not_ready means no new sample, not failure.
+std::shared_ptr<Source> create_board_source(Channels channels = Channels::acceleration);
 const char *error_name(Error error);
 
 } // namespace espocket::imu

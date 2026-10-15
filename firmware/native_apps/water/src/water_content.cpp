@@ -20,7 +20,7 @@ std::expected<void, std::string> WaterContent::attach(lv_obj_t *root)
     lv_obj_align(hint_, LV_ALIGN_CENTER, 0, -150);
     return {};
 }
-void WaterContent::paint(std::shared_ptr<const water::Frame> next)
+void WaterContent::paint(std::shared_ptr<const water::Frame> next, bool imu_available)
 {
     if (!field_ || !hint_ || !next) return;
     const int y0 = frame_ ? std::min(frame_->y0, next->y0) : 0;
@@ -36,8 +36,9 @@ void WaterContent::paint(std::shared_ptr<const water::Frame> next)
     strip_.header.stride = water::canvas_size * sizeof(uint16_t);
     strip_.data = reinterpret_cast<const uint8_t *>(frame_->pixels.data() + frame_->y0 * water::canvas_size);
     strip_.data_size = strip_.header.h * strip_.header.stride;
-    if (first) {
-        lv_label_set_text(hint_, "拖动水面搅动\n倾斜暂不可用");
+    if (first || imu_available_ != imu_available) {
+        imu_available_ = imu_available;
+        lv_label_set_text(hint_, imu_available ? "倾斜改变重力\n拖动水面搅动" : "倾斜不可用\n拖动水面搅动");
         lv_obj_align(hint_, LV_ALIGN_CENTER, 0, -150);
     }
     lv_area_t area; lv_obj_get_coords(field_, &area);
@@ -62,6 +63,6 @@ void WaterContent::detach() noexcept
 {
     if (field_) lv_obj_remove_event_cb(field_, draw);
     if (frame_) lv_image_cache_drop(&strip_);
-    frame_.reset(); strip_ = {}; field_ = hint_ = nullptr;
+    frame_.reset(); strip_ = {}; imu_available_ = false; field_ = hint_ = nullptr;
 }
 }

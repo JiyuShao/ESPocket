@@ -130,6 +130,6 @@
       "idf_component.yml": "e1034f1891c57e775baca4a790da50b398346bdaa0648993c511146e3d3241f0",
       "CMakeLists.txt": "5364d648780a61c71d74fee770d984974c2ce08393bcee190ad3146714350312"
     },
-    "role": "audited external driver reference; not added to production dependency lock"
+    "role": "production source copied byte-for-byte into espocket_imu/upstream; shared-bus timeout adaptation owned by espocket_imu"
   }
 }

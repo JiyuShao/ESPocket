@@ -78,7 +78,7 @@ std::expected<void, std::string> Worker::stop()
     lock.unlock(); thread_.join();
     return {};
 }
-void Worker::submit(uint64_t now_ms, Impulse touch)
+void Worker::submit(uint64_t now_ms, Impulse touch, Gravity gravity)
 {
     std::lock_guard lock(mutex_);
     if (paused_ || stopping_ || status_ == Status::Stopped || status_ == Status::Failed) return;
@@ -89,7 +89,7 @@ void Worker::submit(uint64_t now_ms, Impulse touch)
     } else if (pending_ && pending_->touch.active && !touch.active) {
         touch = pending_->touch;
     }
-    pending_ = Update{now_ms, touch}; wake_.notify_one();
+    pending_ = Update{now_ms, touch, gravity}; wake_.notify_one();
 }
 void Worker::cancel_input()
 {
@@ -136,7 +136,7 @@ void Worker::run() noexcept
                 ? static_cast<unsigned>(std::min<uint64_t>(100, update.now_ms - last_ms)) : 33;
             last_ms = update.now_ms; last_generation = generation; busy_ = true;
             lock.unlock();
-            const bool painted = simulation.advance(elapsed, update.touch, *frame, cancelled_);
+            const bool painted = simulation.advance(elapsed, update.touch, *frame, cancelled_, update.gravity);
             lock.lock();
             if (painted && !paused_ && !stopping_ && generation == generation_) latest_ = std::move(frame);
             busy_ = false; settled_.notify_all();

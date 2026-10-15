@@ -20,7 +20,7 @@ float angle(float x, float y)
 }
 void Model::reset()
 {
-    state_ = {}; rebuild(); cancel_input();
+    state_ = {}; tilt_x_ = 0; tilt_active_ = false; rebuild(); cancel_input();
 }
 void Model::cancel_input()
 {
@@ -56,6 +56,11 @@ void Model::rebuild()
     // A level/miss transition cannot reuse the drag that was already down.
     cancel_input();
 }
+void Model::set_tilt(float x_g, float)
+{
+    tilt_active_ = std::isfinite(x_g); state_.imu_available = tilt_active_;
+    tilt_x_ = std::isfinite(x_g) ? std::clamp(x_g, -1.0f, 1.0f) : 0;
+}
 bool Model::input(bool valid, bool cancelled, uint32_t sequence, const std::vector<Point> &points)
 {
     if (!valid || cancelled) { cancel_input(); return false; }
@@ -85,6 +90,7 @@ std::vector<Tone> Model::advance(uint32_t elapsed, bool valid, bool cancelled, u
 {
     std::vector<Tone> tones;
     if (input(valid, cancelled, sequence, points) || state_.phase != Phase::Playing) return tones;
+    if (tilt_active_ && points.empty()) state_.paddle_angle = std::clamp(180.0f + tilt_x_ * 65.0f, paddle_min, paddle_max);
     // Keep the source's bounded 20ms stepping: at most 200ms accrual and five steps per frame.
     accumulated_ms_ = std::min<uint32_t>(200, accumulated_ms_ + std::min<uint32_t>(elapsed, 200));
     for (int steps = 0; accumulated_ms_ >= 20 && steps < 5; ++steps) {

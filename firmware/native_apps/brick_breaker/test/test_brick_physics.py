@@ -4,6 +4,22 @@ from test_brick_breaker import run
 
 
 class BrickPhysicsTest(unittest.TestCase):
+    def test_tilt_is_bounded_and_touch_input_retains_priority(self):
+        run(r'''
+#include <cassert>
+#include <limits>
+#include "espocket/brick_model.hpp"
+using namespace espocket::brick;
+int main(){
+ Model m;m.advance(0,true,false,1,{});m.advance(0,true,false,2,{{233,390,1}});
+ m.set_tilt(10,0);m.advance(0,true,false,3,{});assert(m.state().paddle_angle==232);
+ m.advance(0,true,false,4,{{233,390,2}});m.advance(0,true,false,5,{{300,380,2}});assert(m.state().paddle_angle<232);
+ m.clear_tilt();const auto held=m.state().paddle_angle;m.advance(0,true,false,6,{});assert(m.state().paddle_angle==held);
+ m.set_tilt(std::numeric_limits<float>::quiet_NaN(),0);m.advance(0,true,false,7,{});assert(m.state().paddle_angle==held);
+ m.reset();m.advance(0,true,false,8,{});m.advance(0,true,false,9,{{233,390,3}});m.advance(0,true,false,10,{});assert(m.state().paddle_angle==180);
+}
+''')
+
     def test_five_original_boards_durability_collisions_lives_and_win(self):
         run(r'''
 #include <cassert>

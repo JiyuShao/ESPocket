@@ -19,12 +19,15 @@ struct State {
     float paddle_angle = 180, paddle_half = 26, speed = 5, speed_start = 5, speed_max = 6.5;
     float obstacle_angle = 0, obstacle_step = 0;
     Phase phase = Phase::Ready;
+    bool imu_available = false;
 };
 class Model {
 public:
     Model() { reset(); }
     void reset();
     void cancel_input();
+    void set_tilt(float x_g, float y_g);
+    void clear_tilt() { tilt_active_ = false; state_.imu_available = false; }
     void suspend() { cancel_input(); accumulated_ms_ = 0; }
     std::vector<Tone> advance(uint32_t elapsed_ms, bool valid, bool cancelled,
         uint32_t sequence, const std::vector<Point> &points);
@@ -34,6 +37,8 @@ private:
     bool step(std::vector<Tone> &tones);
     bool input(bool valid, bool cancelled, uint32_t sequence, const std::vector<Point> &points);
     State state_;
+    float tilt_x_ = 0;
+    bool tilt_active_ = false;
     uint32_t accumulated_ms_ = 0, last_sequence_ = 0;
     bool have_sequence_ = false, wait_release_ = true, consume_touch_ = false;
     std::optional<uint32_t> grab_track_;

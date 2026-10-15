@@ -151,6 +151,45 @@ def configure_voice_input(text):
     return text[:matched.start()] + configured + text[matched.end():]
 
 
+HID_OPTIONS = {
+    'CONFIG_BROOKESIA_HAL_ADAPTOR_ENABLE_BLE_DEVICE': True,
+    'CONFIG_BT_ENABLED': True,
+    'CONFIG_BT_NIMBLE_ENABLED': True,
+    'CONFIG_BT_CONTROLLER_ENABLED': True,
+    'CONFIG_BT_NIMBLE_ROLE_PERIPHERAL': True,
+    'CONFIG_BT_NIMBLE_GATT_SERVER': True,
+    'CONFIG_BT_NIMBLE_ROLE_CENTRAL': False,
+    'CONFIG_BT_NIMBLE_ROLE_OBSERVER': False,
+    'CONFIG_BT_NIMBLE_GATT_CLIENT': False,
+    'CONFIG_BT_NIMBLE_SECURITY_ENABLE': True,
+    'CONFIG_BT_NIMBLE_SM_SC': True,
+    'CONFIG_BT_NIMBLE_NVS_PERSIST': True,
+    'CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION': False,
+    'CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL': True,
+    'CONFIG_BT_NIMBLE_MAX_CONNECTIONS': '1',
+}
+
+
+def configure_hid(text):
+    lines = [line for line in text.splitlines()
+             if not any(line.startswith(key + '=') or line == '# ' + key + ' is not set'
+                        for key in HID_OPTIONS)]
+    for key, value in HID_OPTIONS.items():
+        lines.append(key + '=y' if value is True else '# ' + key + ' is not set' if value is False else key + '=' + value)
+    return '\n'.join(lines) + '\n'
+
+
+def verify_hid_config(text):
+    for key, value in HID_OPTIONS.items():
+        expected = key + '=y' if value is True else '# ' + key + ' is not set' if value is False else key + '=' + value
+        # Kconfig omits disabled symbols whose dependencies are hidden.
+        if value is False:
+            if key + '=y' in text.splitlines():
+                raise ValueError(f'Unsafe HID configuration: {key}')
+        elif expected not in text.splitlines():
+            raise ValueError(f'Incomplete HID configuration: {key}')
+
+
 def configure_performance(text):
     lines = [line for line in text.splitlines()
              if not any(line.startswith(key + '=') or line == '# ' + key + ' is not set'
@@ -361,7 +400,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     main_manifest.write_text(text)
     config = firmware / 'sdkconfig'
     if patch_set == 'production':
-        config.write_text(configure_storage(config.read_text()))
+        config.write_text(configure_storage(configure_hid(config.read_text())))
     if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate'):
         config.write_text(configure_audio_candidate(config.read_text(), display_buffer_height=display_buffer_height,
                                                    voice=patch_set in VOICE_PATCH_SETS))
@@ -547,6 +586,7 @@ def main():
             verify_registry_lock(args.workspace.resolve() / 'inputs/dependencies.original.lock', firmware / 'dependencies.lock', args.patch_set, root=args.workspace.resolve())
             if args.patch_set == 'production':
                 verify_storage_config((firmware / 'sdkconfig').read_text())
+                verify_hid_config((firmware / 'sdkconfig').read_text())
                 verify_performance_config((firmware / 'sdkconfig').read_text())
             if args.patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate'):
                 verify_audio_config((firmware / 'sdkconfig').read_text(), display_buffer_height=args.display_buffer_height,

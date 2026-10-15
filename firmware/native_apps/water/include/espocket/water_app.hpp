@@ -1,4 +1,5 @@
 #pragma once
+#include "espocket/sampling_session.hpp"
 #include "brookesia/system_core.hpp"
 #include "espocket/page_navigator.hpp"
 #include "espocket/water_input.hpp"
@@ -7,7 +8,7 @@ class WaterContent;
 namespace water { class Worker; }
 class WaterApp final : public esp_brookesia::system::core::IApp {
 public:
-    WaterApp();
+    WaterApp(std::shared_ptr<imu::Source> source = imu::create_board_source());
     ~WaterApp() override;
     PageDeclaration get_page_declaration() const;
     bool present_page(std::string_view from, std::string_view to) const;
@@ -20,7 +21,9 @@ public:
     std::expected<void, std::string> on_timer(esp_brookesia::system::core::AppContext &,
         esp_brookesia::system::core::TimerId, std::string_view) override;
 private:
+    imu::SamplingSession imu_;
     water::Input input_;
+    water::Gravity gravity_;
     std::shared_ptr<WaterContent> content_;
     std::unique_ptr<water::Worker> worker_;
     esp_brookesia::gui::NativeContentToken mount_;

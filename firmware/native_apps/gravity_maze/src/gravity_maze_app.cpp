@@ -31,21 +31,20 @@ std::expected<void, std::string> GravityMazeApp::on_start(core::AppContext &cont
     mount_ = *mounted;
     auto timer = context.timer().start_periodic("gravity_maze.tick", 25);
     if (!timer) { context.gui().unmount_native_content(mount_); content_.reset(); return std::unexpected(timer.error()); }
-    timer_ = *timer; imu_started_ = false; last_sample_timestamp_us_ = 0;
-    if (imu_) { auto started = imu_->start(); imu_started_ = started.has_value(); model_.set_imu_available(imu_started_); }
+    timer_ = *timer; imu_.start();
     running_ = true; last_tick_us_ = esp_timer_get_time(); return {};
 }
 std::expected<void, std::string> GravityMazeApp::on_pause(core::AppContext &)
 {
-    running_ = false; model_.cancel_input(); if (imu_started_ && imu_) { auto paused = imu_->pause(); if (!paused) return std::unexpected(imu::error_name(paused.error())); } return {};
+    running_ = false; model_.cancel_input();
+    auto stopped = imu_.stop();
+    if (!stopped) return std::unexpected(imu::error_name(stopped.error()));
+    return {};
 }
 std::expected<void, std::string> GravityMazeApp::on_resume(core::AppContext &)
 {
     model_.cancel_input(); last_tick_us_ = esp_timer_get_time();
-    if (imu_) {
-        auto resumed = imu_started_ ? imu_->resume() : imu_->start();
-        imu_started_ = resumed.has_value(); model_.set_imu_available(imu_started_);
-    }
+    imu_.start();
     running_ = true; return {};
 }
 std::expected<void, std::string> GravityMazeApp::on_stop(core::AppContext &context)
@@ -53,9 +52,10 @@ std::expected<void, std::string> GravityMazeApp::on_stop(core::AppContext &conte
     running_ = false; instance_ = 0; model_.cancel_input();
     if (timer_) context.timer().stop(timer_);
     timer_ = 0;
-    if (imu_started_ && imu_) imu_->stop();
-    imu_started_ = false;
-    context.gui().unmount_native_content(mount_); content_.reset(); return {};
+    auto stopped = imu_.stop();
+    context.gui().unmount_native_content(mount_); content_.reset();
+    if (!stopped) return std::unexpected(imu::error_name(stopped.error()));
+    return {};
 }
 std::expected<void, std::string> GravityMazeApp::on_timer(core::AppContext &context, core::TimerId id, std::string_view)
 {
@@ -64,16 +64,8 @@ std::expected<void, std::string> GravityMazeApp::on_timer(core::AppContext &cont
     auto frame = context.gui().read_native_pointer_frame(mount_); if (!frame) { model_.cancel_input(); return std::unexpected(frame.error()); }
     const auto now = esp_timer_get_time(); const auto elapsed = static_cast<uint32_t>(std::clamp<int64_t>((now - last_tick_us_) / 1000, 0, 200)); last_tick_us_ = now;
     std::vector<gravity_maze::Point> points; for (const auto &p : frame->points) points.push_back({p.x, p.y, p.track_id});
-    std::optional<imu::Sample> sample;
-    if (imu_started_ && imu_) {
-        auto read = imu_->read();
-        if (read && read->accel_valid &&
-            (read->timestamp_us == 0 || read->timestamp_us > last_sample_timestamp_us_)) {
-            sample = *read; last_sample_timestamp_us_ = read->timestamp_us;
-        } else if (!read) {
-            imu_->stop(); imu_started_ = false; model_.set_imu_available(false);
-        }
-    }
+    const auto sample = imu_.read(now);
+    model_.set_imu_available(imu_.available());
     model_.advance(elapsed, frame->valid, frame->cancelled, frame->sequence, points, sample);
     if (frame->valid && !frame->cancelled && !points.empty() && state->activity_epoch) context.system_service().report_user_activity(instance_, *state->activity_epoch);
     return context.gui().invoke_native_content(mount_, [this](auto &content) { static_cast<GravityMazeContent &>(content).paint(model_); });

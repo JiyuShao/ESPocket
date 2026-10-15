@@ -16,6 +16,20 @@ SPEC.loader.exec_module(BUILDER)
 
 
 class PatchedFirmwareStageTest(unittest.TestCase):
+    def test_hid_configuration_requires_real_secure_persistent_peripheral(self):
+        configured = BUILDER.configure_hid('# CONFIG_BT_ENABLED is not set\n')
+        self.assertEqual(BUILDER.configure_hid(configured), configured)
+        BUILDER.verify_hid_config(configured)
+        # Kconfig omits n when GATT client's Central-role dependency is hidden.
+        BUILDER.verify_hid_config(configured.replace('# CONFIG_BT_NIMBLE_GATT_CLIENT is not set\n', ''))
+        for key in ('CONFIG_BT_NIMBLE_NVS_PERSIST', 'CONFIG_BT_NIMBLE_SM_SC',
+                    'CONFIG_BROOKESIA_HAL_ADAPTOR_ENABLE_BLE_DEVICE'):
+            with self.assertRaisesRegex(ValueError, 'HID'):
+                BUILDER.verify_hid_config(configured.replace(key + '=y', '# ' + key + ' is not set'))
+        with self.assertRaisesRegex(ValueError, 'HID'):
+            BUILDER.verify_hid_config(configured.replace('# CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION is not set',
+                                                        'CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION=y'))
+
     def test_storage_configuration_rejects_autoformat_and_small_flash(self):
         configured = BUILDER.configure_storage('CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y\nCONFIG_PARTITION_TABLE_FILENAME="partitions_16m.csv"\nCONFIG_BROOKESIA_HAL_ADAPTOR_STORAGE_FILE_SYSTEM_LITTLEFS_FORMAT_IF_MOUNT_FAILED=y\n')
         BUILDER.verify_storage_config(configured)
