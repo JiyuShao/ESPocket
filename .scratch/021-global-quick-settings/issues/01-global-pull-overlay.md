@@ -24,3 +24,5 @@
 离线诊断、回归与构建证据见[实现记录](../records/2026-10-08-global-quick-settings.md)。
 
 022 审查复现了覆盖前已排队按钮导致 Dialog deadline 被跳过的问题；本轮已修复隐藏期间 Timeout 仲裁，并补充真实方法回归。
+
+2026-10-16：离线部分已由 Core 分阶段启动回归覆盖 GUI future 不阻塞 Owner、取消和失败回滚；因此 Quick Settings 的输入身份、关闭恢复和启动期间非等待路径可继续合并。单阶段同步 Runtime/Native 工作的 250ms 响应和各页面真实触摸仍待设备。

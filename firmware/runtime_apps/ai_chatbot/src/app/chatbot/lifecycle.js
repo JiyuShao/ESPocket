@@ -20,6 +20,7 @@ var LOG_PREFIX = "[AIChatbot] ";
 var SERVICE_TIMEOUT_MS = 1000;
 var NETWORK_POLL_INTERVAL_MS = 1000;
 var INITIAL_REFRESH_DELAY_MS = 50;
+var HISTORY_UPDATE_DELAY_MS = 32;
 var HISTORY_SCROLL_DELAY_MS = 50;
 var ERROR_DIALOG_AUTO_CLOSE_MS = 0;
 var MAX_HISTORY_MESSAGES = 10;
@@ -36,6 +37,7 @@ var ACTION_CLEAR_HISTORY = "ai_chatbot.history.clear";
 
 var NETWORK_TIMER_NAME = "ai_chatbot.network.poll";
 var INITIAL_REFRESH_TIMER_NAME = "ai_chatbot.initial.refresh";
+var HISTORY_UPDATE_TIMER_NAME = "ai_chatbot.history.update";
 var HISTORY_SCROLL_TIMER_NAME = "ai_chatbot.history.scroll_latest";
 
 var AGENT_TEMPLATE_ID = "menu_item";
@@ -96,6 +98,7 @@ var selectedAgentName = "";
 var activationCode = "-";
 var networkTimerId = 0;
 var initialRefreshTimerId = 0;
+var historyUpdateTimerId = 0;
 var historyScrollTimerId = 0;
 var historyScrollAnimated = false;
 var errorDialogRequestId = 0;
@@ -938,7 +941,35 @@ function cancelLatestHistoryScroll() {
     historyScrollAnimated = false;
 }
 
+function flushHistoryUi() {
+    cancelHistoryUiRefresh();
+    renderMissingHistory();
+    refreshUi();
+}
+
+function scheduleHistoryUiRefresh() {
+    if (historyUpdateTimerId !== 0) {
+        return;
+    }
+    if (timerHandle === 0) {
+        flushHistoryUi();
+        return;
+    }
+    historyUpdateTimerId = startDelayedTimer(HISTORY_UPDATE_TIMER_NAME, HISTORY_UPDATE_DELAY_MS);
+    if (historyUpdateTimerId === 0) {
+        flushHistoryUi();
+    }
+}
+
+function cancelHistoryUiRefresh() {
+    if (historyUpdateTimerId !== 0) {
+        stopTimer(historyUpdateTimerId);
+    }
+    historyUpdateTimerId = 0;
+}
+
 function clearHistory() {
+    cancelHistoryUiRefresh();
     cancelLatestHistoryScroll();
     for (var i = 0; i < history.length; ++i) {
         if (history[i].itemPath.length > 0) {
@@ -964,8 +995,7 @@ function appendHistory(speaker, text) {
         }
         history.shift();
     }
-    renderMissingHistory();
-    refreshUi();
+    scheduleHistoryUiRefresh();
     scheduleLatestHistoryScroll(true);
 }
 
@@ -1603,9 +1633,11 @@ function stopSupportServices() {
     hideErrorDialogIfVisible();
     stopTimer(networkTimerId);
     stopTimer(initialRefreshTimerId);
+    stopTimer(historyUpdateTimerId);
     stopTimer(historyScrollTimerId);
     networkTimerId = 0;
     initialRefreshTimerId = 0;
+    historyUpdateTimerId = 0;
     historyScrollTimerId = 0;
     releaseServices();
     stopService(timerHandle);
@@ -1628,6 +1660,7 @@ function resetRuntimeState() {
     agentStarted = false;
     agentSleeping = false;
     agentSuspendedByApp = false;
+    historyUpdateTimerId = 0;
     agentSuspended = false;
     agentSpeaking = false;
     agentListening = false;
@@ -1778,12 +1811,13 @@ brookesia_app.on_timer = function (timerId, name) {
         pollNetworkAndMaybeStart();
     } else if (timerId === networkTimerId && name === NETWORK_TIMER_NAME) {
         pollNetworkAndMaybeStart();
+    } else if (timerId === historyUpdateTimerId && name === HISTORY_UPDATE_TIMER_NAME) {
+        flushHistoryUi();
     } else if (timerId === historyScrollTimerId && name === HISTORY_SCROLL_TIMER_NAME) {
         historyScrollTimerId = 0;
         var animated = historyScrollAnimated;
         historyScrollAnimated = false;
-        renderMissingHistory();
-        refreshUi();
+        flushHistoryUi();
         scrollLatestHistoryIntoView(animated);
     }
     return true;
@@ -1796,6 +1830,7 @@ brookesia_app.on_stop = function () {
     navigationPolling = false;
     stopTimer(navigationTimerId);
     navigationTimerId = 0;
+    cancelHistoryUiRefresh();
     log("stopping");
     stopAgent();
     clearHistory();

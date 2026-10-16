@@ -17,3 +17,5 @@
 ## Comments
 
 用户确认安静时也会自动继续回答，声音断续同时页面卡顿。主机已复现远端 speech stop 后仍在播放的尾音可经过上传门禁；10,000 条消息的 JS 合成压力下仅保留 10 个消息／View，不能据此宣称真实 GUI 或音频稳定。准确代码边界、命令与限制见[诊断记录](../records/2026-10-07-conversation-stutter-echo.md)。
+
+2026-10-16：连续 transcript 事件新增 32 ms UI flush 合并，clear/stop 会取消待处理 timer；生产生命周期 host 回归见[离线记录](../records/2026-10-16-offline-chat-coalescing.md)。这只降低页面刷新竞争，不能替代播放完成边界、声学回音、网络丢包和真机性能验收。

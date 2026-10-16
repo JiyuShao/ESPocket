@@ -27,3 +27,5 @@
 2026-10-08 继续治理：Chat 0.1.5 的配置／Coze 私钥慢读已有红灯复现，现改为原 StorageRead async bridge。剩余服务绑定的慢调用复现仍失败，Runtime 与 GUI 锁的同步路径已核对；后续按真实 Owner 治理 pending bind 清理和 GUI／Runtime prepare，不能关闭 250ms 条件。见[路径审计与配置读取证据](../records/2026-10-08-startup-storage.md)。
 
 2026-10-08 审查收敛：同步与分阶段启动共用私有阶段操作和失败分类，developer-mode 提示一致性由修复前失败、修复后通过的真实入口回归验证。服务绑定与 GUI／Runtime 阻塞仍开放；见[共享实现证据](../records/2026-10-08-core-start-sharing.md)。
+
+2026-10-16：在无真机条件下完成本批离线收尾：分阶段启动、取消、迟到 GUI future、失败清理和重复实例回归继续通过；新增 Chat transcript UI 合并后不改变启动 Owner 边界。单阶段 Runtime/Native callback 的真实耗时与 250ms 顶部下拉/PWR 门槛仍保留设备验收。
