@@ -36,12 +36,4 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: espocket-firmware
-          path: |
-            ${{ runner.temp }}/espocket-patched-build/firmware/build/espocket.bin
-            ${{ runner.temp }}/espocket-patched-build/firmware/build/espocket.elf
-            ${{ runner.temp }}/espocket-patched-build/firmware/build/littlefs_data.bin
-            ${{ runner.temp }}/espocket-patched-build/firmware/build/bootloader/bootloader.bin
-            ${{ runner.temp }}/espocket-patched-build/firmware/build/partition_table/partition-table.bin
-            ${{ runner.temp }}/espocket-patched-build/firmware/sdkconfig
-            ${{ runner.temp }}/espocket-patched-build/patch-inputs.json
-            ${{ runner.temp }}/espocket-patched-build/firmware/dependencies.lock
+          path: ${{ runner.temp }}/espocket-patched-build/candidate

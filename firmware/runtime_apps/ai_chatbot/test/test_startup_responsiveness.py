@@ -28,6 +28,29 @@ assert(occupied<=250,`on_start occupies App Owner for ${occupied}ms with slow di
 '''
         subprocess.run(['node', '-e', script, str(APP/'src/app/chatbot/lifecycle.js')], check=True)
 
+    def test_discovery_failure_retries_with_backoff_and_recovers(self):
+        script = r'''
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
+const source=fs.readFileSync(path.join(path.dirname(process.argv[1]),'operations.js'),'utf8').replace(/^export /gm,'')+'\n'+fs.readFileSync(process.argv[1],'utf8').replace(/^import[^\n]+\n/gm,'');
+let handle=0,timer=0;const pending=[];
+const c=vm.createContext({createI18nBundle:()=>({load:()=>({})}),brookesia:{
+ print:()=>{},start_service:()=>++handle,stop_service:()=>{},unsubscribe_event:()=>{},subscribe_event:()=>1,subscribe_service_event:()=>1,
+ call_function:(_h,name)=>{if(name==='GetEnvironment')return JSON.stringify({success:true,data:{language:'en'}});return JSON.stringify({success:true,data:++timer});},
+ call_function_async:(h,name)=>new Promise(resolve=>pending.push({h,name,resolve}))}});
+vm.runInContext(source,c);c.refreshUi=()=>{};
+const take=name=>{const i=pending.findIndex(p=>p.name===name);assert(i>=0,name);return pending.splice(i,1)[0]};
+const flush=async()=>{for(let i=0;i<12;i++)await Promise.resolve()};
+const finish=(request,data,success=true)=>request.resolve(JSON.stringify({success,data,error:success?'':'offline'}));
+(async()=>{
+ assert(c.brookesia_app.on_start());finish(take('GetAgentAttributes'),null,false);await flush();
+ assert(!c.agentsLoaded&&c.discoveryRetryTimerId!==0);
+ const retry=c.discoveryRetryTimerId;c.brookesia_app.on_timer(retry,c.DISCOVERY_RETRY_TIMER_NAME);
+ finish(take('GetAgentAttributes'),[{Name:'Assistant'}]);await flush();
+ finish(take('GetTargetAgent'),'Assistant');await flush();assert(c.agentsLoaded&&c.discoveryRetryCount===0);
+})().catch(e=>{console.error(e);process.exitCode=1});
+'''
+        subprocess.run(['node', '-e', script, str(APP/'src/app/chatbot/lifecycle.js')], check=True)
+
     def test_discovery_network_single_flight_and_restart_revocation(self):
         script = r'''
 const fs=require('fs'),vm=require('vm'),assert=require('assert');

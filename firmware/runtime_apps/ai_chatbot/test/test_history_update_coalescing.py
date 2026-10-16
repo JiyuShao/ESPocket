@@ -27,6 +27,20 @@ c.appendHistory('User','third');assert.equal(c.history[2].itemPath,'');c.brookes
 '''
         subprocess.run(['node', '-e', script, str(APP / 'src/app/chatbot/lifecycle.js')], check=True)
 
+    def test_failed_history_text_does_not_commit_a_partial_view(self):
+        script = r'''
+const fs=require('fs'),vm=require('vm'),assert=require('assert'),path=require('path');
+const source=fs.readFileSync(path.join(path.dirname(process.argv[1]),'operations.js'),'utf8').replace(/^export /gm,'')+'\n'+fs.readFileSync(process.argv[1],'utf8').replace(/^import[^\n]+\n/gm,'');
+const c=vm.createContext({createI18nBundle:()=>({}),brookesia:{print:()=>{}}});vm.runInContext(source,c);
+let setTextCalls=0,destroyed=[];c.history=[{speaker:'Agent',text:'retry',itemPath:''}];
+c.createView=()=>({success:true});
+c.setText=()=>({success:++setTextCalls>1});
+c.destroyView=path=>destroyed.push(path);
+assert.equal(c.renderMissingHistory(),false);assert.equal(c.history[0].itemPath,'');assert.equal(destroyed.length,1);
+assert.equal(c.renderMissingHistory(),true);assert(c.history[0].itemPath.length>0);assert.equal(destroyed.length,1);
+'''
+        subprocess.run(['node', '-e', script, str(APP / 'src/app/chatbot/lifecycle.js')], check=True)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -23,7 +23,8 @@ public:
     {
         std::lock_guard lock(mutex_);
         if (thread_.joinable()) return {};
-        stopping_ = paused_ = opened_ = false; selected_ = preferred_peer; finished_ = false; commands_.clear(); snapshot_ = {};
+        stopping_ = paused_ = opened_ = false; target_transition_failed_ = false;
+        selected_ = preferred_peer; finished_ = false; commands_.clear(); snapshot_ = {};
         snapshot_.phase = Phase::starting;
         auto previous = esp_pthread_get_default_config(); esp_pthread_get_cfg(&previous);
         auto config = esp_pthread_get_default_config();
@@ -108,7 +109,7 @@ public:
         const auto found = std::find_if(snapshot_.peers.begin(),snapshot_.peers.end(),[&](const auto &p){return p.identity==identity;});
         if (found == snapshot_.peers.end()) return std::unexpected(Error::unavailable);
         auto result = enqueue_locked({Operation::select,identity});
-        if (result) selected_ = identity;
+        if (result) { selected_ = identity; target_transition_failed_ = false; }
         return result;
     }
     std::expected<void,Error> forget(const std::string &identity) override { clear_buttons(); return enqueue({Operation::forget,identity}); }
@@ -120,6 +121,7 @@ private:
     {
         if (stopping_ || !thread_.joinable()) return std::unexpected(Error::not_started);
         if (commands_.size() >= 4) return std::unexpected(Error::busy);
+        if (command.operation == Operation::reconnect) target_transition_failed_ = false;
         snapshot_.ready = false; commands_.push_back(std::move(command)); wake_.notify_all(); return {};
     }
     bool wait_disconnected()
@@ -139,7 +141,7 @@ private:
         std::lock_guard lock(mutex_);
         if (stopping_) return;
         snapshot_.session = state.session; snapshot_.connected = state.connected;
-        snapshot_.ready = state.ready() && !paused_ && commands_.empty();
+        snapshot_.ready = state.ready() && !paused_ && commands_.empty() && !target_transition_failed_;
         snapshot_.peer = state.peer_identity.empty() ? std::nullopt : std::optional<Peer>{{state.peer_identity}};
         snapshot_.peers.clear(); for (const auto &p : peers) snapshot_.peers.push_back({p.identity});
         snapshot_.phase = snapshot_.ready ? Phase::ready : state.connected ? Phase::connected :
@@ -187,6 +189,8 @@ private:
                             }
                         }
                         std::lock_guard result_lock(mutex_);
+                        if (command->operation == Operation::select || command->operation == Operation::reconnect)
+                            target_transition_failed_ = !accepted;
                         snapshot_.error = accepted ? std::optional<Error>{} : Error::io;
                     }
                     publish();
@@ -213,6 +217,7 @@ private:
     std::thread thread_;
     hal::InterfaceHandle<Mouse> handle_;
     Snapshot snapshot_;
+    bool target_transition_failed_ = false;
     std::deque<Command> commands_;
     std::string selected_;
     bool stopping_ = false, paused_ = false, opened_ = false, finished_ = true;

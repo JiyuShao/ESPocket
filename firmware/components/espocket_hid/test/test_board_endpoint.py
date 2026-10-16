@@ -30,7 +30,7 @@ namespace hal=esp_brookesia::hal;
 using namespace std::chrono_literals;
 struct Mouse:hal::bluetooth::ble::MouseIface {
  mutable std::mutex mutex;std::condition_variable wake;
- bool allow_open=true,entered=false,opened=false,fail_close=false,fail_send=false,fail_open=false;
+ bool allow_open=true,entered=false,opened=false,fail_close=false,fail_send=false,fail_open=false,fail_disconnect=false;
  int adverts=0,releases=0,sends=0,closes=0;std::string selected;
  hal::bluetooth::ble::MouseStatus current;
  bool open()override{std::unique_lock l(mutex);entered=true;wake.notify_all();wake.wait(l,[&]{return allow_open;});if(fail_open)return false;opened=true;current.session++;return true;}
@@ -39,7 +39,7 @@ struct Mouse:hal::bluetooth::ble::MouseIface {
  bool send(uint64_t session,const std::array<uint8_t,4>&)override{std::lock_guard l(mutex);assert(opened&&session==current.session);sends++;return !fail_send;}
  bool release()override{std::lock_guard l(mutex);releases++;return current.ready();}
  bool advertise(bool pairing,const std::string&key)override{std::lock_guard l(mutex);adverts++;selected=key;current.advertising=true;current.pairing=pairing;return true;}
- bool disconnect()override{std::lock_guard l(mutex);current.connected=current.encrypted=current.bonded=current.subscribed=false;current.session++;return true;}
+ bool disconnect()override{std::lock_guard l(mutex);if(fail_disconnect)return false;current.connected=current.encrypted=current.bonded=current.subscribed=false;current.session++;return true;}
  auto peers()const->std::vector<hal::bluetooth::ble::MousePeer>override{return {{"0:11:22:33:44:55:66"}};}
  bool forget(const std::string&)override{return true;}
  void connect(){std::lock_guard l(mutex);current.connected=current.encrypted=current.bonded=current.subscribed=true;current.advertising=false;current.session++;}
@@ -58,6 +58,10 @@ int main(){
  assert(endpoint->pause(PausePolicy::disconnect));until([&]{return !mouse->status().connected;});assert(!endpoint->snapshot().ready);
  assert(endpoint->resume());until([&]{return endpoint->snapshot().phase==Phase::advertising;});mouse->connect();until([&]{return endpoint->snapshot().ready;});assert(!endpoint->send({1,0,0,0},s.session));
  mouse->fail_send=true;auto fresh=endpoint->snapshot();int releases=mouse->releases;assert(!endpoint->send({1,0,0,0},fresh.session));assert(mouse->releases>releases);mouse->fail_send=false;
+ // A failed peer transition must keep the old connection unusable until a later transition succeeds.
+ mouse->fail_disconnect=true;auto old=endpoint->snapshot();assert(endpoint->select_peer("0:11:22:33:44:55:66"));
+ until([&]{return endpoint->snapshot().error.has_value();});assert(!endpoint->snapshot().ready);
+ assert(!endpoint->send({1,0,0,0},old.session));mouse->fail_disconnect=false;
  assert(endpoint->stop());assert(!endpoint->send({},fresh.session)&&!mouse->opened);assert(endpoint->stop());
  // A failed start with completed rollback must be retryable, not a permanent cleanup error.
  mouse=std::make_shared<Mouse>();mouse->fail_open=true;hal::test_interface=mouse;endpoint=create_board_endpoint();

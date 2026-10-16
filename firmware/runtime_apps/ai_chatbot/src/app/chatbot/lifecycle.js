@@ -37,6 +37,7 @@ var ACTION_CLEAR_HISTORY = "ai_chatbot.history.clear";
 
 var NETWORK_TIMER_NAME = "ai_chatbot.network.poll";
 var INITIAL_REFRESH_TIMER_NAME = "ai_chatbot.initial.refresh";
+var DISCOVERY_RETRY_TIMER_NAME = "ai_chatbot.discovery.retry";
 var HISTORY_UPDATE_TIMER_NAME = "ai_chatbot.history.update";
 var HISTORY_SCROLL_TIMER_NAME = "ai_chatbot.history.scroll_latest";
 
@@ -98,6 +99,8 @@ var selectedAgentName = "";
 var activationCode = "-";
 var networkTimerId = 0;
 var initialRefreshTimerId = 0;
+var discoveryRetryTimerId = 0;
+var discoveryRetryCount = 0;
 var historyUpdateTimerId = 0;
 var historyScrollTimerId = 0;
 var historyScrollAnimated = false;
@@ -390,6 +393,23 @@ function stopTimer(timerId) {
         return;
     }
     timer("Stop", {TimerId: timerId});
+}
+
+var DISCOVERY_RETRY_DELAYS_MS = [500, 1000, 2000];
+
+function scheduleDiscoveryRetry() {
+    if (!navigationAlive || discoveryRetryTimerId !== 0 ||
+        discoveryRetryCount >= DISCOVERY_RETRY_DELAYS_MS.length) {
+        return;
+    }
+    var delay = DISCOVERY_RETRY_DELAYS_MS[discoveryRetryCount++];
+    discoveryRetryTimerId = startDelayedTimer(DISCOVERY_RETRY_TIMER_NAME, delay);
+}
+
+function failDiscovery(statusKey, argument) {
+    setStatus(statusKey, argument);
+    scheduleDiscoveryRetry();
+    return false;
 }
 
 function storageLocation(kind, relativePath, volumeId) {
@@ -752,8 +772,7 @@ async function loadAgentsAndTarget() {
         var attrsResult = await callAsync(handle, "GetAgentAttributes", {Name: ""}, SERVICE_TIMEOUT_MS);
         if (!current()) return false;
         if (!attrsResult.success || !Array.isArray(attrsResult.data)) {
-            setStatus("status.get_agent_list_failed", resultError(attrsResult));
-            return false;
+            return failDiscovery("status.get_agent_list_failed", resultError(attrsResult));
         }
         var nextAttributes = attrsResult.data;
         var targetResult = await callAsync(handle, "GetTargetAgent", {}, SERVICE_TIMEOUT_MS);
@@ -765,14 +784,14 @@ async function loadAgentsAndTarget() {
             var fallback = await callAsync(handle, "SetTargetAgent", {Name: nextName}, SERVICE_TIMEOUT_MS);
             if (!current()) return false;
             if (!fallback.success) {
-                setStatus("status.set_fallback_failed", resultError(fallback));
-                return false;
+                return failDiscovery("status.set_fallback_failed", resultError(fallback));
             }
         }
         // Publish discovery atomically: the picker cannot race a pending fallback.
         agentAttributes = nextAttributes;
         selectedAgentName = nextName;
         agentsLoaded = true;
+        discoveryRetryCount = 0;
         if (nextName.length === 0) {
             setStatus("status.no_agent_available");
             setAgentState("state.no_agent");
@@ -883,12 +902,13 @@ function renderMissingHistory() {
             log("Create history item failed: " + resultError(created));
             return false;
         }
-        message.itemPath = path;
         var textResult = setText(joinPath(path, "bubble/text"), message.text);
         if (!textResult.success) {
             log("Set history text failed: " + resultError(textResult));
+            destroyView(path);
             return false;
         }
+        message.itemPath = path;
     }
     return true;
 }
@@ -1321,6 +1341,12 @@ function suspendAgentIfStarted() {
     refreshUi();
 }
 
+function reconcileAgentExecutionForPage() {
+    if (currentPage !== PAGE_CHAT) {
+        suspendAgentIfStarted();
+    }
+}
+
 function resumeAgentIfSuspended() {
     if (!agentReady || !agentSuspendedByApp) {
         return;
@@ -1427,6 +1453,7 @@ function handleGeneralEventHappened(eventName, unexpected) {
         agentSuspended = false;
         agentSuspendedByApp = false;
         setStatus(selectedAgentSupportsChat() ? "status.chat_ready" : "status.agent_started");
+        reconcileAgentExecutionForPage();
     } else if (eventName === "Awake") {
         agentSleeping = false;
         operations.clear("wake");
@@ -1434,6 +1461,7 @@ function handleGeneralEventHappened(eventName, unexpected) {
         agentSuspended = false;
         agentSuspendedByApp = false;
         setStatus(selectedAgentSupportsChat() ? "status.chat_awake" : "status.agent_awake");
+        reconcileAgentExecutionForPage();
     } else if (eventName === "Slept") {
         agentSleeping = true;
         operations.clear("wake");
@@ -1633,10 +1661,13 @@ function stopSupportServices() {
     hideErrorDialogIfVisible();
     stopTimer(networkTimerId);
     stopTimer(initialRefreshTimerId);
+    stopTimer(discoveryRetryTimerId);
     stopTimer(historyUpdateTimerId);
     stopTimer(historyScrollTimerId);
     networkTimerId = 0;
     initialRefreshTimerId = 0;
+    discoveryRetryTimerId = 0;
+    discoveryRetryCount = 0;
     historyUpdateTimerId = 0;
     historyScrollTimerId = 0;
     releaseServices();
@@ -1660,6 +1691,8 @@ function resetRuntimeState() {
     agentStarted = false;
     agentSleeping = false;
     agentSuspendedByApp = false;
+    discoveryRetryTimerId = 0;
+    discoveryRetryCount = 0;
     historyUpdateTimerId = 0;
     agentSuspended = false;
     agentSpeaking = false;
@@ -1809,6 +1842,9 @@ brookesia_app.on_timer = function (timerId, name) {
     if (timerId === initialRefreshTimerId && name === INITIAL_REFRESH_TIMER_NAME) {
         initialRefreshTimerId = 0;
         pollNetworkAndMaybeStart();
+    } else if (timerId === discoveryRetryTimerId && name === DISCOVERY_RETRY_TIMER_NAME) {
+        discoveryRetryTimerId = 0;
+        if (!agentsLoaded) loadAgentsAndTarget();
     } else if (timerId === networkTimerId && name === NETWORK_TIMER_NAME) {
         pollNetworkAndMaybeStart();
     } else if (timerId === historyUpdateTimerId && name === HISTORY_UPDATE_TIMER_NAME) {

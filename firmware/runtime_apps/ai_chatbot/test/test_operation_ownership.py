@@ -44,6 +44,15 @@ const key=c=>typeof c.statusText==='string'?c.statusText:c.statusText.key;
  const acknowledged=fixture();acknowledged.c.startAgent();const late=acknowledged.take('Start');
  acknowledged.c.handleGeneralEventHappened('Started',false);const observed=key(acknowledged.c);
  late.resolve({success:false,error:'late failure'});await flush();assert.equal(key(acknowledged.c),observed);
+ // A Started/Awake event that arrives after leaving Chat must be reconciled with
+ // the current page before the event is exposed as usable agent state.
+ const covered=fixture();covered.c.currentPage=covered.c.PAGE_SETTINGS;const pageActions=[];
+ covered.c.agent=(name)=>{pageActions.push(name);return {success:true}};
+ covered.c.handleGeneralEventHappened('Started',false);
+ assert(pageActions.includes('Suspend') && covered.c.agentSuspendedByApp);
+ pageActions.length=0;covered.c.agentSleeping=true;
+ covered.c.handleGeneralEventHappened('Awake',false);
+ assert(pageActions.includes('Suspend') && covered.c.agentSuspendedByApp);
  // A newer same-kind attempt supersedes both siblings of the older Start.
  const {c,take}=fixture();c.startAgent();const oldActivate=take('Activate'),oldStart=take('Start');
  c.startAgent();const status=key(c);oldActivate.resolve({success:false,error:'old retry'});await flush();
