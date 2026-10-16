@@ -50,6 +50,8 @@ Files、扩展模块、完整诊断浮层、正式签名发布、启动动画迁
 
 架构审查后续离线修复见[2026-10-16 记录](records/2026-10-16-architecture-review-followup.md)。
 
+设备导航点击链路探测见[2026-10-17 记录](records/2026-10-17-device-navigation-probe.md)。
+
 
 ## Resolution
 
