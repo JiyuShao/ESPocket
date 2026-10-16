@@ -28,3 +28,5 @@
 2026-10-09 当前核对：已整合实现、离线证据及缺代码／物理条件见[统一收尾核对](../../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。历史“原 checkout 未整合”只描述当时快照，不代表当前源码。
 
 启动动画和单个阻塞阶段治理仍缺代码，不能仅标为设备待验；250ms 条件继续开放，沿用 [023/04](../../023-owner-seam-remediation/issues/04-phased-app-start.md)。
+
+2026-10-16：Loading owner 分离、创建/隐藏失败重试、不可点击和 stop 清理均由现有 Shell fixture 覆盖；本批未伪造启动动画或 250ms 测量，仍需实际 Super 对齐和设备时序证据。

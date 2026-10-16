@@ -37,3 +37,5 @@
 2026-10-04：按用户最新方向对齐完整 Files，Q17 的只读建议撤回；Q18 的全卷范围改作为既有 Owner 契约的兼容分析，不把用户未回答的问题记成同意。文件预览、音视频播放、BPK 安装不属于该固定 Files 已实现功能。事实见[计划记录](../records/2026-10-04-service-app-extension-plan.md)。
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+2026-10-16：新增产品侧 `FileAccessPolicy` seam 和 host 安全夹具，覆盖 volume containment、protected ancestor、rename destination、symlink 与非存在目标。Storage 仍是唯一 I/O Owner；官方 Files 0.8.2 依赖、导航 seam、UI 和设备验收继续保持开放。详见[Files policy 记录](../records/2026-10-16-offline-files-policy.md)。

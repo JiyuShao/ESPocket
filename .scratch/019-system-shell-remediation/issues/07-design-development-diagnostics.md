@@ -35,3 +35,5 @@
 2026-10-04：按用户最新「Super 已实现功能全部搬过来」方向调整。此前 Q20 的电脑优先建议不作为默认方案；完整设备调试链路进入迁移目标。事实见[计划记录](../records/2026-10-04-service-app-extension-plan.md)。
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+2026-10-16：完成离线诊断边界收尾，见[诊断设计记录](../records/2026-10-16-offline-diagnostics-design.md)。M2/M6/render/timer 和 Developer Mode USB 入口均保留原 Owner；Settings→Utils→Shell 浮层的 caller lease、真实开关、采样开销和设备视觉仍未实施或验收。

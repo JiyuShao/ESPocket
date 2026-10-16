@@ -28,3 +28,5 @@
 2026-10-09 当前核对：已整合实现、离线证据及缺代码／物理条件见[统一收尾核对](../../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。历史“原 checkout 未整合”只描述当时快照，不代表当前源码。
 
 当前仲裁实现与真实 interface 回归由 [024/01](../../024-shell-overlay-presentation/issues/01-overlay-presentation.md)覆盖；新增设备条件同轮执行，不重复实现。
+
+2026-10-16：离线场景继续覆盖重叠 Overlay、遮挡期间过期、请求失效、GUI lock 重试和 stop 后迟到输入；新增批次记录见[离线收尾](../../027-reliability-closeout/records/2026-10-16-offline-next-batch.md)。

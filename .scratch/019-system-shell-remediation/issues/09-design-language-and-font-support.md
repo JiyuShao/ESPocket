@@ -33,3 +33,5 @@
 ## Comments
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+2026-10-16：离线补充 Chat `en`/`zh_CN` key/placeholder 契约测试；产品 CJK 字体 cmap/渲染已有资产测试。完整 Shell/Settings/Files 动态文案、切换失败和资源预算仍需真实设备与语言 Owner 适配。

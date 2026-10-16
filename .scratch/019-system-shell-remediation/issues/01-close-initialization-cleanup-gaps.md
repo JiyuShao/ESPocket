@@ -29,3 +29,5 @@
 2026-10-12：新增隔离构建专用的[可靠性测试入口](../../../firmware/test/device/fixtures/reliability/README.md)，注入先于输入冻结。产品初始化关键资源边界、三轮外部生命周期协调及主题回退故障已有执行入口；不修改 NVS 偏好。未访问设备，完整 Core 分配点/GUI 锁/真实 callback 竞争矩阵仍开放，不据入口存在勾选真机条件。
 
 新增入口的完整构建、九模式目标编译与未验边界见 [2026-10-12 离线证据](../records/2026-10-12-offline-reliability-fixtures.md)。
+
+2026-10-16：本批重新运行 Core/Shell partial-init、GUI lock/retry、迟到 callback 和 stop cleanup host 矩阵；离线资源回收证据见[批次记录](../../027-reliability-closeout/records/2026-10-16-offline-next-batch.md)。真实 callback 竞争和设备诊断仍开放。
