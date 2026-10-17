@@ -171,6 +171,14 @@ class GuiParserAllocationTest(unittest.TestCase):
         cls.upstream = build(SOURCE, cls.directory / 'upstream-build')
         cls.patched = build(patched, cls.directory / 'patched-build')
 
+    def test_native_app_gui_documents_parse_with_product_parser(self):
+        documents = sorted((ROOT / 'firmware/native_apps').glob('*/resources/gui.json'))
+        self.assertTrue(documents)
+        for source in documents:
+            with self.subTest(app=source.parents[1].name):
+                status, _, spec = exercise(self.patched, source)
+                self.assertEqual(status, 0, spec)
+
     def test_nested_templates_fit_budget_without_changing_expanded_document(self):
         source = self.directory / 'nested.json'
         source.write_text(json.dumps(fixture()))

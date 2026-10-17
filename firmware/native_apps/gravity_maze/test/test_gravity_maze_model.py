@@ -45,6 +45,33 @@ int main() {
 }
 ''')
 
+    def test_fresh_imu_moves_without_pointer_interrupts(self):
+        run(r'''
+#include <cassert>
+#include "espocket/gravity_maze_model.hpp"
+using namespace espocket::gravity_maze;
+using espocket::imu::Sample;
+int main() {
+    Model model;
+    Sample sample{.accel_x_mg=0, .accel_y_mg=0, .accel_z_mg=1000,
+        .timestamp_us=1000, .generation=1, .accel_valid=true};
+    // A stationary interrupt-only touch controller has no new pointer report.
+    model.advance(25, false, true, 0, {}, sample);
+    sample.accel_y_mg=500;sample.timestamp_us+=25000;
+    model.advance(25, false, true, 0, {}, sample);
+    assert(model.state().marble_x < Model::center);
+    const auto x=model.state().marble_x;
+    sample.timestamp_us+=25000;
+    model.advance(25, true, false, 1, {}, sample);
+    sample.timestamp_us+=25000;
+    model.advance(25, true, false, 1, {}, sample);
+    assert(model.state().marble_x < x);
+    // Cancelling pointer access must never admit a held fallback touch.
+    Model fallback;fallback.advance(25, false, true, 0, {{400,233,1}});
+    assert(fallback.state().marble_x==Model::center && fallback.state().marble_y==Model::center);
+}
+''')
+
     def test_sample_units_reference_and_sequence_cancellation(self):
         run(r'''
 #include <cassert>
@@ -59,9 +86,10 @@ int main() {
     model.advance(25, true, false, ++sequence, {}, sample);
     const auto y = model.state().velocity_x;
     model.advance(25, true, false, sequence, {}, sample);
-    assert(model.state().velocity_x == y); // duplicate sequence is ignored
+    assert(model.state().velocity_x < y); // IMU sampling does not depend on pointer sequence
+    const auto moving = model.state().velocity_x;
     model.advance(0, false, true, ++sequence, {{100,100,1}}, sample);
-    assert(model.state().velocity_x == y); // cancellation clears input, not physics state
+    assert(model.state().velocity_x == moving); // zero elapsed cancels input without advancing physics
 }
 ''')
 

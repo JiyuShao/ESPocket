@@ -18,3 +18,5 @@
 保留前置 021／022／023 工作与候选证据；本票不关闭启动长阶段响应缺口。
 
 [离线结果与候选 identity](../records/2026-10-08-offline-presentation.md)。真机条件未满足，票保持开放。
+
+2026-10-17：设备报告点击普遍失效，已定位到 SystemTop 上 Quick Settings 关闭占位页截获点击；修复及合成输入证据由[点击透传与 Native Launcher 记录](../records/2026-10-17-click-passthrough-and-native-launcher.md)持有。本轮不替代尚未取得的物理触摸、键盘／Dialog 视觉恢复整体验收。

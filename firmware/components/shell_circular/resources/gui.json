@@ -1199,6 +1199,7 @@
       "type": "viewScreen",
       "id": "quick_settings_closed",
       "commonProps": {
+        "clickable": false,
         "hidden": true,
         "scrollable": false
       },

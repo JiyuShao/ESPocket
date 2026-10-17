@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "brookesia/lib_utils/signal.hpp"
 #include "brookesia/service_manager/event/registry.hpp"

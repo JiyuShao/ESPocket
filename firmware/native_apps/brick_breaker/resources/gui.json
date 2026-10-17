@@ -23,7 +23,7 @@
             "border_width": 0,
             "radius": 0,
             "font_size": 20,
-            "font": "default"
+            "font": "${font.default}"
           },
           "placement": {
             "width": "100%",

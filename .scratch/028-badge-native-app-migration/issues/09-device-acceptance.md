@@ -21,3 +21,7 @@
 2026-10-09：设备尚不可用，未执行上述物理测试；离线编译、mock 或 simulator 不能关闭本票。
 
 2026-10-15：IMU/HID 后端、倾斜玩法与遥控交互已补齐，统一候选及离线证据见 [本批记录](../records/2026-10-15-hardware-backends-and-offline-closure.md)。按本票清单集中完成一轮验收，失败项记录具体候选、步骤和现象，不直接换另一份未登记固件继续计数。候选里的 LittleFS 是全新文件系统；已有设备必须按 [固件迁移说明](../../../firmware/README.md)从当前备份生成保留用户数据的更新镜像，不能直接用其覆盖现有 AppData。
+
+2026-10-17：用户在设备可用后授权继续自主测试；已定位 Launcher 的 Runtime-only 过滤遗漏了固件 Native 安装，且 Quick Settings 关闭占位页阻断普通按钮点击。统一修复与本轮自动启动／恢复证据见[点击透传与 Native Launcher 记录](../../024-shell-overlay-presentation/records/2026-10-17-click-passthrough-and-native-launcher.md)。合成输入和渲染截图不计物理触摸、IMU 轴向、真实 HID 配对或玩法验收；聊天暂不测试。
+
+2026-10-17 续：七个 App 各十次打开／Home／重开、Root 覆盖息屏恢复及基本交互取得合成输入与截图证据；另修复 HID 初始化内部栈、六 App 字体资源、迷宫对象透明度及 IMU 被 pointer sequence 阻断的问题。统一候选 v2 `ddeec4ed4` 已只部署 App 分区并通过 Flash hash 与设备 identity 校验，静音保留。具体候选、逐镜像结果与未验证项仍由上述记录持有；资源完全回收、物理输入与完整硬件清单保持待验，本票不关闭。

@@ -4,8 +4,8 @@
 
 namespace espocket {
 
-TouchInputSequence::TouchInputSequence(TestInputQueue &queue, Sink sink, Cleanup cleanup)
-    : queue_(queue), sink_(std::move(sink)), cleanup_(std::move(cleanup))
+TouchInputSequence::TouchInputSequence(TestInputQueue &queue, Sink sink, Cleanup cleanup, Prepare prepare)
+    : queue_(queue), sink_(std::move(sink)), cleanup_(std::move(cleanup)), prepare_(std::move(prepare))
 {}
 
 std::expected<void, std::string> TouchInputSequence::start(
@@ -33,6 +33,7 @@ std::expected<void, std::string> TouchInputSequence::start(
     if (!reserved) { return reserved; }
     steps_ = std::move(steps);
     next_ = 0;
+    prepared_ = 0;
     started_ms_ = now_ms;
     delivered_ms_ = now_ms;
     active_ = true;
@@ -61,6 +62,22 @@ std::expected<void, std::string> TouchInputSequence::tick(uint64_t now_ms)
     if (now_ms - started_ms_ > steps_.back().elapsed_ms + DEADLINE_GRACE_MS) {
         auto result = cancel();
         return result ? std::unexpected("timeout") : result;
+    }
+    if (prepare_ && next_ == 0) {
+        // An interrupt-only touch controller may not have published any hardware
+        // sample yet. Publish fresh neutral frames before the requested press so
+        // Native delivery can acknowledge its release barrier without weakening it.
+        if (prepared_ > 0 && now_ms - delivered_ms_ < MIN_STEP_MS) return {};
+        if (prepared_ < 2) {
+            auto ready = prepare_(steps_.front());
+            if (!ready) {
+                auto cleaned = cancel();
+                return cleaned ? ready : cleaned;
+            }
+            ++prepared_;
+            delivered_ms_ = now_ms;
+            return {};
+        }
     }
     // Never catch up multiple points in one tick: LVGL must observe press and release separately.
     if (next_ > 0 && now_ms - delivered_ms_ <

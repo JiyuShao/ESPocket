@@ -46,17 +46,21 @@ void Model::new_hole()
 void Model::advance(uint32_t elapsed_ms, bool valid, bool cancelled, uint32_t sequence,
                    const std::vector<Point> &points, std::optional<imu::Sample> sample)
 {
-    if (!valid || cancelled) { cancel_input(); return; }
-    const bool fresh = !have_sequence_ || sequence != last_sequence_;
+    const bool pointer_allowed = valid && !cancelled;
+    const bool has_imu = sample && sample->accel_valid;
+    if (!pointer_allowed) { cancel_input(); if (!has_imu) return; }
+    const bool fresh = pointer_allowed && (!have_sequence_ || sequence != last_sequence_);
     if (fresh) { have_sequence_ = true; last_sequence_ = sequence; }
     if (wait_release_) {
-        if (points.empty()) wait_release_ = false;
-        return;
+        if (pointer_allowed && points.empty()) wait_release_ = false;
+        if (!has_imu) return;
     }
-    if (!fresh) return;
+    // IMU samples have their own freshness contract. An interrupt-only touch
+    // controller can keep the same pointer sequence while the board is moving.
+    if ((!fresh && !has_imu) || elapsed_ms == 0) return;
 
     float ax = 0, ay = 0;
-    if (sample && sample->accel_valid) {
+    if (has_imu) {
         if (!have_reference_) {
             reference_x_ = sample->accel_x_mg; reference_y_ = sample->accel_y_mg;
             have_reference_ = true;
@@ -65,7 +69,7 @@ void Model::advance(uint32_t elapsed_ms, bool valid, bool cancelled, uint32_t se
         // part of the board contract and remains isolated in the game model.
         ax = (sample->accel_y_mg - reference_y_);
         ay = (sample->accel_x_mg - reference_x_);
-    } else if (!points.empty()) {
+    } else if (pointer_allowed && !wait_release_ && !points.empty()) {
         // Explicit touch fallback used when the board reports unavailable/invalid.
         ax = -(static_cast<float>(points.front().y) - center) * 4.0f;
         ay = -(static_cast<float>(points.front().x) - center) * 4.0f;

@@ -22,19 +22,21 @@ class ShellStartFailureCleanupTest(unittest.TestCase):
 #include <string_view>
 #include <cstdint>
 #include <stdexcept>
+#include <vector>
 #define ESP_LOGI(...) ((void)0)
+#define ESP_LOGW(...) ((void)0)
 int fail=0,stage=0;bool inject(){return ++stage==fail;}
 int esp_timer_get_time(){return 0;}
-struct Connection {bool active=false;void disconnect(){active=false;}};
+struct Connection {bool active=false;void disconnect(){active=false;}bool connected()const{return active;}};
 struct Binding {bool valid=false;void release(){valid=false;}};
 struct LvglLock {explicit operator bool() const {return true;}};
 struct PointerClickFilters {void remove(){}};
 namespace esp_brookesia {
 namespace lib_utils {struct FunctionGuard {std::function<void()> fn;FunctionGuard(std::function<void()> f):fn(f){}~FunctionGuard(){if(fn)fn();}void release(){fn={};}};}
-namespace gui {struct Event{std::string path;};}
+namespace gui {struct Event{std::string path;std::string action;};}
 namespace system::core {constexpr int INVALID_TIMER_ID=-1;
 struct Gui {std::expected<void,std::string> subscribe_action(auto){if(inject())return std::unexpected("action");return {};}
-Connection subscribe_action(auto,auto){return {true};}};
+Connection subscribe_action(auto,auto){if(inject())return {};return {true};}};
 struct Timer {bool active=false;std::expected<int,std::string> start_periodic(auto,auto){if(inject())return std::unexpected("timer");active=true;return 1;}bool stop(int){active=false;return true;}};
 struct AppContext {Gui g;Timer t;Gui& gui(){return g;}Timer& timer(){return t;}};
 }}
@@ -57,6 +59,7 @@ std::mutex launcher_intent_mutex_;std::string launcher_intent_;
 std::expected<void,std::string> load_theme_colors(){if(inject())return std::unexpected("theme");return {};}
 std::expected<void,std::string> configure_home_gesture(){display_binding_.valid=true;gesture_connection_.active=true;if(inject())return std::unexpected("gesture");pointer_click_filters_=std::make_shared<PointerClickFilters>();return {};}
 void refresh_launcher(){if(inject())throw std::runtime_error("launcher");}void start_status(){}
+std::expected<void,std::string> on_action(esp_brookesia::system::core::AppContext&,std::string_view){return {};}
 std::expected<void,std::string> on_start(esp_brookesia::system::core::AppContext&);
 };
 ''' + method + r'''

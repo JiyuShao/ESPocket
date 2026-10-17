@@ -18,14 +18,17 @@ int main()
         {14, "org.fallback", "", "", true, true, true, false},
     };
     auto projected = project_launcher(apps, false);
-    require(projected && projected->size() == 3, "filter hidden/native/fixed/untrusted/developer");
-    require((*projected)[0].manifest_id == "org.a" && (*projected)[1].manifest_id == "org.b", "name tie has stable identity order");
-    require((*projected)[2].name == "org.fallback" && (*projected)[2].icon.empty(), "text and icon fallback");
+    require(projected && projected->size() == 4, "filter hidden/fixed/untrusted/developer while retaining Native");
+    auto same = std::ranges::find_if(*projected, [](const auto &entry) { return entry.name == "Same"; });
+    require(same != projected->end() && same->manifest_id == "org.a", "name tie has stable identity order");
+    auto fallback = std::ranges::find_if(*projected, [](const auto &entry) { return entry.manifest_id == "org.fallback"; });
+    require(fallback != projected->end() && fallback->name == "org.fallback" && fallback->icon.empty(), "text and icon fallback");
+    require(std::ranges::find_if(*projected, [](const auto &entry) { return entry.manifest_id == "org.native"; }) != projected->end(), "Native apps remain launchable");
     auto enabled = project_launcher(apps, true);
-    require(enabled && enabled->size() == 4 && (*enabled)[0].manifest_id == "org.developer", "developer admission controls exposure");
+    require(enabled && enabled->size() == 5 && (*enabled)[0].manifest_id == "org.developer", "developer admission controls exposure");
     require(!resolve_launcher_target(apps, "org.developer", false), "mode off rejects stale developer click");
     require(*resolve_launcher_target(apps, "org.a", true) == 8, "resolve current runtime identity");
-    const auto stable = (*projected)[0].instance;
+    const auto stable = std::ranges::find_if(*projected, [](const auto &entry) { return entry.manifest_id == "org.a"; })->instance;
     apps[1].runtime_id = 88;
     apps[1].name = "Updated";
     require(*resolve_launcher_target(apps, "org.a", true) == 88, "update click resolves new AppId");

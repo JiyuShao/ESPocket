@@ -79,7 +79,7 @@ private:
             if (pressed && !state->pressed) {
                 state->origin = data->point;
                 state->moved = false;
-            } else if (state->pressed) {
+            } else if (state->pressed && pressed) {
                 const int64_t delta_x = static_cast<int64_t>(data->point.x) - state->origin.x;
                 const int64_t delta_y = static_cast<int64_t>(data->point.y) - state->origin.y;
                 state->moved |= delta_x * delta_x + delta_y * delta_y > 100;

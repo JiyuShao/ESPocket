@@ -24,6 +24,7 @@ class BoardEndpointTest(unittest.TestCase):
 #include <thread>
 #include "espocket/mouse_endpoint.hpp"
 #include "esp_pthread.h"
+#include "esp_heap_caps.h"
 #include "brookesia/hal_adaptor/bluetooth/ble/mouse.hpp"
 using namespace espocket::hid;
 namespace hal=esp_brookesia::hal;
@@ -33,7 +34,7 @@ struct Mouse:hal::bluetooth::ble::MouseIface {
  bool allow_open=true,entered=false,opened=false,fail_close=false,fail_send=false,fail_open=false,fail_disconnect=false;
  int adverts=0,releases=0,sends=0,closes=0;std::string selected;
  hal::bluetooth::ble::MouseStatus current;
- bool open()override{std::unique_lock l(mutex);entered=true;wake.notify_all();wake.wait(l,[&]{return allow_open;});if(fail_open)return false;opened=true;current.session++;return true;}
+ bool open()override{assert(test_hid_owner_stack_caps & MALLOC_CAP_INTERNAL);assert(!(test_hid_owner_stack_caps & MALLOC_CAP_SPIRAM));std::unique_lock l(mutex);entered=true;wake.notify_all();wake.wait(l,[&]{return allow_open;});if(fail_open)return false;opened=true;current.session++;return true;}
  bool close()override{std::lock_guard l(mutex);closes++;if(fail_close)return false;opened=false;current={};return true;}
  auto status()const->hal::bluetooth::ble::MouseStatus override{std::lock_guard l(mutex);return current;}
  bool send(uint64_t session,const std::array<uint8_t,4>&)override{std::lock_guard l(mutex);assert(opened&&session==current.session);sends++;return !fail_send;}

@@ -45,6 +45,7 @@ std::expected<void, std::string> CircularShell::on_start(
     context_ = &context;
     // Core does not call Native on_stop when on_start fails.
     esp_brookesia::lib_utils::FunctionGuard start_cleanup([this, &context]() {
+        launcher_connection_.disconnect();
         gesture_connection_.disconnect();
         if (pointer_click_filters_) {
             LvglLock lock;
@@ -63,6 +64,11 @@ std::expected<void, std::string> CircularShell::on_start(
         keyboard_state_.reset();
         message_dialog_state_.reset();
         back_overlay_state_.reset();
+        if (callback_state_) {
+            std::lock_guard lock(callback_state_->mutex);
+            callback_state_->owner = nullptr;
+        }
+        callback_state_.reset();
         context_ = nullptr;
     });
     if (auto colors = load_theme_colors(); !colors) {
@@ -73,6 +79,9 @@ std::expected<void, std::string> CircularShell::on_start(
     message_dialog_state_ = std::make_shared<MessageDialogState>();
     back_overlay_state_ = std::make_shared<BackOverlayState>();
 
+    callback_state_ = std::make_shared<CallbackState>();
+    callback_state_->owner = this;
+
     for (const auto action : {
              OPEN_HELLO_NATIVE_ACTION,
              OPEN_HELLO_RUNTIME_ACTION,
@@ -80,7 +89,6 @@ std::expected<void, std::string> CircularShell::on_start(
              OPEN_SETTINGS_CARD_ACTION,
              OPEN_SETTINGS_QUICK_ACTION,
              OPEN_APP_STORE_ACTION,
-             OPEN_DYNAMIC_APP_ACTION,
              STEP_BRIGHTNESS_ACTION,
              STEP_BRIGHTNESS_QUICK_ACTION,
              TOGGLE_WIFI_ACTION,
@@ -111,8 +119,6 @@ std::expected<void, std::string> CircularShell::on_start(
         return gesture_result;
     }
 
-    callback_state_ = std::make_shared<CallbackState>();
-    callback_state_->owner = this;
     launcher_connection_ = context.gui().subscribe_action(OPEN_DYNAMIC_APP_ACTION,
         [state = callback_state_](const esp_brookesia::gui::Event &event) {
             std::lock_guard lock(state->mutex);
@@ -121,6 +127,9 @@ std::expected<void, std::string> CircularShell::on_start(
             // Remember the exact immutable view path; retired views cannot launch.
             if (state->owner->launcher_intent_.empty()) state->owner->launcher_intent_ = event.path;
         });
+    if (!launcher_connection_.connected()) {
+        return std::unexpected("Failed to subscribe dynamic Launcher action");
+    }
     launcher_generation_ = UINT64_MAX;
     launcher_refresh_at_us_ = 0;
     refresh_launcher();

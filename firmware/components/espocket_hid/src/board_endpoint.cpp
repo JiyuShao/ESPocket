@@ -29,7 +29,9 @@ public:
         auto previous = esp_pthread_get_default_config(); esp_pthread_get_cfg(&previous);
         auto config = esp_pthread_get_default_config();
         config.stack_size = 6144; config.prio = 3; config.thread_name = "hid-owner";
-        config.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+        // BLE initialization and bond management can write NVS with caches off.
+        // This Owner must keep its call stack in internal, cache-safe RAM.
+        config.stack_alloc_caps = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
         if (esp_pthread_set_cfg(&config) != ESP_OK) {
             snapshot_.phase = Phase::failed; snapshot_.error = Error::io; finished_ = true;
             return std::unexpected(Error::io);

@@ -27,14 +27,17 @@ std::expected<std::vector<LauncherApp>, std::string> System::launcher_apps(std::
     std::vector<LauncherApp> result;
     for (const auto &app : list_apps()) {
         const auto admission = launcher_admissions_.find(app.app_id);
-        const bool admitted = admission != launcher_admissions_.end() &&
+        const bool native = app.manifest.kind == esp_brookesia::system::core::AppKind::Native;
+        // Native apps are part of the firmware's trusted install set. Runtime
+        // apps still require the package admission receipt before exposure.
+        const bool admitted = native || (admission != launcher_admissions_.end() &&
             admission->second.manifest_id == app.manifest.id && admission->second.version == app.manifest.version &&
-            esp_brookesia::system::core::is_runtime_package_validation_current(app.manifest.app_path, runtime_package_policy());
+            esp_brookesia::system::core::is_runtime_package_validation_current(app.manifest.app_path, runtime_package_policy()));
         result.push_back({app.app_id, app.manifest.id,
             esp_brookesia::system::core::resolve_app_display_name(app.manifest, language),
             esp_brookesia::system::core::has_app_icon_image(app.manifest) ? app.manifest.id : "",
-            app.manifest.kind == esp_brookesia::system::core::AppKind::Runtime,
-            app.manifest.visible, admitted, admitted && admission->second.requires_developer});
+            !native,
+            app.manifest.visible, admitted, !native && admitted && admission->second.requires_developer});
     }
     return result;
 }
@@ -204,6 +207,10 @@ std::expected<void, std::string> System::on_init()
         }, [this](bool cancelled) -> std::expected<void, std::string> {
             return shell_ ? shell_->finish_synthetic_touch(cancelled) :
                             std::expected<void, std::string>{};
+        }, [this](const TouchInputStep &step) -> std::expected<void, std::string> {
+            if (!shell_) return std::unexpected("invalid_state");
+            // Initialize Shell gesture metadata, but inject no pressed LVGL point.
+            return shell_->inject_synthetic_touch(step.x, step.y, false, true);
         });
     test_adapter_ = std::make_unique<InteractionTestAdapter>(
         developer_mode_, [this]() -> std::expected<TestSnapshot, std::string> {

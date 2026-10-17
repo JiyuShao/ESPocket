@@ -12,7 +12,7 @@ constexpr std::array<std::string_view, 4> FIXED = {
     "brookesia.general.settings", "brookesia.general.app_store"};
 bool eligible(const LauncherApp &app, bool developer)
 {
-    return app.runtime_id != 0 && !app.manifest_id.empty() && app.runtime && app.visible && app.admitted &&
+    return app.runtime_id != 0 && !app.manifest_id.empty() && app.visible && app.admitted &&
         (!app.requires_developer || developer) && std::ranges::find(FIXED, app.manifest_id) == FIXED.end();
 }
 } // namespace

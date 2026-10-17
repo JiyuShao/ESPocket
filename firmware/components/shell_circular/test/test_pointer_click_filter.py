@@ -119,9 +119,14 @@ int main() {
     process_shell_gesture(state, {.phase = ShellGesturePhase::Press}, {});
     process_shell_gesture(state, {.phase = ShellGesturePhase::Pressing,
         .direction = ShellGestureDirection::Up, .distance_px = 120}, {});
+    sample(input, 100, 100, true);
+    sample(input, 100, 220, true);
+    sample(input, 100, 220, false);
     send_event(LV_EVENT_CLICKED, nullptr);
     assert(clicked == 2);
     process_shell_gesture(state, {.phase = ShellGesturePhase::Press}, {});
+    sample(input, 100, 100, true);
+    sample(input, 100, 100, false);
     send_event(LV_EVENT_CLICKED, nullptr);
     assert(clicked == 3);
     state.modal_active = true;
@@ -134,6 +139,9 @@ int main() {
     process_shell_gesture(state, {.phase = ShellGesturePhase::Press}, {});
     process_shell_gesture(state, {.phase = ShellGesturePhase::Pressing,
         .direction = ShellGestureDirection::Right, .distance_px = 120}, {});
+    sample(input, 100, 100, true);
+    sample(input, 220, 100, true);
+    sample(input, 220, 100, false);
     send_event(LV_EVENT_CLICKED, nullptr);
     assert(clicked == 5);
     state.click_suppressed = false;
@@ -150,7 +158,9 @@ int main() {
     assert(clicked == 5);
     sample(input, 100, 100, true);
     send_event(LV_EVENT_PRESSED, nullptr);
-    sample(input, 100, 100, false);
+    // Some touch drivers briefly report (0, 0) for the release sample.
+    // A stationary tap must still produce a click in that case.
+    sample(input, 0, 0, false);
     send_event(LV_EVENT_RELEASED, nullptr);
     send_event(LV_EVENT_CLICKED, nullptr);
     assert(clicked == 6);

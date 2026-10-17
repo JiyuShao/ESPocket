@@ -11,7 +11,12 @@ std::expected<void, std::string> GravityMazeContent::attach(lv_obj_t *root)
     lv_arc_set_bg_angles(ring_, 0, 360); lv_arc_set_value(ring_, 0); lv_obj_set_style_arc_width(ring_, 6, LV_PART_MAIN); lv_obj_set_style_arc_color(ring_, lv_color_hex(0x2A2A32), LV_PART_MAIN);
     hole_ = lv_obj_create(board_); marble_ = lv_obj_create(board_);
     if (!hole_ || !marble_) return std::unexpected("Marble allocation failed");
-    for (auto *obj : {hole_, marble_}) { lv_obj_remove_style_all(obj); lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE); lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, 0); }
+    for (auto *obj : {hole_, marble_}) {
+        lv_obj_remove_style_all(obj);
+        lv_obj_remove_flag(obj, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+    }
     lv_obj_set_size(hole_, 34, 34); lv_obj_set_style_bg_color(hole_, lv_color_hex(0x3A3A44), 0);
     lv_obj_set_size(marble_, 22, 22); lv_obj_set_style_bg_color(marble_, lv_color_hex(0xE8E8F0), 0);
     score_ = lv_label_create(board_); hint_ = lv_label_create(board_); if (!score_ || !hint_) return std::unexpected("Label allocation failed");

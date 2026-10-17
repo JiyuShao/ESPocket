@@ -33,7 +33,7 @@ def action_sets(component: Path, source_name: str, class_name: str):
         return match.group(0)
 
     start = method('on_start')
-    subscription_names = re.findall(r'subscribe_action\((\w+)\)', start)
+    subscription_names = re.findall(r'subscribe_action\(\s*(\w+)\s*(?:,|\))', start)
     if 'action' in subscription_names:
         loop = re.search(r'for \(const auto action : \{(.*?)\}\)', start, re.DOTALL)
         if not loop:

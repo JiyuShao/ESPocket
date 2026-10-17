@@ -259,7 +259,9 @@ std::expected<void, std::string> CircularShell::inject_synthetic_touch(
     }
     if (first) {
         std::lock_guard input_lock(home_gesture_state_->input_mutex);
-        reset_shell_gesture(*home_gesture_state_, true);
+        // The queue already owns a released sequence. A new press must keep
+        // the Native delivery epoch; revocation would swallow this whole tap.
+        home_gesture_state_->pending_gesture.store(0, std::memory_order_release);
         home_gesture_state_->synthetic_input_active.store(true, std::memory_order_release);
     }
     auto &display = DisplayService::get_instance();

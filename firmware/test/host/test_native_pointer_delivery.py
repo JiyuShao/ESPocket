@@ -76,6 +76,119 @@ int main(){
                             str(source), str(shell / 'src/shell_gesture.cpp'), '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=10)
 
+    def test_synthetic_press_reaches_an_existing_native_mount(self):
+        with tempfile.TemporaryDirectory(prefix='native-synthetic-pointer-') as directory:
+            work = Path(directory)
+            component = 'espressif__brookesia_gui_interface'
+            gui = prepare(ROOT / 'firmware/managed_components' / component,
+                          ROOT / 'firmware/patches' / component / '0.8.2/manifest.json', work / 'gui')
+            shell = ROOT / 'firmware/components/shell_circular'
+            text = (shell / 'src/shell_navigation.cpp').read_text()
+            inject = text[text.index('std::expected<void, std::string> CircularShell::inject_synthetic_touch('):
+                          text.index('std::expected<void, std::string> CircularShell::finish_synthetic_touch(')]
+            source = work / 'test.cpp'
+            source.write_text(r'''
+#include <cassert>
+#include <expected>
+#include <memory>
+#include <string>
+#include "brookesia/gui_interface/native_pointer.hpp"
+#include "espocket/shell_gesture.hpp"
+using namespace esp_brookesia::gui;
+namespace espocket {
+struct DisplayService {
+ struct TouchPoint {int32_t x,y;};
+ static DisplayService &get_instance(){static DisplayService instance;return instance;}
+ std::expected<void,std::string> inject_touch(const std::string &,int32_t,int32_t){return {};}
+ std::expected<void,std::string> inject_touch(const std::string &,std::vector<TouchPoint>){return {};}
+};
+struct CircularShell {
+ std::shared_ptr<ShellGestureState> home_gesture_state_=std::make_shared<ShellGestureState>();
+ std::string touch_output_name_="display";ShellTouchTracker synthetic_touch_tracker_;
+ std::expected<void,std::string> handle_gesture(const ShellGestureEvent &event){
+  process_shell_gesture(*home_gesture_state_,event,{.app_visible=true});return {};
+ }
+ std::expected<void,std::string> inject_synthetic_touch(int32_t,int32_t,bool,bool);
+};
+''' + inject + r'''
+}
+int main(){
+ espocket::CircularShell shell;auto &state=*shell.home_gesture_state_;
+ NativePointerDelivery delivery;
+ auto epoch=espocket::native_pointer_access_epoch(state,true,true);
+ NativePointerFrame frame;frame.valid=true;frame.sequence=1;
+ assert(delivery.filter(frame,epoch).cancelled);
+ ++frame.sequence;assert(!delivery.filter(frame,epoch).cancelled);
+ // A new ordinary press must not revoke an already released Native mount.
+ assert(shell.inject_synthetic_touch(233,134,true,true));
+ ++frame.sequence;frame.points={{233,134,1}};
+ auto press=delivery.filter(frame,espocket::native_pointer_access_epoch(state,true,true));
+ assert(!press.cancelled && press.points.size()==1);
+}
+''')
+            binary = work / 'test'
+            subprocess.run([os.environ.get('CXX', 'clang++'), '-std=c++23', '-pthread',
+                            '-I', str(gui / 'include'), '-I', str(shell / 'include'),
+                            str(source), str(shell / 'src/shell_gesture.cpp'), '-o', str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=10)
+
+    def test_synthetic_sequence_primes_release_before_native_menu_press(self):
+        with tempfile.TemporaryDirectory(prefix='native-synthetic-sequence-') as directory:
+            work = Path(directory)
+            gui = prepare(ROOT / 'firmware/managed_components/espressif__brookesia_gui_interface',
+                          ROOT / 'firmware/patches/espressif__brookesia_gui_interface/0.8.2/manifest.json', work / 'gui')
+            source = work / 'test.cpp'
+            source.write_text(r'''
+#include <cassert>
+#include "brookesia/gui_interface/native_pointer.hpp"
+#include "espocket/touch_input_sequence.hpp"
+#include "espocket/orbit_input.hpp"
+using namespace esp_brookesia::gui;
+using namespace espocket;
+int main(){
+ TestInputQueue queue; NativePointerDelivery delivery; orbit::Input input;
+ NativePointerFrame frame;frame.valid=false;frame.sequence=0;
+ bool selected=false,cleaned=false,cleanup_cancelled=false;uint32_t sequence=0;
+ auto neutral=[&](const TouchInputStep&)->std::expected<void,std::string>{
+  frame.valid=true;frame.sequence=++sequence;frame.points.clear();return {};
+ };
+ TouchInputSequence touch(queue,[&](const TouchInputStep& step,bool)->std::expected<void,std::string>{
+  frame.valid=true;frame.sequence=++sequence;frame.points.clear();
+  if(step.pressed)frame.points={{step.x,step.y,1}};return {};
+ },[&](bool cancelled)->std::expected<void,std::string>{cleanup_cancelled=cancelled;cleaned=true;return {};},neutral);
+ assert(touch.start({{233,134,0,true},{233,134,80,false}},466,466,0));
+ // The real device has no valid hardware sample until its first interrupt.
+ // Poll the real delivery gate and menu input while the raw test sequence runs.
+ for(uint64_t now=0;now<=400;now+=10){
+  assert(touch.tick(now));
+  auto delivered=delivery.filter(frame,1);
+  std::vector<orbit::Point> points;
+  for(auto p:delivered.points)points.push_back({p.x,p.y,p.track_id});
+  auto result=input.read(delivered.valid,delivered.cancelled,delivered.sequence,points,false);
+  if(result.selection){assert(*result.selection==orbit::Kind::Moon);selected=true;}
+ }
+ assert(selected && cleaned && !cleanup_cancelled && !queue.busy());
+ bool cancelled=false;unsigned presses=0;
+ TouchInputSequence failed(queue,[&](const TouchInputStep&,bool)->std::expected<void,std::string>{
+  ++presses;return {};
+ },[&](bool value)->std::expected<void,std::string>{cancelled=value;return {};},
+ [&](const TouchInputStep&)->std::expected<void,std::string>{return std::unexpected("io");});
+ assert(failed.start({{233,134,0,true},{233,134,80,false}},466,466,0));
+ assert(!failed.tick(0) && cancelled && presses==0 && !queue.busy());
+ assert(touch.start({{233,134,0,true},{233,134,80,false}},466,466,1000));
+ assert(touch.tick(1000)); // A cancelled preparation must remove its override too.
+ assert(touch.cancel() && cleanup_cancelled && !queue.busy());
+}
+''')
+            adapter = ROOT / 'firmware/components/espocket_test_adapter'
+            binary = work / 'test'
+            subprocess.run([os.environ.get('CXX', 'clang++'), '-std=c++23',
+                            '-I', str(gui / 'include'), '-I', str(adapter / 'include'),
+                            '-I', str(ROOT / 'firmware/native_apps/solar_system/include'),
+                            str(source), str(adapter / 'src/touch_input_sequence.cpp'),
+                            str(adapter / 'src/test_input_queue.cpp'), '-o', str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=10)
+
     def test_existing_pointer_manager_publishes_assigned_cache(self):
         with tempfile.TemporaryDirectory(prefix='native-pointer-cache-') as directory:
             work = Path(directory)

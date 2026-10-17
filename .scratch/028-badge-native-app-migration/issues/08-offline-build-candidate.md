@@ -25,6 +25,8 @@
 
 2026-10-15：最终 v3 阶段候选完整构建通过，277 tests 及两个跳过项的独立补跑通过；115 份归档大小/hash、冻结输入及 147 个相关源码文件已复核。固件 12,445,008 bytes，App 分区余量 15%。候选仍关闭 Bluetooth，不能替代 04/05/07 的实现门槛；本票已完成；候选未部署且未获物理证据，真机条件由 09 持有。
 
+2026-10-17：设备发现点击遮挡、Native 准入／资源、HID 初始化栈及重力迷宫可见性缺陷；修复后的冻结候选与完整检查见[本轮记录](../../024-shell-overlay-presentation/records/2026-10-17-click-passthrough-and-native-launcher.md)。部署和真实设备证据仍由 09 持有，不改写旧候选的历史结果。
+
 ## Resolution
 
 2026-10-15：统一 firmware/Markdown 检查通过（188 tests，2 skipped；LittleFS 两项使用专用环境补跑通过），最终生产隔离候选构建成功。候选目录为 `/private/tmp/espocket-028-hardware-build-v4/candidate`；`espocket.bin` 12,745,248 bytes，App 分区余 1,934,816 bytes（约 13%），artifact 116 项。输入指纹为 `5c076fa3a6acc387e889f54b5470173948c34feddc1a6d8703bfd716030896ea`，候选 manifest SHA-256 为 `1f911c7dd43663b8fde0ec70a89d06599fe44efd8d68837cb355d6c62e63db3d`。候选明确 `deployed=false`、`physical_validation=false`；设备验收仍由 [09](09-device-acceptance.md) 持有。
