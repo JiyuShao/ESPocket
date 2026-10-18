@@ -23,6 +23,10 @@ class CardStorageSchemaTest(unittest.TestCase):
 #include "boost/json/src.hpp"
 bool available = true, fail = false;
 boost::json::object stored;
+constexpr char TAG[] = "ESPocket";
+void ESP_LOGE(const char *tag, const char *, const char *error) {
+    assert(tag == TAG && error != nullptr && *error != '\0');
+}
 namespace esp_brookesia::service {
 struct ServiceManager {
     struct Binding { bool is_valid() const { return available; } };
@@ -43,6 +47,7 @@ struct Storage {
     static std::expected<void, std::string> call_function_sync(
         FunctionId op, const std::string &ns, const boost::json::object &values, Timeout timeout) {
         assert(op == FunctionId::KVSet && ns == "espocket" && timeout.ms == 5000);
+        if (!available) return std::unexpected("storage_unavailable");
         if (fail) return std::unexpected("io_failed");
         stored = values; return {};
     }
@@ -60,7 +65,10 @@ int main() {
     assert(write_cards(raw));
     assert(stored.at("cards_v1").as_string() == raw);
     fail = true;
-    assert(!write_cards("replacement") && !read_cards());
+    const auto failed_write = write_cards("replacement");
+    const auto failed_read = read_cards();
+    assert(!failed_write && failed_write.error() == "io_failed");
+    assert(!failed_read && failed_read.error() == "io_failed");
     assert(stored.at("cards_v1").as_string() == raw);
     fail = false;
     stored["cards_v1"] = false; assert(!read_cards());

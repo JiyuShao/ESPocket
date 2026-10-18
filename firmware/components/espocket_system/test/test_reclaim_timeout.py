@@ -31,7 +31,8 @@ struct System {
     bool display_ok = true, stop_ok = true;
     int stops = 0, display_calls = 0;
     std::optional<esp_brookesia::system::core::AppInfo> app;
-    bool foreground = false;
+    bool foreground = false, assistant_audio = false;
+    bool assistant_holds_display() const { return assistant_audio; }
     auto get_active_app() const { return foreground ? app : std::nullopt; }
     std::expected<void, std::string> set_display_on(bool value) {
         ++display_calls;
@@ -78,6 +79,7 @@ int main() {
     }
     System invalid; invalid.app = AppInfo{{AppKind::Native, false, "hidden"}};
     invalid.handle_screen_timeout(); assert(invalid.stops == 0);
+    System audio; audio.assistant_audio = true; audio.handle_screen_timeout(); assert(audio.display_calls == 0);
     System missing; missing.handle_screen_timeout(); assert(missing.stops == 0);
     System no_resume; no_resume.foreground_restoration_.screen_off(std::nullopt);
     no_resume.app = AppInfo{{AppKind::Native, true, "native"}};

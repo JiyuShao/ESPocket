@@ -22,7 +22,7 @@ PATCHES = ((COMPONENT, VERSION), ('espressif__brookesia_system_core', '0.8.4'),
            ('espressif__brookesia_gui_interface', '0.8.2'))
 PATCH_SETS = {
     'baseline': PATCHES,
-    'production': PATCHES + (('espressif__brookesia_emulation_nes', '0.8.2'), ('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2'), ('espressif__esp_board_manager', '0.5.15'), ('espressif__brookesia_app_store', '0.8.2'), ('espressif__brookesia_lib_utils', '0.8.2'), ('espressif__brookesia_service_storage', '0.8.3'), ('espressif__brookesia_gui_lvgl', '0.8.5'), ('espressif__esp_lv_decoder', '0.4.3'), ('espressif__esp-boost', '0.6.0')),
+    'production': PATCHES + (('espressif__brookesia_emulation_nes', '0.8.2'), ('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2'), ('espressif__esp_board_manager', '0.5.15'), ('espressif__brookesia_app_store', '0.8.2'), ('espressif__brookesia_lib_utils', '0.8.2'), ('espressif__brookesia_service_storage', '0.8.3'), ('espressif__brookesia_gui_lvgl', '0.8.5'), ('espressif__esp_lv_decoder', '0.4.3'), ('espressif__esp-boost', '0.6.0'), ('espressif__brookesia_mcp_utils', '0.8.0')),
     'hal-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'),),
     'audio-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3')),
     'display-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2')),
@@ -31,6 +31,7 @@ PATCH_SETS = {
 PATCH_SETS['production'] += (('espressif__mcp-c-sdk', '2.0.1'),)
 PATCH_SETS['production'] += (('espressif__brookesia_agent_manager', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__brookesia_service_audio', '0.8.2'),)
+PATCH_SETS['production'] += (('espressif__brookesia_service_manager', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__esp_xiaozhi', '0.1.2'),)
 PATCH_SETS['production'] += (('espressif__esp-sr', '2.4.4'),)
 PATCH_SETS['production'] += (('lvgl__lvgl', '9.5.0'),)
@@ -324,6 +325,15 @@ def registry_lock(path):
     return entries
 
 
+def merge_locked_dependencies(locked, extra):
+    """Accept repeated pinned identities, but never silently replace a version/hash."""
+    conflicts = sorted(name for name in locked.keys() & extra.keys()
+                       if locked[name] != extra[name])
+    if conflicts:
+        raise ValueError(f'Conflicting dependency constraints: {conflicts}')
+    return {**locked, **extra}
+
+
 def pin_registry_dependencies(text, locked):
     for name, identity in locked.items():
         # Existing direct dependencies retain their visibility. New constraints only pin versions.
@@ -340,9 +350,7 @@ def verify_registry_lock(original, generated, patch_set='production', root=ROOT)
     actual = registry_lock(generated)
     if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate'):
         extra = audio_dependencies(root)
-        if set(expected) & set(extra):
-            raise ValueError('Audio dependency constraints overlap production')
-        expected.update(extra)
+        expected = merge_locked_dependencies(expected, extra)
     for component, _ in patches_for(root, patch_set):
         expected.pop(component.replace('__', '/'), None)
     if (Path(root) / 'firmware/components/espocket_settings').is_dir():
@@ -436,9 +444,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     if (source / 'components/espocket_settings').is_dir():
         constraints.pop('espressif/brookesia_app_settings', None)
     audio_extra = audio_dependencies(root) if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate') else {}
-    if set(constraints) & set(audio_extra):
-        raise ValueError('Audio dependency constraints overlap production')
-    constraints.update(audio_extra)
+    constraints = merge_locked_dependencies(constraints, audio_extra)
     text = pin_registry_dependencies(main_manifest.read_text(), constraints)
     patch_inputs = []
     for component, version, registry, manifest, locked in manifests:

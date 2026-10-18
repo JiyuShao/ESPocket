@@ -1,5 +1,6 @@
 """Production sphere renderer, motion, controlled input and bounded worker regressions."""
 import os
+import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,13 +12,17 @@ def run(code, sources=('orbit_renderer.cpp', 'orbit_textures.cpp', 'orbit_motion
     with tempfile.TemporaryDirectory(prefix='orbit-test-') as d:
         cpp, binary = Path(d)/'test.cpp', Path(d)/'test'
         cpp.write_text(code)
+        spec=importlib.util.spec_from_file_location('orbit_pack',ROOT/'tools/pack_textures.py')
+        pack=importlib.util.module_from_spec(spec);spec.loader.exec_module(pack)
+        pack.generate(ROOT.parent/'badge/upstream',ROOT.parent/'badge/upstream.lock.json',
+                      Path(d)/'orbit_texture_data.hpp',Path(d)/'textures.json')
         for name, content in (extra_files or {}).items():
             path=Path(d)/name
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(content)
         subprocess.run([os.environ.get('CXX','clang++'),'-std=c++23','-Wall','-Wextra','-Werror','-pthread',
-                        '-I',d,'-I',str(ROOT/'include'),'-I',str(ROOT/'src'),*flags,str(cpp),
-                        *(str(ROOT/'src'/s) for s in sources),'-o',str(binary)],check=True)
+                        '-I',d,'-I',str(ROOT/'test/support'),'-I',str(ROOT/'include'),'-I',str(ROOT/'src'),*flags,str(cpp),
+                        *(str(ROOT/'src'/s) for s in sources),'-lz','-o',str(binary)],check=True)
         subprocess.run([str(binary)],check=True,timeout=45)
 
 
@@ -137,7 +142,7 @@ int main(){Worker w;assert(w.pause());assert(w.resume());assert(w.start(Kind::Ea
  Renderer oracle;assert(oracle.initialize(Kind::Earth));auto image=Frame::create();std::atomic_bool no_cancel{false};assert(oracle.paint({.longitude=.75f},*image,no_cancel));assert(hash(*latest)==hash(*image));
  assert(w.pause());assert(!w.take_frame());latest.reset();second.reset();assert(w.resume());w.submit({});auto resumed=await(w);assert(hash(*resumed)==initial);resumed.reset();assert(w.stop());assert(w.stop());
  const int baseline=live;
- for(int failure=0;failure<3;++failure){fail_at=calls+failure;assert(w.start(Kind::Moon));for(int i=0;i<3000&&w.status()==Worker::Status::Starting;++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+ for(int failure=0;failure<4;++failure){fail_at=calls+failure;assert(w.start(Kind::Moon));for(int i=0;i<3000&&w.status()==Worker::Status::Starting;++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
   assert(w.status()==Worker::Status::Failed);assert(live==baseline);assert(w.pause());assert(w.resume());assert(w.stop());assert(live==baseline);
  }
  fail_at=-1;assert(w.start(Kind::Earth));w.submit({});auto fresh=await(w);assert(hash(*fresh)==initial);fresh.reset();assert(w.stop());

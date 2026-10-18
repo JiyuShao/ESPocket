@@ -85,6 +85,10 @@
     {
       "file": "007-bound-download-package-cache.patch",
       "sha256": "6a3de46e1172c315616b16a973a5e70090d06d5ee3902a319828434ca7094223"
+    },
+    {
+      "file": "008-load-index-metadata-off-owner.patch",
+      "sha256": "7a446b866891b6acbc1bf9d160d0a98e33b9fb58c69ce00bdc4867625feed45f"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
@@ -102,7 +106,7 @@
     "cmake/esp_platform.cmake": "9b166775b9650802efc292091c7120d39f660298adcef53033d2b18ba9427532",
     "cmake/pc_platform.cmake": "f39f5933e90c753a09e4d716607ee323e14a939499ab66844522e8ab0a5a9025",
     "idf_component.yml": "fed83818cdf69c6166304b640035f0fb347c4ab25a73ff9542c87b57e2d619f6",
-    "include/brookesia/app_store/app_store_app.hpp": "2931661627fd6c704f5bed2063014274c221ee5db8d3c1957586246179d6e914",
+    "include/brookesia/app_store/app_store_app.hpp": "1eca27c7575cab335edbc4802aae7184232eec278ca6ba34732d3f0e62b76e6e",
     "include/brookesia/app_store/macro_configs.h": "9b24ae5685335373c0a387be6847cd3ab100562609b51d02f2134beccf10ea68",
     "include/brookesia/app_store.hpp": "fbbb6b980b1af2e82aa2bf92977a770830d258e5aafb69774455ccc88c924059",
     "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
@@ -123,7 +127,7 @@
     "package/res/screens/app_store.json": "a1152395ee46360da151289b9d6e0408442065fbfe24565d318d6eaae657c9bc",
     "package/res/templates/app_store_item.json": "ad31bcc5dbe907d26b20b2c97963bd65634bd7d6561eec9f14e2fd89c9ff68a2",
     "package/res/templates/press_scale.json": "ff33d66f5b7d30ae98ac808f831c2dca8d7091e7d8779cc422422a21a2bf4f1a",
-    "src/app/lifecycle.ipp": "b46500a6e970dd7d2edbaae26d88c8b6247569abfe42d4de4a0cfa7b858ba599",
+    "src/app/lifecycle.ipp": "128d27f8ffbbd5f3f44ef3a56ed764584daf25dcf335d89c464035978fa910bf",
     "src/app/lifecycle_view.cpp": "d9470e92f0365fd540453df031cf963ca9439b60246d1e7759ec548504e80fe6",
     "src/app/provider.ipp": "35c0eb3e12f2e9d741aefadaee11cb056157e15befae7644f5aa603729ccd716",
     "src/app/view_mode.ipp": "2d09c81229e3311968bcb8dabc9b2300a47e40817578bf7a5531c3d73a6e4c3d",
@@ -133,12 +137,12 @@
     "src/install/download.cpp": "1799cbd52b79bc163acb793a7202e8b4c55b4bb193c62ccbd560f59fdc54e8b1",
     "src/install/download.ipp": "1f9bcf8166caa4c3b1678d14abb435e3043b443c45f46a562948713e68beea97",
     "src/network/http.cpp": "2ad718d2f2fad3029f145ed0d6097e92068d508a85924d111f0edbdc7cfe3e0d",
-    "src/network/http.ipp": "34fda890da857da8b5e0785d8c9c9bf1ebc4be5d69852f57a9a415bb404a33c9",
+    "src/network/http.ipp": "015f3b228adf1dfe1e18ac8cca8ca9fd25f7c79095e9a82b2d449c45711bf67f",
     "src/network/remote_index.cpp": "ff9d78425580db1f0279c7e41cad4fa2fa1f7bdaeeeb7cb292ce50e082c60e56",
-    "src/network/remote_index.ipp": "c49213a812aa243f01f52666ce182a666668785b1b04569a95971301f285af16",
+    "src/network/remote_index.ipp": "335f0b772d9cee87e42b33417f2777613334effb885628ce7b6df40ceb6d7411",
     "src/private/app_store_details.hpp": "482dbccd15320606f8f72ef707132080707b74f11e694c9b55fc466c808eb4ee",
-    "src/private/app_store_impl.hpp": "d62ec99aeebf1ccdbe168dcd6aa31d26dae9f01d7919acbf3e3e895db0da37a5",
-    "src/private/app_store_impl_access.hpp": "f0c1557c50b8b45b0010f9f1b83e0600a6aa5fd5b5278aee8d5527f14fa73825",
+    "src/private/app_store_impl.hpp": "5177c4d986e834f0303ff370cade293a2924a9f763605f1440c3fcd038786cde",
+    "src/private/app_store_impl_access.hpp": "de34541a3a0802024e00990774d8578453a44b91361a59630571e9760a36be12",
     "src/private/app_store_unit.hpp": "3875d3cd1afcd4f8394ee0e1ce8d897184774d961d65b11265f82116385ea888",
     "src/private/utils.hpp": "9e77344f7a2f26338f7d027facb261c5029c89de4fc96d4135121dc915c69e47",
     "src/screen/catalog.ipp": "bd8cf65d7a688b9392bc09ed810d9727a73259379fe9e4e2484565276b41a5c8",

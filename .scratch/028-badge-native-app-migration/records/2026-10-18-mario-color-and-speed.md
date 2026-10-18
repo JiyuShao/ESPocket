@@ -174,3 +174,111 @@ v35 镜像 `a98c528cc`，App 14,572,304 bytes，fingerprint `9b07068dd1d9f9b48ee
 v36 完整主机检查 376 cases（3 skipped）、隔离完整构建与 281 项最终角色配音交接文件核对通过。镜像 `634ea182b`，App 14,573,840 bytes，SHA256 `0d7595e46f0927b5026bd1dba9c36727f19491b5bf077f327ebc03705d617de6`，fingerprint `f7333c8f2907e83592957b7298f91ba79d355479285ed92578c092c4539a367b`。临时 CPU probe 已从生产 patch 清单及源码移除，运行时统计关闭；App-only Flash 摘要通过，资源／ROM／存档分区未改写。设备验收仍待执行。实际 Asio 回归额外强制使用 select reactor（禁用 host kqueue/epoll）通过。
 
 v36 设备启动到达 System started（约 19.5 秒），但原启动验收整体 FAIL：Wi-Fi 无 RX 初始化、连接和 IP，USB snapshot 连续返回 invalid_state，因而不能执行交互或测速。不能把更快的启动 marker 视为收益。无限 run_one 在 host 的单 worker select reactor 测试通过，但未覆盖设备实际 scheduler 组合；不将具体根因未经探针认定为 Asio 的哪一个等待或时钟缺陷。已撤回该生产补丁，保留失败候选和快照日志。下一候选恢复原有有界 run_one_for，只调整现有产品配置：System Core 2→10 ms、Display 1→5 ms，NES 保留 1 ms；降低后台空闲唤醒，同时保留超时后重新推进的机制。对应 host 测试改为验证有界空闲唤醒频率、任务／timer／取消／stop；设备状态、网络、App 打开和帧率必须重新验收。当前静音 On 是用户最近明确指出的状态，后续测试与收尾保持 On，撤销此前恢复 Off 的旧测试收尾假设。
+
+## 2026-10-19：恢复基线、可监听唤醒与静音路径
+
+v37 镜像 `d3484f204` 的首次写入已完成，但原刷机脚本的最终验证被过早复位中断，保留原 `flash.json` FAIL。后续独立 `verify-flash` 在同一 App 地址对完整 14,575,408 字节验证 digest matched；证据 `build/mario-bounded-wait-fix-20261018/flash-verify-recovery.log`，不覆盖失败原票据。`boot-verified-recovery/report.json` PASS，观察到 Wi-Fi 连接和 IP；Quick Settings 截图明确显示 Mute On、亮度 20%，Home 恢复正常。
+
+v37 自动基准功能路径通过，但性能门槛 FAIL：稳态约 52.1–52.9 模拟帧／秒，17.4–17.6 绘制及 Panel 完成／秒。8 轮真实 Launcher 打开和退出 Mario 全部通过，没有 `Launch rejected`、App start／stop failed；这不能关闭用户报告的偶发 Unable to open app。单次 stimulus 不允许中间 release 后再次 press，多击复现脚本的 bad_request 是测试协议失败，不作为产品失败；随后两次真实触摸的 Weather→Mario 压力未捕获拒绝，部分观察窗口不足，整次压力 FAIL，保留原记录。
+
+发现 ESP Boost 的虚拟 pipe 从 10000 起分配 fd，而实际 Asio fd_set adapter 拒绝超出 FD_SETSIZE 的描述符；原 select reactor 无法监听该唤醒源。Boost 002 使用 IDF 原生 eventfd，继续保留有界 worker wait。实际 ESP 选择头和生产实现的回归覆盖真实 host select、重建／关闭、已有注册、errno 未设置的耗尽、已有小容量注册耗尽、8 个并发首次构造及多次 interrupt/reset。锁定版 IDF 注册失败可能保留其分配，故缓存一次注册结果，避免失败重试重复泄漏；SDK 首次 OOM 的未检查分配仍为上游限制。本次没有手改 IDF 或 managed_components。
+
+v38 镜像 `c89ef54d8` 编译完成但被审查发现 eventfd 耗尽且 errno=0 时错误未抛出；未烧录。v39 镜像 `2b7fd951d` 修正该问题及单次注册失败缓存，也未烧录。v39 冻结源码的 377 个 host cases（3 skipped）通过，但整个检查因旧增量快照缺少引用文档和许可证目录而 Markdown FAIL，保留 exit=1，不将其记录为完整检查通过。下一冻结同步完整参考文档，重新执行全检查。
+
+进一步检查发现 HAL 013 尚不足以覆盖全局静音：v37 的 Mute On 截图真实有效，但每次退出 Quick Settings 后再启动 Mario，Decoder 新建 CodecPlayer 的 PA 仍被初始化为 On。8 轮启动日志均出现 PA On，没有 PA Off。Quick Settings 持有的 AudioPlayback 控制 Owner 已被释放，而 Decoder 的 DataFlow 另路没有绑定它，因此持久化静音未应用到新物理输出。不能把先前的图标 readback 当作静音声音验收。
+
+Audio 002 在 Decoder 的真实 ServiceBase dependencies 中声明 AudioPlayback，复用现有 Manager 的依赖先启动与 RAII 生命周期；控制 Owner 自身依赖 Storage，先恢复全局静音／音量，再允许 Decoder 输出。它只在实际输出活动期保留依赖，不复制控制状态，不永久启动音频。新增主机回归直接编译生产 Decoder 构造、完整 Manager bind/unbind 与 ServiceBinding：旧版在 Decoder 首输出未持有静音 Owner 时 RED，修复后 GREEN；覆盖控制依赖失败、Decoder 启动失败、重试、其他控制调用者共持有引用和多次开退。HAL 013 继续负责同一 Codec reopen 后恢复 PA 目标。v40 候选将先验证持久 Mute=true→PA Off→Decoder→NES 首输出顺序，再执行静音基准；在该门槛前暂停已知会绕过静音的旧候选 NES 测试。
+
+v40 镜像 `6dafb8c43`、App 14,577,184 bytes、SHA256 `e244989f39f89db7878a021369c64159377203ac8ea03cd0aabbb0611b8afbbd`，fingerprint `757cc34399e46d2512e608bd7ee7658b9adb515943d0564231bd79198c7ba8ed`；完整冻结检查 378 cases（3 skipped）、构建、App-only Flash 最终 digest、启动 RX=10／Wi-Fi／IP 通过。证据 `build/mario-muted-output-fix-20261019/`。首次静音试验在退出存档期间收到 `snapshot: invalid_state`，保留 FAIL；随后恢复 Home 及实际 QS Mute On 读回通过，将退出观察窗从 3 秒延长至 8 秒重试。有效试验 `quiet-first-output-f1b65482-5206-4dc4-9031-39f77468f110/report.json` 完整 PASS：持久 Mute=true 在 Decoder/NES 音频启动之前加载，此后功放事件全部 Off；Start、跳跃、加速、QS、恢复、退出通过。这证明设备控制链顺序，不等同于声学测量或物理操控验收。
+
+v40 正式基准 `benchmark-a0bffaa7-b55b-4f32-8c91-3e5535f03446/report.json` 功能路径通过、性能 FAIL：稳态 49.58–52.53 模拟帧／秒、16.59–17.51 绘制及 Panel 回调完成／秒；音频约 30–35 个 NES 帧分块／秒，32 帧队列持续积压与丢弃，恢复后最长 feed 约一秒。不得据此标记 Mario 可玩、声音节奏正常或性能票关闭。当前 USB 截图实现只监听 LVGL refresh，NES 为独立 Display producer，因此 GUI 截图和布局概念图都不能作为游戏实际像素、OLED 色彩或最终圆屏布局验收；未再次读取运行中的 PSRAM producer buffer。
+
+在 v40 已确认 native eventfd 实际链接后，v41 只比较 idle `run_one_for` 改为 `run_one`，保留每次执行一个 handler 后的一毫秒公平窗口。四项主机回归已通过：真实 Asio idle 阻塞和 post／timer／cancel／stop、worker 公平、ESP 选择头与生产 eventfd 实现的真实 select 唤醒；独立候选正在构建。它不包含本轮并行 System Assistant 和最新 Mario GUI 布局，不代表最终联合固件。若设备启动／网络／交互或性能有回归，将撤回该单变量，不以 host 通过替代设备证据。
+
+v41 镜像 `1864f97c2`、App 14,575,584 bytes、SHA256 `78f179d0a166c28d980b16828d37cba386921d80f697b2161710ba0b76111201`，fingerprint `af995be36fa31d53a44b0ae1a2bc083cdfc638a0b947b6df7d2b4b7dac97e61f`；完整冻结检查 378 cases（3 skipped）、隔离构建、App-only Flash 最终 digest、启动 RX=10／Wi-Fi／IP 与 QS Mute On 真实读回通过。`build/mario-blocking-wake-20261019/benchmark-4d2e2d5d-4ec4-48fa-8bca-64ffc049ed4a/report.json` 功能通过、性能仍 FAIL：52.61–53.53 模拟帧／秒，17.40–17.78 绘制／秒，17.41–17.78 Panel 完成／秒；Native 256×224、自动 frame_skip=2，avg_draw 23–24 ms，max_emulate 21–26 ms、max_convert 13–17 ms。音频提升至约 45–47 个源帧块／秒，但 depth=31–32 和累计 drop 仍增长，不能认定节奏／听感已修。
+
+v41 新增退出时延观测，不把前述延长观察窗视为产品修复。正常退出首个 Home 快照约 616–734 ms，两次稳定 Home 约 948–1055 ms；一轮重开／退出成功后，快速 footer 导航因实际页尚未完成变更而误进 Calculator，原整轮 FAIL 和无拒绝日志保留。修正为实际页脚像素核对后，`exit-reopen-71b8e45d-17eb-4fe7-a79d-c6de76e4eb1b/report.json` 的启动取消→Home→验证 Launcher 页→重开共三轮 PASS：取消请求到首 Home 43–80 ms，两次稳定 373–426 ms；正常重开后退出首 Home 595–731 ms，两次稳定 921–1076 ms。未看到 Launch rejected 或 App start／stop failed；页脚核对自身有耗时，不能声称覆盖零等待双击或关闭用户偶发 Unable to open app。
+
+根据真实 PCM 链路，NES 每个约 532-byte 源帧块在 `write_borrowed` 后等待 Decoder 完成真实 HAL feed 再释放。v42 只对已在队列中的最多四帧合包，不等待凑满，不改采样率、硬件时钟、自动跳帧或画面大小。独立 feed buffer 保留到 release；原 `audio_chunks` 继续表示源帧数，另记录实际 `audio_bytes` 与 `audio_writes`，队列满丢弃也按源帧计数；同时不再将 Written 误记为失败。实际 Runtime feed 函数主机回归已 RED/GREEN，覆盖 partial、四帧上限、环形跨尾、PCM 字节顺序、迟到 release、借用期间继续入队及失败清理；第一次替身未区分第几次 write 的等待失败保留，修正替身后通过。v42 构建／全检查与设备性能仍待完成。
+
+
+## 2026-10-19：回调真实退役与联合候选准备
+
+本节后续候选路径中的 `20261020` 沿用历史标识，不能用作实际测试日期；当前操作时间以日志 UTC／Asia/Shanghai 为准。
+
+v42 镜像 `812ac43cf`、App 14,575,840 bytes、SHA256 `1d34f9c822aa0a5b7df1c1134ef83af9d5baa75bdaba93509987cdbf08cdf252`、fingerprint `51c086120739c01f99265e097931b9834e599eb739f530df362470200c894174` 已构建且冻结检查通过（237 个跨模块测试，另含各组件测试；不能仅把该末尾数当完整总数），未烧录。复核发现 007 独立缓冲仍受原 stop 清理竞态影响：TaskScheduler cancel/wait 的 handle 已完成不代表真实 callback 已退出，旧 stop 可释放 Decoder/HAL 尚在借用的 PCM。此前“失败清理”回归不覆盖该并发路径，不能据此宣称生命周期安全。
+
+008 在实际 flush/stop 周围串行等待真实 PCM release。009 进一步以私有 epoch claim 覆盖完整 scheduled frame/audio callback，包括 deadline/perf 更新；每实例控制事务在 stop/load/pause 时退役并等待活跃 callback，禁止旧 callback 在新运行中推进模拟或发布 Error。同步 callback 内的公开生命周期请求明确拒绝，由外部 Owner 重新调度；不修改 Scheduler 的全局取消语义。Runtime 全帧锁保护原始 vidbuf／palette/maps 到转换完成，Display 借用超时后只诊断并继续等真实 release，绝不因超时释放硬件仍借用的帧。HAL 永不返还时 stop 仍待完成，这不是已退出。
+
+`build/mario-audio-batch-20261019/nes-lifecycle-host-final.log` 共 19 tests PASS；包括真实 Runtime PCM ASan、完整生产 frame task／调度 lambda／控制事务的 ASan 竞态、原版 buffer conversion 与晚到 Panel release 两条 heap-use-after-free RED、patched GREEN，以及输出字节序／CPU／调度原有回归。独立 reviewer 以模块形式执行新增 callback/video 3 tests PASS。设备仍为 v41；联合 AI／音频 reservation／Card／最新布局候选尚待编译与设备验收，当前性能 FAIL 维持，未关闭颜色、声音或可玩性问题。
+
+
+首个完整 root 冻结 stage（v43）暴露构建工具对相同 version/hash 的重复 supplemental dependency 也拒绝，已改为仅允许完全相同身份幂等合并，冲突仍拒绝。v44 首次配置失败保留：root ignored sdkconfig 关闭 HAL system/display/WiFi 等必要能力；改用已验证 v42 candidate 配置的明确输入，不修改 root 配置。v45 reconfigure 成功，但严格 Registry gate 拒绝 root lock 原本未包含的 `esp_codec_dev`。已将既有 v42 使用的精确 `1.5.11`／`df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348` 加入受维护 supplemental lock，未允许自动升级或绕过核验。以上失败均在烧录前发生，设备仍保留 v41。长流文件系统只读备份发生串口失流，尚未产生可用当前备份前不写资源分区，也不以旧备份覆盖用户数据。
+
+v46 新冻结通过配置及精确 registry gate；真实 Xtensa 编译因 `CardStoreState::Request` 未显式初始化 `result` 触发 `-Werror=missing-field-initializers`，未烧录。最小修复保持原 Running／空错误默认值，真实 Card storage host 回归通过。v47 fingerprint `6eb6617423bdab1980d62157ec9f90c8536321a3c96d4c69b39c14bfa4fce8fa` 包含该修复；继续编译后暴露三个此前受组件依赖阻挡的 AI TU：`assistant_acceptance.cpp` 的 misleading indentation、`assistant_runtime.cpp` 和 `system_assistant_capabilities.cpp` 的省略 aggregate 成员初始化。完整 `ninja -k0` 汇总仍为这三个目标、41 条严格警告错误，证据 `build/assistant-mario-unified-v47-20261020/compile-failures.json`；保留原冻结输入，不关闭 Werror，亦未烧录。host 全检查通过不替代真实目标编译。
+
+当前资源分区备份已完成：官方 stub 显式 32 MiB、单窗口、每次 4 KiB、每次 stock MD5 验证，共 4,512 次读取、18,481,152 bytes，SHA256 `686b3f1e58a980e51dc3ba692231394d7fd021590e4b1f2cdc289b78a47b309d`。另核对跨 16 MiB 地址不别名并成功挂载 LittleFS，完整 inventory 为 241 个文件，才标记可部署。此前 ROM 原生读取虽然传输 MD5 一致，却发生 24-bit 地址回绕、LittleFS 损坏，原备份与独立 sidecar 均标 FAIL／不可部署；不得误用。v47 同源 staging 工具更新 Chat 0.1.7 的 32 成员与 Calculator 的 10 成员，保存无关文件、ROM、存档及私有数据，仅失效两 App 的旧验证记录；新资源镜像 SHA256 `58534572719d96c50ebeaea85e1ccb8accddfc50b6fe08aee731f8b539662f6f`，尚未写入设备。设备仍为 v41，联合 AI、BLE、Mario 与最终普通候选验收继续待执行。
+
+
+v48 fingerprint `73a205eb6032d66c2ba4f0716b60313e2f6b8cd18661905e3202e456f1e1d6c7` 已包含最小 AI 初始化修复及完整法律材料；三个失败 TU 保持原 Xtensa Werror 定向编译通过，全 ninja 完成链接，但 App 大小检查 FAIL：二进制 `0xe30d60`（14,880,096 bytes），factory 上限 `0xe00000`（14,680,064 bytes），超出 200,032 bytes。保留原 ELF／map／bin 与 build.log，未创建可部署 PASS 候选、未烧录。设备仍为 v41，不更改分区或覆盖用户数据。该阶段全仓检查 400 cases／3 skipped 通过，不替代尺寸门禁。
+
+实际 linked map 显示 Orbit 四张 NASA 纹理占 1,048,576 bytes；对锁定原 RGB565 字节无损 zlib 压缩为 412,545 bytes，理论减少 636,031 bytes。选择 App 私有无损压缩，不改全局 O2／O3、画面尺寸、贴图或配音内容。生成器直接读取并核对既有锁定上游原件，删除 App 内重复 raw 副本；记录四图源、原始像素及压缩摘要。Renderer 本来就有选中贴图的 256 KiB PSRAM 数组，初始化时直接解压至该数组；ROM tinfl 状态临时分配于 PSRAM 堆，避免超过 6 KiB worker 栈，成功或失败均释放。仅接受完整有效 zlib 流、精确消费输入及输出 262,144 bytes；损坏或 OOM 沿原初始化失败路径清理，不显示半成品。
+
+Orbit 独立 review 无阻断发现；`build/assistant-mario-unified-v48-20261020/orbit-host-final.log` 共 10 tests PASS（19.676s），包含既有锁定原图逐像素渲染对照、真实 Worker 第四处分配失败清理、新增 ASan／UBSan 的生产 ESP 分支调用参数／状态／长度／损坏／OOM／释放回归，以及四图确定性生成与锁定源漂移拒绝。host 的 ROM 低层边界明确以 zlib 替身提供，不证明 ESP32-S3 ROM 实现；下一候选四图实际打开和首帧仍须设备验收，实际节省也以真实 link 后尺寸为准。当前记录时间 UTC 2026-10-18 18:xx（本地 2026-10-19 02:xx）。
+
+## 2026-10-19：联合 v49 尺寸通过与真实静音阻断
+
+v49 fingerprint `6ab88c31d14c396247f17bb8b1c2f0cceaa16ef41afd67be6b19ad368d1288e0`、镜像 `278c8b62e`、App 14,244,256 bytes、SHA256 `7f7a745aa56654e8d73b0a5a16497e59dfbdd05ba162462e552fb52eab1146d7`，factory 余 435,808 bytes。Orbit 无损压缩实际减少 635,840 bytes；全部真实 Xtensa TU、配置／registry／资源／输入核对、archive 和 identify 通过。root 对应全仓检查 402 cases／3 既有 skipped 通过。App 与保留 241 个原文件的同源 LittleFS 已由官方 stub 显式 32 MiB 写入，各分区最终摘要均通过；未改写 NVS、models、bootloader 或分区表。fresh boot 观察到 RX=10、Wi-Fi 连接及 IP、正确镜像身份和启动标记；启动初期一次触摸 `ESP_ERR_INVALID_RESPONSE` 仍记入报告，不据合成输入认定物理触摸正常。
+
+真实静音联合验收 `build/assistant-mario-unified-v49-20261020/all-apps-adf88966-7d2a-4d6c-8532-d8feb181caaa/report.json` FAIL，未进入 App 回归或 Mario 测速。初始截图明确为 Mute On／20%。固定 Owner suite step 0–10 通过，step 11 在结果提示关闭与 confirmation 重试冷却间隙误报 `confirmation_unavailable`；恢复 step 27 后 step 28 同类失败。原 FAIL 与后续只读恢复日志完整保留，不能把失败后的 Home 当 Owner 已排空或亮度 20% 的证明。另全程 PA 日志出现 On：AudioPlayback 每次 RAII 绑定的新 codec 在持久化 Mute=true 加载前先构造 PA On、open 又恢复 On，约 180–717 ms 后才 Off，均在 Service ready／任何 PCM 之前。未观察到播放 PCM 不证明不存在物理瞬变或爆音。
+
+最小真实 codec constructor／setup host 回归先 RED（0.780s），直接捕获持久化装载前的 PA enable；HAL 014 将初始 PA 改为关闭。Audio 004 在真实 AudioPlayback on_start 的自动加载条件之外再次显式应用最终持久化或默认控制；Storage 不可用、缺 key、key／namespace 提前返回、自动加载关闭仍保持正常未静音播放，最终应用失败则关闭并释放两个 HAL handles。真实 Service startup／load／apply／stop 回归先 RED（1.099s）后 GREEN；连同既有 codec reopen 与 Decoder 依赖生命周期共 4 tests PASS（3.523s），独立 review 与新完整候选／设备复验待完成。未通过静音全套、16 App 回归、Orbit 四图实际 ROM 或 Mario 固定 50／18／18 性能门槛前，禁止最终普通候选部署及合并 main。Chat 可能自动启动全局麦克风／云 Session，保留 Launcher 索引但整个静音回归明确跳过，不能声称 17 App 全部静音通过。
+
+
+## 2026-10-19：v50 静音顺序通过，输入阻塞仍失败
+
+v50 fingerprint `1c8bd26aa0bd14ba631343c17c3996d81ef4fda383778f65278b6fcaa144cdb4`、镜像 `3482ee806`、App 14,244,640 bytes、SHA256 `d1bec5a67dedb30d68e83451c37e06f6b4d8fd4f2e9037cddbb19d4f7c653345`，factory 余 435,424 bytes。包含 HAL 014／Audio 004 与 confirmation 重试冷却修复；真实 Xtensa 编译、所有配置／registry／输入／尺寸／archive 核对通过。完整 root 检查 404 cases／3 既有 skipped 通过。136 个生成资源成员逐字节摘要与 v49 相同，故仅烧录 App；官方 esptool 最终 MD5 通过，未重写 LittleFS／NVS／models／bootloader／partition。fresh MCU reset 后 RX=10、Wi-Fi／IP 与镜像身份通过；启动初期仍有一次触摸 `ESP_ERR_INVALID_RESPONSE`，并非物理断电或实体触摸验收。
+
+`build/assistant-mario-unified-v50-20261020/all-apps-3d01be55-0168-44f3-bf27-53bdc9748959/report.json` 整轮 FAIL。固定 Owner suite step 0–23 通过；request 17 的 Cards confirmation 附近，102837 ms 的 Test synthetic tick 和 104665 ms 的 System synthetic tick 分别 timeout，USB snapshot 返回 invalid_state，客户端立即保留失败。后续只读 `after-fixture-failure-tail.log` 观察到 step 24 cards.set 最终通过，108704 ms 打开 request 18，112295 ms 再次 tick timeout，之后 step 25 display.sleep 通过。未看到完整 terminal，不能把 Home／熄屏当 Owner 已排空；未并发写设置强行恢复。16 App、Orbit 四图实际 ROM 及 Mario 性能尚未开始，不能准备最终 fixture-off 候选。
+
+从初始 Quick Settings 静音确认后至失败尾窗，本轮捕获 10 次 PA 事件全部为 Off，零 On，证明该真实路径先保持关闭再应用持久化 Mute 的顺序改善；未测 codec 内部 GPIO 瞬变或声学，不能认定电气绝无爆音。亮度日志 36／40 分别对应用户 20%／25% 经现有 MIN20/MAX100 映射后的 HAL 值；初始截图为用户 20%，不能把 HAL 原始 36 误认作 UI 百分比泄露。
+
+下一轮只增加有限 fixture-only GUI 等待／持锁／touch 阶段探针，并独立修复 Core start 与 USB worker tick 对 TouchInputSequence 的真实并发访问；不提高输入 deadline、不跳过 Cards，也不以原 suite 最终推进替代整轮成功。诊断探针须在最终候选前移除，静音全套与既定 Mario 50／18／18 门槛继续保留。
+
+
+## 2026-10-19：v51 输入竞争修复及 GUI 长等待诊断
+
+v51-On fingerprint `4e6dd771095d63ec2fe025b11d55f674e6820af71cb0b2d7fba61463322a71c7`、镜像 `2dc451b71`、App 14,253,392 bytes、SHA256 `26297f83d26550d7ff1622153ca4a06aa4086f497547904c4593bf1bbb977598`，factory 余 426,672 bytes。包含 Core admission／USB worker 对 TouchInputSequence 的真实并发修复及有限 fixture-only GUI／input 探针；原 admission deadline 未改变。完整 Xtensa、配置／registry／输入／尺寸／archive 门禁通过；136 生成资源成员仍与 v50 逐字节一致，仅 App 写入且官方最终 MD5 通过。fresh MCU reset 后镜像、RX=10、Wi-Fi／IP 通过，启动仍记录一次触摸读取错误。全仓检查首次失败仅为两个旧 host harness 缺少新 epoch 字段；最小同步替身后两项定向 PASS、独立 diff review 确认未改断言，生产冻结输入与 bin 未改变。原完整检查 FAIL 与测试差异 receipt 保留；第二次完整检查 406 cases／3 既有 skipped 通过，完整日志 SHA256 `8074fad22f1ff0cf856bcad3443db217e6ff67ee3d99994fdf53a308fef0c627`，不改变本轮设备 FAIL。
+
+真实固定静音验收 `build/assistant-mario-unified-v51-on-20261020/all-apps-55b54ddd-5527-4cf0-b004-c21cf3f0f5f4/report.json` 仍 FAIL，16 App／Orbit／Mario 尚未开始。step 0–23 通过；94123 ms 明确选择 Tiger，96485 ms request 17 打开，98307／100143 ms 两次 Test synthetic tick timeout。103997 ms 的 step 24 cards.set 最终通过不覆盖原失败。15 秒 failure tail 完全被动采集，明确 terminal 未观察到时不发 Home、release 或设置写操作，避免与正在恢复的 Owner 并发。单独后续只读日志继续保留，不计作新验收。
+
+有效慢边界：111633 ms 的 set_display_on 等待 LVGL 锁 1,590,338 μs、持锁 117 μs；113442 ms 的 message_dialog_acceptance_target 等待 1,767,963 μs、持锁 128 μs。这证明确认路径存在秒级 GUI 锁等待，不能只以 tick 竞争修复宣称根因消除。早期一个 prepare 耗时 361,507 μs；两个 timeout 之前未观察到对应慢 sink／prepare 日志，不能未经证据归因到它们。后续以同一实际静音 suite 验证渲染修复，不放宽时限、不跳 Cards、不降低 Mario 50／18／18 门槛。最终候选前移除全部临时探针。
+
+
+## 2026-10-19：v52 缓存对照改善与剩余 timeout
+
+v52-On fingerprint `16a1e10348941410730e94764dafb7d03cd3be6711827e3da188fbb0640862c2`、镜像 `9c0bf8c52`、App 14,253,664 bytes、SHA256 `a5f31c197567c1218e0501ce819ded104366dc4e1741490c2dfc5c7249f47f4d`，factory 余 426,400 bytes。正式 compact image cache／真实 decoder 生命周期补丁与 21 路径 READY 清单核对通过，独立 stage 审查验证 2,506 root／source 输入、19,686 mtime 同字节双边身份、111 patch hash、完整 production upstream inventory、80 实际 managed 组件及 265 法律文件；资源、依赖和许可证身份与 v51 无变化。完整 Xtensa、构建门禁、136 资源逐字节对照及归档通过；全仓检查 407 cases／3 既有 skipped 通过，日志 SHA256 `223535cad0400a5861925ef65d80c563b9c754a931fef320060aa353981653fe`。仅 App 烧录、stock 最终 MD5、fresh MCU reset 的镜像／RX=10／Wi-Fi／IP 通过；启动仍有一次触摸读取错误。
+
+原相同静音 suite `build/assistant-mario-unified-v52-on-20261020/all-apps-26bff575-59c3-4918-b181-7d68b2fe1e42/report.json` 仍 FAIL，未提高 deadline。95286 ms 选择 Tiger 后，request 17 的 acceptance_target 锁等待为 411,643／134,761 μs；Card step 24 于 98214 ms 通过，display sleep／wake 及亮度／音量恢复也推进，较 v51 的 1.6–1.77 秒等待有实际改善。request 23 于 109239 ms 打开，110253 ms 仍出现一次 Test synthetic tick timeout；111333 ms 表盘恢复成功，114409 ms 有限 suite 的 terminal PASS 位于被动失败尾窗内，不能覆盖原超时或将整轮改为通过。捕获 14 次 PA 事件均 Off、零 On，resource／launch classifier 均为空，不替代整轮成功。
+
+未开始同 boot 独立 16 App／Orbit／Mario 诊断：只读协议缺少 Assistant End／history worker 的排空事实。finite terminal 只是同步 dispatch end，真正 pause／Agent Stop／history save 在 worker 后续执行；现有 Shell snapshot 不包含其队列或执行状态。Card 的 Succeeded 可证明该持久化工作完成、Watch Face 的 Succeeded 可证明本次选中状态，均不能代替 Assistant worker 排空。日志在 terminal 后 114695 ms 仍有 AgentManager GetGeneralState wait timeout；未以 Home、等待时长或无后续日志猜测完成，不发送并发清理写。GUI 剩余 timeout 与 End／history 可观测性继续独立修复，最终 ordinary 候选和 main 仍禁止。
+
+## 2026-10-19：v52 独立静音诊断与 Settings 暂停投影
+
+原联合 suite 的 FAIL 保留，未把被动尾窗 terminal PASS 当完整成功。经调度方明确授权，重新 MCU reset 后开展独立 App／游戏诊断，主动跳过 Chat 和 Assistant，不能替代同 boot 的 Owner suite→真实 End／history 排空→所有 App 统一验收。
+
+第一轮独立 App 诊断 `build/assistant-mario-unified-v52-on-20261020/fresh-boot-app-diagnostic-a4e773cb-7b16-48c4-8603-b8d1c48b2cf0/report.json`：Native Hello、Runtime Hello 打开／QS／恢复／Home 通过；Settings 打开及连续 root 快照通过，但 133802 ms 下拉 QS 后，134321 ms 报 `Settings Page adapter unavailable: not_started`，快照持续 `invalid_state`。追加 10 秒被动尾窗和两次只读采样仍失败，hello 身份有效，不能视为短暂页面切换。6 次 PA 事件全部 Off，未观察资源或 launch 拒绝。
+
+实际 Core 在 pause 期间保留 Running Instance／AppContext／GUI 文档；Settings App 原 `on_pause` 只停刷新 timer，adapter 却将 `context_` 置空，错误撤销了可读投影。最小修复已独立 review 后正式落到 Settings adapter 头／实现与真实生产 host harness：pause 继续从 live Screen Flow 读取事实，未知／缺失 flow 仍报错；独立 `paused_` 只撤销执行权限，暂停期间禁止 open_page／request_back／edge，resume 成功才恢复，失败保持撤销，stop／uninstall／失败 start 清除旧 context。没有复制页面栈、硬编码 Root 或修改 Core。真实旧源码在暂停投影断言 RED；候选和正式主树均 ASan／UBSan GREEN，正式主树 3 tests／1 既有 skip，1.278s。`build/settings-paused-projection-20261019/landed-receipt.json` 保存准确主树三路径 SHA 和 root-host.log SHA `d470927700229fba043d2bb0cdfc00553b6b710bad3c915e8bb8b033429bae83`；原 tmp READY／RED 证据未改。设备 v52 不含此修复，真机仍待下一候选。
+
+第二轮独立诊断 `build/assistant-mario-unified-v52-on-20261020/fresh-boot-games-diagnostic-4a17bf24-9007-4f4d-b671-6b8adbb0c3ae/report.json` 优先运行 Mario、Orbit；Settings 明确跳过已知原 FAIL，Chat 为静音跳过。Mario 打开／实际 Start 按钮／合成 Jump 和 Run／QS／恢复／Home／重开／再 Start／QS／恢复／Home 功能通过；稳态 emulated/s 为 49.35、52.12、54.40、49.60，producer draw/s 与实际 HAL completion/s 均为 16.38、17.37、18.20、16.40，未达到原固定 50／18／18 门槛，性能仍 FAIL。没有降低门槛或改帧跳策略。截图不含独立 NES pixels，不能据此宣称游戏颜色、最终布局、实际手感或声学已验。
+
+本轮稳态 whole draw step 平均 22–26 ms、所有 frame step 平均 11–13 ms，max emulate 26–34 ms、max convert 14–16 ms、max present 4–9 ms。稳态 backpressure 为 0、present_error 为 0，累计 present_drop 保持 5，producer 与实际完成增量一致；证据不支持把持续慢速简单归咎于 Panel 队列丢帧。`avg_draw` 已包含模拟／转色／提交，三个 max 不能相加，也没有各阶段平均或 CPU 分配数据，不能给出精确系统／App 耗时占比。fixture-only 阶段均值和 outside-step wall 探针仅在 tmp 准备、交独立 review，尚未落源；wall gap 包含有意 pacing／抢占，不能叫作系统 CPU 开销。
+
+Orbit Moon／Earth／Sun／Jupiter 四次真实 ROM 解压首帧均实际截图、逐张查看为完整正确球体纹理，内部非黑像素分别 32400／32350／32400／32400，四次 Edge Back、QS／恢复／Home 通过。这补齐实际 ESP32-S3 ROM 解压的先前待验边界。随后 Native Hello、Runtime Hello 通过，Store 在首次打开后的快照 `invalid_state` 导致原 attempt FAIL，后续 App 尚未运行。本轮 12 次 PA 事件全 Off，resource／launch classifier 均为空；finally 成功静音 On／用户亮度 20%／Home，final 快照无 foreground App。此独立诊断的局部通过不能覆盖原联合 FAIL、Settings 原 FAIL 或 Mario 性能 FAIL。
+
+Store 与 Settings 不是同一已确认缺陷：338396 ms 打开 Store；339079 ms cached-index Owner callback 开始；340672–341201 ms 连续加载九份 metadata cache，第一个 snapshot 返回 `invalid_state`；随后快照均为真实 `store.root`，清理成功。源码中 Store 的 `on_start` 已快速返回，Owner completion 的 cached-index parse 却逐项同步读取 metadata；System 的 USB snapshot reader 固定 2 秒等待 Owner，协议将所有 reader 错误折叠为 `invalid_state`。时间与同步阻塞符合 Owner timeout 假设，但当前日志未保留具体 reader 错误，不能冒充已测得精确根因。证据交独立 reviewer，未缓存 Root、吞掉 invalid_state、延长 deadline 或调整生产启动契约。
+
+同一 v52 boot、上一失败 attempt 已恢复 Home 且未打开 Chat／Assistant 后，单独执行剩余 10 App 的明确限定诊断：`build/assistant-mario-unified-v52-on-20261020/remaining-apps-diagnostic-6f46cf3b-58e6-4b75-bec6-7b90d0400d11/report.json` 为 `PASS_SCOPED`。BLE Remote、Brick Breaker、Bubble Wrap、Calculator、Gravity Maze、Music（未主动播放）、NES 菜单、Pinball、Water、Weather 均打开／QS／恢复／Home 与 GUI 截图通过。Weather 为已允许的 developer package，投影明确 `navigationAvailable=false`，没有伪造其页面 ID。38 次 PA 事件全部 Off、资源与 launch classifier 为空；cleanup 截图已查看为 Mute On／20%，最终 seq 1110 为 watch_face、无 foreground App、inputBusy=false。脚本保留原 Launcher 索引、原 deadline、原失败链接；10 App 的局部成功不改变 Settings／Store／Mario 性能和原统一 suite 的 FAIL。设备串口已释放，无需重复 v52 本轮通过项。
+
+阶段探针后经独立 Agent review 正式落为 NES patch 010、manifest 和 maintained host test。独立真实 001–009 prepare 再 apply 010 的三源身份精确一致；聚合／window reset 和 fixture Off host 回归均 ASan／UBSan 通过，正式主树 2 tests，1.127s；独立对实际三源预处理确认 undefined／Off 时新增类型、字段、采样和日志全部消失。`build/nes-phase-probe-20261019/landed-receipt.json` 记录三路径摘要；未改 scheduler、frame skip、任何 deadline／性能门槛、音频模式或布局。仅 fixture On 按既有 5 秒 perf 窗口增加一条有界均值日志，有观测开销；不能把 On／Off 帧率差直接当优化收益。完整 Xtensa TU 和真机阶段数据仍待下一统一候选。

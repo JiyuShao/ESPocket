@@ -79,7 +79,7 @@ class ProductThemeTest(unittest.TestCase):
         shell = json.loads((ROOT / 'firmware/components/shell_circular/resources/gui.json').read_text())
         quick = next(asset for asset in shell['assets'] if asset['id'] == 'quick_settings')
         controls = [child for child in quick['children'] if child['type'] == 'button']
-        self.assertEqual({child["id"] for child in controls}, {"wifi_action", "mute_action", "settings"})
+        self.assertEqual({child["id"] for child in controls}, {"wifi_action", "mute_action", "assistant", "settings"})
         for child in controls:
             rect = child['placement']
             x, y, w, h = (int(rect[key][:-2]) for key in ('x', 'y', 'width', 'height'))

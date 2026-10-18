@@ -32,7 +32,8 @@ std::optional<int> pending_card_=77;
 ForegroundRestorationProjection foreground_restoration_{ShellSurface::WatchFace};
 bool quick_settings_cover_=true;bool navigation_closed=false,card_paused=false;int shell_id_=1;
 std::vector<int> stopped;
-void stop_runtime_navigation(){navigation_closed=true;}void pause_card(){card_paused=true;}
+void stop_assistant(){}
+ void stop_runtime_navigation(){navigation_closed=true;}void pause_card(){card_paused=true;}
 auto list_apps(){using namespace esp_brookesia::system::core;return std::vector<AppInfo>{{1,AppState::Running,{"shell"}},{2,AppState::Running,{"native"}},{3,AppState::Paused,{"background"}},{4,AppState::Running,{"runtime"}},{5,AppState::Installed,{"installed"}},{6,AppState::Stopped,{"stopped"}},{7,AppState::Error,{"failed"}}};}
 std::expected<void,std::string> stop_app(int id){assert(stopping_ && navigation_closed && card_paused && test_adapter_->closed && power_key_monitor_->closed && test_snapshots_->closed && card_actions_->closed && test_touch_input_->closed && test_power_input_->closed);assert(*foreground_token_==0);stopped.push_back(id);if(id==3)return std::unexpected("business failed");return {};}
 void on_stop();

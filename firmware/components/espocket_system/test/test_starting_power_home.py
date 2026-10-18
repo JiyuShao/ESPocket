@@ -11,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[4]
 class StartingPowerHomeTest(unittest.TestCase):
     def test_home_cannot_leave_previous_foreground_or_revive_start(self):
         text=(ROOT/'firmware/components/espocket_system/src/system_power.cpp').read_text()
-        actual=text[text.index('void System::handle_power_short_press()'):]
+        actual=text[text.index('std::expected<void,std::string> System::request_home()'):]
         actual=actual[:actual.rindex('} // namespace espocket')]
         harness=r'''
 #include <algorithm>
@@ -35,6 +35,8 @@ struct Shell {int hidden=0;bool watch=false,selecting=false;bool confirm_watch_f
 struct System {
  std::atomic_bool stopping_=false,display_on_=true;std::shared_ptr<Shell> shell_=std::make_shared<Shell>();
  int shell_id_=1,homes=0,display_calls=0;
+ std::atomic<uint64_t> token{0};std::atomic<uint64_t>* foreground_token_=&token;
+ std::optional<int> pending_assistant_settings_page_;
  ForegroundRestorationProjection foreground_restoration_{ShellSurface::WatchFace};
  std::optional<RunningInstanceIdentity> current_foreground_instance(){return std::nullopt;}
  std::vector<App> apps{{2,{},AppState::Starting}};std::optional<App> active;
@@ -43,6 +45,7 @@ struct System {
  std::expected<void,std::string> stop_app(int id){stops.push_back(id);if(id==2)apps[0].state=AppState::Stopping;else active.reset();return {};}
  std::expected<void,std::string> set_display_on(bool value){++display_calls;display_on_=value;return {};}
  void show_watch_face(){++homes;shell_->watch=true;}
+ std::expected<void,std::string> request_home();
  void handle_power_short_press();
 };
 ''' + actual + r'''

@@ -16,6 +16,31 @@ SPEC.loader.exec_module(BUILDER)
 
 
 class PatchedFirmwareStageTest(unittest.TestCase):
+    def test_repeated_dependency_identity_is_idempotent_and_conflicts_fail(self):
+        locked = {'espressif/audio': {'version': '1.0', 'component_hash': 'a'}}
+        self.assertEqual(BUILDER.merge_locked_dependencies(locked, locked), locked)
+        for different in ({'version': '2.0', 'component_hash': 'a'},
+                          {'version': '1.0', 'component_hash': 'b'}):
+            with self.assertRaisesRegex(ValueError, 'Conflicting dependency'):
+                BUILDER.merge_locked_dependencies(locked, {'espressif/audio': different})
+        self.assertEqual(locked['espressif/audio']['component_hash'], 'a')
+
+    def test_generated_lock_accepts_same_identity_in_original_and_extra(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            original = root / 'original.lock'
+            generated = root / 'generated.lock'
+            original.write_text('dependencies:\n  espressif/audio:\n    version: 1.0\n    component_hash: a\n')
+            generated.write_bytes(original.read_bytes())
+            with patch.object(BUILDER, 'audio_dependencies', return_value={
+                    'espressif/audio': {'version': '1.0', 'component_hash': 'a'}}), \
+                    patch.object(BUILDER, 'patches_for', return_value=[]):
+                BUILDER.verify_registry_lock(original, generated, root=root)
+                generated.write_text(generated.read_text().replace('component_hash: a', 'component_hash: b'))
+                with self.assertRaisesRegex(ValueError, 'dependency drift'):
+                    BUILDER.verify_registry_lock(original, generated, root=root)
+
+
     def test_hid_configuration_requires_real_secure_persistent_peripheral(self):
         configured = BUILDER.configure_hid('# CONFIG_BT_ENABLED is not set\n')
         self.assertEqual(BUILDER.configure_hid(configured), configured)
@@ -105,9 +130,11 @@ class PatchedFirmwareStageTest(unittest.TestCase):
                          ('espressif__brookesia_gui_lvgl', '0.8.5'),
                          ('espressif__esp_lv_decoder', '0.4.3'),
                      ('espressif__esp-boost', '0.6.0'),
+                     ('espressif__brookesia_mcp_utils', '0.8.0'),
                      ('espressif__mcp-c-sdk', '2.0.1'),
                      ('espressif__brookesia_agent_manager', '0.8.2'),
                      ('espressif__brookesia_service_audio', '0.8.2'),
+                     ('espressif__brookesia_service_manager', '0.8.2'),
                      ('espressif__esp_xiaozhi', '0.1.2'),
                          ('espressif__esp-sr', '2.4.4'), ('lvgl__lvgl', '9.5.0')))
         self.assertEqual(BUILDER.PATCH_SETS['store-candidate'], BUILDER.PATCH_SETS['production'])

@@ -292,6 +292,9 @@ Chat 0.1.3 的普通界面与动态导航绑定使用产品语义颜色，并声
 
 GUI LVGL 的 ImageDecodePolicy 持有 decoder/cache 内部实现；System 通过公共 header 配置缓存预算和 64 KiB workspace，并读取聚合统计。接口在真实 GUI thread guard 下使用；完整 decoder 集合通过检查才安装，重复配置拒绝，释放不覆盖较新的 callback。原 System decoder 回归已移至 GUI Owner 接口的 host tests。
 
+压缩索引图的平面绘制以实际 `palette + stride × height` 的 compact map 计入同一缓存，仍逐行生成 ARGB；完整变换、`use_indexed`、预乘及第三方 decoder 不套用该估算。同一来源的参数不兼容时退休旧 entry 后重开；已打开者各自持有行状态，缓存命中不复用旧 descriptor。`drop` 或立即 `resize` 从查询集合移除 entry，仍被打开者引用的 map 延迟到最后一次 close 才释放。这段短暂存活不属于新增常驻缓存，仍计入场景峰值。预算不含该临时开销，不能把 512 KiB 当作整条绘制链路的总内存上限。 Host 验证范围见 [cache Owner 测试边界](test/host/support/image_cache/README.md)。
+
+
 产品启动改为 Core 请求与分阶段推进：每次 System Owner tick 在 PWR 后处理一个阶段，GUI 准备以 future 非阻塞等待，成功／失败通过原 hooks 处理。同步阶段内的长 callback 与 GUI parse 仍需独立耗时治理；当前不宣称 250ms 已满足。候选未部署，视觉、性能与启动响应由 [023](../.scratch/023-owner-seam-remediation/spec.md) 验收。
 
 Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShell 私有 `shell_overlay.cpp` implementation；Keyboard 与 Dialog 保留各自绘制。Core 保留请求身份和最终结果裁决，Dialog 自动关闭的呈现计时仍由 Shell 持有。[024](../.scratch/024-shell-overlay-presentation/spec.md) 跟踪真实 interface 回归与真机条件；[host adapter 说明](components/shell_circular/test/support/overlay/README.md)记录替换范围与验证限制。

@@ -1,0 +1,171 @@
+--- a/src/draw/lv_image_decoder.c
++++ b/src/draw/lv_image_decoder.c
+@@ -118,6 +118,16 @@
+     }
+     dsc->src = src;
+     dsc->src_type = lv_image_src_get_type(src);
++
++    /*Make a copy of args*/
++    dsc->args = args ? *args : (lv_image_decoder_args_t) {
++        .stride_align = LV_DRAW_BUF_STRIDE_ALIGN != 1,
++        .premultiply = false,
++        .no_cache = false,
++        .use_indexed = false,
++        .flush_cache = false,
++    };
++
+ 
+     lv_mutex_lock(img_decoder_open_lock_p);
+ 
+@@ -144,14 +154,6 @@
+         return LV_RESULT_INVALID;
+     }
+ 
+-    /*Make a copy of args*/
+-    dsc->args = args ? *args : (lv_image_decoder_args_t) {
+-        .stride_align = LV_DRAW_BUF_STRIDE_ALIGN != 1,
+-        .premultiply = false,
+-        .no_cache = false,
+-        .use_indexed = false,
+-        .flush_cache = false,
+-    };
+ 
+     /*
+      * We assume that if a decoder can get the info, it can open the image.
+@@ -288,6 +290,8 @@
+     cached_data = lv_cache_entry_get_data(cache_entry);
+ 
+     /*Set the cache entry to decoder data*/
++    cached_data->restore_cb = NULL;
++    cached_data->partial = false;
+     cached_data->decoded = decoded;
+     if(cached_data->src_type == LV_IMAGE_SRC_FILE) {
+         cached_data->src = lv_strdup(cached_data->src);
+@@ -484,8 +488,15 @@
+ 
+     if(entry) {
+         lv_image_cache_data_t * cached_data = lv_cache_entry_get_data(entry);
+-        dsc->decoded = cached_data->decoded;
+         dsc->decoder = (lv_image_decoder_t *)cached_data->decoder;
++        if(cached_data->restore_cb && cached_data->restore_cb(dsc, cached_data) != LV_RESULT_OK) {
++            /* One representation per source. Never reuse incompatible decode args. */
++            lv_cache_release(cache, entry, NULL);
++            lv_cache_drop(cache, &search_key, NULL);
++            dsc->decoder = NULL;
++            return LV_RESULT_INVALID;
++        }
++        if(!cached_data->restore_cb) dsc->decoded = cached_data->decoded;
+         dsc->cache_entry = entry;     /*Save the cache to release it in decoder_close*/
+         LV_PROFILER_DECODER_END;
+         return LV_RESULT_OK;
+--- a/src/draw/lv_image_decoder_private.h
++++ b/src/draw/lv_image_decoder_private.h
+@@ -64,6 +64,11 @@
+     const lv_draw_buf_t * decoded;
+     const lv_image_decoder_t * decoder;
+     void * user_data;
++    /* Optional representation validation and per-open reconstruction; owns no dsc. */
++    lv_result_t (*restore_cb)(lv_image_decoder_dsc_t *, const lv_image_cache_data_t *);
++    lv_image_header_t source_header;
++    lv_image_decoder_args_t args;
++    bool partial;
+ };
+ 
+ struct _lv_image_header_cache_data_t {
+--- a/src/libs/bin_decoder/lv_bin_decoder.c
++++ b/src/libs/bin_decoder/lv_bin_decoder.c
+@@ -55,6 +55,7 @@
+     lv_draw_buf_t * decoded;            /*A draw buf to store decoded image*/
+     lv_draw_buf_t * decompressed;       /*Decompressed data could be used directly, thus must also be draw buf*/
+     lv_draw_buf_t c_array;              /*An C-array image that need to be converted to a draw buf*/
++    bool borrowed_map;
+     lv_draw_buf_t * decoded_partial;    /*A draw buf for decoded image via get_area_cb*/
+ } decoder_data_t;
+ 
+@@ -63,6 +64,8 @@
+  **********************/
+ static decoder_data_t * get_decoder_data(lv_image_decoder_dsc_t * dsc);
+ static void free_decoder_data(lv_image_decoder_dsc_t * dsc);
++static lv_result_t restore_cached(lv_image_decoder_dsc_t * dsc, const lv_image_cache_data_t * cached);
++static void mark_cached(lv_image_decoder_dsc_t * dsc, lv_cache_entry_t * entry, bool partial);
+ static lv_result_t decode_indexed(lv_image_decoder_t * decoder, lv_image_decoder_dsc_t * dsc);
+ static lv_result_t load_indexed(lv_image_decoder_t * decoder, lv_image_decoder_dsc_t * dsc);
+ #if LV_BIN_DECODER_RAM_LOAD
+@@ -329,7 +332,24 @@
+         return res;
+     }
+ 
+-    if(dsc->decoded == NULL) return LV_RESULT_OK; /*Need to read via get_area_cb*/
++    if(dsc->decoded == NULL) {
++        decoder_data_t * data = dsc->user_data;
++        /* Cache the compact immutable map in the existing bounded global LRU. */
++        if(data && data->decompressed && LV_COLOR_FORMAT_IS_INDEXED(dsc->header.cf) &&
++           !dsc->args.require_full && !dsc->args.use_indexed && !dsc->args.premultiply &&
++           !dsc->args.no_cache && lv_image_cache_is_enabled()) {
++            lv_image_cache_data_t key = { .src_type = dsc->src_type, .src = dsc->src };
++            key.slot.size = data->decompressed->data_size;
++            lv_cache_entry_t * entry = lv_image_decoder_add_to_cache(decoder, &key, data->decompressed, NULL);
++            if(entry) {
++                data->borrowed_map = true;
++                dsc->cache_entry = entry;
++                mark_cached(dsc, entry, true);
++            }
++            /* Cache pressure/OOM is optional: retain uncached renderable map. */
++        }
++        return LV_RESULT_OK;
++    }
+ 
+     lv_draw_buf_t * decoded = (lv_draw_buf_t *)dsc->decoded;
+     if(dsc->header.flags & LV_IMAGE_FLAGS_PREMULTIPLIED) {
+@@ -379,6 +399,7 @@
+         return LV_RESULT_INVALID;
+     }
+     dsc->cache_entry = cache_entry;
++    mark_cached(dsc, cache_entry, false);
+     decoder_data_t * decoder_data = get_decoder_data(dsc);
+     decoder_data->decoded = NULL; /*Cache will take care of it*/
+ 
+@@ -578,10 +599,42 @@
+     }
+ 
+     if(decoder_data->decoded) lv_draw_buf_destroy(decoder_data->decoded);
+-    if(decoder_data->decompressed) lv_draw_buf_destroy(decoder_data->decompressed);
++    if(decoder_data->decompressed && !decoder_data->borrowed_map) lv_draw_buf_destroy(decoder_data->decompressed);
+     lv_free(decoder_data->palette);
+     lv_free(decoder_data);
+     dsc->user_data = NULL;
++}
++
++static void mark_cached(lv_image_decoder_dsc_t * dsc, lv_cache_entry_t * entry, bool partial)
++{
++    lv_image_cache_data_t * cached = lv_cache_entry_get_data(entry);
++    cached->source_header = dsc->header;
++    cached->args = dsc->args;
++    cached->partial = partial;
++    cached->restore_cb = restore_cached;
++    cached->user_data = NULL;
++}
++
++static lv_result_t restore_cached(lv_image_decoder_dsc_t * dsc, const lv_image_cache_data_t * cached)
++{
++    const lv_image_decoder_args_t * a = &dsc->args, *b = &cached->args;
++    if(a->require_full != b->require_full || a->use_indexed != b->use_indexed ||
++       a->premultiply != b->premultiply || a->stride_align != b->stride_align ||
++       a->flush_cache != b->flush_cache) return LV_RESULT_INVALID;
++    dsc->header = cached->source_header;
++    if(!cached->partial) {
++        dsc->decoded = cached->decoded;
++        return LV_RESULT_OK;
++    }
++    decoder_data_t * data = get_decoder_data(dsc);
++    if(!data) return LV_RESULT_INVALID;
++    data->decompressed = (lv_draw_buf_t *)cached->decoded;
++    data->borrowed_map = true;
++    dsc->palette = (const lv_color32_t *)data->decompressed->data;
++    dsc->palette_size = LV_COLOR_INDEXED_PALETTE_SIZE(dsc->header.cf);
++    /* Row buffer belongs only to this dsc; immutable map remains pinned in LRU. */
++    dsc->decoded = NULL;
++    return LV_RESULT_OK;
+ }
+ 
+ static lv_result_t decode_indexed(lv_image_decoder_t * decoder, lv_image_decoder_dsc_t * dsc)

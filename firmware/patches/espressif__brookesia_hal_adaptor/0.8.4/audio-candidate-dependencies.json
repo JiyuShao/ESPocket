@@ -69,6 +69,10 @@
     "jason-mao/av_processor": {
       "version": "0.6.6",
       "component_hash": "67b9054b361f90c18bddf781bd934b735c63062217a25a53e59f4eff15f78c58"
+    },
+    "espressif/esp_codec_dev": {
+      "version": "1.5.11",
+      "component_hash": "df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348"
     }
   }
 }

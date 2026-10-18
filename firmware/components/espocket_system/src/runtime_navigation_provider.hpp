@@ -9,9 +9,11 @@ public:
     using Handler = esp_brookesia::runtime::NativeAsyncFunction;
     static RuntimeNavigationProvider &instance();
     void bind(Handler handler);
+    void bind_assistant(Handler handler);
     std::vector<esp_brookesia::runtime::NativeModule> get_native_modules() override;
 private:
     std::mutex mutex_;
     Handler handler_;
+    Handler assistant_handler_;
 };
 }

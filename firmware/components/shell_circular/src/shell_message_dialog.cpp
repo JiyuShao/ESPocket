@@ -3,6 +3,25 @@
 
 namespace espocket {
 
+std::optional<std::pair<int32_t,int32_t>> CircularShell::message_dialog_acceptance_target() const
+{
+#if CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    if (!message_dialog_state_) return {};
+    LvglLock lock; if (!lock) return {};
+    std::lock_guard state_lock(message_dialog_state_->mutex);
+    auto *overlay=message_dialog_state_->overlay;
+    if (!overlay || message_dialog_state_->result_pending || message_dialog_state_->suspended || message_dialog_state_->invalidated || lv_obj_has_flag(overlay,LV_OBJ_FLAG_HIDDEN)) return {};
+    lv_obj_update_layout(overlay);
+    auto *panel=lv_obj_get_child(overlay,0);
+    auto *button=panel ? lv_obj_get_child(panel,1) : nullptr; // Body is child 0; first actual button is child 1.
+    if (!button || !lv_obj_check_type(button,&lv_button_class)) return {};
+    lv_area_t bounds;lv_obj_get_coords(button,&bounds);
+    return std::pair<int32_t,int32_t>{(bounds.x1+bounds.x2)/2,(bounds.y1+bounds.y2)/2};
+#else
+    return {};
+#endif
+}
+
 // Called with the LVGL lock and presentation-state mutex held.
 std::expected<void, std::string> CircularShell::render_message_dialog(
     const esp_brookesia::system::core::MessageDialogOptions &options, bool display_on)

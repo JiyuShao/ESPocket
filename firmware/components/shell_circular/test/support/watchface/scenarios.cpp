@@ -114,13 +114,20 @@ int main()
     assert(shell.watch_face_selection_.selecting());
     assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
     shell.poll_watch_face();
+    assert(Storage::pending_saves.size() == 1);
+    assert(Storage::stored == "blue_arctic" && Storage::writes == 0);
+    assert(shell.watch_face_selection_.current()->id == "blue_arctic");
+    Storage::complete_next_save();
+    shell.poll_watch_face();
     assert(Storage::stored == "tiger" && Storage::writes == 1);
     assert(context.g.views.size() == 1 && context.g.views.contains("/watch_face/dial_host/dial_tiger_selector"));
     Storage::fail_write = true;
-    assert(!shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(Storage::pending_saves.size() == 1);
+    Storage::complete_next_save();
     shell.poll_watch_face();
     assert(shell.watch_face_selection_.current()->id == "tiger" && Storage::stored == "tiger");
-    assert(context.g.texts.at("/watch_face/diagnostic").find("Cannot save") != std::string::npos);
+    assert(context.g.texts.at("/watch_face/diagnostic").find("Selection save not verified") != std::string::npos);
     Storage::fail_write = false;
 
     // PWR consumes both the selector and any queued swipe; the next PWR may sleep.
@@ -150,6 +157,9 @@ int main()
     // Failed mount retries without leaking a second face; late stop destroys the old view.
     assert(shell.select_watch_face(GestureIntent::WatchFaceSelect));
     assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(Storage::pending_saves.size() == 1);
+    Storage::complete_next_save();
+    assert(Storage::stored == "blue_arctic" && Storage::writes == 2);
     context.g.fail_destroy = true;
     shell.poll_watch_face();
     assert(context.g.views.size() == 1);
@@ -168,6 +178,7 @@ int main()
     shell.poll_watch_face();
     assert(shell.watch_face_selection_.current()->id == "blue_arctic");
     assert(shell.on_stop(context));
+    assert(Storage::pending_saves.empty());
     Storage::stored = "space"; // Removed production ID falls back without rewriting NVS.
     assert(shell.on_start(context));
     shell.poll_watch_face();

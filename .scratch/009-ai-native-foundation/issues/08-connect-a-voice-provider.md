@@ -28,3 +28,5 @@
 2026-10-18 契约提案：参考 [系统能力调用契约](../../../docs/development/ai-capability-contract.md)，仅在 Provider seam 转换白名单 schema 与具体 Owner 类型；可信 session/轮次/连接代次/内部 request 由接入建立，tool-call ID 不作为授权或断电去重凭据。确认和长操作以异步进度/结果映射，不能同步阻塞 GUI 等待或把 accepted 当成功；外部 schema 不接受 Caller、Permission、confirmed。资源和在途请求有界，不复制全局 registry 或 Owner 状态。
 
 2026-10-18 分工提案：本票持有全局 Assistant 的系统会话接入、Provider 协议边缘、音频及有界历史；接收功能执行路径的真实进度/结果，不自行决定 Permission。见[调用契约](../../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)。边界接受后将依赖 05 的范围细化到真实工具联调，先允许用替身独立验证会话与跨页；真实 Provider 选择/锁定及音频硬件前置保留，当前 blocker 未变。
+
+2026-10-19：复用锁定 AgentManager/XiaoZhi MCP callback 接入、不可复用 registration Context、文本订阅代次与最近 10 个会话的有界归档；语音启动采用真实 Audio 非抢占 reservation，拒绝繁忙而不 Stop 原播放。普通 End 异步，完整 System teardown 等待 worker 退出；云端 tools、语音暂停/释放、历史上下文继续与声学仍未由 host 证明。 见[集成记录](../records/2026-10-19-system-capabilities-integration.md)；代码、host、构建和真机分别判定，本票不提前关闭。

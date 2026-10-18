@@ -1,0 +1,318 @@
+--- a/include/brookesia/service_audio/service_audio.hpp
++++ b/include/brookesia/service_audio/service_audio.hpp
+@@ -10,6 +10,7 @@
+ #include <deque>
+ #include <functional>
+ #include <mutex>
++#include <map>
+ #include <optional>
+ #include <queue>
+ #include <string>
+@@ -45,6 +46,8 @@
+ using AudioStreamConfig = helper::Audio::StreamConfig;
+ using AudioWriteResult = helper::Audio::WriteResult;
+ 
++class AudioDecoder;
++
+ class AudioPlayback : public ServiceBase {
+ public:
+     static AudioPlayback &get_instance()
+@@ -52,6 +55,14 @@
+         static AudioPlayback instance;
+         return instance;
+     }
++
++    // Locked HAL default Playback and Decoder instance 0 share the same
++    // AudioProcessorCore. Nondefault routes are not mapped by this contract.
++    static constexpr int DEFAULT_PLAYBACK_DECODER_INSTANCE = 0;
++    static constexpr uint32_t DEFAULT_PLAYBACK_OUTPUT_ID = 0;
++    std::expected<void, std::string> claim_decoder_output(
++        int instance, uint32_t output, const AudioDecoder *decoder, uint32_t source, bool only_if_idle);
++    void release_decoder_output(int instance, uint32_t output, const AudioDecoder *decoder, uint32_t source);
+ 
+ private:
+     static std::string get_component_version();
+@@ -188,6 +199,13 @@
+     bool desired_mute_ = false;
+     bool control_data_loaded_ = false;
+ 
++    std::expected<void, std::string> claim_url_output();
++    void release_url_output_if_idle();
++    struct DecoderOutputReservation { const AudioDecoder *decoder; uint32_t source; };
++    std::mutex output_reservation_mutex_;
++    std::map<std::pair<int, uint32_t>, DecoderOutputReservation> decoder_output_reservations_;
++    bool url_output_reserved_ = false;
++
+     AudioPlayState play_state_ = AudioPlayState::Idle;
+     std::queue<PlaybackRequest> playback_queue_;
+     bool is_processing_queue_ = false;
+@@ -541,6 +559,7 @@
+         uint32_t active_source_id = 0;
+     };
+ 
++    void release_active_output_locked(OutputContext &output);
+     SourceContext *find_source_by_id_locked(uint32_t source_id);
+     const SourceContext *find_source_by_id_locked(uint32_t source_id) const;
+     SourceContext *find_source_by_name_locked(std::string_view source_name);
+--- a/src/audio_decoder.cpp
++++ b/src/audio_decoder.cpp
+@@ -132,9 +132,7 @@
+ 
+     for (auto &output : outputs_) {
+         if (output.active_source_id == source_id) {
+-            stop_hal_decoder_locked();
+-            output.active_source_id = 0;
+-            emit_active_source_changed(output.info.name, "");
++            release_active_output_locked(output);
+         }
+     }
+ 
+@@ -213,9 +211,7 @@
+     }
+ 
+     if (output->active_source_id == source_id) {
+-        stop_hal_decoder_locked();
+-        output->active_source_id = 0;
+-        emit_active_source_changed(output->info.name, "");
++        release_active_output_locked(*output);
+     }
+     auto stream_it = source->streams.find(std::string(output_name));
+     if (stream_it != source->streams.end()) {
+@@ -270,6 +266,8 @@
+     // The idle check and selection share the real Audio Owner mutex.
+     // A short optional effect cannot preempt a concurrently selected source.
+     if (only_if_idle && output->active_source_id != 0) return std::unexpected("audio_output_busy");
++    auto claim = AudioPlayback::get_instance().claim_decoder_output(id_, output->info.id, this, source->info.id, only_if_idle);
++    if (!claim) return claim;
+     if (output->active_source_id != 0) {
+         auto *old_source = find_source_by_id_locked(output->active_source_id);
+         if (old_source != nullptr) {
+@@ -283,7 +281,10 @@
+     emit_active_source_changed(output->info.name, source->info.name);
+     auto stream_it = source->streams.find(output->info.name);
+     if (stream_it != source->streams.end() && stream_it->second.opened) {
+-        ensure_hal_decoder_for_active_stream_locked(*source, output->info.name);
++        if (!ensure_hal_decoder_for_active_stream_locked(*source, output->info.name)) {
++            release_active_output_locked(*output);
++            return std::unexpected("Failed to start audio decoder stream");
++        }
+     }
+     return {};
+ }
+@@ -328,10 +329,15 @@
+     stream.opened = true;
+     if (is_source_active_locked(source_id, output_name)) {
+         if (!ensure_hal_decoder_for_active_stream_locked(*source, std::string(output_name))) {
++            stream.opened = false;
++            release_active_output_locked(*find_output_locked(output_name));
+             return std::unexpected("Failed to start audio decoder stream");
+         }
+     }
+     if (!start_decoder_stream_task_locked()) {
++        stream.opened = false;
++        auto *output = find_output_locked(output_name);
++        if (output->active_source_id == source_id) release_active_output_locked(*output);
+         return std::unexpected("Failed to start decoder stream task");
+     }
+     return {};
+@@ -577,6 +583,7 @@
+     std::lock_guard lock(decoder_state_mutex_);
+     stop_hal_decoder_locked();
+     clear_all_queues_locked();
++    for (auto &output : outputs_) release_active_output_locked(output);
+     sources_.clear();
+     outputs_.clear();
+     decoder_iface_.reset();
+@@ -664,6 +671,16 @@
+     return close_stream(source_name, output_name);
+ }
+ 
++
++void AudioDecoder::release_active_output_locked(OutputContext &output)
++{
++    if (output.active_source_id == 0) return;
++    const auto source = output.active_source_id;
++    stop_hal_decoder_locked();
++    output.active_source_id = 0;
++    AudioPlayback::get_instance().release_decoder_output(id_, output.info.id, this, source);
++    emit_active_source_changed(output.info.name, "");
++}
+ 
+ AudioDecoder::SourceContext *AudioDecoder::find_source_by_id_locked(uint32_t source_id)
+ {
+--- a/src/audio_playback.cpp
++++ b/src/audio_playback.cpp
+@@ -14,6 +14,48 @@
+            );
+ }
+ 
++
++// Reservation is part of the real Audio Owner. Selection and URL admission
++// share this mutex; public play state is deliberately not an admission check.
++std::expected<void, std::string> AudioPlayback::claim_decoder_output(
++    int instance, uint32_t output, const AudioDecoder *decoder, uint32_t source, bool only_if_idle)
++{
++    std::lock_guard lock(output_reservation_mutex_);
++    if (instance == DEFAULT_PLAYBACK_DECODER_INSTANCE && output == DEFAULT_PLAYBACK_OUTPUT_ID && url_output_reserved_)
++        return std::unexpected("audio_output_busy");
++    const auto route = std::pair{instance, output};
++    const auto found = decoder_output_reservations_.find(route);
++    if (found != decoder_output_reservations_.end()) {
++        if (found->second.decoder == decoder && found->second.source == source) return {};
++        if (only_if_idle || found->second.decoder != decoder) return std::unexpected("audio_output_busy");
++    }
++    decoder_output_reservations_.insert_or_assign(route, DecoderOutputReservation{decoder, source});
++    return {};
++}
++void AudioPlayback::release_decoder_output(int instance, uint32_t output, const AudioDecoder *decoder, uint32_t source)
++{
++    std::lock_guard lock(output_reservation_mutex_);
++    const auto found = decoder_output_reservations_.find({instance, output});
++    if (found != decoder_output_reservations_.end() && found->second.decoder == decoder && found->second.source == source)
++        decoder_output_reservations_.erase(found);
++}
++std::expected<void, std::string> AudioPlayback::claim_url_output()
++{
++    std::lock_guard lock(output_reservation_mutex_);
++    if (decoder_output_reservations_.contains({DEFAULT_PLAYBACK_DECODER_INSTANCE, DEFAULT_PLAYBACK_OUTPUT_ID}))
++        return std::unexpected("audio_output_busy");
++    url_output_reserved_ = true;
++    return {};
++}
++void AudioPlayback::release_url_output_if_idle()
++{
++    // Read only on the existing serialized Playback lane. Queued, delayed and
++    // paused intents retain the route even while HAL reports Idle.
++    if (play_state_ != AudioPlayState::Idle || playlist_state_.phase != PlaylistPhase::Inactive ||
++        !playback_queue_.empty() || pending_interrupt_request_ || stop_for_pending_interrupt_ || pause_requested_) return;
++    std::lock_guard lock(output_reservation_mutex_);
++    url_output_reserved_ = false;
++}
+ 
+ bool AudioPlayback::on_init()
+ {
+@@ -73,6 +115,8 @@
+     }
+     playback_iface_.reset();
+     player_iface_.reset();
++    play_state_ = AudioPlayState::Idle;
++    release_url_output_if_idle();
+     control_data_loaded_ = false;
+ }
+ 
+@@ -134,6 +178,9 @@
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
++    auto claimed = claim_url_output();
++    if (!claimed) return claimed;
++
+     if (request.config.interrupt) {
+         return submit_interrupt_playback_request(std::move(request));
+     }
+@@ -169,6 +216,7 @@
+ 
+         if (!playback_iface_ || !playback_iface_->stop()) {
+             clear_pending_interrupt_playback();
++            release_url_output_if_idle();
+             return std::unexpected("Failed to stop paused playback before interrupt");
+         }
+         return {};
+@@ -221,9 +269,13 @@
+     pause_requested_ = false;
+     clear_pending_interrupt_playback();
+     cancel_playlist_scheduled_task();
++    std::queue<PlaybackRequest>().swap(playback_queue_);
++    is_processing_queue_ = false;
+     if (!playback_iface_ || !playback_iface_->stop()) {
++        release_url_output_if_idle();
+         return std::unexpected("Failed to stop playback");
+     }
++    release_url_output_if_idle();
+ 
+     return {};
+ }
+@@ -337,17 +389,30 @@
+             playlist_state_.phase = PlaylistPhase::Inactive;
+             playlist_state_.allow_gap_idle_before_start = false;
+             playlist_state_.gap_idle_published_before_start = false;
++            process_playback_queue();
++            release_url_output_if_idle();
+         }
+     };
+ 
+     auto scheduler = get_task_scheduler();
+     if (scheduler) {
+         lib_utils::TaskScheduler::TaskId task_id = 0;
++        bool posted = false;
+         if (delay_ms > 0) {
+             BROOKESIA_LOGD("Scheduling playback after %1% ms delay", delay_ms);
+-            scheduler->post_delayed(std::move(do_play), delay_ms, &task_id, get_call_task_group());
++            posted = scheduler->post_delayed(std::move(do_play), delay_ms, &task_id, get_call_task_group());
+         } else {
+-            scheduler->post(std::move(do_play), &task_id, get_call_task_group());
++            posted = scheduler->post(std::move(do_play), &task_id, get_call_task_group());
++        }
++        if (!posted) {
++            // With no dispatch lane, queued work cannot make progress either.
++            // Cancel these intents rather than retaining the output forever.
++            playlist_state_.phase = PlaylistPhase::Inactive;
++            playlist_state_.scheduled_task_id = 0;
++            std::queue<PlaybackRequest>().swap(playback_queue_);
++            is_processing_queue_ = false;
++            release_url_output_if_idle();
++            return;
+         }
+         if (playlist_state_.session_id == session_id) {
+             playlist_state_.scheduled_task_id = task_id;
+@@ -418,6 +483,7 @@
+         playlist_state_.gap_idle_published_before_start = false;
+         play_playlist_url_at_index(0);
+     } else if (playlist_finished) {
++        release_url_output_if_idle();
+         auto result = publish_event(BROOKESIA_DESCRIBE_TO_STR(Helper::EventId::PlayStateChanged), {
+             BROOKESIA_DESCRIBE_TO_STR(AudioPlayState::Idle)
+         });
+@@ -499,6 +565,7 @@
+ 
+     if (playback_queue_.empty()) {
+         is_processing_queue_ = false;
++        release_url_output_if_idle();
+         return;
+     }
+ 
+@@ -590,6 +657,7 @@
+                 process_playback_queue();
+             }
+         }
++        release_url_output_if_idle();
+     };
+     auto task_scheduler = get_task_scheduler();
+     BROOKESIA_CHECK_NULL_EXIT(task_scheduler, "Task scheduler is not available");
+--- a/src/dataflow_provider.cpp
++++ b/src/dataflow_provider.cpp
+@@ -258,6 +258,7 @@
+             return std::unexpected("Audio playback stream opening requires an output request");
+         }
+ 
++        only_if_idle_ = config.only_if_idle;
+         source_name_ = config.source.name;
+         auto register_result = decoder_.register_source(to_audio_source_info(config.source));
+         if (!register_result) {
+@@ -311,7 +312,7 @@
+ 
+     std::expected<void, std::string> set_active_source(std::string_view output_name) override
+     {
+-        return decoder_.set_active_source(output_name, source_name_);
++        return decoder_.set_active_source(output_name, source_name_, only_if_idle_);
+     }
+ 
+     std::expected<std::string, std::string> get_active_source(std::string_view output_name) const override
+@@ -403,6 +404,7 @@
+     std::string provider_id_;
+     std::string source_name_;
+     uint32_t source_id_ = 0;
++    bool only_if_idle_ = false;
+ };
+ 
+ } // namespace
