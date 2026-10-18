@@ -282,3 +282,29 @@ Store 与 Settings 不是同一已确认缺陷：338396 ms 打开 Store；339079
 同一 v52 boot、上一失败 attempt 已恢复 Home 且未打开 Chat／Assistant 后，单独执行剩余 10 App 的明确限定诊断：`build/assistant-mario-unified-v52-on-20261020/remaining-apps-diagnostic-6f46cf3b-58e6-4b75-bec6-7b90d0400d11/report.json` 为 `PASS_SCOPED`。BLE Remote、Brick Breaker、Bubble Wrap、Calculator、Gravity Maze、Music（未主动播放）、NES 菜单、Pinball、Water、Weather 均打开／QS／恢复／Home 与 GUI 截图通过。Weather 为已允许的 developer package，投影明确 `navigationAvailable=false`，没有伪造其页面 ID。38 次 PA 事件全部 Off、资源与 launch classifier 为空；cleanup 截图已查看为 Mute On／20%，最终 seq 1110 为 watch_face、无 foreground App、inputBusy=false。脚本保留原 Launcher 索引、原 deadline、原失败链接；10 App 的局部成功不改变 Settings／Store／Mario 性能和原统一 suite 的 FAIL。设备串口已释放，无需重复 v52 本轮通过项。
 
 阶段探针后经独立 Agent review 正式落为 NES patch 010、manifest 和 maintained host test。独立真实 001–009 prepare 再 apply 010 的三源身份精确一致；聚合／window reset 和 fixture Off host 回归均 ASan／UBSan 通过，正式主树 2 tests，1.127s；独立对实际三源预处理确认 undefined／Off 时新增类型、字段、采样和日志全部消失。`build/nes-phase-probe-20261019/landed-receipt.json` 记录三路径摘要；未改 scheduler、frame skip、任何 deadline／性能门槛、音频模式或布局。仅 fixture On 按既有 5 秒 perf 窗口增加一条有界均值日志，有观测开销；不能把 On／Off 帧率差直接当优化收益。完整 Xtensa TU 和真机阶段数据仍待下一统一候选。
+
+## 2026-10-19：v53 真机收尾与 Settings 定向复测
+
+v53-On 候选镜像身份为 `5f953cff3`，App SHA256 `71fb8935d16a8ca70cda30861ac7a04a1b2c8af637cfba0865fc7d9d0c401e7f`，大小 14,257,728 bytes，factory 余 422,336 bytes。完整检查最终 416 tests／3 既有 skipped 通过；独立 identity、依赖／许可证、136 个资源成员和 App-only flash 均通过。仅写 factory 分区，设备文件系统、NVS、models、ROM 和存档未覆盖。fresh MCU boot 观察到镜像身份、RX=10、Wi-Fi 和 IP；一次初始触摸读取错误仍保留在启动证据中。
+
+统一静音验收 `build/assistant-mario-unified-v53-on-20261020/all-apps-ca27ea2b-819c-4833-913d-6e59c07f2258/report.json` 保留为 `FAIL`，不能被后续局部报告替代。首轮 Owner step 0–14 通过；step 15 的 `time.zone.set` 写入后读回 `SNTP:GetTimezone` 超时，step 30 的 `audio.mute.set` 写入后读回 `AudioPlayback:GetVolume` 超时，随后真实 `LOCAL_END_DRAINED` 已观察。两次写操作均已有成功回执，失败发生在读回，不能将缺少的 step 31 当作通过。失败轮的 Owner 栈最低余量为 256 bytes。PA 事件全为 Off，资源与 launch classifier 为空。
+
+失败轮排空后单独清理报告 `failed-attempt-cleanup/report.json` 为 `PASS_CLEANUP_ONLY`：实际投影确认 Mute On、亮度 20%，最终 watch face、foreground 为空、inputBusy=false。此清理不改变原统一 FAIL。
+
+独立 Mario／Store／Settings 诊断 `fresh-boot-mario-store-settings-c60dc978-67d1-4d25-8861-4ce1d3286320/report.json` 同样不替代统一验收。Mario 打开、Start、合成 Jump／Run、QS 恢复、Home、重开和再次恢复均通过，但固定门槛仍 FAIL：emulated/s `50.7867, 50.6784, 51.5176, 49.1607`，producer draws/s 与实际 HAL completion/s `16.9289, 16.7598, 17.1725, 16.3869`。Store 首次打开和 root 快照通过，QS／resume 操作通过，但 resume 后 snapshot reader 返回 `invalid_state`；九份 metadata 已在 App stop 前完成读取，不能把该报告直接归因于后台 metadata。该报告最终清理为 Mute On／20%／Home，PA 全为 Off。
+
+旧 Settings 定向报告 `same-boot-settings-only-a23f4804-6179-453b-b0b9-2e1c19964a83/report.json` 使用 y=312，实际进入 `settings.sound`，保留为准确 FAIL。主调度随后要求把测试 profile 的 Display 行坐标修正为 y=357；修正后的脚本 hash 为 `f4bc1af0b6b53fe7c4296431c226eacaf353ac875a06ed1ac68a125440fc15f4`，仅属测试脚本，未修改生产代码。fresh MCU reset 后执行的 post-fix 报告 `same-boot-settings-only-9a801fc4-2ac3-4317-9f48-24e51b329923/report.json` 为 `PASS_SCOPED_SETTINGS_ONLY`：Settings root 打开／恢复通过，Display 深页投影为 `settings.display` 且 `canBack=true`，深页下拉 Quick Settings 后恢复同一深页，通过 Edge Back 返回 root；最终 Mute On／20%／Home，seq 134，foreground 为空、inputBusy=false。旧 y=312 FAIL、统一 FAIL、Store／Mario FAIL 均继续保留。
+
+post-fix Settings 结果只证明当前测试坐标下的合成输入流程和暂停投影，不证明物理触摸、视觉最终效果或整机所有 App 已通过。NES outside-step phase 仍是 wall-clock 证据：新 Mario 稳态 frame-step mean 13.38–14.27 ms，outside-step mean 6.01–6.14 ms，emulate mean 9.89–10.62 ms，convert mean 7.30–7.93 ms/draw，present mean 1.78–2.12 ms/draw；audio flush wall mean 9.67–12.08 ms，active flush 14.97–16.77 ms。outside-step 包含 2 ms periodic pacing、TaskScheduler 每次 dispatch 的 1 ms fairness sleep、调度抢占及音频／系统竞争，不能称为系统 CPU 占比，也不能把异步音频 wall time 与视频阶段相加。
+
+## 2026-10-19：Mario 性能 seam 离线审计
+
+基于 v53 真机 phase 日志和冻结候选源码，当前没有一个已经被离线证据证明安全、且不改变调度／跳帧／音频／性能门槛的生产优化，因此不创建新的性能补丁。
+
+可观测数据把问题边界缩小到两处。`nes_emulate` 在 [nofrendo/nes/nes.c] 中逐 262 条 scanline 执行 CPU、PPU 和 APU；Mario iNES 头为 NTSC 默认（40,976 bytes、mapper 0、PRG 32 KiB、CHR 8 KiB），生产配置为 240 MHz、CPU interpreter 已放 IRAM。新鲜启动的稳态窗口中 `emulate_mean_ms` 为 9.89–10.62，说明模拟本体接近 10 ms，当前没有 host 或日志证据支持安全地删减模拟工作。
+
+Native 256×224 输出走 `Runtime::convert_frame_to` 的直接 palette lookup 路径，每帧约 57,344 个 RGB565 像素；phase 的 `convert_mean_ms_per_draw` 为 7.30–7.93，`present_mean_ms_per_draw` 为 1.78–2.12。这里存在可测的候选 seam：在保持字节序、stride、padding 和 source buffer 生命周期契约的前提下，对 native RGB565 写入做目标 Xtensa 的批量 store／编译器输出对照。但现有 host 只验证字节序与越界保护，没有目标 CPU 基准或 IRAM／cache 证据，不能把这种改写直接当作收益；应先增加 host 输出等价测试，再做独立 Xtensa benchmark 和真机 phase A/B。
+
+`outside_step_mean_us` 为 6.01–6.14 ms，不能归为系统 CPU。`start_frame_task_locked` 使用 2 ms periodic interval，TaskScheduler 每次 worker dispatch 后还 sleep 1 ms；音频任务每 4 ms 调度，`flush_audio_queue` 在 `write_borrowed` 后同步等待 HAL release。v53 配置让两个 NES worker 都是 core 1、priority 7、poll interval 1 ms；这解释了“同一核心上的竞争”是可验证假设，却属于调度／音频执行环境，暂不改动。phase 的 active audio flush wall mean 为 14.97–16.77 ms，不能与视频阶段相加为 CPU 占比。
+
+因此当前最小、可证的下一步是 fixture-only 分段探针：分别记录 periodic callback 到 `nes_emulate` 起点、`nes_emulate` 结束到 conversion、conversion、present submit、audio HAL wait 和下一次 timer enqueue 的时间，并保持生产路径与既有门槛完全不变。只有该探针确认 conversion 是主要可控项，才评估 native RGB565 批量写入；若 gap 主要来自 core 1 竞争，则另开受控配置 A/B，不能在没有 Wi-Fi／显示回归证据时调整 worker core。Mario 当前 50/18/18 门槛继续 FAIL，不能通过放宽门槛或增加 skip 掩盖。
