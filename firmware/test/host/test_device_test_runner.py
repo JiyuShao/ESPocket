@@ -93,6 +93,45 @@ class DeviceTestRunnerTests(unittest.TestCase):
             driver.capture_logs(0.1)
         self.assertIn(b'RuntimeJsAsync', log.getvalue())
 
+    def test_resource_failure_cannot_pass_with_a_healthy_owner_snapshot(self):
+        class Empty(MODULE.DeviceTestRunner):
+            def suite(self, profile):
+                self.snapshot()
+
+        for failure in (
+            b'W (7932) wifi:malloc buffer fail\n',
+            b'E (7932) wifi:Expected to init 10 rx buffer, actual is 8\n',
+            b'E (7939) HalAdpt: Checked ESP error: ESP_ERR_NO_MEM(257)\n',
+            b'InternalError: out of memory\n',
+            b'E Storage: write failed: No space left on device\n',
+            b'E littlefs: LFS_ERR_NOSPC\n',
+        ):
+            with self.subTest(failure=failure):
+                sequence = 0
+                def respond(request):
+                    nonlocal sequence
+                    if request['op'] == 'hello':
+                        return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
+                    if request['op'] == 'snapshot':
+                        sequence += 1
+                        reply = {'version': 1, 'request_id': request['request_id'], 'ok': True,
+                                 'snapshot': snapshot(sequence)}
+                        lines = [PREFIX + json.dumps(reply).encode() + b'\n']
+                        return [failure, *lines] if sequence == 1 else lines
+                    return {}
+                driver, transport, log = self.make(respond, Empty)
+                result = driver.attempt({}, device_id='board-1', expected_image='image')
+                self.assertEqual(result['status'], 'FAIL')
+                self.assertIn('resource', result['error'])
+                self.assertIn(failure, log.getvalue())
+                self.assertIn('release', [r['op'] for r in transport.requests])
+
+    def test_resource_failures_are_checked_in_quiet_windows(self):
+        driver, transport, _ = self.make(lambda _: {})
+        transport.pending.append(b'E Storage: write failed: ENOSPC\n')
+        with self.assertRaisesRegex(DeviceTestError, 'resource'):
+            driver.capture_logs(0.1)
+
     def test_ack_and_busy_do_not_satisfy_owner_assertion(self):
         states = iter([snapshot(1), snapshot(2, surface='launcher', inputBusy=True),
                        snapshot(3), snapshot(4, surface='launcher'), snapshot(5, surface='launcher')])
@@ -251,6 +290,15 @@ class DeviceTestRunnerTests(unittest.TestCase):
             with self.subTest(line=line):
                 with self.assertRaises(DeviceTestError):
                     MODULE.DeviceTestRunner.check_log(line)
+
+    def test_failed_image_binding_is_not_a_healthy_visual_result(self):
+        driver, transport, log = self.make(lambda _: {})
+        transport.pending.append(
+            b"W GuiIface: Failed to apply batched binding update: "
+            b"path='imageProps.src', reason='unknown image resource id: ${image.digit_2}'\n")
+        with self.assertRaisesRegex(DeviceTestError, 'device error observed'):
+            driver.capture_logs(0.1)
+        self.assertIn(b'unknown image resource id', log.getvalue())
 
     def test_device_error_log_fails_current_operation(self):
         driver, _, log = self.make(lambda _: [b'Synthetic input tick failed: timeout\n'])

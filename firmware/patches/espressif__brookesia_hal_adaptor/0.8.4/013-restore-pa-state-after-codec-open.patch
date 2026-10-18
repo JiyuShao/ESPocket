@@ -1,0 +1,19 @@
+--- a/src/audio/codec_player_impl.cpp
++++ b/src/audio/codec_player_impl.cpp
+@@ -93,7 +93,15 @@
+ 
+     is_codec_opened_ = true;
+ 
+-    BROOKESIA_CHECK_FALSE_RETURN(set_volume_internal(volume_, true), false, "Failed to set volume after open");
++    // Codec enable may drive the same PA GPIO behind this adapter's cached
++    // state. Reapply the retained target on every open, even if unchanged.
++    const bool pa_restored = !is_pa_control_valid_internal() || set_pa_on_off_internal(is_pa_on_, true);
++    if (!pa_restored || !set_volume_internal(volume_, true)) {
++        (void)esp_codec_dev_close(get_codec_handle(codec_handles_));
++        is_codec_opened_ = false;
++        BROOKESIA_LOGE("Failed to restore codec output controls after open");
++        return false;
++    }
+ 
+     return true;
+ }

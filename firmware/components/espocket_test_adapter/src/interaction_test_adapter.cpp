@@ -14,6 +14,7 @@
 #include "esp_app_desc.h"
 #include "esp_err.h"
 #include "esp_heap_caps.h"
+#include "esp_lv_adapter.h"
 #include "freertos/idf_additions.h"
 #include "esp_log.h"
 
@@ -26,6 +27,9 @@ constexpr size_t MAX_LINE_SIZE = 1024;
 // Synchronous screenshot rendering exceeded the former 8 KiB USB stack.
 // Keep the render caller's stack in PSRAM, alongside the capture buffer.
 constexpr uint32_t USB_TASK_STACK_BYTES = 32 * 1024;
+// Keep accepted input schedulable while the display adapter renders a frame.
+// The bounded USB read still yields between ticks; do not extend trace deadlines.
+constexpr UBaseType_t USB_TASK_PRIORITY = ESP_LV_ADAPTER_DEFAULT_TASK_PRIORITY;
 
 std::optional<uint64_t> unsigned_field(const boost::json::object &object, std::string_view key)
 {
@@ -104,7 +108,7 @@ std::expected<void, std::string> InteractionTestAdapter::start()
     running_.store(true, std::memory_order_release);
     driver_ready_.store(false, std::memory_order_release);
     const auto created = xTaskCreateWithCaps(task_entry, "espocket_test_usb", USB_TASK_STACK_BYTES,
-                                             this, 3, &task_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+                                             this, USB_TASK_PRIORITY, &task_, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (created != pdPASS) {
         running_.store(false, std::memory_order_release);
         protocol_.reset();

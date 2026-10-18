@@ -1,0 +1,33 @@
+--- a/include/brookesia/gui_interface/document.hpp
++++ b/include/brookesia/gui_interface/document.hpp
+@@ -106,6 +106,7 @@
+     int32_t zoom = 256;
+     PivotValue pivot_x;
+     PivotValue pivot_y;
++    bool antialias = true;
+ };
+ 
+ struct FrameViewProps {
+@@ -591,7 +592,7 @@
+ )
+ BROOKESIA_DESCRIBE_STRUCT(LabelProps, (), (text))
+ BROOKESIA_DESCRIBE_STRUCT(
+-    ImageProps, (), (src, inner_align, recolor, recolor_opacity, angle, offset_x, offset_y, zoom, pivot_x, pivot_y)
++    ImageProps, (), (src, inner_align, recolor, recolor_opacity, angle, offset_x, offset_y, zoom, pivot_x, pivot_y, antialias)
+ )
+ BROOKESIA_DESCRIBE_STRUCT(FrameViewProps, (), (auto_register_output, output_name, color_format))
+ BROOKESIA_DESCRIBE_STRUCT(TextInputProps, (), (text, placeholder, password, multiline, max_length))
+--- a/src/parser_node.cpp
++++ b/src/parser_node.cpp
+@@ -964,6 +964,11 @@
+             return std::unexpected(inner_align.error());
+         }
+         node.image_props.inner_align = *inner_align;
++        auto antialias = parse_bool_field(image_props_object, "antialias", node.image_props.antialias);
++        if (!antialias) {
++            return std::unexpected(antialias.error());
++        }
++        node.image_props.antialias = *antialias;
+         auto recolor = parse_string_field(image_props_object, "recolor", node.image_props.recolor);
+         if (!recolor) {
+             return std::unexpected(recolor.error());

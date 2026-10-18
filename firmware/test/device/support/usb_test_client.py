@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import secrets
 import time
+from .resource_checks import resource_failure
 
 PREFIX = b'@ESPTEST '
 VERSION = 1
@@ -76,9 +77,12 @@ class UsbTestClient:
 
     @staticmethod
     def check_log(line):
+        if category := resource_failure(line):
+            raise DeviceTestError(f'device error observed; resource failure ({category}); see serial.log')
         markers = (b'A stack overflow in task', b'Guru Meditation', b'panic_abort', b'abort() was called', b'ESP_RST_PANIC',
                    b'assert failed:', b'task_wdt: Task watchdog got triggered.',
                    b'Synthetic input tick failed:', b'Input cleanup during stop failed:',
+                   b'Failed to apply batched binding update:',
                    b'Synthetic PWR expired', b'Synthetic PWR cancelled',
                    b'USB Test Adapter response write failed', b'ESP-ROM:esp32', b'ESPocket started')
         if any(marker in line for marker in markers):

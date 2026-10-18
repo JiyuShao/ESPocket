@@ -1,0 +1,264 @@
+{
+    "type": "viewScreen",
+    "id": "power",
+    "mountMode": "dynamic",
+    "styleRefs": [
+        "app.page"
+    ],
+    "children": [
+        {
+            "type": "container",
+            "id": "page",
+            "commonProps": {
+                "scrollable": true
+            },
+            "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "gap": "${constant.settings.layout.pageGap}"
+            },
+            "placement": {
+                "mode": "absolute",
+                "x": "${constant.settings.layout.pageX}",
+                "y": "${constant.settings.layout.pageY}",
+                "width": "${constant.settings.layout.pageWidth}",
+                "height": "${constant.settings.layout.pageHeight}"
+            },
+            "children": [
+                {
+                    "type": "label",
+                    "id": "power_caption",
+                    "styleRefs": [
+                        "app.caption"
+                    ],
+                    "labelProps": {
+                        "text": "Power"
+                    },
+                    "bindings": {
+                        "labelProps.text": "labelProps.text"
+                    },
+                    "placement": {
+                        "mode": "flow"
+                    }
+                },
+                {
+                    "type": "templateRef",
+                    "id": "status_card",
+                    "templateId": "settings_card",
+                    "overrides": {
+                        ".": {
+                            "style": {
+                                "padding": "${constant.settings.layout.cardPadding}"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "match",
+                                "height": "wrap",
+                                "alignSelf": "stretch"
+                            }
+                        }
+                    },
+                    "slots": {
+                        "content": [
+                            {
+                                "type": "templateRef",
+                                "id": "battery_level",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Battery"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "battery_state",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Charge state"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "power_source",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Power source"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "voltage",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Battery voltage"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "vbus",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "USB voltage"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "charge_config",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Charger"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "container",
+                    "id": "actions",
+                    "layout": {
+                        "type": "flex",
+                        "flexFlow": "rowWrap",
+                        "gap": "10dp",
+                        "mainAlign": "end"
+                    },
+                    "placement": {
+                        "mode": "flow",
+                        "width": "match",
+                        "height": "wrap"
+                    },
+                    "children": [
+                        {
+                            "type": "button",
+                            "id": "restart",
+                            "events": [
+                                {
+                                    "type": "clicked",
+                                    "action": "settings.product.restart"
+                                }
+                            ],
+                            "styleRefs": [
+                                "app.listItem"
+                            ],
+                            "layout": {
+                                "type": "flex",
+                                "mainAlign": "center",
+                                "crossAlign": "center"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "150dp",
+                                "height": "${constant.settings.layout.smallRowHeight}"
+                            },
+                            "children": [
+                                {
+                                    "type": "label",
+                                    "id": "label",
+                                    "labelProps": {
+                                        "text": "Restart"
+                                    },
+                                    "bindings": {
+                                        "labelProps.text": "labelProps.text"
+                                    },
+                                    "placement": {
+                                        "mode": "flow"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "id": "factory_reset",
+                            "events": [
+                                {
+                                    "type": "clicked",
+                                    "action": "settings.product.factory_reset"
+                                }
+                            ],
+                            "styleRefs": [
+                                "app.listItem"
+                            ],
+                            "layout": {
+                                "type": "flex",
+                                "mainAlign": "center",
+                                "crossAlign": "center"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "180dp",
+                                "height": "${constant.settings.layout.smallRowHeight}"
+                            },
+                            "children": [
+                                {
+                                    "type": "label",
+                                    "id": "label",
+                                    "labelProps": {
+                                        "text": "Factory reset"
+                                    },
+                                    "bindings": {
+                                        "labelProps.text": "labelProps.text"
+                                    },
+                                    "placement": {
+                                        "mode": "flow"
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

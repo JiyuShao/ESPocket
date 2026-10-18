@@ -31,6 +31,12 @@ enum class GestureIntent : uint8_t {
     LauncherNext,
     LauncherPrevious,
     CloseQuickSettings,
+    WatchFaceSelect,
+    WatchFaceNext,
+    WatchFacePrevious,
+    WatchFaceConfirm,
+    CompanionPet,
+    CompanionFeed,
 };
 
 enum class ShellGesturePhase { Press, Pressing, Release };
@@ -44,6 +50,9 @@ struct ShellGestureEvent {
     int32_t start_y = 0;
     int32_t stop_y = 0;
     float distance_px = 0;
+    int64_t time_ms = 0;
+    int32_t start_x = 0;
+    int32_t stop_x = 0;
 };
 
 struct ShellGestureContext {
@@ -65,12 +74,18 @@ struct ShellGestureState {
     std::atomic<uint64_t> input_epoch = 1;
     std::atomic_bool modal_active = false;
     std::atomic_bool keyboard_active = false;
+    std::atomic_bool watch_face_available = false;
+    std::atomic_bool watch_face_selecting = false;
+    std::atomic_bool companion_active = false;
+    std::atomic_bool pointer_held = false;
+    std::atomic<uint8_t> companion_press = 0; // 1 = pet, 2 = ball; visual feedback only.
+    std::atomic<int32_t> companion_left = 0, companion_top = 0, companion_right = 0, companion_bottom = 0;
+    // Protected by input_mutex, like the rest of a pointer sequence.
+    int64_t watch_face_pressed_ms = -1;
     std::atomic<int32_t> quick_settings_top_edge = 37;
-    // PROTOTYPE: Launcher pull-to-Home arbitration; Card support will use a separate contract.
-    std::atomic<int32_t> launcher_scroll_top = 100000;
+    // Launcher groups share the same content-area pull-to-Home gesture.
     std::atomic<int32_t> launcher_pull_distance = 0;
     std::atomic<int32_t> launcher_return_threshold = 100000;
-    std::atomic_bool launcher_press_started_at_top = false;
 };
 
 struct ShellTouchGeometry {

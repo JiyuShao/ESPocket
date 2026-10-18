@@ -1,0 +1,152 @@
+--- a/src/display/lcd_panel_impl.cpp
++++ b/src/display/lcd_panel_impl.cpp
+@@ -13,6 +13,10 @@
+ 
+ #if BROOKESIA_HAL_ADAPTOR_DISPLAY_ENABLE_LCD_PANEL_IMPL
+ #include <cstring>
++#include <algorithm>
++#include "esp_heap_caps.h"
++#include "esp_memory_utils.h"
++#include "freertos/task.h"
+ 
+ #include "boost/thread.hpp"
+ #include "esp_attr.h"
+@@ -297,6 +301,8 @@
+         auto ret = esp_board_manager_deinit_device_by_name(ESP_BOARD_DEVICE_NAME_DISPLAY_LCD);
+         BROOKESIA_CHECK_ESP_ERR_EXECUTE(ret, {}, { BROOKESIA_LOGE("Failed to deinit LCD"); });
+     }
++    heap_caps_free(staging_buffer_);
++
+ }
+ 
+ bool LcdDisplayPanelImpl::draw_bitmap(uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2, const uint8_t *data)
+@@ -309,6 +315,9 @@
+ 
+     BROOKESIA_CHECK_FALSE_RETURN(is_valid_internal(), false, "LCD is not initialized");
+ 
++    if (get_bus_type() == display::PanelIface::BusType::Generic && esp_ptr_external_ram(data)) {
++        return draw_staged_bitmap_locked(x1, y1, x2, y2, data, display::PanelIface::DEFAULT_SYNC_DRAW_TIMEOUT_MS);
++    }
+     return submit_draw_bitmap_locked(x1, y1, x2, y2, data);
+ }
+ 
+@@ -336,6 +345,80 @@
+     return true;
+ }
+ 
++bool LcdDisplayPanelImpl::draw_staged_bitmap_locked(
++    uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2, const uint8_t *data, uint32_t timeout_ms
++)
++{
++    const auto &info = get_info();
++    if (!data || x1 >= x2 || y1 >= y2 || x2 > info.h_res || y2 > info.v_res || !sync_done_) {
++        return false;
++    }
++    if (!event_dispatcher_enabled_ && !enable_event_dispatcher_locked()) {
++        return false;
++    }
++    // Retain an outstanding DMA buffer after a timeout; a later ISR still owns it.
++    portENTER_CRITICAL(&event_lock_);
++    const bool pending = completed_draw_seq_ < staging_inflight_draw_seq_;
++    portEXIT_CRITICAL(&event_lock_);
++    if (pending) {
++        return false;
++    }
++    const size_t pixel_bytes = info.pixel_format == display::PanelIface::PixelFormat::RGB565 ? 2 : 3;
++    const size_t row_bytes = static_cast<size_t>(x2 - x1) * pixel_bytes;
++    if (!staging_buffer_) {
++        staging_capacity_ = std::max<size_t>(2048, static_cast<size_t>(info.h_res) * pixel_bytes);
++        staging_buffer_ = static_cast<uint8_t *>(heap_caps_malloc(
++            staging_capacity_, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
++        ));
++        if (!staging_buffer_) {
++            BROOKESIA_LOGE("Cannot allocate bounded LCD DMA staging buffer");
++            return false;
++        }
++        BROOKESIA_LOGI(
++            "LCD DMA staging: bytes=%1%, dma_free=%2%, dma_largest=%3%",
++            staging_capacity_, heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
++            heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)
++        );
++    }
++    const uint32_t rows_per_transfer = staging_capacity_ / row_bytes;
++    const TickType_t started = xTaskGetTickCount();
++    const TickType_t budget = std::max<TickType_t>(1, pdMS_TO_TICKS(timeout_ms));
++    for (uint32_t y = y1; y < y2;) {
++        const TickType_t elapsed = xTaskGetTickCount() - started;
++        if (elapsed >= budget) {
++            return false;
++        }
++        const uint32_t rows = std::min(rows_per_transfer, y2 - y);
++        std::memcpy(staging_buffer_, data + static_cast<size_t>(y - y1) * row_bytes, rows * row_bytes);
++        while (xSemaphoreTake(sync_done_, 0) == pdTRUE) {
++        }
++        portENTER_CRITICAL(&event_lock_);
++        const uint64_t target = submitted_draw_seq_ + 1;
++        staging_inflight_draw_seq_ = target;
++        // Only this strip is hidden. An older, unrelated GUI flush still completes.
++        suppressed_color_done_seq_ = y + rows < y2 ? target : 0;
++        sync_waiting_ = true;
++        sync_target_draw_seq_ = target;
++        portEXIT_CRITICAL(&event_lock_);
++        const bool submitted = submit_draw_bitmap_locked(x1, y, x2, y + rows, staging_buffer_);
++        bool completed = submitted && xSemaphoreTake(sync_done_, budget - elapsed) == pdTRUE;
++        portENTER_CRITICAL(&event_lock_);
++        // Resolve a callback racing the timeout under the same sequence lock.
++        completed = completed || (submitted && completed_draw_seq_ >= target);
++        if (!completed) {
++            suppressed_color_done_seq_ = target;
++        }
++        sync_waiting_ = false;
++        sync_target_draw_seq_ = 0;
++        portEXIT_CRITICAL(&event_lock_);
++        if (!completed) {
++            return false;
++        }
++        y += rows;
++    }
++    return true;
++}
++
+ bool LcdDisplayPanelImpl::draw_bitmap_sync(
+     uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2, const uint8_t *data, uint32_t timeout_ms
+ )
+@@ -356,6 +439,8 @@
+             BROOKESIA_LOGE("LCD is not initialized");
+         } else if (!event_dispatcher_enabled_ && !enable_event_dispatcher_locked()) {
+             BROOKESIA_LOGE("Failed to enable LCD event dispatcher for sync draw");
++        } else if (get_bus_type() == display::PanelIface::BusType::Generic && esp_ptr_external_ram(data)) {
++            return draw_staged_bitmap_locked(x1, y1, x2, y2, data, timeout_ms);
+         } else {
+             // Clear stale tokens; draw sequence matching below guards against tokens that arrive after this drain.
+             while (xSemaphoreTake(sync_done_, 0) == pdTRUE) {
+@@ -399,8 +484,10 @@
+             xSemaphoreGiveFromISR(sync_done_, &need_yield);
+         }
+     }
++    const bool hidden_strip = event == EventType::ColorTransDone &&
++                              completed_draw_seq_ == suppressed_color_done_seq_;
+     for (const auto &listener : event_listeners_) {
+-        if (listener.is_used && (listener.callback != nullptr)) {
++        if (!hidden_strip && listener.is_used && (listener.callback != nullptr)) {
+             listeners[listener_count] = listener;
+             listener_count++;
+         }
+--- a/src/display/lcd_panel_impl.hpp
++++ b/src/display/lcd_panel_impl.hpp
+@@ -66,6 +66,15 @@
+     );
+     static bool remove_event_listener_trampoline(void *ctx, uint32_t listener_id);
+ 
++    bool draw_staged_bitmap_locked(
++        uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2, const uint8_t *data, uint32_t timeout_ms
++    );
++    // Lazily allocated for external-memory producers; internal LVGL buffers bypass it.
++    uint8_t *staging_buffer_ = nullptr;
++    size_t staging_capacity_ = 0;
++    uint64_t staging_inflight_draw_seq_ = 0;
++    uint64_t suppressed_color_done_seq_ = 0;
++
+     mutable boost::mutex mutex_;
+     void *handles_ = nullptr;
+     SemaphoreHandle_t sync_done_ = nullptr;

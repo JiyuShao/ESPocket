@@ -21,7 +21,8 @@ using namespace espocket;
 void check(bool pass, const char *message) { if (!pass) throw std::runtime_error(message); }
 int main() {
  FakeContext context; CircularShell shell; shell.context_ = &context;
- std::vector<LauncherApp> apps{{1,"org.a","A","icon-a",true,true,true,false}};
+ std::vector<LauncherApp> apps{{1,"org.a","A","icon-a",true,true,true,false},
+   {2,"org.y","Y","",true,true,true,false},{3,"org.z","Z","",true,true,true,false}};
  uint64_t generation=1; bool fail_snapshot=false;
  shell.host_.launcher_apps=[&](auto)->std::expected<std::vector<LauncherApp>,std::string>{
    if(fail_snapshot)return std::unexpected("snapshot failed");return apps;};
@@ -32,9 +33,11 @@ int main() {
  check(context.view.language_reads==0 && context.view.preparations==0,"hidden Launcher acquired GUI during foreground App");
  active=false;
  shell.refresh_launcher();
- check(shell.launcher_entries_.size()==1 && context.view.regions.size()==1,"initial full projection");
+ check(shell.launcher_entries_.size()==3 && context.view.regions.size()==1,"initial full projection");
  const auto first=shell.launcher_region_; const auto stable=shell.launcher_entries_[0].instance;
- check(context.view.regions.at(first),"first page exposed dynamic rows");
+ check(!context.view.regions.at(first),"first group did not expose its two dynamic entries");
+ check(context.view.bindings.at(first+"/"+stable+":slotX")==std::to_string(LAUNCHER_SLOTS[LAUNCHER_FIXED_COUNT].x)+"dp" &&
+       context.view.bindings.at(first+"/"+stable+":slotY")==std::to_string(LAUNCHER_SLOTS[LAUNCHER_FIXED_COUNT].y)+"dp","first dynamic slot moved");
  check(shell.show_launcher_page(1).has_value(),"cannot open runtime page");
  check(!context.view.regions.at(first) && context.view.bindings.at("/launcher/settings:hidden")=="true","runtime page retained fixed rows");
  context.view.fail="swap";
@@ -56,6 +59,7 @@ int main() {
  check(shell.launcher_region_!=first && shell.launcher_entries_[0].instance==stable,"replacement changed manifest instance");
  check(context.view.regions.size()==1 && context.view.image_leases["icon-a"]==1,"replacement duplicated view/image lease");
  shell.launcher_intent_=first+"/"+stable;shell.dispatch_launcher();check(shell.opened.empty(),"retired view click launched");
+ check(shell.show_launcher_page(0).has_value(),"cannot return to first group");
  shell.launcher_intent_=shell.launcher_region_+"/"+stable;shell.dispatch_launcher();
  check(shell.opened.size()==1 && shell.launcher_intent_.empty(),"valid click was not consumed once");
  shell.dispatch_launcher();check(shell.opened.size()==1,"duplicate launch");
@@ -75,11 +79,14 @@ int main() {
    check(shell.show_launcher_page(requested).has_value(),"page switch failed");
    const auto page=launcher_page(apps.size(),requested);
    check(shell.launcher_page_==page.index,"page clamp incorrect");
+   check(context.view.last_batch_size<=18,"group change scanned every installed App");
    for(size_t index=0;index<shell.launcher_entries_.size();++index) {
-     const auto visible=index+4>=page.begin && index+4<page.end;
+     const auto visible=index+LAUNCHER_FIXED_COUNT>=page.begin && index+LAUNCHER_FIXED_COUNT<page.end;
      check(context.view.bindings.at(shell.launcher_region_+"/"+shell.launcher_entries_[index].instance+":hidden")== (visible?"false":"true"),"page row visibility incorrect");
    }
  }
+ check(launcher_page(0,99).count==1 && launcher_page(2,0).count==1 &&
+       launcher_page(3,0).count==2 && launcher_page(9,99).end==13,"six-entry group boundaries incorrect");
  shell.launcher_intent_=shell.launcher_region_+"/"+shell.launcher_entries_[0].instance;
  const auto opened=shell.opened.size();shell.dispatch_launcher();check(shell.opened.size()==opened,"hidden row intent launched");
  apps.clear();++generation;++test_clock_us;shell.refresh_launcher();

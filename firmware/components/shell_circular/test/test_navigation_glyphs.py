@@ -32,6 +32,16 @@ def nodes(node):
 
 
 class NavigationGlyphTest(unittest.TestCase):
+    def test_launcher_fallback_images_are_registered_shell_resources(self):
+        document = json.loads((COMPONENT / 'resources/gui.json').read_text())
+        header = (COMPONENT / 'src/launcher_icons_generated.hpp').read_text()
+        fallbacks = [n for n in nodes(document) if n.get('id') == 'fallback']
+        self.assertTrue(fallbacks)
+        for fallback in fallbacks:
+            self.assertEqual(fallback['type'], 'image')
+            self.assertIn('"' + fallback['imageProps']['src'].removeprefix('${image.').removesuffix('}') + '"', header)
+            self.assertEqual(fallback['placement']['width'], '64dp')
+
     def test_navigation_feedback_has_real_font_glyphs(self):
         defaults = (ROOT / 'firmware/sdkconfig.defaults').read_text()
         enabled = sorted(map(int, re.findall(r'^CONFIG_LV_FONT_MONTSERRAT_(\d+)=y$', defaults, re.M)))

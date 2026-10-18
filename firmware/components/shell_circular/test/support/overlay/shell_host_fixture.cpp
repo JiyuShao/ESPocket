@@ -12,8 +12,16 @@ uint32_t CircularShell::theme_color(std::string_view token)const{assert(!token.e
 void CircularShell::cancel_gesture_input(){reset_shell_gesture(*home_gesture_state_,true);}
 void CircularShell::sync_default_back(bool){}void CircularShell::sync_card_hint(bool){}
 void CircularShell::stop_status(){}void CircularShell::stop_launcher(){}
+void CircularShell::close_quick_controls(){}
+void CircularShell::dispatch_quick_brightness(){}
 void CircularShell::refresh_status(){}void CircularShell::refresh_launcher(){}void CircularShell::dispatch_launcher(){}
+#ifndef ESPOCKET_TEST_WATCH_FACE
+void CircularShell::poll_watch_face(){}void CircularShell::stop_watch_face(){}
+std::expected<void,std::string> CircularShell::select_watch_face(GestureIntent){return {};}
+void CircularShell::interact_companion(GestureIntent){}
+#endif
 std::expected<void,std::string> CircularShell::show_launcher_page(size_t){return {};}
-void CircularShell::set_status_text(std::string_view,std::string){}
+void CircularShell::set_status_text(std::string_view path,std::string text){if(context_)(void)context_->gui().set_text(path,text);}
 std::expected<void,std::string> CircularShell::show_watch_face(){return show_surface(ShellSurface::WatchFace);}
+bool CircularShell::is_watch_face()const{return current_surface()==ShellSurface::WatchFace;}
 }

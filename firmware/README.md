@@ -2,6 +2,8 @@
 
 本目录包含 ESPocket 的 ESP-IDF firmware。构建以当前 checkout、`dependencies.lock` 和项目指定的 ESP-IDF 基线为输入。
 
+新增功能、资源、线程或缓存时遵循[内存与存储资源契约](../docs/development/resource-budget-contract.md)。内部 RAM／DMA、PSRAM、Flash 与文件系统分别核算；构建成功、系统启动和整机资源验收分别记录。设备日志出现资源错误时，即使随后显示 Home，也不能将该次资源检查记为通过。
+
 ## 前置环境
 
 - ESP-IDF 6.0.1
@@ -26,6 +28,10 @@ idf.py -C firmware build
 Board Manager 生成的 defaults 必须与同一 checkout 一起使用。切换依赖、Target 或 Board 配置后，应重新执行配置生成步骤。
 
 ## 增量构建
+
+内置精灵 Watch Face 的素材来源、离线生成和资源预算见 [Pokemon Companions 资源](components/shell_circular/resources/companions/README.md)。它作为同一 Watch Face 选择器中的一项，名称为 `Pokemon Companions`；角色名称不在日常界面显示。
+
+静态 Watch Face 生成器在确实缩小时使用 LVGL 原生 RLE 索引图，保留像素、调色板和 stride；动画帧继续使用原始索引图。产品构建启用 `LV_USE_RLE`、保持 `LV_BIN_DECODER_RAM_LOAD=0`，通过受维护的 LVGL 9.5.0 补丁在解压后的紧凑索引图上逐行绘制，避免全局展开 ARGB。缩放／旋转时由绘制端请求该图的完整解码，避免用单行图错误执行变换。Host 回归需要 CMake 和 C/C++ 编译器，编译真实 LVGL decoder／RLE／allocator，覆盖内存与文件图、部分行、缩放／旋转／父容器缩放与裁剪的实际渲染像素、异常输入、分配失败和重复释放；候选 Flash 余量与实际设备验证由 [031/12](../.scratch/031-chronos-dials-research/issues/12-unified-companion-acceptance.md)持有。
 
 ```bash
 idf.py -C firmware build
@@ -59,9 +65,11 @@ stage 时保存实际副本的产品源码、补丁 inventory 和原始配置/lo
 
 产品构建将指令与只读数据留在 Flash，关闭 `SPIRAM_XIP_FROM_PSRAM`、`SPIRAM_FETCH_INSTRUCTIONS` 与 `SPIRAM_RODATA`。此板默认的指令搬运会占用约 5 MiB PSRAM，压缩 Runtime GUI、JS 编译与包解压空间。独立构建入口会纠正旧 sdkconfig 并复核配置；Flash 操作仍由 cache-safe Storage worker 执行，线程栈预算保持既有配置。对应原包和设备结果见 [Runtime / Store 回归票](../.scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md)。
 
-产品入口使用性能优化编译、32 MiB Flash 和 `partitions_32m.csv`：App 位于 `0x60000`，预算 14 MiB；LittleFS 位于 `0xe60000`，预算 17.625 MiB。新增 NES 与 Agent 依赖的版本/hash 由 `store-app-dependencies.json` 固定，真实服务自动注册；AI 在线功能仍需要对应服务的激活或凭据。加载的 sdkconfig 必须来自完整的板级配置，不能使用关闭 Display/Network/System HAL 的旧缓存配置。产品 DisplaySource 显式使用 24 行双内部缓冲，每块 22,368 bytes，保留启动 Wi-Fi 所需的内部 RAM；32 行配置虽能显示，实际导致 Wi-Fi RX buffer 分配失败。上游／构建候选的默认 40 行值仍保留，实际产品配置以此处的 Owner 装配为准。
+产品入口使用性能优化编译、32 MiB Flash 和 `partitions_32m.csv`：App 位于 `0x60000`，预算 14 MiB；LittleFS 位于 `0xe60000`，预算 17.625 MiB。新增 NES 与 Agent 依赖的版本/hash 由 `store-app-dependencies.json` 固定，真实服务自动注册；AI 在线功能仍需要对应服务的激活或凭据。加载的 sdkconfig 必须来自完整的板级配置，不能使用关闭 Display/Network/System HAL 的旧缓存配置。产品 DisplaySource 显式使用 8 行双内部缓冲，每块 7,456 bytes，单块上限 8 KiB；相较 16 行组合再释放 14,912 bytes，为 BLE 运行后重建 codec DMA 保留余量。24 行旧组合曾发生 Wi-Fi 仅分配 8/10 个 RX buffer，16 行＋NES CPU IRAM 的组合曾出现 BLE→Quick Settings 时 I2S DMA 分配失败；当前组合的启动、无线、音频与实际余量需绑定候选验收，不能仅凭缓冲参数推定安全。上游／构建候选的默认 40 行值仍保留，实际产品配置以此处的 Owner 装配为准。
 
-产品独立构建同时将准确匹配的生成 SPI display `max_transfer_sz` 配为 29,824 bytes。未声明支持 ESPocket 的 Runtime 使用圆内 329px 安全 viewport 和 480dp 逻辑画布；聊天与计算器由 `runtime_apps/ai_chatbot`、`runtime_apps/calculator` 的本地 Runtime App 自带圆屏资源，源码随内置包 staging；平台不按官方 App ID 替换布局。其他 Store 包保持通用安全 viewport，原始 BPK 不改写。产品主题补齐官方 App 的共享控件样式，启用 Montserrat 10/12/14/16；中文字体按字号使用 96/48/16 字形缓存。这些内存预算与 512 KiB 图片缓存独立。Launcher 使用每页四行的 Release 翻页，减少连续软件重绘。测量结果与启动性能限制由 [存储与圆屏验收记录](../.scratch/005-m5-application-ecosystem/records/2026-10-06-storage-round-runtime.md)和 [小智／Launcher 工作票](../.scratch/005-m5-application-ecosystem/issues/13-xiaozhi-and-launcher-performance.md)持有。
+产品独立构建同时将准确匹配的生成 SPI display `max_transfer_sz` 配为 29,824 bytes。未声明支持 ESPocket 的 Runtime 使用圆内 329px 安全 viewport 和 480dp 逻辑画布；聊天与计算器由 `runtime_apps/ai_chatbot`、`runtime_apps/calculator` 的本地 Runtime App 自带圆屏资源，源码随内置包 staging；平台不按官方 App ID 替换布局。其他 Store 包保持通用安全 viewport，原始 BPK 不改写。产品主题补齐官方 App 的共享控件样式，启用 Montserrat 10/12/14/16；中文字体按字号使用 96/48/16 字形缓存。这些内存预算与 512 KiB 图片缓存独立。Launcher 使用每组六个固定环形槽位，中央点击循环切组、左右 Release 切组，避免连续整屏软件重绘；实现和离线验证见 [034](../.scratch/034-radial-launcher/spec.md)，实际 FPS 与整机资源余量不由布局变化推定。测量结果与启动性能限制由 [存储与圆屏验收记录](../.scratch/005-m5-application-ecosystem/records/2026-10-06-storage-round-runtime.md)和 [小智／Launcher 工作票](../.scratch/005-m5-application-ecosystem/issues/13-xiaozhi-and-launcher-performance.md)持有。
+
+Generic panel 的外部内存生产者由 HAL 按行暂存到内部 DMA 缓冲，避免 PSRAM 直连 DMA 下溢；当前 466px RGB565 profile 延迟分配一块 8 KiB，保留至 panel 销毁，首次分配日志记录实际 DMA free／largest。内部 LVGL 缓冲不复制。条带共享整帧期限，仅末条带交付完成；超时仍由 DMA 持有的缓冲不改写。实现和真机门槛见 [028/12](../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)。
 
 已有设备从旧分区迁移前，先完整备份旧 Flash 并保留启动、NVS、App、LittleFS 回滚区域。用具有 littlefs-python 的 Python 执行 `scripts/firmware/migrate_littlefs.py --backup <old-littlefs.bin> --output <new-image.bin> --size 0x11a0000`，核对逐文件摘要后，将迁移镜像写入新 LittleFS 地址；同次部署匹配的 bootloader、partition table 和 App，保留 NVS/model。迁移工具只生成镜像，不烧录；它作废 Core 持久验证记录，使首次启动重新完整验证安装包。部署迁移设备时，不能使用构建生成的全新 `littlefs_data.bin` 覆盖已有文件。挂载失败自动格式化已关闭。
 
@@ -69,7 +77,9 @@ Store 成功提交安装后回收自有下载副本，Core 的安装原包和用
 
 ## Badge Native App
 
-[泡泡纸](native_apps/bubble_wrap/README.md)、[打砖块](native_apps/brick_breaker/README.md)、[弹球](native_apps/pinball/README.md)、[水池](native_apps/water/README.md)和[太阳系](native_apps/solar_system/README.md) 是独立可见 Native App，玩法、绘制、资源及工作线程保存在各自 App 包内，复用 Core 暂停/恢复、自绘与受控输入。蓝牙遥控使用既有 BLE Owner 内的标准 HOGP profile；产品隔离构建显式启用 NimBLE Peripheral、安全配对、NVS bond 和外部 host 动态内存，打开 App 才初始化蓝牙，不改变 Wi-Fi 开关。IMU 使用锁定 QMI8658 驱动和 Board Manager 共享总线。接口见 [设备输入 API](../docs/development/device-input-api.md)。来源字节独立保存在 [Badge 锁定来源](native_apps/badge/README.md)；具体完成情况、IMU 依赖及设备门槛由 [028](../.scratch/028-badge-native-app-migration/spec.md) 持有。
+[泡泡纸](native_apps/bubble_wrap/README.md)、[打砖块](native_apps/brick_breaker/README.md)、[弹球](native_apps/pinball/README.md)、[水池](native_apps/water/README.md)和[太阳系](native_apps/solar_system/README.md) 是独立可见 Native App，玩法、绘制、资源及工作线程保存在各自 App 包内，复用 Core 暂停/恢复、自绘与受控输入。蓝牙遥控使用既有 BLE Owner 内的标准 HOGP profile；产品隔离构建显式启用 NimBLE Peripheral、安全配对、NVS bond 和外部 host 动态内存，打开 BLE App 或 Bluetooth 设置页才初始化蓝牙，不改变 Wi-Fi 开关。产品配置将 Wi-Fi 常用及 RX 函数留在 Flash，释放与数据 RAM 共享的 IRAM 给 BLE 控制器的内部 DMA 分配；NimBLE host 仍用 PSRAM，连接数、协议缓冲与栈预算保持原值。此取舍可能降低 Wi-Fi 吞吐，实际并发与语音效果须绑定候选验收。IMU 使用锁定 QMI8658 驱动和 Board Manager 共享总线。接口见 [设备输入 API](../docs/development/device-input-api.md)。来源字节独立保存在 [Badge 锁定来源](native_apps/badge/README.md)；具体完成情况、IMU 依赖及设备门槛由 [028](../.scratch/028-badge-native-app-migration/spec.md) 持有。
+
+[超级马里奥](native_apps/nes_mario/README.md) 复用官方 NES Service，面向 466×466 圆屏使用中心安全区域；QMI8658 倾斜控制左右，触摸上下半区分别控制 A/B。它读取设备上的合法 ROM，ROM 与存档不进入仓库，离线实现与真机门槛由 [028/12](../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md) 持有。
 
 ## 本地 Runtime App 包
 

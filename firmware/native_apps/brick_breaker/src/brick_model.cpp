@@ -90,7 +90,7 @@ std::vector<Tone> Model::advance(uint32_t elapsed, bool valid, bool cancelled, u
 {
     std::vector<Tone> tones;
     if (input(valid, cancelled, sequence, points) || state_.phase != Phase::Playing) return tones;
-    if (tilt_active_ && points.empty()) state_.paddle_angle = std::clamp(180.0f + tilt_x_ * 65.0f, paddle_min, paddle_max);
+    if (tilt_active_ && points.empty()) state_.paddle_angle = std::clamp(180.0f - tilt_x_ * 65.0f, paddle_min, paddle_max);
     // Keep the source's bounded 20ms stepping: at most 200ms accrual and five steps per frame.
     accumulated_ms_ = std::min<uint32_t>(200, accumulated_ms_ + std::min<uint32_t>(elapsed, 200));
     for (int steps = 0; accumulated_ms_ >= 20 && steps < 5; ++steps) {

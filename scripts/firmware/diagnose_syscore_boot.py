@@ -4,17 +4,16 @@
 from __future__ import annotations
 
 import argparse
-import re
+from pathlib import Path
 import subprocess
 import sys
 import time
 
-import serial
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from firmware.test.device.support.resource_checks import ANSI_ESCAPE, STARTUP_MARKER, startup_verdict
 
-
-ANSI_ESCAPE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
 SYSCORE_MARKER = b"SysCore: [lifecycle.cpp:0070] (init) : Version: 0.8.4"
-SUCCESS_MARKER = b"ESPocket started"
 
 
 def reset_board(port: str) -> None:
@@ -47,6 +46,7 @@ def main() -> int:
     parser.add_argument("--port", default="/dev/cu.usbmodem2101")
     parser.add_argument("--timeout", type=float, default=12.0)
     args = parser.parse_args()
+    import serial
 
     reset_board(args.port)
     deadline = time.monotonic() + args.timeout
@@ -57,9 +57,15 @@ def main() -> int:
             chunk = monitor.read(monitor.in_waiting or 1)
             if chunk:
                 captured.extend(chunk)
-                if SUCCESS_MARKER in captured:
-                    print("PASS: ESPocket completed startup")
-                    return 0
+                if STARTUP_MARKER in captured:
+                    code, message = startup_verdict(bytes(captured))
+                    print(message)
+                    return code
+
+    code, message = startup_verdict(bytes(captured))
+    if code == 1:
+        print(message, file=sys.stderr)
+        return code
 
     clean = ANSI_ESCAPE.sub(b"", bytes(captured)).replace(b"\r", b"")
     lines = clean.decode("utf-8", errors="replace").splitlines()

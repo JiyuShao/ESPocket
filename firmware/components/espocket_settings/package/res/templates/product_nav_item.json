@@ -1,0 +1,84 @@
+{
+    "type": "viewTemplate",
+    "id": "product_nav_item",
+    "node": {
+        "type": "button",
+        "interactionRefs": [
+            "press.item"
+        ],
+        "styleRefs": [
+            "app.listItem"
+        ],
+        "style": {
+            "borderWidth": "0dp"
+        },
+        "layout": {
+            "type": "grid",
+            "gridTemplateColumns": [
+                "match",
+                "${constant.settings.layout.chevronWidth}"
+            ],
+            "gridTemplateRows": [
+                "match"
+            ],
+            "gap": "12dp",
+            "crossAlign": "center"
+        },
+        "placement": {
+            "mode": "flow",
+            "width": "match",
+            "height": "${constant.settings.layout.rowHeight}",
+            "alignSelf": "stretch"
+        },
+        "children": [
+            {
+                "type": "container",
+                "id": "title_box",
+                "commonProps": {
+                    "clickable": false
+                },
+                "placement": {
+                    "mode": "flow",
+                    "gridColumn": 0,
+                    "gridRow": 0,
+                    "alignSelf": "stretch"
+                },
+                "layout": {
+                    "type": "flex",
+                    "flexFlow": "row",
+                    "crossAlign": "center"
+                },
+                "children": [
+                    {
+                        "type": "label",
+                        "id": "title",
+                        "labelProps": {
+                            "text": "Settings"
+                        },
+                        "placement": {
+                            "mode": "flow",
+                            "width": "match",
+                            "height": "wrap"
+                        },
+                        "bindings": {
+                            "labelProps.text": "labelProps.text"
+                        }
+                    }
+                ]
+            },
+            {
+                "type": "label",
+                "id": "chevron",
+                "labelProps": {
+                    "text": ">"
+                },
+                "placement": {
+                    "mode": "flow",
+                    "gridColumn": 1,
+                    "gridRow": 0,
+                    "alignSelf": "center"
+                }
+            }
+        ]
+    }
+}

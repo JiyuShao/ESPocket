@@ -31,7 +31,7 @@ namespace espocket {
 using AppState=esp_brookesia::system::core::AppState;
 enum class ShellSurface : uint8_t {WatchFace,Launcher};
 struct App {int app_id;struct{bool visible=true;}manifest;AppState state=AppState::Running;};
-struct Shell {int hidden=0;bool watch=false;void discard_overlay_choices(){}void hide_loading(int id,bool){hidden=id;}bool is_watch_face(){return watch;}};
+struct Shell {int hidden=0;bool watch=false,selecting=false;bool confirm_watch_face_selection(){bool consumed=selecting;selecting=false;return consumed;}void discard_overlay_choices(){}void hide_loading(int id,bool){hidden=id;}bool is_watch_face(){return watch;}};
 struct System {
  std::atomic_bool stopping_=false,display_on_=true;std::shared_ptr<Shell> shell_=std::make_shared<Shell>();
  int shell_id_=1,homes=0,display_calls=0;
@@ -52,6 +52,10 @@ int main(){using namespace espocket;
  assert(loading.homes==1 && loading.shell_->hidden==2 && loading.foreground_restoration_.lifecycle_return(2)==ShellSurface::WatchFace && loading.display_calls==0);
  System previous;previous.active=App{3,{},AppState::Running};previous.handle_power_short_press();
  assert((previous.stops==std::vector<int>{2,3}) && !previous.active && previous.homes==1);
+ System selection;selection.apps.clear();selection.shell_->watch=true;selection.shell_->selecting=true;
+ selection.handle_power_short_press();assert(!selection.shell_->selecting && selection.display_on_ && selection.display_calls==0);
+ selection.handle_power_short_press();assert(!selection.display_on_ && selection.display_calls==1);
+ selection.handle_power_short_press();assert(selection.display_on_ && selection.display_calls==2);
  System sleeping;sleeping.display_on_=false;sleeping.handle_power_short_press();assert(sleeping.display_on_ && sleeping.stops.empty());
 }
 '''

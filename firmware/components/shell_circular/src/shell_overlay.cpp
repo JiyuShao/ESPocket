@@ -92,6 +92,7 @@ std::expected<void, std::string> CircularShell::dismiss_quick_settings(bool rest
     if (!closed) return closed;
     home_gesture_state_->surface.store(quick_settings_return_surface_, std::memory_order_release);
     home_gesture_state_->activity_generation.fetch_add(1, std::memory_order_acq_rel);
+    close_quick_controls();
     refresh_overlay_input(); // Core validates identities before resuming any keyboard/dialog.
     if (host_.quick_settings_display) return host_.quick_settings_display(false, restore_display);
     return {};
@@ -116,6 +117,7 @@ std::expected<void, std::string> CircularShell::set_display_on(bool on)
         return std::unexpected("Failed to lock LVGL while changing display input state");
     }
     if (home_gesture_state_) home_gesture_state_->input_epoch.fetch_add(1, std::memory_order_acq_rel);
+    if (!on) cancel_gesture_input();
     for (auto *input = lv_indev_get_next(nullptr); input != nullptr; input = lv_indev_get_next(input)) {
         if (lv_indev_get_type(input) == LV_INDEV_TYPE_POINTER) {
             lv_indev_enable(input, on);
@@ -135,6 +137,7 @@ std::expected<void, std::string> CircularShell::set_display_on(bool on)
     if (on) {
         last_activity_us_ = esp_timer_get_time();
         screen_timeout_latched_ = false;
+        watch_face_second_ = -1;
     }
     return {};
 }
@@ -442,6 +445,7 @@ std::expected<void, std::string> CircularShell::on_timer(
         // Consume recognized PWR before any not-yet-submitted GUI intent.
         if (host_.tick) host_.tick();
         prepare_overlay_input();
+        dispatch_quick_brightness();
         if (host_.expire_back) {
             host_.expire_back();
         }
@@ -494,7 +498,7 @@ std::expected<void, std::string> CircularShell::on_timer(
                         LAUNCHER_PULL_PATH,
                         visual == 2 ? LV_SYMBOL_DOWN "  Release for Home" :
                         visual == 1 ? LV_SYMBOL_DOWN "  Keep pulling" :
-                        launcher_page_ == 0 ? "Swipe up | Home down" : "Swipe up / down"
+                        "Swipe sides | Pull down: Home"
                     );
                 }
             }
@@ -515,6 +519,16 @@ std::expected<void, std::string> CircularShell::on_timer(
             }
             std::expected<void, std::string> result{};
             switch (intent) {
+            case GestureIntent::CompanionPet:
+            case GestureIntent::CompanionFeed:
+                interact_companion(intent);
+                break;
+            case GestureIntent::WatchFaceSelect:
+            case GestureIntent::WatchFaceNext:
+            case GestureIntent::WatchFacePrevious:
+            case GestureIntent::WatchFaceConfirm:
+                result = select_watch_face(intent);
+                break;
             case GestureIntent::WatchFace:
                 result = show_surface(ShellSurface::WatchFace);
                 break;
@@ -558,10 +572,14 @@ std::expected<void, std::string> CircularShell::on_timer(
                 ESP_LOGW(SHELL_TAG, "Failed to handle navigation gesture: %s", result.error().c_str());
             }
         }
+        poll_watch_face();
         complete_overlay_input();
         const bool display_on = !host_.display_on || host_.display_on();
-        if (display_on && !screen_timeout_latched_ && SCREEN_TIMEOUT_US > 0 &&
-                esp_timer_get_time() - last_activity_us_ >= SCREEN_TIMEOUT_US) {
+        const auto timeout_seconds = host_.screen_timeout_seconds ? host_.screen_timeout_seconds() :
+                                      static_cast<uint32_t>(CONFIG_ESPOCKET_M6_SCREEN_TIMEOUT_SECONDS);
+        const auto timeout_us = static_cast<int64_t>(timeout_seconds) * 1'000'000;
+        if (display_on && !screen_timeout_latched_ && timeout_us > 0 &&
+                esp_timer_get_time() - last_activity_us_ >= timeout_us) {
             screen_timeout_latched_ = true;
             if (host_.screen_timeout) {
                 host_.screen_timeout();
@@ -594,6 +612,7 @@ std::expected<void, std::string> CircularShell::on_stop(
         if (host_.quick_settings_display) (void)host_.quick_settings_display(false, false);
     }
     stop_launcher();
+    stop_watch_face();
     if (loading_state_) {
         esp_brookesia::system::core::AppId app;
         { std::lock_guard lock(loading_state_->mutex); app = loading_state_->app_id; }
@@ -646,6 +665,7 @@ std::expected<void, std::string> CircularShell::on_stop(
     home_intent_timer_id_ = esp_brookesia::system::core::INVALID_TIMER_ID;
     home_gesture_state_.reset();
     stop_status();
+    quick_brightness_connection_.disconnect();
     display_binding_.release();
     context_ = nullptr;
     if (overlay_cleanup_pending) {

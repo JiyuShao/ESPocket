@@ -149,12 +149,28 @@
     {
       "file": "009-mouse-profile-in-ble-owner.patch",
       "sha256": "f6a7229a7e892f9e090b956680b3acc2904329d0a9b5573fffac40811d128ad1"
+    },
+    {
+      "file": "010-stage-external-display-dma.patch",
+      "sha256": "61ad7c1ca4c27f54079faca8cf0d7b1474633495a9cd4fd7b15661e75404b72c"
+    },
+    {
+      "file": "011-batch-external-display-dma.patch",
+      "sha256": "5089e8a86c7300560d5ce7bb0976fb6cb10e40ca60fad6196b31494b8f79a6f6"
+    },
+    {
+      "file": "012-release-completed-display-staging.patch",
+      "sha256": "f5ce3f0fcf19712b56a093ddd83ee54fb38e881afa480cb4bea07e68bb67f783"
+    },
+    {
+      "file": "013-restore-pa-state-after-codec-open.patch",
+      "sha256": "ee87823eef96f4dbdfa3c5d55eb90a0abfe94e96e7bc612a85555e455946d784"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
   "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-03-http-cancel-patch.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Official HAL cancellation no longer mutates an active client and equivalent open/read/retry/timeout/stop regressions pass. Active playback close must also join final events without sharing the lifecycle lock with callback delivery. Remove decoder output gain when the official Audio processor supplies bounded voice gain at the actual Codec output, preserving volume, mute and playback-only unity. Remove capture suppression when upstream provides tested playback-aware capture/AEC with no self-trigger after remote speech stop. Remove WiFi latency policy when upstream offers equivalent default-preserving configuration and measured conversation loss regressions pass. Remove experimental software reference when equivalent tested upstream AEC reference and interruption support exist.",
+  "remove_when": "Official HAL cancellation no longer mutates an active client and equivalent open/read/retry/timeout/stop regressions pass. Active playback close must also join final events without sharing the lifecycle lock with callback delivery. Remove decoder output gain when the official Audio processor supplies bounded voice gain at the actual Codec output, preserving volume, mute and playback-only unity. Remove capture suppression when upstream provides tested playback-aware capture/AEC with no self-trigger after remote speech stop. Remove WiFi latency policy when upstream offers equivalent default-preserving configuration and measured conversation loss regressions pass. Remove experimental software reference when equivalent tested upstream AEC reference and interruption support exist. Remove display DMA staging when upstream safely handles PSRAM producers at the configured transport speed and equivalent pixel/completion/timeout/device regressions pass.",
   "additional_issue": ".scratch/004-m4-device-capabilities/issues/04-adopt-playback-only-audio.md",
   "additional_report": ".scratch/004-m4-device-capabilities/records/2026-10-03-playback-only-patch.md",
   "patched_files": {
@@ -198,8 +214,8 @@
     "src/bluetooth/host_coordinator.cpp": "d4487f8e4d2c373b9c72f061902572813d0ab4f056eddd4bafd48480c07a49f8",
     "src/bluetooth/host_coordinator.hpp": "7dbe94e2f25d61645a05cdef02c5508e6f24d4a856ec0853adfda819b8c4a10c",
     "src/display/device.cpp": "675cfe7557f9bf7e94ba0ea82defc3ccc610552bb186a857c653a72586565dd2",
-    "src/display/lcd_panel_impl.cpp": "06913af613cbc2b2260d1ea1cac1ba86e796255952706da53ec6a45cd7be9bf1",
-    "src/display/lcd_panel_impl.hpp": "1bf059cd9638438246fb56e0998377da90743e854343b6e79f85e4a5443ec910",
+    "src/display/lcd_panel_impl.cpp": "9b17f5ddd6bb79befd3de4ece937a548a55ce0c77096ac0a71469e4fb1daf23f",
+    "src/display/lcd_panel_impl.hpp": "d02492d423a8f09c90a5d8778390158e18010d89ae8095dd2508a6401a6b8c56",
     "src/display/lcd_touch_impl.cpp": "55a517386f0c6f9c67c0372527ca5f1932635a39be83653fcb7f8fc8edcd02fd",
     "src/display/lcd_touch_impl.hpp": "a89c75871668b3fe295d14461e8b422e345daea412e229c19de811d431511017",
     "src/display/ledc_backlight_impl.cpp": "d81b14c8543b00d69ada800e0f25f53ac3b204117edc7e82a319626316936090",
@@ -283,5 +299,10 @@
   "software_aec_issue": ".scratch/020-local-runtime-apps/issues/05-aec-interruption-candidate.md",
   "software_aec_reason": "Default-off bounded timestamped left-DAC reference replaces second capture slot only in an explicit 16 kHz stereo diagnostic candidate; physical delay/channel alignment and echo/double-talk must pass device tests before product enablement.",
   "hid_issue": ".scratch/028-badge-native-app-migration/issues/05-ble-hid-capability.md",
-  "hid_reason": "Exclusive standard HOGP mouse profile inside the existing BLE host Owner; encrypted bonded subscribed report sessions, explicit bounded pairing, stable bond identity and neutral input cleanup. Remove when the locked upstream exposes an equivalent verified profile."
+  "hid_reason": "Exclusive standard HOGP mouse profile inside the existing BLE host Owner; encrypted bonded subscribed report sessions, explicit bounded pairing, stable bond identity and neutral input cleanup. Remove when the locked upstream exposes an equivalent verified profile.",
+  "display_dma_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+  "display_dma_report": ".scratch/028-badge-native-app-migration/records/2026-10-18-mario-unified-integration.md",
+  "display_dma_reason": "Generic panels stage external-memory frames in bounded internal DMA strips; preserve one final ISR notification, older unrelated completions, a total timeout and outstanding buffer lifetime.",
+  "codec_mute_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+  "codec_mute_reason": "Codec enable can override the PA GPIO while the HAL retains a mute target. Force reapply on open and close the codec on control restoration failure; remove after equivalent upstream fix."
 }

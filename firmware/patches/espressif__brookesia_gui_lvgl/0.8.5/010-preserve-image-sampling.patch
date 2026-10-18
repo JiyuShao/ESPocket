@@ -1,0 +1,18 @@
+--- a/src/props.cpp
++++ b/src/props.cpp
+@@ -470,6 +470,7 @@
+         }
+         break;
+     case NodeType::Image:
++        lv_image_set_antialias(record.object, node.image_props.antialias);
+         if (has_mask(mask, PropsApplyMask::ImageSource)) {
+             apply_image_source(impl, record, node);
+         }
+@@ -673,7 +674,6 @@
+     const bool fixed_height = placement.height.mode == SizeMode::Fixed && placement.height.value > 0;
+     const bool explicit_width = placement.width.mode != SizeMode::Wrap;
+     const bool explicit_height = placement.height.mode != SizeMode::Wrap;
+-    lv_image_set_antialias(record.object, true);
+ 
+     if (explicit_width && explicit_height) {
+         if (placement.aspect_ratio.has_value()) {

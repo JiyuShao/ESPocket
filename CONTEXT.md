@@ -103,50 +103,80 @@ _Avoid_: Home
 ## AI Native
 
 **AI Native**：
-ESPocket 的基础产品与架构设计维度，使 Assistant 能在既有 Owner、授权和生命周期边界内使用产品语义。
+ESPocket 的产品设计维度，使 Assistant 能在既有 Owner、授权和生命周期边界内使用产品语义。
 _Avoid_: AI layer、AI App、第二套系统
 
-**Owner**：
-对一项状态、副作用和生命周期负最终责任的 System、Shell、Service 或 App。
-
-**Semantic Registration**：
-Owner 对外声明稳定 Context、Action 或 Event 及其授权与生命周期边界的设计关系。
-_Avoid_: method export、GUI automation、raw API exposure
-
-**Exposure Decision**：
-一项系统设计对其 AI Native 语义选择注册、明确不暴露或延后处理的结论。
-
-**Brookesia 防腐层**：
-在选定能力上转换 ESPocket 产品语义与锁定版 Brookesia 公开接口的 Adapter seam。
-
-**Context**：
-由真实 Owner 提供、按授权读取的语义状态快照。
-_Avoid_: UI text dump、object dump、state cache
-
-**Action**：
-指向真实 Owner、具有明确目标和副作用的语义操作请求。
-_Avoid_: GUI 自动点击、原始硬件调用
-
-**Event**：
-由真实 Owner 发布、描述已经发生之事的语义事实。
-_Avoid_: submitted Action、global event bus
-
-**Permission**：
-一次 Context 读取、Event 订阅或 Action 执行在产品授权与 Brookesia 准入共同约束下的有效准入结论。
-
-**User Intent**：
-系统可确认由用户在当次交互中直接提出的有边界任务目标。
-_Avoid_: App prompt、Agent request
-
-**Scoped Grant**：
-用户授予 Assistant、限定能力范围与有效期限的产品授权。
-
-**Action Risk**：
-ESPocket 对一次具体 Action 的影响范围与可逆性所作的风险分类。
-
-**Capability Discovery**：
-当前可用 Semantic Registration 的最小描述，不包含能力状态或使用权。
+System 的 AI 运行模型只保留下面六个核心概念。它们是稳定的产品词，不把 `AssistantRuntime`、generation、Scope、Owner lifetime、AgentManager 或底层 Service 名称提升为公共概念。
 
 **Assistant**：
-关联 User Intent、实际调用者与获准 Semantic Registration 的统一 AI 入口。
-_Avoid_: XiaoZhi、ESP-Claw、Agent Manager
+System 持有的全局 AI 入口和会话协调者，负责把用户交互关联到获准的 Capability，并协调调用结果。
+_Avoid_: XiaoZhi、ESP-Claw、Agent Manager、AI Manager
+
+**Session**：
+一次跨页面的 Assistant 会话；它独立于 Chat 页面和其他 App 的 Running Instance，直到用户结束、系统失效或明确撤销。
+_Avoid_: Chat App Running Instance、页面停留、Conversation Owner
+
+**Capability**：
+System 或真实 Owner 对外提供的一项稳定产品能力，例如 `display.brightness.set`；它包含可发现的输入、结果、风险和生命周期约束。
+_Avoid_: method export、GUI automation、raw API exposure、Semantic Registration（作为独立运行时对象）
+
+**Owner**：
+对一项状态、副作用和生命周期负最终责任的 System、Shell、Service 或 App；Capability 的最终准入、提交和结果事实归 Owner。
+
+**Confirmation**：
+System/Core Dialog 为一次 Invocation 收集的本机用户确认阶段，绑定该调用的目标和参数；它不是独立的执行系统，也不是授权数据库。
+
+**Invocation**：
+一次具体 Capability 调用及其进度、确认关联和最终结果；失败、取消或结果未知都属于 Invocation 的结果语义。
+
+六个概念的关系是：
+
+```text
+Assistant
+  └─ Session
+      └─ Invocation
+          └─ Capability
+              └─ Owner
+```
+
+`Confirmation` 是 `Invocation` 的一个阶段。`Result` 是 `Invocation` 的结果字段，不单独建立新的核心概念。
+
+应用只看到下面三个概念：
+
+**Assistant Session（助手会话）**：
+应用绑定或解除当前 System Session 的呈现关联；绑定页面不拥有会话，也不自动开始收音。
+
+**Assistant Control（助手控制）**：
+应用请求开始、暂停、恢复或结束当前 Session 的受控入口。
+
+**Assistant Snapshot（助手快照）**：
+应用读取当前 Session 的状态和有限文本历史；快照不包含权限、Owner 身份、确认凭据或底层 Service 状态。
+
+应用侧稳定操作为：
+
+```text
+attach() / detach()
+start() / pause() / resume() / end()
+snapshot()
+```
+
+当前 `espocketAssistant` 是经过 System 验证的内置 Chat App Bridge，不是普通第三方 App SDK。应用不能直接调用 AgentManager、Display Service、Audio Service 或 Storage Service，也不能提交 `confirmed`、Grant、Scope、generation、Dialog ID 或 Owner 身份。
+
+以下词仍可出现在 Capability 契约中，但它们是 Capability 的契约属性或 System 的策略输入，不是额外的 Assistant 核心对象：
+
+- `Context`：Owner 提供的、按授权读取的状态事实。
+- `Action`：Invocation 请求执行的语义操作。
+- `Event`：Owner 已观察到的事实通知。
+- `Permission`：本次读取、订阅或 Invocation 的有效准入结论。
+- `User Intent`：用户当次交互提出的有边界目标。
+- `Scoped Grant`：限定 Capability 范围和期限的授权事实。
+- `Action Risk`：本次 Capability 参数带来的影响和可逆性分类。
+- `Capability Discovery`：可发现 Capability 的最小描述，不授予使用权。
+
+新文档不要把 `Semantic Registration`、`Capability Registration`、`InvocationContext`、`AdmissionDecision` 或 `ExecutionMode` 当作新的公共概念；需要表达时，分别写成 Capability 的声明、调用关联、准入结果或具体执行策略。
+
+**Exposure Decision**：
+一项 Capability 是否开放、明确不开放或延期的产品决定；它是设计决定，不是运行时实体。
+
+**Brookesia 防腐层**：
+在选定 Capability 上转换 ESPocket 产品语义与锁定版 Brookesia 公开接口的 Adapter seam。

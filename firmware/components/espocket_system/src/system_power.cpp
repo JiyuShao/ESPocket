@@ -124,6 +124,7 @@ void System::handle_power_short_press()
         show_watch_face();
         return;
     }
+    if (shell_->confirm_watch_face_selection()) return;
 
 #if CONFIG_ESPOCKET_M6_RESOURCE_TRACE
     static uint32_t resource_sample = 0;

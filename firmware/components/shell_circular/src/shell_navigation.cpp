@@ -154,7 +154,10 @@ std::expected<void, std::string> CircularShell::configure_home_gesture()
         event.right_edge = has_gesture_area(info.start_area, DisplayHelper::TouchGestureArea::RightEdge);
         event.start_y = info.start_y;
         event.stop_y = info.stop_y;
+        event.start_x = info.start_x;
+        event.stop_x = info.stop_x;
         event.distance_px = info.distance_px;
+        event.time_ms = esp_timer_get_time() / 1000;
         process_shell_gesture(*state, event, {
             .display_on = !display_on_provider || display_on_provider(),
             .app_visible = app_visible_provider && app_visible_provider(),
@@ -197,7 +200,9 @@ std::expected<void, std::string> CircularShell::handle_gesture(const ShellGestur
         return std::unexpected("Shell gesture input is unavailable");
     }
     std::lock_guard input_lock(home_gesture_state_->input_mutex);
-    process_shell_gesture(*home_gesture_state_, event, {
+    auto timed_event = event;
+    timed_event.time_ms = esp_timer_get_time() / 1000;
+    process_shell_gesture(*home_gesture_state_, timed_event, {
         .display_on = !host_.display_on || host_.display_on(),
         .app_visible = host_.app_visible && host_.app_visible(),
         .edge_back_enabled = host_.back_ui && host_.back_ui().edge_enabled,

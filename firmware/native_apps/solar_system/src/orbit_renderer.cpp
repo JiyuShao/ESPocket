@@ -3,6 +3,7 @@
 #include "espocket/orbit_renderer.hpp"
 #include "orbit_textures.hpp"
 #include <cmath>
+#include <algorithm>
 #include <cstring>
 #include <new>
 #ifdef ESP_PLATFORM
@@ -104,8 +105,55 @@ struct Renderer::State {
             }
         }
     }
-    bool render(const Attitude &pose, Frame &frame, const std::atomic_bool &cancelled)
+    bool render_interactive(const Attitude &pose, Frame &frame, const std::atomic_bool &cancelled)
     {
+        constexpr int block = 4;
+        const float ct = std::cos(pose.tilt), st = std::sin(pose.tilt);
+        const float cl = std::cos(pose.lean), sl = std::sin(pose.lean);
+        const int rotation = static_cast<int>(pose.longitude * TEX_W);
+        for (int j = 0; j < stride; j += block) {
+            if (cancelled) return false;
+            const int end_y = std::min(j + block, stride);
+            int sample_y = std::min(j + block / 2, stride - 1);
+            if (span0_[sample_y] > span1_[sample_y]) sample_y = std::clamp(sample_y, 1, stride - 2);
+            int left = stride, right = 0;
+            for (int y = j; y < end_y; ++y) {
+                if (span0_[y] > span1_[y]) continue;
+                left = std::min(left, static_cast<int>(span0_[y]));
+                right = std::max(right, static_cast<int>(span1_[y]));
+            }
+            for (int i = left; i <= right; i += block) {
+                const int sx = std::clamp(i + block / 2, static_cast<int>(span0_[sample_y]), static_cast<int>(span1_[sample_y]));
+                const auto index = sample_y * stride + sx;
+                const float x = col_x_[sx], y = -(sample_y - ORB_R) / static_cast<float>(ORB_R);
+                const float xr = x * cl - y * sl, yr = x * sl + y * cl;
+                const float z = lut_z_[index] * (1.0f / 32767.0f);
+                const float y2 = yr * ct - z * st, z2 = yr * st + z * ct;
+                const int u = (static_cast<int>(atan2_fast(xr, z2) * (TEX_W / 6.2831853f)) + rotation) & (TEX_W - 1);
+                const float a = std::clamp((y2 + 1) * 512, 0.0f, 1024.0f);
+                const int ai = std::min(static_cast<int>(a), 1023);
+                const float latitude = asin_tab_[ai] + (asin_tab_[ai + 1] - asin_tab_[ai]) * (a - ai);
+                const int v = std::clamp(static_cast<int>(TEX_H * .5f - latitude * (TEX_H / 3.1415927f)), 0, TEX_H - 1);
+                const auto color = tex_[v * TEX_W + u];
+                const uint32_t shade = lut_shade_[index];
+                const uint16_t pixel = ((((color >> 11) & 31) * shade >> 8) << 11) |
+                    ((((color >> 5) & 63) * shade >> 8) << 5) | ((color & 31) * shade >> 8);
+                for (int row = j; row < end_y; ++row) {
+                    const int from = std::max(i, static_cast<int>(span0_[row]));
+                    const int to = std::min(i + block - 1, static_cast<int>(span1_[row]));
+                    if (from <= to) {
+                        auto *destination = frame.pixels.data() + (CY - ORB_R + row) * canvas_size + CX - ORB_R;
+                        std::fill(destination + from, destination + to + 1, pixel);
+                    }
+                }
+            }
+        }
+        return !cancelled;
+    }
+    bool render(const Attitude &pose, Frame &frame, const std::atomic_bool &cancelled, RenderQuality quality)
+    {
+        if (quality == RenderQuality::interactive && pose.moving && has_frame_)
+            return render_interactive(pose, frame, cancelled);
         lon_ = pose.longitude; tilt_ = pose.tilt; lean_ = pose.lean;
         // orb_start draws a sharp initial image before its first motion tick.
         // Preserve that even when a later pose replaces the initial queued request.
@@ -239,13 +287,13 @@ bool Renderer::initialize(Kind kind)
     state_->initialize(kind);
     return true;
 }
-bool Renderer::paint(Attitude pose, Frame &frame, const std::atomic_bool &cancelled)
+bool Renderer::paint(Attitude pose, Frame &frame, const std::atomic_bool &cancelled, RenderQuality quality)
 {
     if (!state_ || cancelled || !std::isfinite(pose.longitude) || !std::isfinite(pose.tilt) || !std::isfinite(pose.lean)) return false;
     // Bound conversions even for diagnostic callers; normal Motion is already wrapped.
     pose.longitude -= std::floor(pose.longitude);
     pose.tilt = std::remainder(pose.tilt, 6.2831853f);
     pose.lean = std::remainder(pose.lean, 6.2831853f);
-    return state_->render(pose, frame, cancelled);
+    return state_->render(pose, frame, cancelled, quality);
 }
 }

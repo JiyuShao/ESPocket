@@ -106,6 +106,12 @@
     {
       "file": "009-app-owned-native-content.patch",
       "sha256": "1b15f06f9243152b90fd5c43dfeedaea654aa56cc79b910e0d15ed95d7c1c092"
+    },
+    {
+      "file": "010-preserve-image-sampling.patch",
+      "sha256": "f98aad6102a92cc2d961e2b7eac36b2107afb12243cd917bf450673b4e996c19",
+      "issue": ".scratch/031-chronos-dials-research/issues/11-pokemon-companion-implementation.md",
+      "remove_when": "Locked upstream exposes per-image sampling and preserves it through source, size and layout updates; the same parser and sampling regressions pass."
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
@@ -115,7 +121,8 @@
     ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md",
     ".scratch/005-m5-application-ecosystem/issues/12-storage-round-display-and-runtime-usability.md",
     ".scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md",
-    ".scratch/028-badge-native-app-migration/issues/10-native-content-and-pointer-seam.md"
+    ".scratch/028-badge-native-app-migration/issues/10-native-content-and-pointer-seam.md",
+    ".scratch/031-chronos-dials-research/issues/11-pokemon-companion-implementation.md"
   ],
   "patched_files": {
     ".component_hash": "8e1dcec44a524fc09aa9af653468370b7843fb66b48f81627141c4479ec94421",
@@ -155,7 +162,7 @@
     "src/private/style_impl.hpp": "84bf5a84ea7ea88c4c603f042646dfbf1265b7cc08802b7e08b7572f4fd21323",
     "src/private/types.hpp": "dd40b3a24f566860d7ee5270ea6d2bdb7e2bd35e6025b800c5aa2c123fe9704f",
     "src/private/utils.hpp": "d67ca3c999e2b97eb635dd07b7e500d1b91b1c1830ed062b6b6cba6e369ee80f",
-    "src/props.cpp": "ae892d59d8bfee55549cfea70e61a6f90f4e6f89480267084cb4a96289f7f044",
+    "src/props.cpp": "cb27d9fbd7be3dfd4b01aa16afc5080ca7532a807e9d2aa4b45a05fd7c139947",
     "src/props_common.cpp": "b15506a58fcad5fbcf929ea67cb21c065e024ea50476e1f90633dcd3208cd9e8",
     "src/props_frame_view.cpp": "622d1efde80412ab713a55b18254fe468a7e6d68339f5a81f89d69eccbb07856",
     "src/props_image.cpp": "fc0d2d1a6e9f19d8228e206e08578b4923c35fc9bdb86eddc6bd33347374ad72",

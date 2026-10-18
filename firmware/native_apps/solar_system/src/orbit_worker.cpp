@@ -122,7 +122,7 @@ void Worker::run() noexcept
             const auto generation = generation_;
             busy_ = true;
             lock.unlock();
-            const bool painted = renderer.paint(update, *frame, cancelled_);
+            const bool painted = renderer.paint(update, *frame, cancelled_, RenderQuality::interactive);
             lock.lock();
             if (painted && !paused_ && !stopping_ && generation == generation_) latest_ = std::move(frame);
             busy_ = false; settled_.notify_all();

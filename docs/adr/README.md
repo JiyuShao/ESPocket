@@ -33,3 +33,7 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 
 | [0019](0019-reuse-protected-package-verification.md) | accepted | 安装完整验证，保护内容修改，重启与启动复用绑定版本和信任配置的持久结果。 |
 | [0020](0020-shell-navigation-commits-on-release.md) | accepted | System 默认导航手势只在 Release 提交，防止持滑误触发点击。 |
+| [0021](0021-assistant-session-survives-page-navigation.md) | accepted | Assistant Session 独立于前台页面，复用既有 Service 会话边界。 |
+| [0022](0022-assistant-activation-reserves-top-center-touch.md) | superseded by 0023 | 旧 Assistant 顶端按住入口及保留触区，已由运行时 AI 键替代。 |
+| [0023](0023-assistant-uses-dedicated-runtime-key.md) | accepted | 正常运行时 BOOT 复用为 AI 键，PWR 保留原职责；取消 Assistant 触摸保留区。 |
+| [0024](0024-fixed-ai-vocabulary.md) | accepted | Assistant 领域固定六个 System 核心概念和三个应用可见概念，其他术语降为契约属性或实现细节。 |

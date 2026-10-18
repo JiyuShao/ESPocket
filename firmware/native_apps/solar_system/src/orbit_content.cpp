@@ -81,7 +81,10 @@ void OrbitContent::paint(std::shared_ptr<const orbit::Frame> next)
     image_.data = reinterpret_cast<const uint8_t *>(frame_->pixels.data());
     image_.data_size = image_.header.h * image_.header.stride;
     lv_obj_add_flag(title_, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_invalidate(field_);
+    lv_area_t area; lv_obj_get_coords(field_, &area);
+    area.x1 += orbit::center - orbit::radius; area.y1 += orbit::center - orbit::radius;
+    area.x2 = area.x1 + 2 * orbit::radius; area.y2 = area.y1 + 2 * orbit::radius;
+    lv_obj_invalidate_area(field_, &area);
 }
 void OrbitContent::draw(lv_event_t *event)
 {

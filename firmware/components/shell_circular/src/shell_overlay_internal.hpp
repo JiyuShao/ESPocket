@@ -23,8 +23,6 @@ constexpr std::string_view HOME_INTENT_TIMER = "espocket.home_intent";
 constexpr int HOME_INTENT_INTERVAL_MS = 50;
 constexpr std::string_view STATUS_TIMER = "espocket.status";
 constexpr int STATUS_INTERVAL_MS = 30'000;
-constexpr int64_t SCREEN_TIMEOUT_US =
-    static_cast<int64_t>(CONFIG_ESPOCKET_M6_SCREEN_TIMEOUT_SECONDS) * 1'000'000;
 
 class LvglLock {
 public:

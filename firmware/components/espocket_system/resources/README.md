@@ -25,6 +25,7 @@ Theme `styles.<name>` 的普通属性直接写在样式对象上，例如 `{"bgC
 | Surface / 控件 | 浅色与深色共用的语义 |
 | --- | --- |
 | Watch Face | 基础背景、强对比时间、蓝色主色点缀 |
+| Pokemon Companions | 保持红白素材画布；`watchPet` 颜色组负责背景、按压、英文日期、电量和红底文字，浅／深主题共用同一配色以保持表盘对比度 |
 | Launcher | 基础背景、凸起列表项、默认文字、按下时主色弱底 |
 | Quick Settings | 轻微蓝色背景、亮度黄色弱底、Wi-Fi 蓝色弱底，其余中性凸起控件 |
 | Battery Card | 绿色弱底与绿色标题 |

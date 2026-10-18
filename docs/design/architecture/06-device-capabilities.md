@@ -55,6 +55,7 @@
 | CAP-010 | Files 的浏览过滤与写操作检查必须汇合到真实执行边界；禁止依靠隐藏按钮或 Shell 缓存的路径进行授权。官方 Files 的导航例外须单独决策，ADR-0012 不自动扩展。 |
 | CAP-011 | 显示恢复 continuation 只保存选定 output、source/operation identity 与 Running Instance；嵌套系统 UI 不覆盖首次记录，最后一个有效系统层退出才恢复。Home/stop/revoke 清除恢复资格。 |
 | CAP-012 | 调试采集的观察订阅不等于 stop 权利。退出 Settings 不自动关闭用户已开启的会话；System stop/开发者模式关闭只释放自己拥有的采集，不能停止其他 Owner。 |
+| CAP-013 | System 持有产品组合的内存与存储预算；真实 Owner 持有分配、容量准入、失败与回收。内部 RAM／DMA、PSRAM、Flash 分区与文件系统分别核算；新增能力不得消耗既有能力必需的资源。变更与证据遵循[资源契约](../../development/resource-budget-contract.md)。 |
 
 ## AI Native
 

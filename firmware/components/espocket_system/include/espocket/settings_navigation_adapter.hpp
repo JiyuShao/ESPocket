@@ -9,7 +9,8 @@
 
 namespace espocket {
 
-// Compatibility boundary for official Settings 0.8.3; no product-owned page stack.
+// Compatibility boundary for the product-owned Settings app; the adapter keeps
+// the existing System Core page contract without creating a second page stack.
 class SettingsNavigationAdapter final : public esp_brookesia::system::core::IApp {
 public:
     explicit SettingsNavigationAdapter(std::shared_ptr<esp_brookesia::system::core::IApp> app);

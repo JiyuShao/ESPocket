@@ -4,23 +4,32 @@ namespace espocket {
 
 namespace {
 std::vector<esp_brookesia::gui::BindingValueUpdate> launcher_page_updates(
-    const std::vector<LauncherEntry> &entries, const std::string &region, const LauncherPage &page)
+    const std::vector<LauncherEntry> &entries, const std::string &region, const LauncherPage &page,
+    const LauncherPage *previous = nullptr)
 {
     std::vector<esp_brookesia::gui::BindingValueUpdate> updates;
-    if (!region.empty()) updates.push_back({region, "hidden", page.index == 0 || entries.empty() ? "true" : "false"});
+    updates.reserve(previous ? 18 : entries.size() + 6);
+    if (!region.empty()) updates.push_back({region, "hidden", entries.empty() ? "true" : "false"});
     const std::array<std::string_view, 4> fixed{"hello_native", "hello_runtime", "settings", "app_store"};
     for (size_t index = 0; index < fixed.size(); ++index) {
         updates.push_back({"/launcher/" + std::string(fixed[index]), "hidden", page.index == 0 ? "false" : "true"});
     }
-    for (size_t index = 0; index < entries.size(); ++index) {
-        const auto row = index + fixed.size();
+    const auto append_row = [&](size_t row) {
+        if (row < LAUNCHER_FIXED_COUNT) return;
+        const auto index = row - LAUNCHER_FIXED_COUNT;
         updates.push_back({region + "/" + entries[index].instance, "hidden",
                            row >= page.begin && row < page.end ? "false" : "true"});
+    };
+    if (previous) {
+        // Group changes do bounded work regardless of the installed App count.
+        for (auto row = previous->begin; row < previous->end; ++row) append_row(row);
+        for (auto row = page.begin; row < page.end; ++row) append_row(row);
+    } else {
+        // Reconciliation initializes every item once behind a hidden region.
+        for (size_t index = 0; index < entries.size(); ++index) append_row(index + LAUNCHER_FIXED_COUNT);
     }
-    updates.push_back({"/launcher/title", "pageTitle",
-                       "Apps " + std::to_string(page.index + 1) + "/" + std::to_string(page.count)});
-    updates.push_back({"/launcher/pull_hint", "pageHint",
-                       page.index == 0 ? "Swipe up | Home down" : "Swipe up / down"});
+    updates.push_back({"/launcher/group/count", "pageTitle",
+                       std::to_string(page.index + 1) + " / " + std::to_string(page.count)});
     return updates;
 }
 }
@@ -30,10 +39,12 @@ std::expected<void, std::string> CircularShell::show_launcher_page(size_t reques
     if (!context_) return std::unexpected("Circular Shell is not running");
     const auto page = launcher_page(launcher_entries_.size(), requested);
     if (page.index == launcher_page_) return {};
-    auto result = context_->gui().set_binding_values(launcher_page_updates(launcher_entries_, launcher_region_, page));
+    const auto previous = launcher_page(launcher_entries_.size(), launcher_page_);
+    auto result = context_->gui().set_binding_values(launcher_page_updates(launcher_entries_, launcher_region_, page, &previous));
     if (result) {
         launcher_page_ = page.index;
-        if (home_gesture_state_) home_gesture_state_->launcher_scroll_top.store(page.index == 0 ? 0 : 2);
+        std::lock_guard lock(launcher_intent_mutex_);
+        launcher_intent_.clear();
     }
     return result;
 }
@@ -79,16 +90,20 @@ void CircularShell::refresh_launcher()
     if (!created) { ESP_LOGW(LAUNCHER_TAG, "Cannot prepare Launcher: %s", created.error().c_str()); return; }
     std::vector<std::string> images;
     bool ready = true;
-    for (const auto &entry : *projected) {
+    for (size_t index = 0; index < projected->size(); ++index) {
+        const auto &entry = (*projected)[index];
         const auto path = region + "/" + entry.instance;
         auto row = context_->gui().create_view("launcher_item", region, entry.instance);
         if (!row || !context_->gui().set_text(path + "/label", entry.name)) { ready = false; break; }
         bool icon_ready = !entry.icon.empty() && context_->gui().preload_image(entry.icon).has_value();
         if (icon_ready) images.push_back(entry.icon);
+        const auto slot = LAUNCHER_SLOTS[(index + LAUNCHER_FIXED_COUNT) % LAUNCHER_GROUP_SIZE];
         auto updates = std::vector<esp_brookesia::gui::BindingValueUpdate>{
-            {path + "/icon", "src", icon_ready ? entry.icon : ""},
-            {path + "/icon", "hidden", icon_ready ? "false" : "true"},
-            {path + "/label", "left", icon_ready ? "64dp" : "22dp"},
+            {path, "slotX", std::to_string(slot.x) + "dp"},
+            {path, "slotY", std::to_string(slot.y) + "dp"},
+            {path + "/disc/icon", "src", icon_ready ? entry.icon : ""},
+            {path + "/disc/icon", "hidden", icon_ready ? "false" : "true"},
+            {path + "/disc/fallback", "hidden", icon_ready ? "true" : "false"},
         };
         if (!context_->gui().set_binding_values(updates)) { ready = false; break; }
     }
@@ -113,7 +128,6 @@ void CircularShell::refresh_launcher()
     launcher_region_ = region;
     launcher_entries_ = std::move(*projected);
     launcher_page_ = launcher_page(launcher_entries_.size(), launcher_page_).index;
-    if (home_gesture_state_) home_gesture_state_->launcher_scroll_top.store(launcher_page_ == 0 ? 0 : 2);
     launcher_images_ = std::move(images);
     launcher_generation_ = generation;
     launcher_developer_enabled_ = developer;
@@ -134,7 +148,7 @@ void CircularShell::dispatch_launcher()
     });
     if (found == launcher_entries_.end()) return; // Retired view or removed target.
     const auto page = launcher_page(launcher_entries_.size(), launcher_page_);
-    const auto row = static_cast<size_t>(std::distance(launcher_entries_.begin(), found)) + 4;
+    const auto row = static_cast<size_t>(std::distance(launcher_entries_.begin(), found)) + LAUNCHER_FIXED_COUNT;
     if (row < page.begin || row >= page.end) return;
     auto apps = host_.launcher_apps(context_->gui().get_language());
     const bool developer = host_.developer_mode.enabled && host_.developer_mode.enabled();
@@ -144,7 +158,7 @@ void CircularShell::dispatch_launcher()
         std::expected<void, std::string>(std::unexpected(target.error()));
     if (!result) {
         ESP_LOGW(LAUNCHER_TAG, "Launch rejected: %s", result.error().c_str());
-        set_status_text("/launcher/launch_status", "Unable to open " + found->name);
+        set_status_text("/launcher/launch_status", "Unable to open app");
         (void)context_->gui().set_binding_value("/launcher/launch_status", "hidden", "false");
         launcher_refresh_at_us_ = 0;
     } else {

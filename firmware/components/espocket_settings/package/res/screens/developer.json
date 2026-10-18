@@ -1,0 +1,18 @@
+{
+    "type": "viewScreen",
+    "id": "developer",
+    "mountMode": "dynamic",
+    "styleRefs": ["app.page"],
+    "children": [{
+        "type": "container", "id": "page", "commonProps": {"scrollable": true},
+        "layout": {"type": "flex", "flexFlow": "column", "gap": "${constant.settings.layout.pageGap}"},
+        "placement": {"mode": "absolute", "x": "${constant.settings.layout.pageX}", "y": "${constant.settings.layout.pageY}", "width": "${constant.settings.layout.pageWidth}", "height": "${constant.settings.layout.pageHeight}"},
+        "children": [
+            {"type": "label", "id": "developer_caption", "styleRefs": ["app.caption"], "labelProps": {"text": "Developer options"}, "bindings": {"labelProps.text": "labelProps.text"}, "placement": {"mode": "flow"}},
+            {"type": "templateRef", "id": "developer_card", "templateId": "settings_card", "overrides": {".": {"style": {"padding": "${constant.settings.layout.cardPadding}"}, "placement": {"mode": "flow", "width": "match", "height": "wrap", "alignSelf": "stretch"}}}, "slots": {"content": [
+                {"type": "templateRef", "id": "developer_mode", "templateId": "switch_row", "overrides": {"text/title": {"labelProps": {"text": "Developer mode"}}, "text/subtitle": {"labelProps": {"text": "Enable tools and test interfaces"}}, "toggle": {"events": [{"type": "valueChanged", "action": "settings.product.developer.toggle"}]}}}
+            ]}},
+            {"type": "button", "id": "debug", "events": [{"type": "clicked", "action": "settings.open.debug"}], "styleRefs": ["app.listItem"], "layout": {"type": "flex", "mainAlign": "center", "crossAlign": "center"}, "placement": {"mode": "flow", "width": "match", "height": "${constant.settings.layout.smallRowHeight}"}, "children": [{"type": "label", "id": "label", "labelProps": {"text": "Advanced debug"}, "bindings": {"labelProps.text": "labelProps.text"}, "placement": {"mode": "flow"}}]}
+        ]
+    }]
+}

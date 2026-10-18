@@ -11,16 +11,25 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[4]
 COMPONENT = ROOT / "firmware/components/espocket_system"
-SETTINGS = Path(os.environ.get("ESPOCKET_SETTINGS_COMPONENT_DIR", str(ROOT / "firmware/managed_components/espressif__brookesia_app_settings")))
+SETTINGS = Path(os.environ.get(
+    "ESPOCKET_SETTINGS_COMPONENT_DIR",
+    str(ROOT / "firmware/components/espocket_settings" if
+        (ROOT / "firmware/components/espocket_settings").is_dir() else
+        ROOT / "firmware/managed_components/espressif__brookesia_app_settings")
+))
 
 
 class SettingsCompatibility(unittest.TestCase):
     def test_locked_resources_match_adapter(self):
+        product_owned = SETTINGS.resolve() == (ROOT / "firmware/components/espocket_settings").resolve()
         lock = (ROOT / "firmware/dependencies.lock").read_text()
-        section = lock.split("  espressif/brookesia_app_settings:\n", 1)[1].split("\n  espressif/", 1)[0]
-        self.assertRegex(section, r"(?m)^    version: 0\.8\.3$")
         main = (ROOT / "firmware/main/idf_component.yml").read_text()
-        if "type: local" in section:
+        if product_owned:
+            self.assertNotIn("brookesia_app_settings:", main)
+        else:
+            section = lock.split("  espressif/brookesia_app_settings:\n", 1)[1].split("\n  espressif/", 1)[0]
+            self.assertRegex(section, r"(?m)^    version: 0\.8\.3$")
+        if not product_owned and "type: local" in section:
             # A maintained override must match both the selected path and the full approved output.
             block = re.search(r"(?ms)^  espressif/brookesia_app_settings:\n(.*?)(?=^  \S|\Z)", main)
             self.assertIsNotNone(block)
@@ -38,7 +47,7 @@ class SettingsCompatibility(unittest.TestCase):
                       for p in SETTINGS.rglob("*") if p.is_file()}
             self.assertFalse(any(p.is_symlink() for p in SETTINGS.rglob("*")))
             self.assertEqual(actual, manifest["patched_files"], "unapproved Settings source override")
-        else:
+        elif not product_owned:
             self.assertIn("component_hash: 46dd5de734a74672203240420fd52967b3f61f9882b600813d24b1fccd3204a5", section)
             self.assertRegex(main, r'brookesia_app_settings: "0\.8\.3"')
         flow = json.loads((SETTINGS / "package/res/flows/content.json").read_text())
@@ -62,11 +71,13 @@ class SettingsCompatibility(unittest.TestCase):
             ("settings.back.display", "settings_home"),
             ("settings.back.language", "more"),
             ("settings.back.time_zone", "more"),
-            ("settings.back.debug", "my_device"),
+            ("settings.back.debug", "developer"),
         }
         self.assertTrue(required <= routes)
 
     def test_approved_local_override_rejects_unexpected_source(self):
+        if SETTINGS.resolve() == (ROOT / "firmware/components/espocket_settings").resolve():
+            self.skipTest("product-owned Settings component does not use the registry override flow")
         import shutil
         import sys
         sys.path.insert(0, str(ROOT / "scripts/firmware"))

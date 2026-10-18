@@ -80,6 +80,29 @@ int main(){std::atomic_bool cancelled{false};std::set<uint64_t> images;
 }
 ''')
 
+    def test_interactive_frames_preserve_sphere_and_final_sharp_pixels(self):
+        run(r"""
+#include <cassert>
+#include <algorithm>
+#include "espocket/orbit_renderer.hpp"
+using namespace espocket::orbit;
+int main(){std::atomic_bool cancelled{false};
+ for(auto kind:{Kind::Moon,Kind::Earth,Kind::Sun,Kind::Jupiter}){
+  Renderer live,reference;assert(live.initialize(kind)&&reference.initialize(kind));
+  auto a=Frame::create(),b=Frame::create();
+  assert(live.paint({},*a,cancelled,RenderQuality::interactive));assert(reference.paint({},*b,cancelled));assert(a->pixels==b->pixels);
+  for(float tilt:{0.f,.7f,1.5707963f,-1.5707963f}){
+   Attitude pose{.longitude=.37f,.tilt=tilt,.lean=.4f,.moving=true};
+   assert(live.paint(pose,*a,cancelled,RenderQuality::interactive));int lit=0;
+   for(int y=0;y<canvas_size;++y)for(int x=0;x<canvas_size;++x){int dx=x-center,dy=y-center;
+    auto pixel=a->pixels[y*canvas_size+x];if(dx*dx+dy*dy>radius*radius)assert(pixel==0);else if(pixel)++lit;
+   }assert(lit>130000);
+   pose.moving=false;assert(live.paint(pose,*a,cancelled,RenderQuality::interactive));assert(reference.paint(pose,*b,cancelled));assert(a->pixels==b->pixels);
+  }
+ }
+}
+""")
+
     def test_real_worker_pool_pending_pose_pause_stop_restart_and_allocation_failure(self):
         files={
             'esp_heap_caps.h':'''#pragma once

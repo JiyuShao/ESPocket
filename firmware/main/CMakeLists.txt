@@ -27,10 +27,35 @@ foreach(espocket_builtin_app IN LISTS espocket_builtin_apps)
     list(APPEND espocket_runtime_resource_arguments --runtime "${espocket_builtin_source}")
 endforeach()
 
+# Native code owns each manifest; only its declared resource tree is staged.
+# Run after Runtime staging has performed its one-time stage-root cleanup.
+get_property(espocket_native_packages GLOBAL PROPERTY ESPOCKET_NATIVE_RESOURCE_PACKAGES)
+set(espocket_native_stage_targets)
+foreach(espocket_native_source IN LISTS espocket_native_packages)
+    file(READ "${espocket_native_source}/resource-package.json" espocket_native_metadata)
+    string(JSON espocket_native_id GET "${espocket_native_metadata}" app_id)
+    if(NOT espocket_native_id MATCHES "^espocket[.]app[.][a-z_]+$")
+        message(FATAL_ERROR "Invalid Native resource package identity")
+    endif()
+    set(espocket_native_stage "${runtime_app_stage_root}/${espocket_native_id}/res")
+    file(MAKE_DIRECTORY "${espocket_native_stage}")
+    file(COPY "${espocket_native_source}/res/" DESTINATION "${espocket_native_stage}")
+    string(MAKE_C_IDENTIFIER "espocket_stage_${espocket_native_id}" espocket_native_target)
+    add_custom_target(${espocket_native_target}
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${espocket_native_source}/res" "${espocket_native_stage}"
+        VERBATIM
+    )
+    list(APPEND espocket_native_stage_targets ${espocket_native_target})
+    list(APPEND espocket_runtime_resource_arguments --native "${espocket_native_source}")
+endforeach()
+
 get_property(runtime_app_stage_targets GLOBAL PROPERTY BROOKESIA_RUNTIME_APP_STAGE_TARGETS)
 list(REMOVE_DUPLICATES runtime_app_stage_targets)
 # Validate real package inputs at configure time and staged bytes before imaging.
-idf_component_get_property(espocket_settings_dir espressif__brookesia_app_settings COMPONENT_DIR)
+# Settings is a product-owned component.  Keep the resource checker pointed at
+# the same source selected by the firmware build instead of the registry copy.
+idf_component_get_property(espocket_settings_dir espocket_settings COMPONENT_DIR)
 idf_component_get_property(espocket_store_dir espressif__brookesia_app_store COMPONENT_DIR)
 set(espocket_resource_check
     "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/check_resources.py"
@@ -44,7 +69,7 @@ if(NOT espocket_resource_result EQUAL 0)
 endif()
 add_custom_target(espocket_check_staged_resources
     COMMAND ${espocket_resource_check} --stage-root "${runtime_app_stage_root}"
-    DEPENDS ${runtime_app_stage_targets}
+    DEPENDS ${runtime_app_stage_targets} ${espocket_native_stage_targets}
     VERBATIM
 )
 littlefs_create_partition_image(

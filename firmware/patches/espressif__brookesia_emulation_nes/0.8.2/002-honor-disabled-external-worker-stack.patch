@@ -1,0 +1,12 @@
+--- a/include/brookesia/emulation_nes/macro_configs.h
++++ b/include/brookesia/emulation_nes/macro_configs.h
+@@ -110,6 +110,9 @@
+ #if !defined(BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT)
+ #   if defined(CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT)
+ #       define BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT  CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT
++#   elif defined(ESP_PLATFORM)
++        // Kconfig omits disabled booleans; absence on ESP means n.
++#       define BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT  (0)
+ #   else
+ #       define BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT  (1)
+ #   endif

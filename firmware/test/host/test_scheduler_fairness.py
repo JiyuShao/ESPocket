@@ -33,6 +33,10 @@ struct Queue {
     bool ready = true;
     size_t poll() { if (!ready) return 0; tasks += 32; largest_batch = 32; return 32; }
     size_t poll_one() { if (!ready) return 0; ++tasks; largest_batch = 1; return 1; }
+    size_t run_one() {
+        if (!ready) { ++blocking_waits; return 0; }
+        ++tasks; largest_batch = 1; return 1;
+    }
     size_t run_one_for(std::chrono::milliseconds delay) {
         assert(delay.count() > 0);
         if (!ready) { ++blocking_waits; return 0; }

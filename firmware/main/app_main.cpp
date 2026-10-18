@@ -4,12 +4,29 @@
 
 namespace {
 constexpr char TAG[] = "ESPocket.System";
+
+void log_heap(const char *phase)
+{
+    constexpr uint32_t internal = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+    constexpr uint32_t dma = internal | MALLOC_CAP_DMA;
+    constexpr uint32_t psram = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+    ESP_LOGI(TAG,
+        "Heap phase=%s internal_free=%zu internal_min=%zu internal_largest=%zu "
+        "dma_free=%zu dma_largest=%zu psram_free=%zu psram_min=%zu psram_largest=%zu",
+        phase,
+        heap_caps_get_free_size(internal), heap_caps_get_minimum_free_size(internal),
+        heap_caps_get_largest_free_block(internal),
+        heap_caps_get_free_size(dma), heap_caps_get_largest_free_block(dma),
+        heap_caps_get_free_size(psram), heap_caps_get_minimum_free_size(psram),
+        heap_caps_get_largest_free_block(psram));
+}
 }
 
 extern "C" void app_main()
 {
     static espocket::System system;
 
+    log_heap("before_init");
     auto init_result = system.init();
     if (!init_result) {
         ESP_LOGE(TAG, "Fatal initialization failure: %s", init_result.error().c_str());
@@ -17,6 +34,7 @@ extern "C" void app_main()
         return;
     }
 
+    log_heap("after_init");
     auto start_result = system.start();
     if (!start_result) {
         ESP_LOGE(TAG, "Fatal startup failure: %s", start_result.error().c_str());
@@ -25,9 +43,5 @@ extern "C" void app_main()
     }
 
     ESP_LOGI(TAG, "ESPocket started");
-    ESP_LOGI(
-        TAG, "Heap internal free/largest: %zu/%zu; PSRAM free/largest: %zu/%zu",
-        heap_caps_get_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-        heap_caps_get_free_size(MALLOC_CAP_SPIRAM), heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM)
-    );
+    log_heap("started");
 }

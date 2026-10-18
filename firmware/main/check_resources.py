@@ -1,6 +1,7 @@
 """Validate the product's built-in package inputs and exact staged bytes."""
 import argparse
 import json
+import struct
 from pathlib import Path
 
 
@@ -49,9 +50,33 @@ def check_package(source, staged=None, runtime=False):
             raise ValueError(f'Staged package differs from source: {staged}')
 
 
+def check_native_resources(source, stage_root=None):
+    """Check the icon contract consumed by Core before a Native App starts."""
+    metadata = json.loads(require(source, 'resource-package.json').read_text())
+    name = metadata['app_id']
+    if not name.startswith('espocket.app.') or '/' in name or '..' in name:
+        raise ValueError('Invalid Native resource identity')
+    resource = source / 'res'
+    images = json.loads(require(resource, 'images/index.json').read_text())
+    if images.get('type') != 'imageSet' or len(images['images']) != 1:
+        raise ValueError('Invalid Native Launcher imageSet')
+    image = images['images'][0]
+    data = require(resource / 'images', image['src']).read_bytes()
+    if (image['id'] != 'launcher_icon' or data[:8] != b'\x89PNG\r\n\x1a\n'
+            or struct.unpack('>II', data[16:24]) != (image['width'], image['height'])):
+        raise ValueError('Native Launcher icon metadata differs from PNG')
+    if stage_root is not None:
+        staged = stage_root / name / 'res'
+        inputs = {p.relative_to(resource): p.read_bytes() for p in resource.rglob('*') if p.is_file()}
+        outputs = {p.relative_to(staged): p.read_bytes() for p in staged.rglob('*') if p.is_file()}
+        if inputs != outputs:
+            raise ValueError(f'Staged Native resources differ from source: {name}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, action='append', required=True)
+    parser.add_argument('--native', type=Path, action='append', default=[])
     parser.add_argument('--settings', type=Path, required=True)
     parser.add_argument('--store', type=Path, required=True)
     parser.add_argument('--stage-root', type=Path)
@@ -64,6 +89,8 @@ def main():
     ]
     for name, source, runtime in packages:
         check_package(source, args.stage_root / name if args.stage_root else None, runtime)
+    for source in args.native:
+        check_native_resources(source, args.stage_root)
     print('Built-in package resource integrity passed.')
 
 

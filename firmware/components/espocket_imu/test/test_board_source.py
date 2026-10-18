@@ -33,8 +33,8 @@ class BoardSourceTest(unittest.TestCase):
 using namespace espocket::imu;
 std::array<uint8_t,256> regs{};
 int refs=0,devices=0,transactions=0,fail_at=0;bool fail_remove=false;
-uint64_t now=1000000;
-int64_t esp_timer_get_time(){return now;}
+uint64_t now=1000000;int sample_delay_us=0;
+int64_t esp_timer_get_time(){return now-sample_delay_us;}
 int esp_board_periph_ref_handle(const char*n,void**p){assert(std::strcmp(n,"i2c_master")==0);++refs;*p=(void*)1;return 0;}
 int esp_board_periph_unref_handle(const char*){assert(devices==0&&refs==1);--refs;return 0;}
 extern "C" {
@@ -67,6 +67,42 @@ int main(){
  now+=1000000;assert(!session.read(now));tick();auto first=session.read(now);assert(first&&session.available());
  assert(!session.read(now));regs[0x2e]=0;now+=200000;assert(!session.read(now)&&!session.available());regs[0x2e]=3;
  assert(session.stop()&&refs==0);before=transactions;assert(!session.read(now)&&transactions==before);
+ // A transient read failure must not detach and reinitialise the live sensor.
+ SamplingSession transient(create_board_source());transient.start();assert(!transient.read(now));tick();
+ auto before_error=transient.read(now);assert(before_error&&transient.available());
+ fail_at=transactions+1;assert(!transient.read(now)&&!transient.available());fail_at=0;
+ assert(refs==1&&devices==1&&regs[8]==1);
+ tick();auto recovered=transient.read(now);assert(recovered&&transient.available());
+ assert(recovered->generation==before_error->generation);
+ // Persistent read errors still expire the lease after one second without progress.
+ const auto progress_time=now;
+ for(int n=1;n<=4;++n){now=progress_time+n*200000;fail_at=transactions+1;assert(!transient.read(now)&&refs==1);}
+ now=progress_time+1000000;fail_at=transactions+1;assert(!transient.read(now)&&refs==0&&devices==0);fail_at=0;
+ assert(!transient.read(now));tick();assert(transient.read(now)->generation>recovered->generation);
+ assert(transient.stop()&&refs==0);
+ // A successful init must not leave a session stuck forever on not_ready.
+ // Exercise both a missing ready bit and a frozen hardware timestamp, before
+ // the first sample and after a good sample. Equal acceleration is still fresh.
+ for(bool ready_bit_missing:{false,true}) for(bool initially_fresh:{false,true}) {
+  SamplingSession recovering(create_board_source());recovering.start();
+  regs[0x2e]=3;assert(!recovering.read(now));
+  if(initially_fresh){tick();assert(recovering.read(now)&&recovering.available());}
+  if(ready_bit_missing)regs[0x2e]=0;
+  now+=50000;assert(!recovering.read(now));
+  assert(recovering.available()==initially_fresh && refs==1);
+  now+=60000;assert(!recovering.read(now)&&!recovering.available()&&refs==1);
+  now+=1000000;assert(!recovering.read(now)&&!recovering.available());
+  assert(refs==0&&devices==0); // stalled source was released, not just hidden
+  regs[0x2e]=3;now+=20000;assert(!recovering.read(now)&&refs==1);
+  tick();auto resumed=recovering.read(now);assert(resumed&&recovering.available());
+  tick();auto unchanged=recovering.read(now);assert(unchanged&&unchanged->timestamp_us>resumed->timestamp_us);
+  // Freshness follows the acquisition timestamp, not the consumer's read time.
+  sample_delay_us=90000;now+=200000;tick();assert(recovering.read(now)&&recovering.available());
+  now+=20000;assert(!recovering.read(now)&&!recovering.available());sample_delay_us=0;
+  assert(recovering.stop()&&refs==0);
+  before=transactions;now+=2000000;assert(!recovering.read(now)&&transactions==before);
+ }
+
 }
 ''')
             binary = d/'test'

@@ -10,7 +10,7 @@ namespace {
 constexpr char TAG[] = "ESPocket.Settings";
 constexpr std::string_view CONTENT_FLOW = "settings_content";
 constexpr std::string_view BACK_ACTION = "settings.header.back";
-constexpr std::array<std::pair<std::string_view, std::string_view>, 10> PAGE_IDS{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 14> PAGE_IDS{{
     {"settings_home", "settings.root"},
     {"my_device", "settings.device"},
     {"wifi", "settings.wifi"},
@@ -21,6 +21,10 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 10> PAGE_IDS
     {"language", "settings.language"},
     {"time_zone", "settings.time_zone"},
     {"debug", "settings.debug"},
+    {"power", "settings.power"},
+    {"about", "settings.about"},
+    {"ble", "settings.ble"},
+    {"developer", "settings.developer"},
 }};
 } // namespace
 

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -20,7 +21,11 @@
 #include "espocket/brightness.hpp"
 #include "espocket/foreground_restoration.hpp"
 
+namespace esp_brookesia::app::settings { struct ProductSettingsBridge; }
+
 namespace espocket {
+
+namespace hid { class Endpoint; }
 
 class CircularShell;
 class PowerKeyMonitor;
@@ -167,6 +172,12 @@ private:
     std::expected<void, std::string> launch_app(std::string_view manifest_id, ShellSurface source);
     std::expected<void, std::string> set_display_on(bool on);
     std::expected<void, std::string> set_quick_settings_display(bool visible, bool restore);
+    esp_brookesia::app::settings::ProductSettingsBridge make_settings_bridge();
+    uint32_t read_screen_timeout_seconds() const;
+    std::expected<void, std::string> set_screen_timeout_seconds(uint32_t seconds);
+    std::string read_device_name() const;
+    std::expected<void, std::string> set_device_name(std::string name);
+    std::expected<void, std::string> reset_product_settings();
     void sync_foreground_suspension();
     void show_watch_face();
     void restore_surface(ShellSurface surface);
@@ -215,6 +226,11 @@ private:
     esp_brookesia::system::core::AppId card_owner_id_ = esp_brookesia::system::core::INVALID_APP_ID;
     std::optional<CardKey> pending_card_;
     std::shared_ptr<DeveloperMode> developer_mode_;
+    std::shared_ptr<hid::Endpoint> ble_endpoint_;
+    mutable std::mutex product_settings_mutex_;
+    std::atomic<uint32_t> screen_timeout_seconds_{30};
+    std::string device_name_;
+    std::string ble_selected_peer_;
     struct LauncherAdmission {
         std::string manifest_id;
         std::string version;

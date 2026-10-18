@@ -22,7 +22,7 @@ PATCHES = ((COMPONENT, VERSION), ('espressif__brookesia_system_core', '0.8.4'),
            ('espressif__brookesia_gui_interface', '0.8.2'))
 PATCH_SETS = {
     'baseline': PATCHES,
-    'production': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2'), ('espressif__esp_board_manager', '0.5.15'), ('espressif__brookesia_app_store', '0.8.2'), ('espressif__brookesia_lib_utils', '0.8.2'), ('espressif__brookesia_service_storage', '0.8.3'), ('espressif__brookesia_gui_lvgl', '0.8.5'), ('espressif__esp_lv_decoder', '0.4.3'), ('espressif__esp-boost', '0.6.0')),
+    'production': PATCHES + (('espressif__brookesia_emulation_nes', '0.8.2'), ('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2'), ('espressif__esp_board_manager', '0.5.15'), ('espressif__brookesia_app_store', '0.8.2'), ('espressif__brookesia_lib_utils', '0.8.2'), ('espressif__brookesia_service_storage', '0.8.3'), ('espressif__brookesia_gui_lvgl', '0.8.5'), ('espressif__esp_lv_decoder', '0.4.3'), ('espressif__esp-boost', '0.6.0')),
     'hal-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'),),
     'audio-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3')),
     'display-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2')),
@@ -33,11 +33,21 @@ PATCH_SETS['production'] += (('espressif__brookesia_agent_manager', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__brookesia_service_audio', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__esp_xiaozhi', '0.1.2'),)
 PATCH_SETS['production'] += (('espressif__esp-sr', '2.4.4'),)
+PATCH_SETS['production'] += (('lvgl__lvgl', '9.5.0'),)
 PATCH_SETS['gui-candidate'] = PATCH_SETS['production']
 PATCH_SETS['scheduler-candidate'] = PATCH_SETS['gui-candidate']
 
 # Keep the explicit candidate entry for reproducible historical commands.
 PATCH_SETS['store-candidate'] = PATCH_SETS['production']
+
+
+def patches_for(root, patch_set):
+    """Return registry patches that still apply after Settings became product-owned."""
+    product_settings = (Path(root) / 'firmware/components/espocket_settings').is_dir()
+    return tuple(
+        item for item in PATCH_SETS[patch_set]
+        if not (product_settings and item[0] == 'espressif__brookesia_app_settings')
+    )
 
 
 AUDIO_OPTIONS = {
@@ -106,6 +116,28 @@ STORAGE_OPTIONS = {
 }
 
 PERFORMANCE_OPTIONS = {
+    'CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS': False,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_ENABLE_WORKER': True,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_PRIORITY': 8,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_SIZE': 8192,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT': True,
+    'CONFIG_BROOKESIA_SYSTEM_CORE_WORKER_POLL_INTERVAL_MS': 10,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_POLL_INTERVAL_MS': 5,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_0_CORE_ID': 0,
+    'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_1_CORE_ID': 0,
+    # The product Audio Owner runs both I2S directions at 16 kHz.
+    'CONFIG_BROOKESIA_EMULATION_NES_AUDIO_SAMPLE_RATE': 16000,
+    'CONFIG_BROOKESIA_EMULATION_NES_CPU_IN_IRAM': True,
+    'CONFIG_BROOKESIA_EMULATION_NES_ENABLE_WORKER': True,
+    # Lower priorities empirically starve NES under background services.
+    'CONFIG_BROOKESIA_EMULATION_NES_WORKER_PRIORITY': 7,
+    'CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_SIZE': 8192,
+    'CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT': True,
+    'CONFIG_BROOKESIA_EMULATION_NES_WORKER_POLL_INTERVAL_MS': 1,
+    'CONFIG_BROOKESIA_EMULATION_NES_WORKER_0_CORE_ID': 1,
+    'CONFIG_BROOKESIA_EMULATION_NES_WORKER_1_CORE_ID': 1,
+    'CONFIG_LV_USE_RLE': True,
+    'CONFIG_LV_BIN_DECODER_RAM_LOAD': False,
     'CONFIG_COMPILER_OPTIMIZATION_DEBUG': False,
     'CONFIG_COMPILER_OPTIMIZATION_SIZE': False,
     'CONFIG_COMPILER_OPTIMIZATION_PERF': True,
@@ -152,6 +184,10 @@ def configure_voice_input(text):
 
 
 HID_OPTIONS = {
+    # S3 IRAM and internal data RAM share a budget. Keep Wi-Fi routines in Flash
+    # so the BLE controller can allocate its internal/DMA heap alongside Wi-Fi.
+    'CONFIG_ESP_WIFI_IRAM_OPT': False,
+    'CONFIG_ESP_WIFI_RX_IRAM_OPT': False,
     'CONFIG_BROOKESIA_HAL_ADAPTOR_ENABLE_BLE_DEVICE': True,
     'CONFIG_BT_ENABLED': True,
     'CONFIG_BT_NIMBLE_ENABLED': True,
@@ -190,18 +226,26 @@ def verify_hid_config(text):
             raise ValueError(f'Incomplete HID configuration: {key}')
 
 
+def _performance_option_line(key, value):
+    if value is True:
+        return key + '=y'
+    if value is False:
+        return '# ' + key + ' is not set'
+    return f'{key}={value}'
+
+
 def configure_performance(text):
     lines = [line for line in text.splitlines()
              if not any(line.startswith(key + '=') or line == '# ' + key + ' is not set'
                         for key in PERFORMANCE_OPTIONS)]
     for key, enabled in PERFORMANCE_OPTIONS.items():
-        lines.append(key + '=y' if enabled else '# ' + key + ' is not set')
+        lines.append(_performance_option_line(key, enabled))
     return '\n'.join(lines) + '\n'
 
 
 def verify_performance_config(text):
     for key, enabled in PERFORMANCE_OPTIONS.items():
-        expected = key + '=y' if enabled else '# ' + key + ' is not set'
+        expected = _performance_option_line(key, enabled)
         if expected not in text.splitlines():
             raise ValueError(f'Incomplete product performance configuration: {key}')
 
@@ -251,7 +295,7 @@ def configure_audio_candidate(text, *, display_buffer_height=40, voice=False):
         for key in options)]
     for key, enabled in options.items():
         if type(enabled) is bool:
-            lines.append(key + '=y' if enabled else '# ' + key + ' is not set')
+            lines.append(_performance_option_line(key, enabled))
         else:
             lines.append(key + '=' + str(enabled))
     return '\n'.join(lines) + '\n'
@@ -299,8 +343,10 @@ def verify_registry_lock(original, generated, patch_set='production', root=ROOT)
         if set(expected) & set(extra):
             raise ValueError('Audio dependency constraints overlap production')
         expected.update(extra)
-    for component, _ in PATCH_SETS[patch_set]:
+    for component, _ in patches_for(root, patch_set):
         expected.pop(component.replace('__', '/'), None)
+    if (Path(root) / 'firmware/components/espocket_settings').is_dir():
+        expected.pop('espressif/brookesia_app_settings', None)
     if actual != expected:
         changed = sorted(name for name in set(actual) | set(expected)
                          if actual.get(name) != expected.get(name))
@@ -331,7 +377,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     if workspace == root or root in workspace.parents or workspace in root.parents:
         raise ValueError('Workspace must be outside the source checkout')
     manifests = []
-    for component, version in PATCH_SETS[patch_set]:
+    for component, version in patches_for(root, patch_set):
         registry = source / 'managed_components' / component
         manifest = patch_manifest(root, component, version, patch_set)
         locked = json.loads(manifest.read_text())
@@ -350,6 +396,19 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         return set(names) & ignored
 
     shutil.copytree(source, firmware, ignore=ignore_generated)
+    # Configure-time resource verification reads this generator's exact bytes.
+    # Keep it beside the isolated project and include it in frozen evidence.
+    if (source / 'components/shell_circular/tools/verify_companions.py').is_file():
+        support = Path('scripts/firmware/watchfaces/companions.py')
+        target = workspace / support
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(root / support, target)
+        converter = Path('scripts/firmware/watchfaces/convert_companion_cries.cjs')
+        if (root / converter).is_file():
+            shutil.copyfile(root / converter, workspace / converter)
+    icon_support = Path('scripts/firmware/icons')
+    if (root / icon_support / 'manifest.json').is_file():
+        shutil.copytree(root / icon_support, workspace / icon_support)
     fixture = inject_reliability_fixture(root, firmware, reliability_fixture) if reliability_fixture else None
     # Board Manager emits absolute component paths. Keep the copied board input
     # inside this workspace, rather than selecting a component from the checkout.
@@ -374,6 +433,8 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     shutil.copyfile(sdkconfig, firmware / 'sdkconfig')
     main_manifest = firmware / 'main/idf_component.yml'
     constraints = registry_lock(source / 'dependencies.lock')
+    if (source / 'components/espocket_settings').is_dir():
+        constraints.pop('espressif/brookesia_app_settings', None)
     audio_extra = audio_dependencies(root) if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate') else {}
     if set(constraints) & set(audio_extra):
         raise ValueError('Audio dependency constraints overlap production')
@@ -465,8 +526,11 @@ def snapshot_inputs(workspace, sdkconfig):
     shutil.copyfile(firmware / 'dependencies.lock', evidence / 'dependencies.original.lock')
     shutil.copyfile(firmware / 'sdkconfig', evidence / 'sdkconfig.prepared')
     shutil.copyfile(workspace / 'patch-inputs.json', evidence / 'patch-inputs.json')
+    if (workspace / 'scripts').is_dir():
+        shutil.copytree(workspace / 'scripts', evidence / 'build-support/scripts')
     snapshot = {'schema_version': 1, 'status': 'prepared',
                 'product_files': product_inventory(firmware),
+                'support_files': inventory_filtered(workspace / 'scripts', {'__pycache__'}),
                 'patched_files': inventory(workspace / 'patched_components'),
                 'evidence_files': inventory(evidence),
                 'transformations': ['board paths relocated into isolated workspace',
@@ -484,16 +548,17 @@ def verify_inputs(workspace):
     if hashlib.sha256(payload).hexdigest() != fingerprint:
         raise ValueError('Input snapshot fingerprint mismatch')
     for key, actual in [('product_files', product_inventory(workspace / 'firmware')),
+                        ('support_files', inventory_filtered(workspace / 'scripts', {'__pycache__'})),
                         ('patched_files', inventory(workspace / 'patched_components')),
                         ('evidence_files', inventory(workspace / 'inputs'))]:
-        if saved[key] != actual:
+        if saved.get(key, {}) != actual:
             raise ValueError(f'Staged immutable input drift: {key}')
     return fingerprint
 
 
 def verify_selected_components(workspace, patch_set):
     description = json.loads((workspace / 'firmware/build/project_description.json').read_text())
-    for component, _ in PATCH_SETS[patch_set]:
+    for component, _ in patches_for(workspace, patch_set):
         selected = Path(description['build_component_info'][component]['dir']).resolve()
         expected = workspace.resolve() / 'patched_components' / component
         if selected != expected:
@@ -606,7 +671,7 @@ def main():
             verify_selected_components(args.workspace.resolve(), args.patch_set)
             candidate = archive_candidate(args.workspace.resolve())
             print(f'Built candidate: {candidate}', flush=True)
-            print(f'Verified patched components: {[item[0] for item in PATCH_SETS[args.patch_set]]}', flush=True)
+            print(f'Verified patched components: {[item[0] for item in patches_for(args.workspace, args.patch_set)]}', flush=True)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         parser.exit(1, f'Patched build failed: {error}\n')
 

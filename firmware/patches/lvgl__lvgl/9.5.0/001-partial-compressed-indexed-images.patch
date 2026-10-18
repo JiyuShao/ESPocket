@@ -1,0 +1,102 @@
+--- a/src/libs/bin_decoder/lv_bin_decoder.c
++++ b/src/libs/bin_decoder/lv_bin_decoder.c
+@@ -471,7 +471,16 @@
+         offset += dsc->palette_size * 4; /*Skip palette*/
+         offset += decoded_area->y1 * dsc->header.stride;
+         offset += decoded_area->x1 * bpp / 8; /*Move to x1*/
+-        if(dsc->src_type == LV_IMAGE_SRC_FILE) {
++        bool compressed = dsc->header.flags & LV_IMAGE_FLAGS_COMPRESSED;
++        if(compressed) {
++            /* The decompressed indexed map includes its palette, but no file header.
++             * Keep the existing one-row ARGB conversion instead of expanding the
++             * complete image when RAM_LOAD is disabled. */
++            if(decoder_data->decompressed == NULL) return LV_RESULT_INVALID;
++            if(dsc->src_type == LV_IMAGE_SRC_FILE) offset -= sizeof(lv_image_header_t);
++            buf = decoder_data->decompressed->data + offset;
++        }
++        else if(dsc->src_type == LV_IMAGE_SRC_FILE) {
+             buf = lv_malloc(len);
+             LV_ASSERT_NULL(buf);
+             if(buf == NULL)
+@@ -490,7 +499,7 @@
+ 
+         decode_indexed_line(cf, dsc->palette, x_fraction, w_px, buf, (lv_color32_t *)img_data);
+ 
+-        if(dsc->src_type == LV_IMAGE_SRC_FILE) lv_free((void *)buf);
++        if(dsc->src_type == LV_IMAGE_SRC_FILE && !compressed) lv_free((void *)buf);
+ 
+         dsc->decoded = decoded; /*Return decoded image*/
+         return LV_RESULT_OK;
+@@ -926,11 +935,17 @@
+ 
+ static lv_result_t decode_compressed(lv_image_decoder_t * decoder, lv_image_decoder_dsc_t * dsc)
+ {
+-#if LV_BIN_DECODER_RAM_LOAD
++#if !LV_BIN_DECODER_RAM_LOAD
++    /* Indexed images can retain the compact decompressed map and use get_area.
++     * Other formats and whole-map consumers retain the RAM_LOAD requirement. */
++    if(!LV_COLOR_FORMAT_IS_INDEXED(dsc->header.cf) || dsc->args.use_indexed)
++        return LV_RESULT_INVALID;
++#endif
+     uint32_t rn;
+     uint32_t len;
+     uint32_t compressed_len;
+     decoder_data_t * decoder_data = get_decoder_data(dsc);
++    if(decoder_data == NULL) return LV_RESULT_INVALID;
+     lv_result_t res;
+     lv_fs_res_t fs_res;
+     uint8_t * file_buf = NULL;
+@@ -947,6 +962,7 @@
+             return LV_RESULT_INVALID;
+         }
+ 
++        if(compressed_len < sizeof(lv_image_header_t) + 12) return LV_RESULT_INVALID;
+         compressed_len -= sizeof(lv_image_header_t);
+         compressed_len -= 12;
+ 
+@@ -988,6 +1004,7 @@
+ 
+         /*Read compress header*/
+         len = 12;
++        if(compressed_len < len || image->data == NULL) return LV_RESULT_INVALID;
+         compressed_len -= len;
+         lv_memcpy(compressed, image->data, len);
+         compressed->data = image->data + len;
+@@ -1034,13 +1051,6 @@
+     }
+ 
+     return res;
+-#else
+-    LV_UNUSED(decompress_image);
+-    LV_UNUSED(decoder);
+-    LV_UNUSED(dsc);
+-    LV_LOG_ERROR("Need LV_BIN_DECODER_RAM_LOAD to be enabled");
+-    return LV_RESULT_INVALID;
+-#endif
+ }
+ 
+ static lv_result_t decode_indexed_line(lv_color_format_t color_format, const lv_color32_t * palette, int32_t x,
+@@ -1127,7 +1137,7 @@
+ #endif
+     }
+     else {
+-        LV_LOG_WARN("Unknown compression method: %" LV_PRIu32, compressed->method);
++        LV_LOG_WARN("Unknown compression method: %" LV_PRIu32, (uint32_t)compressed->method);
+         return LV_RESULT_INVALID;
+     }
+ 
+@@ -1141,6 +1151,14 @@
+     uint32_t out_len = compressed->decompressed_size;
+     uint32_t input_len = compressed->compressed_size;
+     uint32_t len = 0;
++
++    /* Row decoding relies on the full palette and stride-sized image map.
++     * A shorter declared output must not expose uninitialized palette/rows. */
++    if(LV_COLOR_FORMAT_IS_INDEXED(dsc->header.cf)) {
++        uint64_t expected = (uint64_t)dsc->header.stride * dsc->header.h +
++                            LV_COLOR_INDEXED_PALETTE_SIZE(dsc->header.cf) * sizeof(lv_color32_t);
++        if(expected != out_len) return LV_RESULT_INVALID;
++    }
+ 
+     lv_draw_buf_t * decompressed = lv_draw_buf_create_ex(image_cache_draw_buf_handlers, dsc->header.w, dsc->header.h,
+                                                          dsc->header.cf,

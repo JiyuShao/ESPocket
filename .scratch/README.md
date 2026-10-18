@@ -34,6 +34,16 @@
 | 026 | [聊天 App 异步操作归属](026-chat-operation-ownership/spec.md) | 用户选择架构候选01并确认范围及旧结果失效语义 |
 | 027 | [旧票核对、离线可靠性与统一验收候选](027-reliability-closeout/spec.md) | 用户要求核对 017、019/01–05、08，验证离线可靠性并准备统一真机候选 |
 | 028 | [The-Badge Native App 迁移](028-badge-native-app-migration/spec.md) | 2026-10-09 用户指定迁移应用，grill-with-docs 第一轮已确认 |
+| 029 | [电子吧唧开源调研与 App 方案](029-electronic-badge-research/spec.md) | 2026-10-17 用户要求调研 ESP32 电子吧唧仓库并分析 App 方向 |
+| 030 | [ESP-Claw 接入调研与方案](030-esp-claw-integration-research/spec.md) | 2026-10-17 用户询问 ESP claw 如何对接 ESPocket |
+| 031 | [Chronos 表盘兼容性调研与接入方案](031-chronos-dials-research/spec.md) | 2026-10-17 用户要求核查 Chronos Dials 下载与 ESPocket/fbiego 转换链 |
+| 032 | [系统内存与存储约束](032-resource-contract/spec.md) | 2026-10-17 用户要求固化跨模块内存与存储约束 |
+| 033 | [ESP32 开源系统设置页调研与复用决策](033-settings-open-source-research/spec.md) | 2026-10-17 用户要求比较市面开源设置页并决定复用或扩展现有 Settings |
+| 034 | [Launcher 与黑白系统界面](034-radial-launcher/spec.md) | 环形历史保留；用户后续选定黑白六宫格，由统一验收会话实施与测试 |
+| 035 | [ESPocket 产品设置应用](035-035-product-settings-app/spec.md) | 用户 2026-10-18 明确要求新建产品 Settings App 并实现 P0/P1 功能 |
+| 036 | [AI 系统能力与执行策略方案](036-assistant-system-capabilities/spec.md) | 用户要求梳理 AI 能力并形成架构方案 |
+| 037 | [中英文 README 与分类界面图集](037-bilingual-readme/spec.md) | 用户要求英文优先的中英文 README、完整第三方来源与主要功能分类截图 |
+| 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
 
 ## 当前工作入口
 

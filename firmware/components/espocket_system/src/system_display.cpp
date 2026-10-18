@@ -45,6 +45,7 @@ std::expected<void, std::string> System::set_display_on(bool on)
         }
     }
     display_on_.store(on, std::memory_order_release);
+    if (shell_) shell_->watch_face_display_changed(on);
     if (!on) {
         foreground_restoration_.screen_off(sleeping_instance);
         pause_card();
@@ -209,7 +210,11 @@ std::expected<void, std::string> System::start_display()
 
     esp_brookesia::gui::lvgl::DisplaySourceConfig source_config;
     source_config.output_name = output->name;
-    source_config.buffer_height = 24;
+    // Two internal RGB565 draw buffers share RAM with the Wi-Fi driver.
+    // 466 * 8 * 2 = 7,456 bytes per buffer. The pair must leave headroom
+    // for codec DMA while BLE is initialized; 16 rows failed that transition.
+    constexpr uint32_t DRAW_BUFFER_ROWS = 8;
+    source_config.buffer_height = DRAW_BUFFER_ROWS;
     auto &source = DisplaySource::get_instance();
     if (!source.start(source_config)) {
         return std::unexpected("Failed to start LVGL Display source");

@@ -1,0 +1,12 @@
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -158,7 +158,8 @@
+                               (now_ms + BROOKESIA_EMULATION_NES_FRAME_PERIOD_MS);
+     const auto after_step_ms = get_current_time_ms();
+     if (next_frame_deadline_ms_ + BROOKESIA_EMULATION_NES_FRAME_PERIOD_MS < after_step_ms) {
+-        next_frame_deadline_ms_ = after_step_ms + BROOKESIA_EMULATION_NES_FRAME_PERIOD_MS;
++        // Bound catch-up debt without adding another idle frame after an overrun.
++        next_frame_deadline_ms_ = after_step_ms;
+     }
+ 
+     {

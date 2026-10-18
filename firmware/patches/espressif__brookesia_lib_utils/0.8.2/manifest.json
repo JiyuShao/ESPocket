@@ -235,12 +235,16 @@
     {
       "file": "003-serialize-timer-scheduling-and-cancellation.patch",
       "sha256": "b59b65012e048ad7dbf78e1fb46c752280da1dbe69c52124a9f26f963e9b5d61"
+    },
+    {
+      "file": "004-initialise-pthread-defaults.patch",
+      "sha256": "c0790aa98f58fc15ea901a4c732eb5bcd9212644d613ec2f0884c9763c4cebcb"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
   "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-04-launcher-and-lifecycle-acceptance.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Upstream worker dispatch allows lower-priority Idle tasks to run under continuous ready work, passes the real worker-loop regression, and completes equivalent Store lifecycle without task watchdogs. Idle workers wake on posted work and due timers without a polling sleep; original-package timer and device watchdog stress regressions pass. Timer scheduling, cancellation, suspension, restart and shutdown serialize timer lifetime and pass the deterministic cancellation race and joint App/voice lifecycle regressions.",
+  "remove_when": "Upstream worker dispatch allows lower-priority Idle tasks to run under continuous ready work, passes the real worker-loop regression, and completes equivalent Store lifecycle without task watchdogs. Idle workers wake on posted work and due timers without a polling sleep; original-package timer and device watchdog stress regressions pass. Timer scheduling, cancellation, suspension, restart and shutdown serialize timer lifetime and pass the deterministic cancellation race and joint App/voice lifecycle regressions. ThreadConfig initializes every ESP pthread configuration field from platform defaults and passes the deterministic inheritance regression.",
   "related_issues": [
     ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
     ".scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md"
@@ -290,7 +294,7 @@
     "src/state_machine.cpp": "6438f4a0c9d935adc9129aedb04ed9d78d94bc0bc42dcdff9f7aa910ce5bd9ed",
     "src/task_scheduler.cpp": "e727e3a3eff134865ee8ff78f7b4a21bb61471e6c4ad7118dfd0b28c15174bf8",
     "src/task_scheduler_facade.cpp": "61a6917d8b1a375d578021da4991e52037aa08e14fb66102cc6f4ab33b5aa82c",
-    "src/thread_config.cpp": "d2c8d3d39badd271ec98953284b56f100648140a032434b414958a8fbcdfbc56",
+    "src/thread_config.cpp": "d953f6f185100751a86e031a0c38fe3cd1da8b42e04c2221984a577881295bcd",
     "src/thread_mutex.cpp": "8ed873e0e09cb4b497f04628356babc7f0cd7393bfc6510245445ffb75ec1b0b",
     "src/thread_profiler.cpp": "8be7945116d8c59fbde6399ae4b3a6a0a52b7e835677d61001816a772835ebb7",
     "src/time_profiler.cpp": "cc332c9559993fc62a3858e08075ee21f6b090548ad1dc0ac567eb6a649c8cc6",

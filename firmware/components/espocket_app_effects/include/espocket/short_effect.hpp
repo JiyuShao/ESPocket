@@ -14,6 +14,7 @@ public:
 private:
     std::string source_name_;
     esp_brookesia::service::ServiceBinding binding_;
+    esp_brookesia::service::ServiceBinding playback_binding_;
     std::optional<uint32_t> source_;
     std::string output_;
     std::shared_ptr<std::atomic<int64_t>> released_at_us_;

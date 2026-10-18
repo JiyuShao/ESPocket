@@ -1,6 +1,6 @@
 # 打砖块 Native App
 
-从 Launcher 打开“打砖块”，点击开始后先松手，再拖动屏幕转动底部环形挡板。五关依次改变球速、挡板长度、砖块排列、耐久砖与旋转障碍。每轮三条生命；失误后重建当前关卡并等待点击，生命耗尽回到第一关，全部通关后点击重新开始。真实加速度可控制挡板，触摸拖动优先；传感器失效时保留拖动并提示不可用。采样契约见 [设备输入 API](../../../docs/development/device-input-api.md)。
+从 Launcher 打开“打砖块”，点击开始后先松手，再拖动屏幕转动底部环形挡板。五关依次改变球速、挡板长度、砖块排列、耐久砖与旋转障碍。每轮三条生命；失误后重建当前关卡并等待点击，生命耗尽回到第一关，全部通关后点击重新开始。真实加速度的屏幕右分量可控制挡板（向右为较小的挡板极角；控制增益为 65°/g，并非姿态角测量），触摸拖动优先；传感器失效时保留拖动并提示不可用。采样契约见 [设备输入 API](../../../docs/development/device-input-api.md)。
 
 源码改编自 [The-Badge](https://github.com/curisama/The-Badge/tree/76172dfaf0fa0ffedee91a61da3261afdde56ce3) 的 `main/apps/app_games.c` 打砖块段落。原作 MIT 授权见 [LICENSE](LICENSE)，锁定原始输入见 [Badge 来源目录](../badge/README.md)。原作 Launcher、菜单、Back/倾斜按钮、全局 timer、codec task 与电源策略没有迁入。
 

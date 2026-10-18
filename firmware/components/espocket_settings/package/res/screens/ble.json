@@ -1,0 +1,345 @@
+{
+    "type": "viewScreen",
+    "id": "ble",
+    "mountMode": "dynamic",
+    "styleRefs": [
+        "app.page"
+    ],
+    "children": [
+        {
+            "type": "container",
+            "id": "page",
+            "commonProps": {
+                "scrollable": true
+            },
+            "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "gap": "${constant.settings.layout.pageGap}"
+            },
+            "placement": {
+                "mode": "absolute",
+                "x": "${constant.settings.layout.pageX}",
+                "y": "${constant.settings.layout.pageY}",
+                "width": "${constant.settings.layout.pageWidth}",
+                "height": "${constant.settings.layout.pageHeight}"
+            },
+            "children": [
+                {
+                    "type": "label",
+                    "id": "ble_caption",
+                    "styleRefs": [
+                        "app.caption"
+                    ],
+                    "labelProps": {
+                        "text": "Bluetooth"
+                    },
+                    "bindings": {
+                        "labelProps.text": "labelProps.text"
+                    },
+                    "placement": {
+                        "mode": "flow"
+                    }
+                },
+                {
+                    "type": "templateRef",
+                    "id": "status_card",
+                    "templateId": "settings_card",
+                    "overrides": {
+                        ".": {
+                            "style": {
+                                "padding": "${constant.settings.layout.cardPadding}"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "match",
+                                "height": "wrap",
+                                "alignSelf": "stretch"
+                            }
+                        }
+                    },
+                    "slots": {
+                        "content": [
+                            {
+                                "type": "templateRef",
+                                "id": "state",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "State"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "Unavailable"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "connection",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Connection"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "Not connected"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "advertising",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Advertising"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "Disabled"
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "templateRef",
+                    "id": "paired_card",
+                    "templateId": "settings_card",
+                    "overrides": {
+                        ".": {
+                            "style": {
+                                "padding": "${constant.settings.layout.cardPadding}"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "match",
+                                "height": "wrap",
+                                "alignSelf": "stretch"
+                            }
+                        }
+                    },
+                    "slots": {
+                        "content": [
+                            {
+                                "type": "templateRef",
+                                "id": "peers",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Paired devices"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "None"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "selected",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Selected device"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "container",
+                    "id": "actions",
+                    "layout": {
+                        "type": "flex",
+                        "flexFlow": "rowWrap",
+                        "gap": "10dp",
+                        "mainAlign": "end"
+                    },
+                    "placement": {
+                        "mode": "flow",
+                        "width": "match",
+                        "height": "wrap"
+                    },
+                    "children": [
+                        {
+                            "type": "button",
+                            "id": "pair",
+                            "events": [
+                                {
+                                    "type": "clicked",
+                                    "action": "settings.product.ble.pair"
+                                }
+                            ],
+                            "styleRefs": [
+                                "app.listItem"
+                            ],
+                            "layout": {
+                                "type": "flex",
+                                "mainAlign": "center",
+                                "crossAlign": "center"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "130dp",
+                                "height": "${constant.settings.layout.smallRowHeight}"
+                            },
+                            "children": [
+                                {
+                                    "type": "label",
+                                    "id": "label",
+                                    "labelProps": {
+                                        "text": "Pair"
+                                    },
+                                    "bindings": {
+                                        "labelProps.text": "labelProps.text"
+                                    },
+                                    "placement": {
+                                        "mode": "flow"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "id": "select",
+                            "events": [
+                                {
+                                    "type": "clicked",
+                                    "action": "settings.product.ble.select"
+                                }
+                            ],
+                            "styleRefs": [
+                                "app.listItem"
+                            ],
+                            "layout": {
+                                "type": "flex",
+                                "mainAlign": "center",
+                                "crossAlign": "center"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "140dp",
+                                "height": "${constant.settings.layout.smallRowHeight}"
+                            },
+                            "children": [
+                                {
+                                    "type": "label",
+                                    "id": "label",
+                                    "labelProps": {
+                                        "text": "Select"
+                                    },
+                                    "bindings": {
+                                        "labelProps.text": "labelProps.text"
+                                    },
+                                    "placement": {
+                                        "mode": "flow"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "id": "disconnect",
+                            "events": [
+                                {
+                                    "type": "clicked",
+                                    "action": "settings.product.ble.disconnect"
+                                }
+                            ],
+                            "styleRefs": [
+                                "app.listItem"
+                            ],
+                            "layout": {
+                                "type": "flex",
+                                "mainAlign": "center",
+                                "crossAlign": "center"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "150dp",
+                                "height": "${constant.settings.layout.smallRowHeight}"
+                            },
+                            "children": [
+                                {
+                                    "type": "label",
+                                    "id": "label",
+                                    "labelProps": {
+                                        "text": "Disconnect"
+                                    },
+                                    "bindings": {
+                                        "labelProps.text": "labelProps.text"
+                                    },
+                                    "placement": {
+                                        "mode": "flow"
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "type": "button",
+                            "id": "forget",
+                            "events": [
+                                {
+                                    "type": "clicked",
+                                    "action": "settings.product.ble.forget"
+                                }
+                            ],
+                            "styleRefs": [
+                                "app.listItem"
+                            ],
+                            "layout": {
+                                "type": "flex",
+                                "mainAlign": "center",
+                                "crossAlign": "center"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "130dp",
+                                "height": "${constant.settings.layout.smallRowHeight}"
+                            },
+                            "children": [
+                                {
+                                    "type": "label",
+                                    "id": "label",
+                                    "labelProps": {
+                                        "text": "Forget"
+                                    },
+                                    "bindings": {
+                                        "labelProps.text": "labelProps.text"
+                                    },
+                                    "placement": {
+                                        "mode": "flow"
+                                    }
+                                }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

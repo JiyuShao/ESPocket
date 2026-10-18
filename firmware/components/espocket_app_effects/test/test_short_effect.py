@@ -30,8 +30,9 @@ namespace esp_brookesia::service {
 struct RawBuffer {void*data;size_t size;RawBuffer(void*p,size_t n):data(p),size(n){}};
 enum class AudioWriteResult{Written,Error};
 struct AudioStreamConfig{struct General{int channels,sample_bits,sample_rate,frame_duration;}general;size_t queue_size_bytes;};
-struct ServiceBinding{bool valid=false;bool is_valid(){return valid;}void release(){valid=false;}};
-struct ServiceManager{static ServiceManager&get_instance(){static ServiceManager manager;return manager;}ServiceBinding bind(std::string_view){return {true};}};
+inline int playback_refs=0;
+struct ServiceBinding{bool valid=false,playback=false;bool is_valid(){return valid;}void release(){if(valid&&playback)--playback_refs;valid=false;}};
+struct ServiceManager{static ServiceManager&get_instance(){static ServiceManager manager;return manager;}ServiceBinding bind(std::string_view name){bool p=name=="AudioPlayback";if(p)++playback_refs;return {true,p};}};
 struct AudioDecoder{
  bool busy=false,fail_open=false,fail_write=false,throw_write=false;int registrations=0,unregisters=0,closes=0,releases=0;std::string source_name;
  RawBuffer borrowed{nullptr,0};std::function<void(AudioWriteResult)>completion;
@@ -40,7 +41,7 @@ struct AudioDecoder{
  struct Source{std::string name,role;std::vector<std::string>preferred_outputs;int priority;};
  std::expected<uint32_t,std::string>register_source(Source s){assert(s.priority<0);source_name=s.name;++registrations;return registrations;}
  std::expected<void,std::string>request_output(uint32_t,std::string_view){return {};}
- std::expected<void,std::string>set_active_source(std::string_view,std::string_view name,bool idle){assert(idle && name==source_name);if(busy)return std::unexpected("busy");return {};}
+ std::expected<void,std::string>set_active_source(std::string_view,std::string_view name){assert(name==source_name);if(busy)return std::unexpected("busy");return {};}
  std::expected<void,std::string>open_stream(uint32_t,std::string_view,const AudioStreamConfig&config){assert(config.queue_size_bytes==12288);if(fail_open)return std::unexpected("open");return {};}
  AudioWriteResult write_stream_borrowed(uint32_t,std::string_view,RawBuffer data,std::function<void(AudioWriteResult)>callback,int timeout){assert(timeout==0);if(throw_write)throw std::bad_alloc{};borrowed=data;completion=callback;if(fail_write){completion(AudioWriteResult::Error);return AudioWriteResult::Error;}return AudioWriteResult::Written;}
  std::expected<void,std::string>close_stream(uint32_t,std::string_view){++closes;if(completion){auto callback=std::move(completion);callback(AudioWriteResult::Error);}return {};}
@@ -49,8 +50,8 @@ struct AudioDecoder{
 };
 namespace helper {
 struct Timeout{Timeout(int){}};
-struct AudioPlayback{enum class FunctionId{GetMute};static inline bool available=true;static inline std::optional<bool>muted=false;
- static bool is_available(){return available;}template<class T>static std::expected<T,std::string>call_function_sync(FunctionId,Timeout){if(!muted)return std::unexpected("mute unavailable");return *muted;}
+struct AudioPlayback{enum class FunctionId{GetMute};static inline bool available=true,running=true;static inline int mute_queries=0;static inline std::optional<bool>muted=false;
+ static bool is_available(){return available;}static bool is_running(){return available&&(running||playback_refs>0);}template<class T>static std::expected<T,std::string>call_function_sync(FunctionId,Timeout){++mute_queries;if(!muted)return std::unexpected("mute unavailable");return *muted;}
 };
 }
 }
@@ -59,6 +60,7 @@ int main(){
  using namespace espocket;using namespace esp_brookesia::service;auto*d=AudioDecoder::get_instance(0);
  using P=helper::AudioPlayback;
  ShortEffect sound("app.one.effect");
+ P::available=false;sound.play(1000,22);assert(P::mute_queries==0&&d->registrations==0);P::available=true;
  P::muted=true;sound.play(1000,22);assert(d->registrations==0);
  P::muted.reset();sound.play(1000,22);assert(d->registrations==0);
  P::muted=false;d->busy=true;sound.play(1000,22);assert(d->registrations==1 && d->unregisters==1 && !d->completion);
@@ -78,7 +80,12 @@ int main(){
  d->fail_write=false;d->throw_write=true;sound.play(1000,22);
  assert(d->registrations==d->unregisters); // partial lease is cleaned on allocation exception
  d->throw_write=false;ShortEffect second("app.two.effect");second.play(900,40);assert(d->source_name=="app.two.effect");second.close();
+ P::running=false;P::muted=false;
+ for(int i=0;i<3;++i){before=d->registrations;sound.play(900,22);assert(d->registrations==before+1 && playback_refs==1);sound.close();assert(playback_refs==0);}
+ P::muted=true;sound.play(900,22);assert(playback_refs==0);
+ P::muted.reset();sound.play(900,22);assert(playback_refs==0);
 }
+
 '''
         with tempfile.TemporaryDirectory(prefix='bubble-sound-') as d:
             cpp, binary = Path(d) / 'test.cpp', Path(d) / 'test'

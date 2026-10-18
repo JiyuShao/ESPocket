@@ -53,7 +53,10 @@ bool SolarSystemApp::present_page(std::string_view from, std::string_view to)
 core::AppManifest SolarSystemApp::get_manifest() const
 {
     core::AppManifest manifest;
-    manifest.id = "espocket.app.solar_system"; manifest.name = "太阳系";
+    manifest.id = "espocket.app.solar_system";
+    manifest.icon_id = "launcher_icon";
+    manifest.icon_path = "images/index.json";
+    manifest.resource_dir = manifest.id + "/res"; manifest.name = "太阳系";
     manifest.localized_names = {{"zh_CN", "太阳系"}, {"en", "Orbit"}};
     manifest.version = "0.1.0"; manifest.kind = core::AppKind::Native;
     manifest.visible = true; manifest.supported_systems = {"espocket"};

@@ -2,8 +2,8 @@
 
 Sequence: 028
 
-Status: blocked
-Blocked by: 无额外人工许可；按 tickets 完成公共接口核查与离线实现，物理验收等待设备。
+Status: active
+Blocked by: 无离线修复 blocker；物理姿态、真实触摸及无线验收仍需设备与人工观察，见 09/11。
 
 ## Problem Statement
 
@@ -59,6 +59,8 @@ Excel 快捷键、录音机、原项目计算器/时钟/Settings/Launcher/锁屏
 8. [离线回归与隔离构建候选](issues/08-offline-build-candidate.md)
 9. [真机玩法与无线验收](issues/09-device-acceptance.md)
 10. [App 所属自绘挂载与多点输入](issues/10-native-content-and-pointer-seam.md)
+11. [倾斜坐标、物理时间步与游戏性能](issues/11-tilt-and-frame-pacing.md)
+12. [Super Mario NES Native App](issues/12-super-mario-nes.md)
 
 ## Further Notes
 
@@ -88,3 +90,13 @@ Excel 快捷键、录音机、原项目计算器/时钟/Settings/Launcher/锁屏
 
 
 2026-10-15：离线范围已完成并由 [08](issues/08-offline-build-candidate.md) 关闭；由于设备不在身边，Effort 仅剩 [09](issues/09-device-acceptance.md) 的物理验收，故当前 Status 为 `blocked`。
+
+2026-10-17：设备可用后，用户反馈倾斜不符与游戏明显卡顿。完成[生产路径复现与静音真机性能诊断](records/2026-10-17-tilt-and-game-performance.md)，发现三 App 轴向、迷宫时间步及水池/太阳系计算成本等实际缺口；新增 [11](issues/11-tilt-and-frame-pacing.md) 持有修复，Effort 回到 `active`。历史离线完成与既有候选结果保留，不代替新缺陷的修复或物理验收。
+
+2026-10-17 修复批：倾斜坐标和迷宫时间步已修复，太阳系增加运动渲染并在同机 A/B 中提高绘制吞吐，系统/App 阶段已拆分；详见[修复与系统成本](records/2026-10-17-game-fixes-and-system-cost.md)。水池未证明帧率收益，长合成输入与 IMU 重开新鲜度保留实际代码/诊断工作，11 不关闭；物理与无线验收仍由 09 持有。
+
+2026-10-17：用户报告优化固件上下倾斜完全相反，进入[纵向方向纠正](records/2026-10-17-vertical-tilt-correction.md)；公共坐标的原上游依据未获当前实物确认，修正及四方向回归由 11 持有，物理验收保持开放。
+
+2026-10-17：上下方向获得用户实物确认；继续修正左右映射并补采样无进展恢复。已确认恢复逻辑缺口，尚不能将间歇不可用归因于调试或某个硬件错误，见[本轮记录](records/2026-10-17-horizontal-and-imu-recovery.md)。
+
+左右与无进展恢复候选 `5b8076f76` 已部署，四倾斜 App 的自动导航与覆盖恢复检查通过；追加静置显示可用状态能恢复，但有一次前台重开及唤醒后无进展恢复时序，底层原因与左右物理确认继续由 11／09 持有，不作为已完全解决。

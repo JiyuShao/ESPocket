@@ -34,6 +34,16 @@ class BrickBreakerTest(unittest.TestCase):
 #include "espocket/brick_model.hpp"
 int64_t now=1000000;int64_t esp_timer_get_time(){return now;}
 namespace espocket {
+struct TiltSensor : imu::Source {
+ imu::Sample sample;
+ std::expected<void,imu::Error>start()override{return {};}
+ std::expected<void,imu::Error>stop()override{return {};}
+ std::expected<void,imu::Error>pause()override{return {};}
+ std::expected<void,imu::Error>resume()override{return {};}
+ std::expected<imu::Sample,imu::Error>read()override{return sample;}
+};
+std::shared_ptr<imu::Source> sensor_source=imu::create_board_source();
+
 struct BrickContent{int paints=0;void paint(const brick::Model&){++paints;}};
 struct ShortEffect{int plays=0,closes=0;void close(){++closes;}void poll(){}void play(unsigned,unsigned){++plays;}};
 namespace core {
@@ -52,7 +62,7 @@ struct Timer{bool fail=false;int next=1,stops=0;std::expected<int,std::string>st
 struct AppContext{System s;Gui g;Timer t;auto&system_service(){return s;}auto&gui(){return g;}auto&timer(){return t;}};
 }
 struct BrickBreakerApp{
- imu::SamplingSession imu_;
+ imu::SamplingSession imu_{sensor_source};
  brick::Model model_;std::shared_ptr<BrickContent>content_;std::unique_ptr<ShortEffect>sound_=std::make_unique<ShortEffect>();
  int mount_=0,timer_=0;uint64_t instance_=0;int64_t last_tick_us_=0;bool running_=false,has_frame_=false;uint32_t last_sequence_=0;
  std::expected<void,std::string>on_start(core::AppContext&);std::expected<void,std::string>on_pause(core::AppContext&);
@@ -79,6 +89,17 @@ int main(){
  assert(app.on_timer(c,old,"old timer"));assert(c.s.activity==1); // old id rejected
  c.s.state->instance=3;assert(app.on_timer(c,app.timer_,"old instance"));assert(c.s.activity==1);
  assert(app.on_stop(c));assert(app.on_stop(c)); // repeated cleanup safe
+ {auto sensor=std::make_shared<TiltSensor>();sensor_source=sensor;BrickBreakerApp tilted;core::AppContext context;
+  assert(tilted.on_start(context));
+  auto tick=[&](std::vector<brick::Point> points){now+=20000;++context.g.frame.sequence;context.g.frame.points=std::move(points);
+   sensor->sample.timestamp_us=now;sensor->sample.generation=1;sensor->sample.accel_valid=true;
+   assert(tilted.on_timer(context,tilted.timer_,"tilt"));};
+  tick({});tick({{233,233,1}});
+  const float before=tilted.model_.state().paddle_angle;
+  sensor->sample.accel_y_mg=500;tick({});
+  assert(tilted.model_.state().paddle_angle<before);
+  assert(tilted.on_stop(context));}
+
 }
 ''')
 

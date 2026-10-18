@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "authorship": "Project-owned geometric SVG artwork; rasterized using sharp; no image-generation API used",
+  "outputs": [
+    {
+      "name": "native",
+      "svg": "firmware/components/shell_circular/resources/launcher/source/native.svg",
+      "svg_sha256": "8d55ce64d91edf16eba1e850c86f19649641e21c2af04608cea22a34f1aca125",
+      "png": "firmware/components/shell_circular/resources/launcher/native.png",
+      "png_sha256": "7a60191de232bd02baa9cea13b99a8854c4133a10a01279aeafdd98c3103ce0b",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "runtime",
+      "svg": "firmware/components/shell_circular/resources/launcher/source/runtime.svg",
+      "svg_sha256": "310e5da6f83b488d280e6a9975f08832b51b0510e9eac4239ce4d6bd04f8290e",
+      "png": "firmware/components/shell_circular/resources/launcher/runtime.png",
+      "png_sha256": "df1691d14cbc7e7576c4e78e73fb36c318dde5eb905cbd6d46b299eed72a511b",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "settings",
+      "svg": "firmware/components/shell_circular/resources/launcher/source/settings.svg",
+      "svg_sha256": "4b55eff61671a94fb11757fd03b510714d96125e1af565b8ffc7dbc749004da2",
+      "png": "firmware/components/shell_circular/resources/launcher/settings.png",
+      "png_sha256": "dc52e6dc675c8c67be8446f8d15eb8bf9091283d50a5f927d2fcdb160dedbcf4",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "store",
+      "svg": "firmware/components/shell_circular/resources/launcher/source/store.svg",
+      "svg_sha256": "03eb5b01c8a5382dc7fc8454ed355f94e2ffe1f6257fa7af1fd9920d51bb9706",
+      "png": "firmware/components/shell_circular/resources/launcher/store.png",
+      "png_sha256": "958eba558543403685503f5a39157d845867e7f4f71d58d23bd59781b3afd2f5",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "ble_remote",
+      "svg": "firmware/native_apps/ble_remote/resources/launcher/source/ble_remote.svg",
+      "svg_sha256": "ab69205cf4d70c0117f841bcc998cbc814decdefc315b6b516968d0fb1ea3dca",
+      "png": "firmware/native_apps/ble_remote/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "99c27cbc7f79136e7671aef2ad66a479d528d1ab32e82216bd6e39bd70fc6b86",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "brick_breaker",
+      "svg": "firmware/native_apps/brick_breaker/resources/launcher/source/brick_breaker.svg",
+      "svg_sha256": "b9c14657aacb7738cec43ee3cb49c23c9535a83194fa5421fd428acadf961162",
+      "png": "firmware/native_apps/brick_breaker/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "f3ddb8dd75a90f5d14f90cfe110460bce78bfccda6631f0ca8a79fd66e46257f",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "bubble_wrap",
+      "svg": "firmware/native_apps/bubble_wrap/resources/launcher/source/bubble_wrap.svg",
+      "svg_sha256": "b4b32541c8c16a67cceeee90986c9fdba2a6301a73b1d0fa7b585ae65d13c50b",
+      "png": "firmware/native_apps/bubble_wrap/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "0f8b331165cad91bd87d28f5bd4fe13f47ca9352028d780488b16d28de3e13b9",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "gravity_maze",
+      "svg": "firmware/native_apps/gravity_maze/resources/launcher/source/gravity_maze.svg",
+      "svg_sha256": "98a4f4e6198a2987561edb223282c2ebd162085edadf9d5b1de9c559236c83a5",
+      "png": "firmware/native_apps/gravity_maze/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "1476264fddbeab40545cdeda71168eaaf9b195d28fa25bfbe425e507a19a54f2",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "solar_system",
+      "svg": "firmware/native_apps/solar_system/resources/launcher/source/solar_system.svg",
+      "svg_sha256": "3e3ffd80e45b033385d9217e65a44f17c20d04d7092398b639c4d5d717b33dfd",
+      "png": "firmware/native_apps/solar_system/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "e4cbed52c75e8b6730ba2c5a0732e7f90c7b201f554d2336da70febd1dae3835",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "pinball",
+      "svg": "firmware/native_apps/pinball/resources/launcher/source/pinball.svg",
+      "svg_sha256": "5cc28b6811fb42b8b08d8d15f2fcc150b8007f29ac04ea3e75f623e98a2eb52b",
+      "png": "firmware/native_apps/pinball/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "21ba981676766b064555b5df6b3b6203d854b81ff013cdebb4cb0f3ef9b8f7df",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "water",
+      "svg": "firmware/native_apps/water/resources/launcher/source/water.svg",
+      "svg_sha256": "52385a104ab2ff1c44c48df1151e9ff4cc1e7922e315b4e4ffa2c93e114577bc",
+      "png": "firmware/native_apps/water/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "5b87a7dffe1ee2bb75c9f970c9c2537be83fe3f30957e379dddf3c3c928d35e5",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "nes_mario",
+      "svg": "firmware/native_apps/nes_mario/resources/launcher/source/nes_mario.svg",
+      "svg_sha256": "566c32ea58bfe770e972f431dee2a29c82154f7fa629a67403f4703aef7771fd",
+      "png": "firmware/native_apps/nes_mario/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "a2b2da844064d3b78c1413f78ea0460a1d2c32076518cc60647957dd3d7ede85",
+      "width": 64,
+      "height": 64
+    },
+    {
+      "name": "fallback",
+      "svg": "firmware/components/shell_circular/resources/launcher/source/fallback.svg",
+      "svg_sha256": "7deb6feee2a80411560a334df7b3aa7c12dead4f7325fa3c8379144b8d649da8",
+      "png": "firmware/components/shell_circular/resources/launcher/fallback.png",
+      "png_sha256": "294d2c69991a8e645e43cdc9866a6a27aefec6331f8f07373528f8806df0be6a",
+      "width": 64,
+      "height": 64
+    }
+  ],
+  "header": "firmware/components/shell_circular/src/launcher_icons_generated.hpp",
+  "header_sha256": "14fb9c2de7e4154ceac9baa17967c8607b9c4ecf734f10795f946e2872600809"
+}

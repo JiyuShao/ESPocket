@@ -16,5 +16,6 @@ private:
     lv_obj_t *board_ = nullptr, *ring_ = nullptr, *hole_ = nullptr, *marble_ = nullptr;
     lv_obj_t *score_ = nullptr, *hint_ = nullptr;
     bool imu_available_ = false;
+    std::optional<gravity_maze::State> painted_;
 };
 }

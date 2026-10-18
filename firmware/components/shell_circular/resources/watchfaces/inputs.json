@@ -1,0 +1,361 @@
+{
+  "schema": 1,
+  "faces": [
+    {
+      "id": "tiger",
+      "name": "TIGER",
+      "source": "https://chronos.ke/dials?share=0b2a257d5bc9e29403bb796d830acbd7",
+      "authorization": "用户提供并要求用于本次 ESPocket 构建（2026-10-17）",
+      "sha256": "2cec6644227354822515e35bb91a8c857a216718ab32417477f40ff7f2f54bb3",
+      "path": "source/tiger.bin",
+      "width": 360,
+      "height": 360,
+      "foreground_transparency": "black-key",
+      "weekday_variant": 1,
+      "weekday_language": "English",
+      "preview_sha256": "eb03c22d034ef266b1ab9ba5e0c267bdf17771ab5021c07fd9f8acf820d1d40a",
+      "component_edits": {
+        "0": {
+          "reason": "移除没有真实数据来源的心率、卡路里、步数图标；将日期分隔符随日期移至居中行",
+          "fills": [
+            {
+              "rect": [
+                83,
+                263,
+                20,
+                20
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                137,
+                290,
+                20,
+                21
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                202,
+                290,
+                22,
+                22
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                99,
+                294,
+                9,
+                16
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                175,
+                301,
+                5,
+                1
+              ],
+              "rgb565": 64870
+            }
+          ]
+        },
+        "3": {
+          "position": [
+            213,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        },
+        "4": {
+          "position": [
+            199,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        },
+        "5": {
+          "position": [
+            251,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        },
+        "6": {
+          "position": [
+            237,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        }
+      },
+      "selector_preview_sha256": "56679631891343a051e3698353bdc29e35bc1b455627ffcca4bb7b29fd70f60a"
+    },
+    {
+      "id": "blue_arctic",
+      "name": "Blue Arctic",
+      "source": "https://chronos.ke/dials?share=30390c0cbf27afd72c599e05d235485a",
+      "authorization": "用户提供并要求用于本次 ESPocket 构建（2026-10-17）",
+      "sha256": "0e5e4178380bd34457983940cba091e5cf64272db15563d3d3321eacd0e46513",
+      "path": "source/blue_arctic.bin",
+      "width": 360,
+      "height": 360,
+      "foreground_transparency": "black-key",
+      "weekday_variant": 1,
+      "weekday_language": "Russian",
+      "omit_static_components": {
+        "35": "原始纯白占位层位于天气/地点区域，与公开预览不一致；首批纯显示不保留"
+      },
+      "preview_sha256": "07f5452110490cca653a1499706e279e02b4d9e537dff5c57fbbad113501181a",
+      "component_edits": {
+        "0": {
+          "reason": "移除未接入的定位图钉和无意义边缘噪点，纯黑底由原生背景呈现",
+          "fills": [
+            {
+              "rect": [
+                0,
+                0,
+                360,
+                360
+              ],
+              "rgb565": 0
+            }
+          ]
+        }
+      },
+      "selector_preview_sha256": "ef4c66cd0e0c4b3675f2bdd39b3bc50571e220b5ebfeaa523380591f76209eef"
+    },
+    {
+      "id": "a_clean_outline",
+      "name": "A Clean Outline",
+      "source": "https://chronos.ke/dials?share=81137bc0581740d17aa68a1ec1cbaed8",
+      "authorization": "用户提供并要求适配，完整构建后置（2026-10-17）",
+      "sha256": "3cd3c3967d0fa46a2d322e9d3296dd42d7e18634831f149b735bdc0c46acc428",
+      "path": "source/a_clean_outline.bin",
+      "width": 360,
+      "height": 360,
+      "foreground_transparency": "black-key",
+      "weekday_variant": 1,
+      "weekday_language": "Russian",
+      "canvas_inset": 5,
+      "preview_sha256": "ebfe2eb4d6a5fd8046a21d2106546b1c67e7f1a3509ab1f3cc5b9f98c26d0dd7",
+      "component_edits": {
+        "7": {
+          "position": [
+            236,
+            53
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "8": {
+          "position": [
+            124,
+            53
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "9": {
+          "position": [
+            236,
+            207
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "10": {
+          "position": [
+            124,
+            207
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "1": {
+          "position": [
+            264,
+            381
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "2": {
+          "position": [
+            229,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "3": {
+          "position": [
+            208,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "4": {
+          "position": [
+            171,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "5": {
+          "position": [
+            151,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "6": {
+          "position": [
+            195,
+            399
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        }
+      },
+      "selector_preview_sha256": "af53cc6a1230c355153ba8a9b9f6d4af25bfeaa0a7e1b2e43335e4a47ea1e171"
+    },
+    {
+      "id": "batslap",
+      "name": "BatSlap",
+      "source": "https://chronos.ke/dials?share=0c5731999ed4308c631b42f951b7d3d7",
+      "authorization": "用户提供并要求适配，完整构建后置（2026-10-17）",
+      "sha256": "590f796a2356703eea808d131f03eb0e4fedb101f80b355f0fc80209ada5704c",
+      "path": "source/batslap.bin",
+      "width": 240,
+      "height": 280,
+      "foreground_transparency": "black-key",
+      "weekday_variant": 1,
+      "weekday_language": "English",
+      "layout": "circle-fit",
+      "preview_sha256": "cfdfdc359ec2c2557a8c43cdca76ca39f300f8fe08bbbc7486af9deed5f3105d",
+      "component_edits": {
+        "0": {
+          "reason": "将矩形背景拆为漫画和两个对话框，漫画铺满圆屏下部；文字留在安全区，所有片段保持等比",
+          "regions": [
+            {
+              "rect": [
+                0,
+                104,
+                240,
+                176
+              ],
+              "position": [
+                0,
+                124
+              ],
+              "width": 466
+            },
+            {
+              "rect": [
+                0,
+                0,
+                92,
+                74
+              ],
+              "position": [
+                57,
+                84
+              ],
+              "width": 110
+            },
+            {
+              "rect": [
+                88,
+                18,
+                152,
+                86
+              ],
+              "position": [
+                170,
+                68
+              ],
+              "width": 213
+            }
+          ]
+        },
+        "1": {
+          "position": [
+            220,
+            110
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "2": {
+          "position": [
+            170,
+            110
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "3": {
+          "position": [
+            330,
+            110
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "4": {
+          "position": [
+            280,
+            110
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "5": {
+          "position": [
+            340,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "6": {
+          "position": [
+            321,
+            72
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "7": {
+          "position": [
+            285,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "8": {
+          "position": [
+            265,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "10": {
+          "position": [
+            201,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        }
+      },
+      "canvas_rgb565": 64300,
+      "selector_preview_sha256": "d1769b31f513cfda531734ab26633b47bc64930ef8d012e450c0b78cc4a8c33d"
+    }
+  ]
+}

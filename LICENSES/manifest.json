@@ -1,0 +1,3315 @@
+{
+  "schema": 1,
+  "scope": "supplied legal documents, including optional and build-only dependencies; not a binary clearance report",
+  "inputs": {
+    "firmware/dependencies.lock": "15a1920521c3a2bba881e70f3ac13b15d9c6e9fa91b59059f0fe58ece8225490",
+    "firmware/store-app-dependencies.json": "7781330a4c9eb8b0ad04210747492bd832470949da90ef7725a52881b35478f2",
+    "firmware/runtime_apps/hello/package-lock.json": "a9c091ad3e33567ec67a5da986920e7bf0d7fb7186b38509a39611d1b6d401eb"
+  },
+  "idf_revision": "v6.0.1",
+  "components": [
+    {
+      "name": "espressif/brookesia_agent_coze",
+      "component_hash": "fb0531c3e0daa8fa68956c1459536471dadf3858ef78d033445057479d40c16b",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_agent_coze/license.txt"
+      ],
+      "materialized_component_hash": "fb0531c3e0daa8fa68956c1459536471dadf3858ef78d033445057479d40c16b"
+    },
+    {
+      "name": "espressif/brookesia_agent_manager",
+      "component_hash": "2e24f02bcbc9f4a827f44385a4a122139f2e847b026ce72e607a9bd4fd15033c",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_agent_manager/license.txt"
+      ],
+      "materialized_component_hash": "2e24f02bcbc9f4a827f44385a4a122139f2e847b026ce72e607a9bd4fd15033c"
+    },
+    {
+      "name": "espressif/brookesia_agent_xiaozhi",
+      "component_hash": "ff4b086e501d92d1c21a55c17ab1f9f72fcea463213ed2b905ecccbf0ca0e30a",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_agent_xiaozhi/license.txt"
+      ],
+      "materialized_component_hash": "ff4b086e501d92d1c21a55c17ab1f9f72fcea463213ed2b905ecccbf0ca0e30a"
+    },
+    {
+      "name": "espressif/brookesia_app_settings",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_app_settings/license.txt"
+      ],
+      "materialized_component_hash": "46dd5de734a74672203240420fd52967b3f61f9882b600813d24b1fccd3204a5"
+    },
+    {
+      "name": "espressif/brookesia_app_store",
+      "component_hash": "ad0bbb0e101e79c88cf1686fe7dc27c3428e8499451ae46b5cac744845eb5036",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_app_store/license.txt"
+      ],
+      "materialized_component_hash": "ad0bbb0e101e79c88cf1686fe7dc27c3428e8499451ae46b5cac744845eb5036"
+    },
+    {
+      "name": "espressif/brookesia_emulation_nes",
+      "component_hash": "3608fb144a79d5a1b6d9bafd2ff22b37e555c6c1a2effbbf46481d03dc403e07",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_emulation_nes/license.nofrendo.txt",
+        "managed/espressif__brookesia_emulation_nes/license.txt",
+        "managed/espressif__brookesia_emulation_nes/src/nofrendo/COPYING"
+      ],
+      "materialized_component_hash": "3608fb144a79d5a1b6d9bafd2ff22b37e555c6c1a2effbbf46481d03dc403e07"
+    },
+    {
+      "name": "espressif/brookesia_gui_interface",
+      "component_hash": "8fdb7914e96fb869f2b4cd9bc590af06e1928a78cb1f64526f6cc2979080a2a2",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_gui_interface/license.txt"
+      ],
+      "materialized_component_hash": "8fdb7914e96fb869f2b4cd9bc590af06e1928a78cb1f64526f6cc2979080a2a2"
+    },
+    {
+      "name": "espressif/brookesia_gui_lvgl",
+      "component_hash": "b0f444b1edc792211709695493c00e96386f2e57d20e7c8b8e12510aa3990b51",
+      "version": "0.8.5",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_gui_lvgl/license.txt"
+      ],
+      "materialized_component_hash": "b0f444b1edc792211709695493c00e96386f2e57d20e7c8b8e12510aa3990b51"
+    },
+    {
+      "name": "espressif/brookesia_hal_adaptor",
+      "component_hash": "e4cbe9d919117cb4d420c5b54140f81e05382243c9e1c8d8acf9aa13e2ddc75c",
+      "version": "0.8.4",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_hal_adaptor/license.txt"
+      ],
+      "materialized_component_hash": "e4cbe9d919117cb4d420c5b54140f81e05382243c9e1c8d8acf9aa13e2ddc75c"
+    },
+    {
+      "name": "espressif/brookesia_hal_boards",
+      "component_hash": "df5675923a8617fa3afbb28dffb8b88e6688be2d9a7dd38f68a4b70e5ee298ce",
+      "version": "0.8.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_hal_boards/license.txt"
+      ],
+      "materialized_component_hash": "df5675923a8617fa3afbb28dffb8b88e6688be2d9a7dd38f68a4b70e5ee298ce"
+    },
+    {
+      "name": "espressif/brookesia_hal_interface",
+      "component_hash": "aef0a1f2346c1aa7d8b9675042801bd54664f9f9ffb9c0cfe4e7500aa07d0b53",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_hal_interface/license.txt"
+      ],
+      "materialized_component_hash": "aef0a1f2346c1aa7d8b9675042801bd54664f9f9ffb9c0cfe4e7500aa07d0b53"
+    },
+    {
+      "name": "espressif/brookesia_lib_utils",
+      "component_hash": "d68f7e6dcb2f40d4d69f875c2c5e0051b5d8cf3971cdbe35369f2f3f2098311d",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_lib_utils/license.txt"
+      ],
+      "materialized_component_hash": "d68f7e6dcb2f40d4d69f875c2c5e0051b5d8cf3971cdbe35369f2f3f2098311d"
+    },
+    {
+      "name": "espressif/brookesia_mcp_utils",
+      "component_hash": "54dda52921ef4f7ef7412b65437de5c7a6bec1f56dfb33924bc3f2e8afd2ceda",
+      "version": "0.8.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_mcp_utils/license.txt"
+      ],
+      "materialized_component_hash": "54dda52921ef4f7ef7412b65437de5c7a6bec1f56dfb33924bc3f2e8afd2ceda"
+    },
+    {
+      "name": "espressif/brookesia_runtime_js",
+      "component_hash": "be4ae9c11b34b259ea9148fb3b4f475125587849d2b635bc2c8c5026883359cb",
+      "version": "0.8.3",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_runtime_js/license.txt"
+      ],
+      "materialized_component_hash": "be4ae9c11b34b259ea9148fb3b4f475125587849d2b635bc2c8c5026883359cb"
+    },
+    {
+      "name": "espressif/brookesia_runtime_manager",
+      "component_hash": "c98f5275d666e62dc8384a164b240ec2497885aacf3c2d9d81cb4282433008d8",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_runtime_manager/license.txt"
+      ],
+      "materialized_component_hash": "c98f5275d666e62dc8384a164b240ec2497885aacf3c2d9d81cb4282433008d8"
+    },
+    {
+      "name": "espressif/brookesia_service_audio",
+      "component_hash": "fa2c42fa777aad7b2f5b8dab3829c7e2448fd211f3dc29418eb1353662e53afc",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_audio/license.txt"
+      ],
+      "materialized_component_hash": "fa2c42fa777aad7b2f5b8dab3829c7e2448fd211f3dc29418eb1353662e53afc"
+    },
+    {
+      "name": "espressif/brookesia_service_device",
+      "component_hash": "c2439f25fcdb6a4ef556d5537fd4aa89a5bcdda28eb8a08b983168db2662511d",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_device/license.txt"
+      ],
+      "materialized_component_hash": "c2439f25fcdb6a4ef556d5537fd4aa89a5bcdda28eb8a08b983168db2662511d"
+    },
+    {
+      "name": "espressif/brookesia_service_display",
+      "component_hash": "2cd3731644ea9f7b93ad439f8de6210baeb1a85fec7bcfe09a97ec285aabd4be",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_display/license.txt"
+      ],
+      "materialized_component_hash": "2cd3731644ea9f7b93ad439f8de6210baeb1a85fec7bcfe09a97ec285aabd4be"
+    },
+    {
+      "name": "espressif/brookesia_service_helper",
+      "component_hash": "86207780be249fd45d32d0d263d011bd5415ffb61ef219ff4a70fe35b63277d7",
+      "version": "0.8.4",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_helper/license.txt"
+      ],
+      "materialized_component_hash": "86207780be249fd45d32d0d263d011bd5415ffb61ef219ff4a70fe35b63277d7"
+    },
+    {
+      "name": "espressif/brookesia_service_http",
+      "component_hash": "501a2ccff2c76005696f513e207de6cea1abd4d2eed630c5c6ac19f5ae11cb6f",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_http/license.txt"
+      ],
+      "materialized_component_hash": "501a2ccff2c76005696f513e207de6cea1abd4d2eed630c5c6ac19f5ae11cb6f"
+    },
+    {
+      "name": "espressif/brookesia_service_manager",
+      "component_hash": "4d8d063bcb368c77de089c15f494365cf38a4f560313c583d464d58b0bd05aa2",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_manager/license.txt"
+      ],
+      "materialized_component_hash": "4d8d063bcb368c77de089c15f494365cf38a4f560313c583d464d58b0bd05aa2"
+    },
+    {
+      "name": "espressif/brookesia_service_sntp",
+      "component_hash": "e91ca36b3ffd4abc97ff7c5b05d3cec574189395115bac2ceffdc5ecb28c515c",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_sntp/license.txt"
+      ],
+      "materialized_component_hash": "e91ca36b3ffd4abc97ff7c5b05d3cec574189395115bac2ceffdc5ecb28c515c"
+    },
+    {
+      "name": "espressif/brookesia_service_storage",
+      "component_hash": "2746c32429841b24b25df6d5469a6fcb190f66917b092c574b796d83e229bcfe",
+      "version": "0.8.3",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_storage/license.txt"
+      ],
+      "materialized_component_hash": "2746c32429841b24b25df6d5469a6fcb190f66917b092c574b796d83e229bcfe"
+    },
+    {
+      "name": "espressif/brookesia_service_usb",
+      "component_hash": "2e2c737e8bb20099edcfd799096df580566e154844cdaa887a06044ce17bdaa7",
+      "version": "0.8.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_usb/license.txt"
+      ],
+      "materialized_component_hash": "2e2c737e8bb20099edcfd799096df580566e154844cdaa887a06044ce17bdaa7"
+    },
+    {
+      "name": "espressif/brookesia_service_wifi",
+      "component_hash": "44f63bc4c9814b9a335f66c42a4c9bb360ce4a88e899490fa59683851a22bbea",
+      "version": "0.8.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_service_wifi/license.txt"
+      ],
+      "materialized_component_hash": "44f63bc4c9814b9a335f66c42a4c9bb360ce4a88e899490fa59683851a22bbea"
+    },
+    {
+      "name": "espressif/brookesia_system_core",
+      "component_hash": "58764bb8065cba92bf576c788cf6c3bb0964c39eb4758cfe19095972d5a46152",
+      "version": "0.8.4",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__brookesia_system_core/license.txt"
+      ],
+      "materialized_component_hash": "58764bb8065cba92bf576c788cf6c3bb0964c39eb4758cfe19095972d5a46152"
+    },
+    {
+      "name": "espressif/button",
+      "component_hash": "7cb7e2944b5828f409af0c92f7fcc0e2d405de09c3325b7ee4a0eba5fb28dfdc",
+      "version": "4.2.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__button/license.txt"
+      ],
+      "materialized_component_hash": "7cb7e2944b5828f409af0c92f7fcc0e2d405de09c3325b7ee4a0eba5fb28dfdc"
+    },
+    {
+      "name": "espressif/cjson",
+      "component_hash": "e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469",
+      "version": "1.7.19~2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__cjson/LICENSE",
+        "managed/espressif__cjson/cJSON/LICENSE",
+        "managed/espressif__cjson/cJSON/tests/unity/docs/license.txt"
+      ],
+      "materialized_component_hash": "e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469"
+    },
+    {
+      "name": "espressif/cmake_utilities",
+      "component_hash": "351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f",
+      "version": "0.5.3",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__cmake_utilities/license.txt"
+      ],
+      "materialized_component_hash": "351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f"
+    },
+    {
+      "name": "espressif/esp-boost",
+      "component_hash": "332946a64356203e9443a3bae9cec93ef8aab6df37de2f61270c972f238f9b3f",
+      "version": "0.6.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp-boost/license.txt"
+      ],
+      "materialized_component_hash": "332946a64356203e9443a3bae9cec93ef8aab6df37de2f61270c972f238f9b3f"
+    },
+    {
+      "name": "espressif/esp-sr",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp-sr/LICENSE"
+      ],
+      "materialized_component_hash": "e89fce9c0afe1b6782a9fbc65b5fc2ba5841ed4a39704d08414aad891ccce1a3"
+    },
+    {
+      "name": "espressif/esp_board_manager",
+      "component_hash": "cd823baf12c50fb94703b5b2ee36aa7bd5a256f16744fcc63eaf3cf995e6fe3e",
+      "version": "0.5.15",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_board_manager/LICENSE",
+        "managed/espressif__esp_board_manager/boards/m5stack_cores3/components/esp_io_expander_aw9523b/license.txt",
+        "managed/espressif__esp_board_manager/test_apps/components/board_customer/boards/custom_component_board/my_sensor/license.txt"
+      ],
+      "materialized_component_hash": "cd823baf12c50fb94703b5b2ee36aa7bd5a256f16744fcc63eaf3cf995e6fe3e"
+    },
+    {
+      "name": "espressif/esp_coze",
+      "component_hash": "e448e7fe42fbe8757425a14d1524fe2ee23f0ad91bea302dfdaa0edd37fd8da0",
+      "version": "1.0.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_coze/LICENSE"
+      ],
+      "materialized_component_hash": "e448e7fe42fbe8757425a14d1524fe2ee23f0ad91bea302dfdaa0edd37fd8da0"
+    },
+    {
+      "name": "espressif/esp_lcd_co5300",
+      "component_hash": "1a5cbaa0069c3c72c238e5a1eb32ec9dd390ec1c7c46b24bf44b9037f2fe6c56",
+      "version": "2.2.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_lcd_co5300/license.txt"
+      ],
+      "materialized_component_hash": "1a5cbaa0069c3c72c238e5a1eb32ec9dd390ec1c7c46b24bf44b9037f2fe6c56"
+    },
+    {
+      "name": "espressif/esp_lcd_touch",
+      "component_hash": "3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862",
+      "version": "1.2.1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_lcd_touch/license.txt"
+      ],
+      "materialized_component_hash": "3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862"
+    },
+    {
+      "name": "espressif/esp_lv_decoder",
+      "component_hash": "331d23c304cea5d1aed0ad3cea7774874dbaeebb2217e8db6bf3cc8485ac9f9f",
+      "version": "0.4.3",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_lv_decoder/license.txt"
+      ],
+      "materialized_component_hash": "331d23c304cea5d1aed0ad3cea7774874dbaeebb2217e8db6bf3cc8485ac9f9f"
+    },
+    {
+      "name": "espressif/esp_lv_fs",
+      "component_hash": "66896007884b817df34c964f9a114fff538ee2674e99fee7159162498b93f94b",
+      "version": "1.0.1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_lv_fs/license.txt"
+      ],
+      "materialized_component_hash": "66896007884b817df34c964f9a114fff538ee2674e99fee7159162498b93f94b"
+    },
+    {
+      "name": "espressif/esp_lvgl_adapter",
+      "component_hash": "bcb316bedda9e934d32567082a969a8e8f8f406dd32d23c359a299249dc18e81",
+      "version": "0.6.4",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_lvgl_adapter/LICENSE"
+      ],
+      "materialized_component_hash": "bcb316bedda9e934d32567082a969a8e8f8f406dd32d23c359a299249dc18e81"
+    },
+    {
+      "name": "espressif/esp_mmap_assets",
+      "component_hash": "42310c362596de2a37248c2937b1754bc29cd0356b9839e2a77cf791e6bcdde1",
+      "version": "2.0.1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_mmap_assets/license.txt"
+      ],
+      "materialized_component_hash": "42310c362596de2a37248c2937b1754bc29cd0356b9839e2a77cf791e6bcdde1"
+    },
+    {
+      "name": "espressif/esp_new_jpeg",
+      "component_hash": "e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c",
+      "version": "1.0.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_new_jpeg/LICENSE"
+      ],
+      "materialized_component_hash": "e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c"
+    },
+    {
+      "name": "espressif/esp_websocket_client",
+      "component_hash": "dc00233af846f3a744ada283a300e0d586040aadc3ee67361645ecdce4523672",
+      "version": "1.8.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_websocket_client/LICENSE"
+      ],
+      "materialized_component_hash": "dc00233af846f3a744ada283a300e0d586040aadc3ee67361645ecdce4523672"
+    },
+    {
+      "name": "espressif/esp_xiaozhi",
+      "component_hash": "8e2e8a32abee72b29fd1833990a033f07bc6e468867ece1176513da467292e3f",
+      "version": "0.1.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_xiaozhi/license.txt"
+      ],
+      "materialized_component_hash": "8e2e8a32abee72b29fd1833990a033f07bc6e468867ece1176513da467292e3f"
+    },
+    {
+      "name": "espressif/freetype",
+      "component_hash": "aa9f7657a69b2b1c1f49044017fc424081d4e0fe6e97834cb43883548d44e3ca",
+      "version": "2.14.3~1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__freetype/LICENSE",
+        "managed/espressif__freetype/examples/color-emoji-example/main/assets/LICENSE-OFL.txt",
+        "managed/espressif__freetype/freetype/LICENSE.TXT",
+        "managed/espressif__freetype/freetype/docs/FTL.TXT",
+        "managed/espressif__freetype/freetype/docs/GPLv2.TXT",
+        "managed/espressif__freetype/freetype/subprojects/dlg/LICENSE",
+        "managed/espressif__freetype/freetype/src/bdf/README.txt",
+        "managed/espressif__freetype/freetype/src/pcf/README.txt"
+      ],
+      "materialized_component_hash": "aa9f7657a69b2b1c1f49044017fc424081d4e0fe6e97834cb43883548d44e3ca"
+    },
+    {
+      "name": "espressif/knob",
+      "component_hash": "b56694054cd34a683ac2a6f3661963ba00b1dab741a4f3bb59ed6666cbc9f3fb",
+      "version": "1.1.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__knob/license.txt"
+      ],
+      "materialized_component_hash": "b56694054cd34a683ac2a6f3661963ba00b1dab741a4f3bb59ed6666cbc9f3fb"
+    },
+    {
+      "name": "espressif/libpng",
+      "component_hash": "d094357a329f78668629d7c9656064b2b0123196eb6d25ca77db3782e0752480",
+      "version": "1.6.58~2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__libpng/LICENSE",
+        "managed/espressif__libpng/libpng/LICENSE",
+        "managed/espressif__libpng/libpng/ci/LICENSE_MIT.txt",
+        "managed/espressif__libpng/libpng/contrib/gregbook/COPYING",
+        "managed/espressif__libpng/libpng/contrib/gregbook/LICENSE",
+        "managed/espressif__libpng/libpng/contrib/pngexif/LICENSE_MIT.txt",
+        "managed/espressif__libpng/libpng/contrib/pngminus/LICENSE.txt"
+      ],
+      "materialized_component_hash": "d094357a329f78668629d7c9656064b2b0123196eb6d25ca77db3782e0752480"
+    },
+    {
+      "name": "espressif/mcp-c-sdk",
+      "component_hash": "58252f2ca194794f11aff0ff559b6c16cc57c0838d99558011c2f95eeae87e00",
+      "version": "2.0.1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__mcp-c-sdk/license.txt"
+      ],
+      "materialized_component_hash": "58252f2ca194794f11aff0ff559b6c16cc57c0838d99558011c2f95eeae87e00"
+    },
+    {
+      "name": "espressif/mqtt",
+      "component_hash": "fb18bc3b65aa8c94693a9811ffc322cca8a65d92d5ec84983d3e385080e3969c",
+      "version": "1.1.0",
+      "declared_license": "Apache-2.0",
+      "documents": [
+        "managed/espressif__mqtt/LICENSE",
+        "managed/espressif__mqtt/test/tools/paho.mqtt.testing/LICENSE",
+        "managed/espressif__mqtt/test/tools/paho.mqtt.testing/NOTICE",
+        "managed/espressif__mqtt/test/tools/paho.mqtt.testing/notice.html"
+      ],
+      "materialized_component_hash": "fb18bc3b65aa8c94693a9811ffc322cca8a65d92d5ec84983d3e385080e3969c"
+    },
+    {
+      "name": "espressif/quickjs-ng",
+      "component_hash": "51ead31abca34af01a44df24128e9ea10331cf35beb976a18fae62a03d36d6e2",
+      "version": "0.14.0",
+      "declared_license": "MIT AND Apache-2.0",
+      "documents": [
+        "managed/espressif__quickjs-ng/quickjs-ng/LICENSE"
+      ],
+      "materialized_component_hash": "51ead31abca34af01a44df24128e9ea10331cf35beb976a18fae62a03d36d6e2"
+    },
+    {
+      "name": "espressif/zlib",
+      "component_hash": "9083cada65f1c9d298ef92266232d071c6f2f335164e2799554b3eae73aedc55",
+      "version": "1.3.2~1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__zlib/LICENSE",
+        "managed/espressif__zlib/zlib/LICENSE",
+        "managed/espressif__zlib/zlib/contrib/dotzlib/LICENSE_1_0.txt",
+        "managed/espressif__zlib/zlib/contrib/minizip/LICENSE.Info-Zip"
+      ],
+      "materialized_component_hash": "9083cada65f1c9d298ef92266232d071c6f2f335164e2799554b3eae73aedc55"
+    },
+    {
+      "name": "joltwallet/littlefs",
+      "component_hash": "f65ef32c718e87638ee966b9b02f21639c45bed59c8d0126fd03e9c1f3275a92",
+      "version": "1.23.0",
+      "declared_license": null,
+      "documents": [
+        "managed/joltwallet__littlefs/LICENSE",
+        "managed/joltwallet__littlefs/src/littlefs/LICENSE.md.txt"
+      ],
+      "materialized_component_hash": "f65ef32c718e87638ee966b9b02f21639c45bed59c8d0126fd03e9c1f3275a92"
+    },
+    {
+      "name": "lvgl/lvgl",
+      "component_hash": "184e532558c1c45fefed631f3e235423d22582aafb4630f3e8885c35281a49ae",
+      "version": "9.5.0",
+      "declared_license": null,
+      "documents": [
+        "managed/lvgl__lvgl/COPYRIGHTS.md.txt",
+        "managed/lvgl__lvgl/LICENCE.txt",
+        "managed/lvgl__lvgl/docs/src/introduction/license.rst.txt",
+        "managed/lvgl__lvgl/docs/src/xml/editor/license.rst.txt",
+        "managed/lvgl__lvgl/docs/src/xml/xml/license.rst.txt",
+        "managed/lvgl__lvgl/examples/libs/freetype/OFL.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/DejaVuSans/LICENSE",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome/LICENSE.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome5/LICENSE.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/Lato/OFL.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/Montserrat/OFL.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/NotoColorEmoji/OFL.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/NotoSansSC/OFL.txt",
+        "managed/lvgl__lvgl/scripts/built_in_font/font_license/SourceHanSansSC/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/FT800-FT813/LICENSE",
+        "managed/lvgl__lvgl/src/libs/barcode/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/frogfs/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/gif/LICENSE",
+        "managed/lvgl__lvgl/src/libs/lodepng/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/lz4/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/nanovg/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/qrcode/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/thorvg/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/tiny_ttf/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/tjpgd/LICENSE.txt",
+        "managed/lvgl__lvgl/src/libs/vg_lite_driver/LICENSE.txt",
+        "managed/lvgl__lvgl/src/stdlib/builtin/LICENSE_SPRINTF.txt",
+        "managed/lvgl__lvgl/src/stdlib/builtin/LICENSE_TLSF.txt",
+        "managed/lvgl__lvgl/tests/src/test_files/fonts/noto/OFL.txt",
+        "managed/lvgl__lvgl/tests/src/test_libs/rnd_unicodes/rnd_unicodes/LICENSE"
+      ],
+      "materialized_component_hash": "184e532558c1c45fefed631f3e235423d22582aafb4630f3e8885c35281a49ae"
+    },
+    {
+      "name": "waveshare/esp_lcd_touch_cst9217",
+      "component_hash": "27a00845832b7987cacf4c4125cbed5415d940987583065b01870ac080930856",
+      "version": "1.0.4",
+      "declared_license": null,
+      "documents": [
+        "managed/waveshare__esp_lcd_touch_cst9217/license.txt"
+      ],
+      "materialized_component_hash": "27a00845832b7987cacf4c4125cbed5415d940987583065b01870ac080930856"
+    }
+  ],
+  "npm_packages": [
+    {
+      "name": "@babel/code-frame",
+      "version": "7.29.7",
+      "lock_path": "node_modules/@babel/code-frame",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/babel/babel.git",
+        "directory": "packages/babel-code-frame"
+      },
+      "author": "The Babel Team (https://babel.dev/team)",
+      "integrity": "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==",
+      "documents": [
+        "npm/@babel/code-frame/7.29.7/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "@babel/helper-validator-identifier",
+      "version": "7.29.7",
+      "lock_path": "node_modules/@babel/helper-validator-identifier",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/babel/babel.git",
+        "directory": "packages/babel-helper-validator-identifier"
+      },
+      "author": "The Babel Team (https://babel.dev/team)",
+      "integrity": "sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==",
+      "documents": [
+        "npm/@babel/helper-validator-identifier/7.29.7/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "@brookesia/config-schema",
+      "version": "0.1.7",
+      "lock_path": "node_modules/@brookesia/config-schema",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/config-schema"
+      },
+      "author": null,
+      "integrity": "sha512-LnqpB89vicM2vlId2/OnNB8Oip4tookKJ5OwWRLllY6ljc7BUomqGP3tWoMEuT8w428CvQZSDynY53BH7svztw==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/doctor",
+      "version": "1.0.0",
+      "lock_path": "node_modules/@brookesia/doctor",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/doctor"
+      },
+      "author": null,
+      "integrity": "sha512-x/lt7qlPpjXwOccf+Mp/aP7vIg2dlQ1XIDFXOqpyNzvRSOnaOH7QRZ5opiAxUFBLMtWkIRkIH7+LURMqvO6uzw==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/packager",
+      "version": "0.1.7",
+      "lock_path": "node_modules/@brookesia/packager",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/packager"
+      },
+      "author": null,
+      "integrity": "sha512-hKWsWwG3oWpbuoiuueir36J5CyhLu5kJJudHJIdTifKJvQU1UNq+oUWzRYh/4LfPrWu2vVk0onKY/HBeWW6EQg==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/pipeline",
+      "version": "0.2.2",
+      "lock_path": "node_modules/@brookesia/pipeline",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/pipeline"
+      },
+      "author": null,
+      "integrity": "sha512-bhd02WX4TLQbfeopkig8l31FBb988xTRQcjE2dRYD2EmYV3iCLdGJXekFjHzi+q3DyDrBON1T+HMhLbzVjFgZg==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/service",
+      "version": "0.2.2",
+      "lock_path": "node_modules/@brookesia/service",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/service"
+      },
+      "author": null,
+      "integrity": "sha512-eLPvR4YUhM6sU3Mjd+3KQeyV4lelHZkt3nJWxWrX5X7iCiO2Jbk7dVKRkYDN/159kCQnLh5/sJN2ZSFgWcj8Sg==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/shared-utils",
+      "version": "1.0.0",
+      "lock_path": "node_modules/@brookesia/shared-utils",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/shared-utils"
+      },
+      "author": null,
+      "integrity": "sha512-KBSzZi7HKIB3FMbAKwipJxGEwHgTGQZoiZiAs7MiGMIHTjoOsPf9YeiSqzHAU2YjPIbs+AXcSoJFwaFiK7TDRg==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/simulator",
+      "version": "1.0.0",
+      "lock_path": "node_modules/@brookesia/simulator",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/simulator"
+      },
+      "author": null,
+      "integrity": "sha512-99wU8gZy2PbRlScPBMF0dybF6p/Wju91uIiFyO/KlV9wOtenwSg5lFVALE4EhFWkuQuSLJrVD/Ad20P5JO0MGA==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "@brookesia/simulator-wasm",
+      "version": "0.2.3",
+      "lock_path": "node_modules/@brookesia/simulator-wasm",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/simulator-wasm"
+      },
+      "author": null,
+      "integrity": "sha512-4DKazheP0AuRZnlgLzOxvEh+vaPIrVEAIXsTP50PMO/KMHBbH+0LrJMkctHWnQkRMn6CTsXbJNXKeFB+nh5hlw==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "lock_path": "node_modules/@emnapi/core",
+      "version": "1.11.3",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@emnapi/runtime",
+      "version": "1.11.3",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@emnapi/wasi-threads",
+      "version": "1.2.3",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "name": "@img2lv/img2lv-darwin-arm64",
+      "version": "0.2.1",
+      "lock_path": "node_modules/@img2lv/img2lv-darwin-arm64",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+ssh://git@github.com/laride/img2lv.git"
+      },
+      "author": null,
+      "integrity": "sha512-QOyO73MeyG/3sDSQZzxLqzsotzKviRen8HZNIna/Bx8lCx9R+HXkmZ1oxvTw+8m0i2kI3G/2qte2dnDa2vZI/Q==",
+      "documents": [],
+      "status": "license declared; no supplied license document"
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-darwin-x64",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-freebsd-x64",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-linux-arm64-gnu",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-linux-arm64-musl",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-linux-x64-gnu",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-linux-x64-musl",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-wasm32-wasi",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-win32-arm64-msvc",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@img2lv/img2lv-win32-x64-msvc",
+      "version": "0.2.1",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "lock_path": "node_modules/@napi-rs/wasm-runtime",
+      "version": "1.2.4",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "name": "@sec-ant/readable-stream",
+      "version": "0.4.1",
+      "lock_path": "node_modules/@sec-ant/readable-stream",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Sec-ant/readable-stream.git"
+      },
+      "author": {
+        "name": "Ze-Zheng Wu"
+      },
+      "integrity": "sha512-831qok9r2t8AlxLko40y2ebgSDhenenCatLVeW/uBtnHPyhHOvG0C7TvfgecV+wHzIm5KUICgzmVpWS+IMEAeg==",
+      "documents": [
+        "npm/@sec-ant/readable-stream/0.4.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "@sindresorhus/merge-streams",
+      "version": "4.0.0",
+      "lock_path": "node_modules/@sindresorhus/merge-streams",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/merge-streams",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==",
+      "documents": [
+        "npm/@sindresorhus/merge-streams/4.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "lock_path": "node_modules/@tybys/wasm-util",
+      "version": "0.10.4",
+      "declared_license": "MIT",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "name": "argparse",
+      "version": "2.0.1",
+      "lock_path": "node_modules/argparse",
+      "declared_license": "Python-2.0",
+      "repository": "nodeca/argparse",
+      "author": null,
+      "integrity": "sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==",
+      "documents": [
+        "npm/argparse/2.0.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "buffer-crc32",
+      "version": "1.0.0",
+      "lock_path": "node_modules/buffer-crc32",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git://github.com/brianloveswords/buffer-crc32.git"
+      },
+      "author": "Brian J. Brennan <brianloveswords@gmail.com>",
+      "integrity": "sha512-Db1SbgBS/fg/392AblrMJk97KggmvYhr4pB5ZIMTWtaivCPMWLkmb7m21cJvpvgK+J3nsU2CmmixNBZx4vFj/w==",
+      "documents": [
+        "npm/buffer-crc32/1.0.0/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "callsites",
+      "version": "3.1.0",
+      "lock_path": "node_modules/callsites",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/callsites",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "sindresorhus.com"
+      },
+      "integrity": "sha512-P8BjAsXvZS+VIDUI11hHCQEv74YT67YUi5JJFNWIqL235sBmjX4+qx9Muvls5ivyNENctx46xQLQ3aTuE7ssaQ==",
+      "documents": [
+        "npm/callsites/3.1.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "commander",
+      "version": "13.1.0",
+      "lock_path": "node_modules/commander",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tj/commander.js.git"
+      },
+      "author": "TJ Holowaychuk <tj@vision-media.ca>",
+      "integrity": "sha512-/rFeCpNJQbhSZjGVwO9RFV3xPqbnERS8MmIQzCtD/zl6gpJuV/bMLuN92oG3F7d8oDEHHRrujSXNUr8fpjntKw==",
+      "documents": [
+        "npm/commander/13.1.0/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "cosmiconfig",
+      "version": "9.0.2",
+      "lock_path": "node_modules/cosmiconfig",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/cosmiconfig/cosmiconfig.git"
+      },
+      "author": "Daniel Fischer <daniel@d-fischer.dev>",
+      "integrity": "sha512-gtTZxTDau1wL7Y7zifc2dd8jHSK/k6BTx/2Xp/BpdlAdnlYWFVt7qhJqgwi7637yRwRQ3qL4ZidbB4I8tA5VOg==",
+      "documents": [
+        "npm/cosmiconfig/9.0.2/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "cross-spawn",
+      "version": "7.0.6",
+      "lock_path": "node_modules/cross-spawn",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git@github.com:moxystudio/node-cross-spawn.git"
+      },
+      "author": "André Cruz <andre@moxy.studio>",
+      "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+      "documents": [
+        "npm/cross-spawn/7.0.6/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "env-paths",
+      "version": "2.2.1",
+      "lock_path": "node_modules/env-paths",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/env-paths",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "sindresorhus.com"
+      },
+      "integrity": "sha512-+h1lkLKhZMTYjog1VEpJNG7NZJWcuc2DDk/qsqSTRRCOXiLjeQ1d1/udrUGhqMxUgAlwKNZ0cf2uqan5GLuS2A==",
+      "documents": [
+        "npm/env-paths/2.2.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "error-ex",
+      "version": "1.3.4",
+      "lock_path": "node_modules/error-ex",
+      "declared_license": "MIT",
+      "repository": "qix-/node-error-ex",
+      "author": null,
+      "integrity": "sha512-sqQamAnR14VgCr1A618A3sGrygcpK+HEbenA/HiEAkkUwcZIIB/tgWqHFxWgOyDh4nB4JCRimh79dR5Ywc9MDQ==",
+      "documents": [
+        "npm/error-ex/1.3.4/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "esp-brookesia-toolkit",
+      "version": "1.0.1",
+      "lock_path": "node_modules/esp-brookesia-toolkit",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/espressif/esp-brookesia-toolkit.git",
+        "directory": "packages/toolkit"
+      },
+      "author": null,
+      "integrity": "sha512-GHzZCirPqZH5ZHbffZDuqcg7TpXxs7GTiQuwZfBTBQa0JBSKqgpBeShM9UIrQnOppdSGK/cme77iVth08uWfwg==",
+      "documents": [],
+      "status": "license declared; no supplied license document",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "execa",
+      "version": "9.6.1",
+      "lock_path": "node_modules/execa",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/execa",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-9Be3ZoN4LmYR90tUoVu2te2BsbzHfhJyfEiAVfz7N5/zv+jduIfLrV2xdQXOHbaD6KgpGdO9PRPM1Y4Q9QkPkA==",
+      "documents": [
+        "npm/execa/9.6.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "figures",
+      "version": "6.1.0",
+      "lock_path": "node_modules/figures",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/figures",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==",
+      "documents": [
+        "npm/figures/6.1.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "fs-extra",
+      "version": "11.4.1",
+      "lock_path": "node_modules/fs-extra",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/jprichardson/node-fs-extra.git"
+      },
+      "author": "JP Richardson <jprichardson@gmail.com>",
+      "integrity": "sha512-KYAb4c9BJQI6QqGKthV68OHe0badztdXJWKo0WtBA9IuCFPTKvE5ZdUBglP833aMjhaSPNO4A5j/EkzZtGlKjA==",
+      "documents": [
+        "npm/fs-extra/11.4.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "get-stream",
+      "version": "9.0.1",
+      "lock_path": "node_modules/get-stream",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/get-stream",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==",
+      "documents": [
+        "npm/get-stream/9.0.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "graceful-fs",
+      "version": "4.2.11",
+      "lock_path": "node_modules/graceful-fs",
+      "declared_license": "ISC",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/isaacs/node-graceful-fs"
+      },
+      "author": null,
+      "integrity": "sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==",
+      "documents": [
+        "npm/graceful-fs/4.2.11/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "human-signals",
+      "version": "8.0.1",
+      "lock_path": "node_modules/human-signals",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/ehmicky/human-signals.git"
+      },
+      "author": "ehmicky <ehmicky@gmail.com> (https://github.com/ehmicky)",
+      "integrity": "sha512-eKCa6bwnJhvxj14kZk5NCPc6Hb6BdsU9DZcOnmQKSnO1VKrfV0zCvtttPZUsBvjmNDn8rpcJfpwSYnHBjc95MQ==",
+      "documents": [
+        "npm/human-signals/8.0.1/LICENSE"
+      ],
+      "status": "supplied documents copied",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "img2lv",
+      "version": "0.2.1",
+      "lock_path": "node_modules/img2lv",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+ssh://git@github.com/laride/img2lv.git"
+      },
+      "author": null,
+      "integrity": "sha512-hgb1PMagKU6vFdT4HfGu9UMfJgmwp2ZU6rgdL57+rEKNxVw2GAtaMOgPeUfnfaHPKvvoPrbaNmR3rqV9AJXb6A==",
+      "documents": [
+        "npm/img2lv/0.2.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "import-fresh",
+      "version": "3.3.1",
+      "lock_path": "node_modules/import-fresh",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/import-fresh",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-TR3KfrTZTYLPB6jUjfx6MF9WcWrHL9su5TObK4ZkYgBdWKPOFoSoQIdEuTuR82pmtxH2spWG9h6etwfr1pLBqQ==",
+      "documents": [
+        "npm/import-fresh/3.3.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "is-arrayish",
+      "version": "0.2.1",
+      "lock_path": "node_modules/is-arrayish",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/qix-/node-is-arrayish.git"
+      },
+      "author": "Qix (http://github.com/qix-)",
+      "integrity": "sha512-zz06S8t0ozoDXMG+ube26zeCTNXcKIPJZJi8hBrF4idCLms4CG9QtK7qBl1boi5ODzFpjswb5JPmHCbMpjaYzg==",
+      "documents": [
+        "npm/is-arrayish/0.2.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "is-plain-obj",
+      "version": "4.1.0",
+      "lock_path": "node_modules/is-plain-obj",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/is-plain-obj",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-+Pgi+vMuUNkJyExiMBt5IlFoMyKnr5zhJ4Uspz58WOhBF5QoIZkFyNHIbBAtHwzVAgk5RtndVNsDRN61/mmDqg==",
+      "documents": [
+        "npm/is-plain-obj/4.1.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "is-stream",
+      "version": "4.0.1",
+      "lock_path": "node_modules/is-stream",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/is-stream",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-Dnz92NInDqYckGEUJv689RbRiTSEHCQ7wOVeALbkOz999YpqT46yMRIGtSNl2iCL1waAZSx40+h59NV/EwzV/A==",
+      "documents": [
+        "npm/is-stream/4.0.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "is-unicode-supported",
+      "version": "2.1.0",
+      "lock_path": "node_modules/is-unicode-supported",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/is-unicode-supported",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-mE00Gnza5EEB3Ds0HfMyllZzbBrmLOX3vfWoj9A9PEnTfratQ/BcaJOuMhnkhjXvb2+FkY3VuHqtAGpTPmglFQ==",
+      "documents": [
+        "npm/is-unicode-supported/2.1.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "isexe",
+      "version": "2.0.0",
+      "lock_path": "node_modules/isexe",
+      "declared_license": "ISC",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/isaacs/isexe.git"
+      },
+      "author": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me/)",
+      "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+      "documents": [
+        "npm/isexe/2.0.0/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "js-tokens",
+      "version": "4.0.0",
+      "lock_path": "node_modules/js-tokens",
+      "declared_license": "MIT",
+      "repository": "lydell/js-tokens",
+      "author": "Simon Lydell",
+      "integrity": "sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==",
+      "documents": [
+        "npm/js-tokens/4.0.0/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "js-yaml",
+      "version": "4.3.2",
+      "lock_path": "node_modules/js-yaml",
+      "declared_license": "MIT",
+      "repository": "nodeca/js-yaml",
+      "author": "Vladimir Zapparov <dervus.grim@gmail.com>",
+      "integrity": "sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==",
+      "documents": [
+        "npm/js-yaml/4.3.2/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "json-parse-even-better-errors",
+      "version": "2.3.1",
+      "lock_path": "node_modules/json-parse-even-better-errors",
+      "declared_license": "MIT",
+      "repository": "https://github.com/npm/json-parse-even-better-errors",
+      "author": {
+        "name": "Kat Marchán",
+        "email": "kzm@zkat.tech",
+        "twitter": "maybekatz"
+      },
+      "integrity": "sha512-xyFwyhro/JEof6Ghe2iz2NcXoj2sloNsWr/XsERDK/oiPCfaNhl5ONfp+jQdAZRQQ0IJWNzH9zIZF7li91kh2w==",
+      "documents": [
+        "npm/json-parse-even-better-errors/2.3.1/LICENSE.md.txt"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "jsonfile",
+      "version": "6.2.1",
+      "lock_path": "node_modules/jsonfile",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git@github.com:jprichardson/node-jsonfile.git"
+      },
+      "author": "JP Richardson <jprichardson@gmail.com>",
+      "integrity": "sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==",
+      "documents": [
+        "npm/jsonfile/6.2.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "lines-and-columns",
+      "version": "1.2.4",
+      "lock_path": "node_modules/lines-and-columns",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/eventualbuddha/lines-and-columns.git"
+      },
+      "author": "Brian Donovan <brian@donovans.cc>",
+      "integrity": "sha512-7ylylesZQ/PV29jhEDl3Ufjo6ZX7gCqJr5F7PKrqc93v7fzSymt1BpwEU8nAUXs8qzzvqhbjhK5QZg6Mt/HkBg==",
+      "documents": [
+        "npm/lines-and-columns/1.2.4/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "npm-run-path",
+      "version": "6.0.0",
+      "lock_path": "node_modules/npm-run-path",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/npm-run-path",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-9qny7Z9DsQU8Ou39ERsPU4OZQlSTP47ShQzuKZ6PRXpYLtIFgl/DEBYEXKlvcEa+9tHVcK8CF81Y2V72qaZhWA==",
+      "documents": [
+        "npm/npm-run-path/6.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "path-key",
+      "version": "4.0.0",
+      "lock_path": "node_modules/npm-run-path/node_modules/path-key",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/path-key",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-haREypq7xkM7ErfgIyA0z+Bj4AGKlMSdlQE2jvJo6huWD1EdkKYV+G/T4nq0YEF2vgTT8kqMFKo1uHn950r4SQ==",
+      "documents": [
+        "npm/path-key/4.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "parent-module",
+      "version": "1.0.1",
+      "lock_path": "node_modules/parent-module",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/parent-module",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "sindresorhus.com"
+      },
+      "integrity": "sha512-GQ2EWRpQV8/o+Aw8YqtfZZPfNRWZYkbidE9k5rpl/hC3vtHHBfGm2Ifi6qWV+coDGkrUKZAxE3Lot5kcsRlh+g==",
+      "documents": [
+        "npm/parent-module/1.0.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "parse-json",
+      "version": "5.2.0",
+      "lock_path": "node_modules/parse-json",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/parse-json",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-ayCKvm/phCGxOkYRSCM82iDwct8/EonSEgCSxWxD7ve6jHggsFl4fZVQBPRNgQoKiuV/odhFrGzQXZwbifC8Rg==",
+      "documents": [
+        "npm/parse-json/5.2.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "parse-ms",
+      "version": "4.0.0",
+      "lock_path": "node_modules/parse-ms",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/parse-ms",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-TXfryirbmq34y8QBwgqCVLi+8oA3oWx2eAnSn62ITyEhEYaWRlVZ2DvMM9eZbMs/RfxPu/PK/aBLyGj4IrqMHw==",
+      "documents": [
+        "npm/parse-ms/4.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "path-key",
+      "version": "3.1.1",
+      "lock_path": "node_modules/path-key",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/path-key",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "sindresorhus.com"
+      },
+      "integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+      "documents": [
+        "npm/path-key/3.1.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "pend",
+      "version": "1.2.0",
+      "lock_path": "node_modules/pend",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git://github.com/andrewrk/node-pend.git"
+      },
+      "author": "Andrew Kelley <superjoe30@gmail.com>",
+      "integrity": "sha512-F3asv42UuXchdzt+xXqfW1OGlVBe+mxa2mqI0pg5yAHZPvFmY3Y6drSf/GQ1A86WgWEN9Kzh/WrgKa6iGcHXLg==",
+      "documents": [
+        "npm/pend/1.2.0/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "picocolors",
+      "version": "1.1.1",
+      "lock_path": "node_modules/picocolors",
+      "declared_license": "ISC",
+      "repository": "alexeyraspopov/picocolors",
+      "author": "Alexey Raspopov",
+      "integrity": "sha512-xceH2snhtb5M9liqDsmEw56le376mTZkEX/jEb/RxNFyegNul7eNslCXP9FDj/Lcu0X8KEyMceP2ntpaHrDEVA==",
+      "documents": [
+        "npm/picocolors/1.1.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "playwright",
+      "version": "1.63.0",
+      "lock_path": "node_modules/playwright",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/microsoft/playwright.git"
+      },
+      "author": {
+        "name": "Microsoft Corporation"
+      },
+      "integrity": "sha512-+7ziBLidS4NaNCdt57SUDT+wYmmd5fmiQejUic/kb+YsYSCPyOOE9sebzMjNmQrsnNpDJqd4WHvV/8lfKfUDUg==",
+      "documents": [
+        "npm/playwright/1.63.0/LICENSE",
+        "npm/playwright/1.63.0/NOTICE"
+      ],
+      "status": "supplied documents copied",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "playwright-core",
+      "version": "1.63.0",
+      "lock_path": "node_modules/playwright-core",
+      "declared_license": "Apache-2.0",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/microsoft/playwright.git"
+      },
+      "author": {
+        "name": "Microsoft Corporation"
+      },
+      "integrity": "sha512-rYCsBF/M5HjUch52bbtVONEFjv6Xu8sm8h72dNlR5bzIE1fvC/bxgspzkjSfU+MweEMmPM8KJebG6nnyxo5mCg==",
+      "documents": [
+        "npm/playwright-core/1.63.0/LICENSE",
+        "npm/playwright-core/1.63.0/NOTICE"
+      ],
+      "status": "supplied documents copied",
+      "declared_license_text": "standard/Apache-2.0.txt"
+    },
+    {
+      "name": "pretty-ms",
+      "version": "9.3.1",
+      "lock_path": "node_modules/pretty-ms",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/pretty-ms",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-HzMy3Geq23nVALD/M2LliU+F+M+gVNsvkQWWqeBZ8HDiCgzo6YPJ/Omrmtq24EFrIsk0a3EkQGEd7bDOo+IhGA==",
+      "documents": [
+        "npm/pretty-ms/9.3.1/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "resolve-from",
+      "version": "4.0.0",
+      "lock_path": "node_modules/resolve-from",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/resolve-from",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "sindresorhus.com"
+      },
+      "integrity": "sha512-pb/MYmXstAkysRFx8piNI1tGFNQIFA3vkE3Gq4EuA1dF6gHp/+vgZqsCGJapvy8N3Q+4o7FwvquPJcnZ7RYy4g==",
+      "documents": [
+        "npm/resolve-from/4.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "shebang-command",
+      "version": "2.0.0",
+      "lock_path": "node_modules/shebang-command",
+      "declared_license": "MIT",
+      "repository": "kevva/shebang-command",
+      "author": {
+        "name": "Kevin Mårtensson",
+        "email": "kevinmartensson@gmail.com",
+        "url": "github.com/kevva"
+      },
+      "integrity": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+      "documents": [
+        "npm/shebang-command/2.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "shebang-regex",
+      "version": "3.0.0",
+      "lock_path": "node_modules/shebang-regex",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/shebang-regex",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "sindresorhus.com"
+      },
+      "integrity": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+      "documents": [
+        "npm/shebang-regex/3.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "signal-exit",
+      "version": "4.1.0",
+      "lock_path": "node_modules/signal-exit",
+      "declared_license": "ISC",
+      "repository": {
+        "type": "git",
+        "url": "https://github.com/tapjs/signal-exit.git"
+      },
+      "author": "Ben Coe <ben@npmjs.com>",
+      "integrity": "sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==",
+      "documents": [
+        "npm/signal-exit/4.1.0/LICENSE.txt"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "strip-final-newline",
+      "version": "4.0.0",
+      "lock_path": "node_modules/strip-final-newline",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/strip-final-newline",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-aulFJcD6YK8V1G7iRB5tigAP4TsHBZZrOV8pjV++zdUwmeV8uzbY7yn6h9MswN62adStNZFuCIx4haBnRuMDaw==",
+      "documents": [
+        "npm/strip-final-newline/4.0.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "lock_path": "node_modules/tslib",
+      "version": "2.8.1",
+      "declared_license": "0BSD",
+      "status": "not installed",
+      "documents": []
+    },
+    {
+      "name": "unicorn-magic",
+      "version": "0.3.0",
+      "lock_path": "node_modules/unicorn-magic",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/unicorn-magic",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-+QBBXBCvifc56fsbuxZQ6Sic3wqqc3WWaqxs58gvJrcOuN83HGTCwz3oS5phzU9LthRNE9VrJCFCLUgHeeFnfA==",
+      "documents": [
+        "npm/unicorn-magic/0.3.0/license"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "universalify",
+      "version": "2.0.1",
+      "lock_path": "node_modules/universalify",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/RyanZim/universalify.git"
+      },
+      "author": "Ryan Zimmerman <opensrc@ryanzim.com>",
+      "integrity": "sha512-gptHNQghINnc/vTGIk0SOFGFNXw7JVrlRUtConJRlvaw6DuX0wO5Jeko9sWrMBhh+PsYAZ7oXAiOnf/UKogyiw==",
+      "documents": [
+        "npm/universalify/2.0.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "which",
+      "version": "2.0.2",
+      "lock_path": "node_modules/which",
+      "declared_license": "ISC",
+      "repository": {
+        "type": "git",
+        "url": "git://github.com/isaacs/node-which.git"
+      },
+      "author": "Isaac Z. Schlueter <i@izs.me> (http://blog.izs.me)",
+      "integrity": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+      "documents": [
+        "npm/which/2.0.2/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "yauzl",
+      "version": "3.4.0",
+      "lock_path": "node_modules/yauzl",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/thejoshwolfe/yauzl.git"
+      },
+      "author": "Josh Wolfe <thejoshwolfe@gmail.com>",
+      "integrity": "sha512-jIH9yLR9wqr0wOS0TpBvo/g/2UgZH5qePVbjgRliiF0BYvOZyaBknKsF+x9Iht0O6sqgnB93rCICdOZFecJuDw==",
+      "documents": [
+        "npm/yauzl/3.4.0/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "yazl",
+      "version": "3.3.1",
+      "lock_path": "node_modules/yazl",
+      "declared_license": "MIT",
+      "repository": {
+        "type": "git",
+        "url": "git+https://github.com/thejoshwolfe/yazl.git"
+      },
+      "author": "Josh Wolfe <thejoshwolfe@gmail.com>",
+      "integrity": "sha512-BbETDVWG+VcMUle37k5Fqp//7SDOK2/1+T7X8TD96M3D9G8jK5VLUdQVdVjGi8im7FGkazX7kk5hkU8X4L5Bng==",
+      "documents": [
+        "npm/yazl/3.3.1/LICENSE"
+      ],
+      "status": "supplied documents copied"
+    },
+    {
+      "name": "yoctocolors",
+      "version": "2.2.0",
+      "lock_path": "node_modules/yoctocolors",
+      "declared_license": "MIT",
+      "repository": "sindresorhus/yoctocolors",
+      "author": {
+        "name": "Sindre Sorhus",
+        "email": "sindresorhus@gmail.com",
+        "url": "https://sindresorhus.com"
+      },
+      "integrity": "sha512-xYqdZFUK/VYazNl/oCDYN+3WloWQwMfZxBoiNt6qNyk+xfOdi598muWE42rNZFp1kNOiqW936q5RhUdnpqElSg==",
+      "documents": [
+        "npm/yoctocolors/2.2.0/license"
+      ],
+      "status": "supplied documents copied"
+    }
+  ],
+  "locked_components_not_materialized": [],
+  "documents": [
+    {
+      "file": "esp-idf/LICENSE",
+      "source": "$IDF_PATH/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/bootloader/subproject/components/micro-ecc/micro-ecc/LICENSE.txt",
+      "source": "$IDF_PATH/components/bootloader/subproject/components/micro-ecc/micro-ecc/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1300,
+      "sha256": "ffd8b033d2df7568c25a98866bd92b1656f7da82d7f813c0b2eb85ec36611193"
+    },
+    {
+      "file": "esp-idf/components/bt/common/tinycrypt/LICENSE",
+      "source": "$IDF_PATH/components/bt/common/tinycrypt/LICENSE",
+      "kind": "verbatim",
+      "bytes": 3254,
+      "sha256": "270e0b63ce74421f1ccaaf03f9c7daa430cdb16c9856259ca4c2e3c74880d589"
+    },
+    {
+      "file": "esp-idf/components/bt/controller/lib_esp32/LICENSE",
+      "source": "$IDF_PATH/components/bt/controller/lib_esp32/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/bt/controller/lib_esp32c2/esp32c2-bt-lib/NOTICE",
+      "source": "$IDF_PATH/components/bt/controller/lib_esp32c2/esp32c2-bt-lib/NOTICE",
+      "kind": "verbatim",
+      "bytes": 320,
+      "sha256": "9db49cb1e535c496d7655dd54d5481404e7634353dc3bc0817c7d07767acc6e8"
+    },
+    {
+      "file": "esp-idf/components/bt/controller/lib_esp32c3_family/LICENSE",
+      "source": "$IDF_PATH/components/bt/controller/lib_esp32c3_family/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/bt/controller/lib_esp32c5/esp32c5-bt-lib/NOTICE",
+      "source": "$IDF_PATH/components/bt/controller/lib_esp32c5/esp32c5-bt-lib/NOTICE",
+      "kind": "verbatim",
+      "bytes": 320,
+      "sha256": "ebd002217a1a76e3cce23cd89d0916477da6c7907a6a46c8a7f1fb209e3cb333"
+    },
+    {
+      "file": "esp-idf/components/bt/controller/lib_esp32c6/esp32c6-bt-lib/NOTICE",
+      "source": "$IDF_PATH/components/bt/controller/lib_esp32c6/esp32c6-bt-lib/NOTICE",
+      "kind": "verbatim",
+      "bytes": 320,
+      "sha256": "ebd002217a1a76e3cce23cd89d0916477da6c7907a6a46c8a7f1fb209e3cb333"
+    },
+    {
+      "file": "esp-idf/components/bt/controller/lib_esp32h2/esp32h2-bt-lib/NOTICE",
+      "source": "$IDF_PATH/components/bt/controller/lib_esp32h2/esp32h2-bt-lib/NOTICE",
+      "kind": "verbatim",
+      "bytes": 321,
+      "sha256": "a1a74b78d60bf3feb4f493f058ac8ee4022e40387783085171670e34b001d8dd"
+    },
+    {
+      "file": "esp-idf/components/bt/esp_ble_mesh/lib/lib/LICENSE",
+      "source": "$IDF_PATH/components/bt/esp_ble_mesh/lib/lib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/bt/host/nimble/nimble/LICENSE",
+      "source": "$IDF_PATH/components/bt/host/nimble/nimble/LICENSE",
+      "kind": "verbatim",
+      "bytes": 12514,
+      "sha256": "0deb15bc7df50b1d009c644b008f92e1062909e9521328d337c5fad3a5d4921c"
+    },
+    {
+      "file": "esp-idf/components/bt/host/nimble/nimble/NOTICE",
+      "source": "$IDF_PATH/components/bt/host/nimble/nimble/NOTICE",
+      "kind": "verbatim",
+      "bytes": 321,
+      "sha256": "b838c4733a5020cd8e2bafbe70842acd8c8dc7816012965b77d10c1f4c0727f6"
+    },
+    {
+      "file": "esp-idf/components/bt/host/nimble/nimble/ext/tinycrypt/LICENSE",
+      "source": "$IDF_PATH/components/bt/host/nimble/nimble/ext/tinycrypt/LICENSE",
+      "kind": "verbatim",
+      "bytes": 3313,
+      "sha256": "b2d451fcba3577b118741d733d37ebd15bdd0b6b381e554a7345bdbfa3743108"
+    },
+    {
+      "file": "esp-idf/components/cmock/CMock/LICENSE.txt",
+      "source": "$IDF_PATH/components/cmock/CMock/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1092,
+      "sha256": "a228c2871b9a779a6542a49470c5b567f2806dddcbcf90af861bb4d39291626c"
+    },
+    {
+      "file": "esp-idf/components/cmock/CMock/vendor/unity/LICENSE.txt",
+      "source": "$IDF_PATH/components/cmock/CMock/vendor/unity/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1123,
+      "sha256": "3ed9b51da86f52c729c96cc99fdde6444b2297c788a9cf4ad1d3649dc34c4985"
+    },
+    {
+      "file": "esp-idf/components/console/argtable3/LICENSE",
+      "source": "$IDF_PATH/components/console/argtable3/LICENSE",
+      "kind": "verbatim",
+      "bytes": 8379,
+      "sha256": "a97df648b7db77f9f6f5e1ef5fe44eb6b154ecb8ae26ad39c92ea44201cce45c"
+    },
+    {
+      "file": "esp-idf/components/console/linenoise/LICENSE",
+      "source": "$IDF_PATH/components/console/linenoise/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1408,
+      "sha256": "efe1692aa5b869edaa0ac88f95eb0276c1125304ffc636a299db3ebbab47f62b"
+    },
+    {
+      "file": "esp-idf/components/esp_coex/lib/LICENSE",
+      "source": "$IDF_PATH/components/esp_coex/lib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/esp_libc/COPYING.NEWLIB",
+      "source": "$IDF_PATH/components/esp_libc/COPYING.NEWLIB",
+      "kind": "verbatim",
+      "bytes": 46295,
+      "sha256": "0681089a556e93791da82718d68011ba452de245f7f59c3846936304756ac0c0"
+    },
+    {
+      "file": "esp-idf/components/esp_libc/COPYING.picolibc",
+      "source": "$IDF_PATH/components/esp_libc/COPYING.picolibc",
+      "kind": "verbatim",
+      "bytes": 234687,
+      "sha256": "fa72ebf6e3c9b3d674f89da06648b0c17d3bcb1ce05ed5956cc102fba1e6964d"
+    },
+    {
+      "file": "esp-idf/components/esp_phy/lib/LICENSE",
+      "source": "$IDF_PATH/components/esp_phy/lib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/esp_wifi/lib/LICENSE",
+      "source": "$IDF_PATH/components/esp_wifi/lib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/esptool_py/LICENSE",
+      "source": "$IDF_PATH/components/esptool_py/LICENSE",
+      "kind": "verbatim",
+      "bytes": 18092,
+      "sha256": "8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643"
+    },
+    {
+      "file": "esp-idf/components/freertos/FreeRTOS-Kernel/LICENSE.md.txt",
+      "source": "$IDF_PATH/components/freertos/FreeRTOS-Kernel/LICENSE.md",
+      "kind": "verbatim",
+      "bytes": 1036,
+      "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+    },
+    {
+      "file": "esp-idf/components/http_parser/LICENSE.txt",
+      "source": "$IDF_PATH/components/http_parser/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1298,
+      "sha256": "3aced2d086d3f59cafb6589770c30c1e45a5bdf50c1d4375060b81a615db604c"
+    },
+    {
+      "file": "esp-idf/components/lwip/lwip/COPYING",
+      "source": "$IDF_PATH/components/lwip/lwip/COPYING",
+      "kind": "verbatim",
+      "bytes": 1425,
+      "sha256": "ef4aac92e05e87cd1cdc140870ed52206ba03d4a7fe46c1e11d7ffa6c87d252b"
+    },
+    {
+      "file": "esp-idf/components/lwip/lwip/contrib/apps/LwipMibCompiler/SharpSnmpLib/license.txt",
+      "source": "$IDF_PATH/components/lwip/lwip/contrib/apps/LwipMibCompiler/SharpSnmpLib/license.txt",
+      "kind": "verbatim",
+      "bytes": 24383,
+      "sha256": "ef1f7505cfdff240e72602bc50ef1cdba37c681c84611cdf30e4371320c70942"
+    },
+    {
+      "file": "esp-idf/components/mbedtls/mbedtls/LICENSE",
+      "source": "$IDF_PATH/components/mbedtls/mbedtls/LICENSE",
+      "kind": "verbatim",
+      "bytes": 29852,
+      "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b"
+    },
+    {
+      "file": "esp-idf/components/mbedtls/mbedtls/tf-psa-crypto/LICENSE",
+      "source": "$IDF_PATH/components/mbedtls/mbedtls/tf-psa-crypto/LICENSE",
+      "kind": "verbatim",
+      "bytes": 29856,
+      "sha256": "da8c58f05f135a9d15e9ffad4ecf854cfcc1f014c8abfd75ba05f62630ccc118"
+    },
+    {
+      "file": "esp-idf/components/openthread/lib/LICENSE",
+      "source": "$IDF_PATH/components/openthread/lib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "esp-idf/components/openthread/openthread/LICENSE",
+      "source": "$IDF_PATH/components/openthread/openthread/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1506,
+      "sha256": "e164182fc3e6378533ba706800087469a14dcd5913ee55e2e8ae3fb14f3cdbbb"
+    },
+    {
+      "file": "esp-idf/components/openthread/openthread/NOTICE",
+      "source": "$IDF_PATH/components/openthread/openthread/NOTICE",
+      "kind": "verbatim",
+      "bytes": 1325,
+      "sha256": "1b37f4fbb95506a0529a15c007aa53053e0e2bf03b1547fb244fdebacf49374f"
+    },
+    {
+      "file": "esp-idf/components/openthread/openthread/third_party/jlink/SEGGER_RTT_V640/License.txt",
+      "source": "$IDF_PATH/components/openthread/openthread/third_party/jlink/SEGGER_RTT_V640/License.txt",
+      "kind": "verbatim",
+      "bytes": 1759,
+      "sha256": "9a160ebc4406ed363f5fb397cc8cd201613ab29e67a2439474f7bafd77e3ce07"
+    },
+    {
+      "file": "esp-idf/components/openthread/openthread/third_party/mbedtls/repo/LICENSE",
+      "source": "$IDF_PATH/components/openthread/openthread/third_party/mbedtls/repo/LICENSE",
+      "kind": "verbatim",
+      "bytes": 29852,
+      "sha256": "9b405ef4c89342f5eae1dd828882f931747f71001cfba7d114801039b52ad09b"
+    },
+    {
+      "file": "esp-idf/components/openthread/openthread/third_party/mbedtls/repo/framework/LICENSE",
+      "source": "$IDF_PATH/components/openthread/openthread/third_party/mbedtls/repo/framework/LICENSE",
+      "kind": "verbatim",
+      "bytes": 29861,
+      "sha256": "11402351e38392230bb8934ba1095c0c0049a296c0f8821f76e4672dff54b490"
+    },
+    {
+      "file": "esp-idf/components/openthread/openthread/tools/otci/LICENSE",
+      "source": "$IDF_PATH/components/openthread/openthread/tools/otci/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1506,
+      "sha256": "d29b8f5c1c666698dfe7717c53e10f82981e0889a06f8a3ebc093d9dccc35aa4"
+    },
+    {
+      "file": "esp-idf/components/protobuf-c/protobuf-c/LICENSE",
+      "source": "$IDF_PATH/components/protobuf-c/protobuf-c/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1613,
+      "sha256": "b8999cb392cc5bbe8cd679de59584ad8d2f26033123e76f1d662fa14b9d4f287"
+    },
+    {
+      "file": "esp-idf/components/spiffs/spiffs/LICENSE",
+      "source": "$IDF_PATH/components/spiffs/spiffs/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "d19257540156a51ed50c2378e7159066415d8bbbe147779f8deb0d3e73f1b0a7"
+    },
+    {
+      "file": "esp-idf/components/unity/unity/LICENSE.txt",
+      "source": "$IDF_PATH/components/unity/unity/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1123,
+      "sha256": "7d710553eaf7174f383699ed4eebac67fe7cda7971cbe892f700cd0e087f860f"
+    },
+    {
+      "file": "esp-idf/components/wpa_supplicant/COPYING",
+      "source": "$IDF_PATH/components/wpa_supplicant/COPYING",
+      "kind": "verbatim",
+      "bytes": 965,
+      "sha256": "a87ac4e333d0f120408a9d814e40c3672cd27f365af89b4f2f6631f7a9338953"
+    },
+    {
+      "file": "fonts/FontAwesome5/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome5/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 7427,
+      "sha256": "de784a808496d49f5f80dd9d1d6e9a51cff712cfbc339e7c25155631ae3cdb5d"
+    },
+    {
+      "file": "fonts/Montserrat/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/Montserrat/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4392,
+      "sha256": "41f82bb4d24b304f30f7136bc47abdd083782e4265c984160f5649d1e78ea49c"
+    },
+    {
+      "file": "fonts/SourceHanSansSC/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/SourceHanSansSC/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 4463,
+      "sha256": "f55c2d43dd905011515f5e46ba78d180027e314ef8ccaaf53a9e88fe316767cd"
+    },
+    {
+      "file": "headers/FreeType-source-header.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/include/freetype/freetype.h",
+      "kind": "verbatim leading comment",
+      "bytes": 564,
+      "sha256": "5b9b048368303bfecd1cf785f2b59b797cd342ea8e150fef39b15c08445ef205"
+    },
+    {
+      "file": "headers/FreeType/include/freetype/internal/fthash.h.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/include/freetype/internal/fthash.h",
+      "kind": "verbatim leading comments",
+      "bytes": 1375,
+      "sha256": "9f7f12047870dcb3a46f76a8e77808bfec5bfbb4a48057f1dde6c9ab78fa442c"
+    },
+    {
+      "file": "headers/FreeType/src/autofit/ft-hb-decls.h.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/autofit/ft-hb-decls.h",
+      "kind": "verbatim leading comments",
+      "bytes": 1147,
+      "sha256": "02538fb019fe962c58be4863a2fc6d21e5b072f4681ca3ea96bf813f31487e43"
+    },
+    {
+      "file": "headers/FreeType/src/autofit/ft-hb-ft.c.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/autofit/ft-hb-ft.c",
+      "kind": "verbatim leading comments",
+      "bytes": 1147,
+      "sha256": "02538fb019fe962c58be4863a2fc6d21e5b072f4681ca3ea96bf813f31487e43"
+    },
+    {
+      "file": "headers/FreeType/src/autofit/ft-hb-types.h.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/autofit/ft-hb-types.h",
+      "kind": "verbatim leading comments",
+      "bytes": 1147,
+      "sha256": "02538fb019fe962c58be4863a2fc6d21e5b072f4681ca3ea96bf813f31487e43"
+    },
+    {
+      "file": "headers/FreeType/src/autofit/hb-script-list.h.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/autofit/hb-script-list.h",
+      "kind": "verbatim leading comments",
+      "bytes": 1196,
+      "sha256": "e5a971e2d0bc82700ab3c71aa42b25343fbfedefa7409aee43f46fb8edb24afe"
+    },
+    {
+      "file": "headers/FreeType/src/base/fthash.c.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/base/fthash.c",
+      "kind": "verbatim leading comments",
+      "bytes": 1366,
+      "sha256": "3804cf60882fe98d406b7fe78c894d472451ba88633e42e7a6ec8658376a963c"
+    },
+    {
+      "file": "headers/FreeType/src/gzip/zlib.h.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/gzip/zlib.h",
+      "kind": "verbatim leading comments",
+      "bytes": 1327,
+      "sha256": "fbab901f75feb30106921191b00a52ed14fb439e49ad0e42bc7b329438c34d24"
+    },
+    {
+      "file": "headers/Nofrendo-source-header.txt",
+      "source": "firmware/managed_components/espressif__brookesia_emulation_nes/src/nofrendo/nes/nes.c",
+      "kind": "verbatim leading comment",
+      "bytes": 815,
+      "sha256": "99e3ca6601b939a892f0bfcd83bcdfd5c4f0af1bb03d46b4d8ff34fc1a585131"
+    },
+    {
+      "file": "headers/QuickJS-port-source-header.txt",
+      "source": "firmware/managed_components/espressif__quickjs-ng/port/stub.c",
+      "kind": "verbatim leading comment",
+      "bytes": 116,
+      "sha256": "9fe724d0768c877b7bce9ff709ec4e4ced4de2d054f5cffe2a4ba69170ff0db5"
+    },
+    {
+      "file": "local/firmware/components/espocket_imu/upstream/license.txt",
+      "source": "firmware/components/espocket_imu/upstream/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "local/firmware/components/espocket_settings/license.txt",
+      "source": "firmware/components/espocket_settings/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "local/firmware/components/espocket_system/resources/fonts/OFL.txt",
+      "source": "firmware/components/espocket_system/resources/fonts/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4463,
+      "sha256": "f55c2d43dd905011515f5e46ba78d180027e314ef8ccaaf53a9e88fe316767cd"
+    },
+    {
+      "file": "local/firmware/native_apps/badge/upstream/LICENSE",
+      "source": "firmware/native_apps/badge/upstream/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/firmware/native_apps/badge/upstream/NOTICE",
+      "source": "firmware/native_apps/badge/upstream/NOTICE",
+      "kind": "verbatim",
+      "bytes": 2967,
+      "sha256": "57589957e5ef344a83fbe52ce9a779ebe4dc09ab84252cbff81c82dd91bd5125"
+    },
+    {
+      "file": "local/firmware/native_apps/brick_breaker/LICENSE",
+      "source": "firmware/native_apps/brick_breaker/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/firmware/native_apps/bubble_wrap/LICENSE",
+      "source": "firmware/native_apps/bubble_wrap/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/firmware/native_apps/pinball/LICENSE",
+      "source": "firmware/native_apps/pinball/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/firmware/native_apps/solar_system/LICENSE",
+      "source": "firmware/native_apps/solar_system/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/firmware/native_apps/solar_system/NOTICE",
+      "source": "firmware/native_apps/solar_system/NOTICE",
+      "kind": "verbatim",
+      "bytes": 2967,
+      "sha256": "57589957e5ef344a83fbe52ce9a779ebe4dc09ab84252cbff81c82dd91bd5125"
+    },
+    {
+      "file": "local/firmware/native_apps/water/LICENSE",
+      "source": "firmware/native_apps/water/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/scripts/firmware/watchfaces/upstream/LICENSE",
+      "source": "scripts/firmware/watchfaces/upstream/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1067,
+      "sha256": "d6713be2b24772ae82ffc598c36fdf7978f9e93878525a7537ff8a105acd030b"
+    },
+    {
+      "file": "managed/espressif__brookesia_agent_coze/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_agent_coze/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_agent_manager/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_agent_manager/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_agent_xiaozhi/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_agent_xiaozhi/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_app_settings/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_app_settings/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_app_store/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_app_store/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_emulation_nes/license.nofrendo.txt",
+      "source": "firmware/managed_components/espressif__brookesia_emulation_nes/license.nofrendo.txt",
+      "kind": "verbatim",
+      "bytes": 391,
+      "sha256": "8ed64f3912dd858410c9d91cd71e267324e77f9607633916c18f83aa1ac2613d"
+    },
+    {
+      "file": "managed/espressif__brookesia_emulation_nes/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_emulation_nes/license.txt",
+      "kind": "verbatim",
+      "bytes": 73,
+      "sha256": "75c251dbf536b9a107a9dfe757480dddad21c39709880cd28da8139adfe8e3bb"
+    },
+    {
+      "file": "managed/espressif__brookesia_emulation_nes/src/nofrendo/COPYING",
+      "source": "firmware/managed_components/espressif__brookesia_emulation_nes/src/nofrendo/COPYING",
+      "kind": "verbatim",
+      "bytes": 17982,
+      "sha256": "91df39d1816bfb17a4dda2d3d2c83b1f6f2d38d53e53e41e8f97ad5ac46a0cad"
+    },
+    {
+      "file": "managed/espressif__brookesia_gui_interface/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_gui_interface/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_gui_lvgl/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_gui_lvgl/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_hal_adaptor/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_hal_adaptor/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_hal_boards/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_hal_boards/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_hal_interface/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_hal_interface/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_lib_utils/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_lib_utils/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_mcp_utils/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_mcp_utils/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_runtime_js/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_runtime_js/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_runtime_manager/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_runtime_manager/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_audio/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_audio/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_device/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_device/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_display/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_display/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_helper/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_helper/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_http/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_http/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_manager/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_manager/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_sntp/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_sntp/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_storage/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_storage/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_usb/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_usb/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_service_wifi/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_service_wifi/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__brookesia_system_core/license.txt",
+      "source": "firmware/managed_components/espressif__brookesia_system_core/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__button/license.txt",
+      "source": "firmware/managed_components/espressif__button/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__cjson/LICENSE",
+      "source": "firmware/managed_components/espressif__cjson/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1084,
+      "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
+    },
+    {
+      "file": "managed/espressif__cjson/cJSON/LICENSE",
+      "source": "firmware/managed_components/espressif__cjson/cJSON/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1084,
+      "sha256": "a36dda207c36db5818729c54e7ad4e8b0c6fba847491ba64f372c1a2037b6d5c"
+    },
+    {
+      "file": "managed/espressif__cjson/cJSON/tests/unity/docs/license.txt",
+      "source": "firmware/managed_components/espressif__cjson/cJSON/tests/unity/docs/license.txt",
+      "kind": "verbatim",
+      "bytes": 1123,
+      "sha256": "3ed9b51da86f52c729c96cc99fdde6444b2297c788a9cf4ad1d3649dc34c4985"
+    },
+    {
+      "file": "managed/espressif__cmake_utilities/license.txt",
+      "source": "firmware/managed_components/espressif__cmake_utilities/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp-boost/license.txt",
+      "source": "firmware/managed_components/espressif__esp-boost/license.txt",
+      "kind": "verbatim",
+      "bytes": 13151,
+      "sha256": "52a01a5c3441878a186e5ff73f38b828526716b26b64dce6dc0a7a07b7183e36"
+    },
+    {
+      "file": "managed/espressif__esp-sr/LICENSE",
+      "source": "firmware/managed_components/espressif__esp-sr/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1187,
+      "sha256": "7d916fb00bc0742c47cafb0d0144b67f826d76779730b1cb8796045ea6ba1b9a"
+    },
+    {
+      "file": "managed/espressif__esp_board_manager/LICENSE",
+      "source": "firmware/managed_components/espressif__esp_board_manager/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/espressif__esp_board_manager/boards/m5stack_cores3/components/esp_io_expander_aw9523b/license.txt",
+      "source": "firmware/managed_components/espressif__esp_board_manager/boards/m5stack_cores3/components/esp_io_expander_aw9523b/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_board_manager/test_apps/components/board_customer/boards/custom_component_board/my_sensor/license.txt",
+      "source": "firmware/managed_components/espressif__esp_board_manager/test_apps/components/board_customer/boards/custom_component_board/my_sensor/license.txt",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/espressif__esp_coze/LICENSE",
+      "source": "firmware/managed_components/espressif__esp_coze/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__esp_lcd_co5300/license.txt",
+      "source": "firmware/managed_components/espressif__esp_lcd_co5300/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_lcd_touch/license.txt",
+      "source": "firmware/managed_components/espressif__esp_lcd_touch/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_lv_decoder/license.txt",
+      "source": "firmware/managed_components/espressif__esp_lv_decoder/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_lv_fs/license.txt",
+      "source": "firmware/managed_components/espressif__esp_lv_fs/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_lvgl_adapter/LICENSE",
+      "source": "firmware/managed_components/espressif__esp_lvgl_adapter/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11363,
+      "sha256": "862f600b4c27954a54933f5c00fe4d92bae02bab216d795876ebd76aa6f5538d"
+    },
+    {
+      "file": "managed/espressif__esp_mmap_assets/license.txt",
+      "source": "firmware/managed_components/espressif__esp_mmap_assets/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_new_jpeg/LICENSE",
+      "source": "firmware/managed_components/espressif__esp_new_jpeg/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1186,
+      "sha256": "0bf7f2018fffa1caff5ecbf10d79707b218eea4e26b8c705d744de4556552815"
+    },
+    {
+      "file": "managed/espressif__esp_websocket_client/LICENSE",
+      "source": "firmware/managed_components/espressif__esp_websocket_client/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_xiaozhi/license.txt",
+      "source": "firmware/managed_components/espressif__esp_xiaozhi/license.txt",
+      "kind": "verbatim",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "file": "managed/espressif__freetype/LICENSE",
+      "source": "firmware/managed_components/espressif__freetype/LICENSE",
+      "kind": "verbatim",
+      "bytes": 2073,
+      "sha256": "594cbe9628b6681596b8ade0ca01c79a39ed3c768da46ae35cddebac63cd6f6d"
+    },
+    {
+      "file": "managed/espressif__freetype/examples/color-emoji-example/main/assets/LICENSE-OFL.txt",
+      "source": "firmware/managed_components/espressif__freetype/examples/color-emoji-example/main/assets/LICENSE-OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4301,
+      "sha256": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2"
+    },
+    {
+      "file": "managed/espressif__freetype/freetype/LICENSE.TXT",
+      "source": "firmware/managed_components/espressif__freetype/freetype/LICENSE.TXT",
+      "kind": "verbatim",
+      "bytes": 2149,
+      "sha256": "bd36c8b474855fa294c2ec5c184544478ef3720aad37d65a6296a4f264fd2d3b"
+    },
+    {
+      "file": "managed/espressif__freetype/freetype/docs/FTL.TXT",
+      "source": "firmware/managed_components/espressif__freetype/freetype/docs/FTL.TXT",
+      "kind": "verbatim",
+      "bytes": 6743,
+      "sha256": "5a5ee54c5001bbad1cdc1a57cc3dd4c42199b2da09d39c7ee41fab002d02967f"
+    },
+    {
+      "file": "managed/espressif__freetype/freetype/docs/GPLv2.TXT",
+      "source": "firmware/managed_components/espressif__freetype/freetype/docs/GPLv2.TXT",
+      "kind": "verbatim",
+      "bytes": 17994,
+      "sha256": "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18"
+    },
+    {
+      "file": "managed/espressif__freetype/freetype/src/bdf/README.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/bdf/README",
+      "kind": "verbatim",
+      "bytes": 5972,
+      "sha256": "7984455e7e5a9faba3797c8bf095fbe10cc846316b7320aff8c58402e22b82fe"
+    },
+    {
+      "file": "managed/espressif__freetype/freetype/src/pcf/README.txt",
+      "source": "firmware/managed_components/espressif__freetype/freetype/src/pcf/README",
+      "kind": "verbatim",
+      "bytes": 3311,
+      "sha256": "18d9782898d9eac04476e2f744678137b2a889689ed3e923e052fc396a86f86b"
+    },
+    {
+      "file": "managed/espressif__freetype/freetype/subprojects/dlg/LICENSE",
+      "source": "firmware/managed_components/espressif__freetype/freetype/subprojects/dlg/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1338,
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "file": "managed/espressif__knob/license.txt",
+      "source": "firmware/managed_components/espressif__knob/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__libpng/LICENSE",
+      "source": "firmware/managed_components/espressif__libpng/LICENSE",
+      "kind": "verbatim",
+      "bytes": 5345,
+      "sha256": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b"
+    },
+    {
+      "file": "managed/espressif__libpng/libpng/LICENSE",
+      "source": "firmware/managed_components/espressif__libpng/libpng/LICENSE",
+      "kind": "verbatim",
+      "bytes": 5345,
+      "sha256": "bdb0a645ea18c60507d0368379b1ac5474b92255fcc2d115e07486a7672ba526"
+    },
+    {
+      "file": "managed/espressif__libpng/libpng/ci/LICENSE_MIT.txt",
+      "source": "firmware/managed_components/espressif__libpng/libpng/ci/LICENSE_MIT.txt",
+      "kind": "verbatim",
+      "bytes": 1036,
+      "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+    },
+    {
+      "file": "managed/espressif__libpng/libpng/contrib/gregbook/COPYING",
+      "source": "firmware/managed_components/espressif__libpng/libpng/contrib/gregbook/COPYING",
+      "kind": "verbatim",
+      "bytes": 18097,
+      "sha256": "d6cb0e9e560f51085556949a84af12b79a00f10ab8b66c752537faf7cd665572"
+    },
+    {
+      "file": "managed/espressif__libpng/libpng/contrib/gregbook/LICENSE",
+      "source": "firmware/managed_components/espressif__libpng/libpng/contrib/gregbook/LICENSE",
+      "kind": "verbatim",
+      "bytes": 2373,
+      "sha256": "b6a03c1803eb58ffb1f1278d5c7d4096c4c116e66dce8a7553e8c77d163c3438"
+    },
+    {
+      "file": "managed/espressif__libpng/libpng/contrib/pngexif/LICENSE_MIT.txt",
+      "source": "firmware/managed_components/espressif__libpng/libpng/contrib/pngexif/LICENSE_MIT.txt",
+      "kind": "verbatim",
+      "bytes": 1036,
+      "sha256": "508a77d2e7b51d98adeed32648ad124b7b30241a8e70b2e72c99f92d8e5874d1"
+    },
+    {
+      "file": "managed/espressif__libpng/libpng/contrib/pngminus/LICENSE.txt",
+      "source": "firmware/managed_components/espressif__libpng/libpng/contrib/pngminus/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1164,
+      "sha256": "1806f1f10d393e9e377b3a8d1b968452b54f1a90378f14eeef45426946ace330"
+    },
+    {
+      "file": "managed/espressif__mcp-c-sdk/license.txt",
+      "source": "firmware/managed_components/espressif__mcp-c-sdk/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__mqtt/LICENSE",
+      "source": "firmware/managed_components/espressif__mqtt/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11339,
+      "sha256": "20ed622a5f1a273258b415097609f6a236fb2f23f8c593c63e29e6cc77de0032"
+    },
+    {
+      "file": "managed/espressif__mqtt/test/tools/paho.mqtt.testing/LICENSE",
+      "source": "firmware/managed_components/espressif__mqtt/test/tools/paho.mqtt.testing/LICENSE",
+      "kind": "verbatim",
+      "bytes": 520,
+      "sha256": "bc0f3f447097eb82a29ad6c2f4929572bb548b6bd4c9e38fde1bf131a771b7a0"
+    },
+    {
+      "file": "managed/espressif__mqtt/test/tools/paho.mqtt.testing/NOTICE",
+      "source": "firmware/managed_components/espressif__mqtt/test/tools/paho.mqtt.testing/NOTICE",
+      "kind": "verbatim",
+      "bytes": 2066,
+      "sha256": "f313b873b82133beced1a6dec187f6c9da153eb668f3c00516f16e99a29ccd3d"
+    },
+    {
+      "file": "managed/espressif__mqtt/test/tools/paho.mqtt.testing/notice.html",
+      "source": "firmware/managed_components/espressif__mqtt/test/tools/paho.mqtt.testing/notice.html",
+      "kind": "verbatim",
+      "bytes": 9230,
+      "sha256": "64f7164fe440d94d0d655fc7af8fd1df82b6108e7bff548477a1802a67187a0d"
+    },
+    {
+      "file": "managed/espressif__quickjs-ng/quickjs-ng/LICENSE",
+      "source": "firmware/managed_components/espressif__quickjs-ng/quickjs-ng/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1211,
+      "sha256": "d87922bc69421b002ec2dc1aaffe02eabd12ca6b6212273691fb8231f238b5a1"
+    },
+    {
+      "file": "managed/espressif__zlib/LICENSE",
+      "source": "firmware/managed_components/espressif__zlib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1002,
+      "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243"
+    },
+    {
+      "file": "managed/espressif__zlib/zlib/LICENSE",
+      "source": "firmware/managed_components/espressif__zlib/zlib/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1002,
+      "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+    },
+    {
+      "file": "managed/espressif__zlib/zlib/contrib/dotzlib/LICENSE_1_0.txt",
+      "source": "firmware/managed_components/espressif__zlib/zlib/contrib/dotzlib/LICENSE_1_0.txt",
+      "kind": "verbatim",
+      "bytes": 1359,
+      "sha256": "36266a8fd073568394cb81cdb2b124f7fdae2c64c1a7ed09db34b4d22efa2951"
+    },
+    {
+      "file": "managed/espressif__zlib/zlib/contrib/minizip/LICENSE.Info-Zip",
+      "source": "firmware/managed_components/espressif__zlib/zlib/contrib/minizip/LICENSE.Info-Zip",
+      "kind": "verbatim",
+      "bytes": 3509,
+      "sha256": "fc686023047ce5ce3a18a9b8a777156f0e475929d3de06bac279f3c025d2b2ca"
+    },
+    {
+      "file": "managed/joltwallet__littlefs/LICENSE",
+      "source": "firmware/managed_components/joltwallet__littlefs/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1057,
+      "sha256": "b6bbf3bd17c2b5532bc25a7acf1760faac0b995d6e0ad8bec29435166727d4c5"
+    },
+    {
+      "file": "managed/joltwallet__littlefs/src/littlefs/LICENSE.md.txt",
+      "source": "firmware/managed_components/joltwallet__littlefs/src/littlefs/LICENSE.md",
+      "kind": "verbatim",
+      "bytes": 1523,
+      "sha256": "0cb4ff1daf5fdc1359c6a6ee3116092f08fc100c9d58b1b77ab17bfd801f856d"
+    },
+    {
+      "file": "managed/lvgl__lvgl/COPYRIGHTS.md.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/COPYRIGHTS.md",
+      "kind": "verbatim",
+      "bytes": 1914,
+      "sha256": "18dff80ab6d19cca167018a2883b73f5575ccf1e6dff60a58b1f99425b666439"
+    },
+    {
+      "file": "managed/lvgl__lvgl/LICENCE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/LICENCE.txt",
+      "kind": "verbatim",
+      "bytes": 1072,
+      "sha256": "27a80bd36832ab42d35ad60c08b2b230a807a9bc0d58e94ec1531543dc49cbe8"
+    },
+    {
+      "file": "managed/lvgl__lvgl/docs/src/introduction/license.rst.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/docs/src/introduction/license.rst",
+      "kind": "verbatim",
+      "bytes": 951,
+      "sha256": "75c5bbce99ab35522e48ef29d5be352f35c428a385cfed69231ae0ac865fecca"
+    },
+    {
+      "file": "managed/lvgl__lvgl/docs/src/xml/editor/license.rst.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/docs/src/xml/editor/license.rst",
+      "kind": "verbatim",
+      "bytes": 256,
+      "sha256": "4bd5f7689f0bf38ba2ecd59ea457e7263fb74c3ff6840c48e38589b02196f09b"
+    },
+    {
+      "file": "managed/lvgl__lvgl/docs/src/xml/xml/license.rst.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/docs/src/xml/xml/license.rst",
+      "kind": "verbatim",
+      "bytes": 3874,
+      "sha256": "b97009a52d7c7d61ed1053326331e4daf976449064f352be820715b834f08ac6"
+    },
+    {
+      "file": "managed/lvgl__lvgl/examples/libs/freetype/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/examples/libs/freetype/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4351,
+      "sha256": "3200a0abfc0ceba649de8ee433cfe5a7cb8c441cdf32b9e1a4a070e38621cef2"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/DejaVuSans/LICENSE",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/DejaVuSans/LICENSE",
+      "kind": "verbatim",
+      "bytes": 4816,
+      "sha256": "d75938dec098f06f0ac3c00853065d94f020be1c3c62ef1dc2975ba15b4d9b0e"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 7427,
+      "sha256": "9b914eae88817d63b576eab5aafde7068c7a1abae125d7cdfb034f1da43a9afc"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome5/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome5/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 7427,
+      "sha256": "de784a808496d49f5f80dd9d1d6e9a51cff712cfbc339e7c25155631ae3cdb5d"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/Lato/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/Lato/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4409,
+      "sha256": "a8e9b45e643f6939f3cc19b27c9c1d4c562db65e8931516e77f12194293da689"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/Montserrat/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/Montserrat/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4392,
+      "sha256": "41f82bb4d24b304f30f7136bc47abdd083782e4265c984160f5649d1e78ea49c"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/NotoColorEmoji/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/NotoColorEmoji/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4353,
+      "sha256": "9d242e02bf26e61e6baccea03ab3de47c81202a18f07e3e190c17cbf0e9f8bd7"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/NotoSansSC/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/NotoSansSC/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4389,
+      "sha256": "fb97f1ad83b5aa2ef1e9f7e65bc705b5aa391ee62560fedcaf70f49319ca2079"
+    },
+    {
+      "file": "managed/lvgl__lvgl/scripts/built_in_font/font_license/SourceHanSansSC/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/scripts/built_in_font/font_license/SourceHanSansSC/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 4463,
+      "sha256": "f55c2d43dd905011515f5e46ba78d180027e314ef8ccaaf53a9e88fe316767cd"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/FT800-FT813/LICENSE",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/FT800-FT813/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1076,
+      "sha256": "862e06968462faf8ff2066fffaf7c4522aa48ddafd11fe9c578248aa4b013729"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/barcode/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/barcode/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1299,
+      "sha256": "bc9492ba4839f81fed80aa4b966e7078b18fc7f0d81cf47aa3c04a86047099f1"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/frogfs/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/frogfs/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 15921,
+      "sha256": "af175b9d96ee93c21a036152e1b905b0b95304d4ae8c2c921c7609100ba8df7e"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/gif/LICENSE",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/gif/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11419,
+      "sha256": "63fefff6dd199d109389e0f413579387e9ca9cfdeeae961ecdbcb120d08432e0"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/lodepng/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/lodepng/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 882,
+      "sha256": "f43c59ae0979ea7c08b24a56cfe7816f3c82141d13f5866a2040f66b02589771"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/lz4/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/lz4/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1311,
+      "sha256": "8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/nanovg/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/nanovg/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 877,
+      "sha256": "45185a6680ed83863bef33e1055f9fd76374df4b81c957802c19a286c982dfd2"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/qrcode/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/qrcode/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1125,
+      "sha256": "4d3b92a5e730466508ed46e8632140dfb96221bacfa18c95355cee161e7a22c8"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/thorvg/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/thorvg/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1099,
+      "sha256": "861eb0197d1b43e3c904c433b605cf38be3c4bc447bb9752dfad74c704e36af7"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/tiny_ttf/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/tiny_ttf/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 3669,
+      "sha256": "f214b427f12e19d68f65e2e30a3c9a1f59ee4a09d4c684931971a8f3bfdd7a1f"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/tjpgd/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/tjpgd/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 873,
+      "sha256": "e85563f195d82708ca334e85c63d0352c980ccc66dca2052e9fd05f7823df51c"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/libs/vg_lite_driver/LICENSE.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/libs/vg_lite_driver/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1399,
+      "sha256": "928c166e5324bd40709174aae078010aa8206ce056aa199fb98126b062ecbd64"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/stdlib/builtin/LICENSE_SPRINTF.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/stdlib/builtin/LICENSE_SPRINTF.txt",
+      "kind": "verbatim",
+      "bytes": 1135,
+      "sha256": "ec49d3c5a052dba6392f3e5e6d51134d102624c19afab6b3dd9ff8921d85403d"
+    },
+    {
+      "file": "managed/lvgl__lvgl/src/stdlib/builtin/LICENSE_TLSF.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/src/stdlib/builtin/LICENSE_TLSF.txt",
+      "kind": "verbatim",
+      "bytes": 32,
+      "sha256": "2b32f144050a1236599765ed1ca2c88d5b99e8e3364eadbb547ab0fbc4b01220"
+    },
+    {
+      "file": "managed/lvgl__lvgl/tests/src/test_files/fonts/noto/OFL.txt",
+      "source": "firmware/managed_components/lvgl__lvgl/tests/src/test_files/fonts/noto/OFL.txt",
+      "kind": "verbatim",
+      "bytes": 4480,
+      "sha256": "1778d919f28e548adab94a9dc3cf05549124e53d204c2f4c8164617734dc1a3a"
+    },
+    {
+      "file": "managed/lvgl__lvgl/tests/src/test_libs/rnd_unicodes/rnd_unicodes/LICENSE",
+      "source": "firmware/managed_components/lvgl__lvgl/tests/src/test_libs/rnd_unicodes/rnd_unicodes/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1065,
+      "sha256": "ad4feab161c3e1f5b12ec323eb5c69688523b32f643684236af765c8931fecd1"
+    },
+    {
+      "file": "managed/waveshare__esp_lcd_touch_cst9217/license.txt",
+      "source": "firmware/managed_components/waveshare__esp_lcd_touch_cst9217/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "npm/@babel/code-frame/7.29.7/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/@babel/code-frame/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1106,
+      "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76"
+    },
+    {
+      "file": "npm/@babel/helper-validator-identifier/7.29.7/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/@babel/helper-validator-identifier/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1106,
+      "sha256": "117da2af0d4ce0fe1c8e19b5cff9dcd806adf973d328d27b11d4448c4ff24f76"
+    },
+    {
+      "file": "npm/@sec-ant/readable-stream/0.4.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/@sec-ant/readable-stream/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1068,
+      "sha256": "7e32638e170fa7342000a703a8ed950e05095b2f73fc689992a82776a3c3bd3c"
+    },
+    {
+      "file": "npm/@sindresorhus/merge-streams/4.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/@sindresorhus/merge-streams/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/argparse/2.0.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/argparse/LICENSE",
+      "kind": "verbatim",
+      "bytes": 12775,
+      "sha256": "de4d1f2d2ad5ad0cfd1657a106476b31cb5db5ef9d1ff842b237c0c81f0c8a23"
+    },
+    {
+      "file": "npm/buffer-crc32/1.0.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/buffer-crc32/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1082,
+      "sha256": "ddc9158fa20e427bc12fa8e1e6d07c642ed4d2c618607df768b30ae2986b3b7c"
+    },
+    {
+      "file": "npm/callsites/3.1.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/callsites/license",
+      "kind": "verbatim",
+      "bytes": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "file": "npm/commander/13.1.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/commander/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1098,
+      "sha256": "04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b"
+    },
+    {
+      "file": "npm/cosmiconfig/9.0.2/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/cosmiconfig/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1079,
+      "sha256": "8e714750725e75c8b31172ef84c0805f94873f86e3b5cfca8a948553f0778fa1"
+    },
+    {
+      "file": "npm/cross-spawn/7.0.6/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/cross-spawn/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1105,
+      "sha256": "aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1"
+    },
+    {
+      "file": "npm/env-paths/2.2.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/env-paths/license",
+      "kind": "verbatim",
+      "bytes": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "file": "npm/error-ex/1.3.4/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/error-ex/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1077,
+      "sha256": "92b07a2e5b0e051d37dde85042c736d6d551cfcbc0983f39d7ef903b3986bbc1"
+    },
+    {
+      "file": "npm/execa/9.6.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/execa/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/figures/6.1.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/figures/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/fs-extra/11.4.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/fs-extra/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1084,
+      "sha256": "c6a7de1428955aa5a692f4d3a3d3ede658d959616944713337cda296736442e1"
+    },
+    {
+      "file": "npm/get-stream/9.0.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/get-stream/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/graceful-fs/4.2.11/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/graceful-fs/LICENSE",
+      "kind": "verbatim",
+      "bytes": 791,
+      "sha256": "f65c5d9f22a317b2a10803bd1868461ce6499c2ed7217bc80c0cc772a748789c"
+    },
+    {
+      "file": "npm/human-signals/8.0.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/human-signals/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11357,
+      "sha256": "f4ff0f211345d2496a6e9dc56d6f13f4ee52c0223ab718bfe7ebc77945af3942"
+    },
+    {
+      "file": "npm/img2lv/0.2.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/img2lv/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1152,
+      "sha256": "7115cd6643c91122c19a806a9834a9a20a9c0bea21c86bd2395db5cea63c78d4"
+    },
+    {
+      "file": "npm/import-fresh/3.3.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/import-fresh/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/is-arrayish/0.2.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/is-arrayish/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1077,
+      "sha256": "92b07a2e5b0e051d37dde85042c736d6d551cfcbc0983f39d7ef903b3986bbc1"
+    },
+    {
+      "file": "npm/is-plain-obj/4.1.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/is-plain-obj/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/is-stream/4.0.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/is-stream/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/is-unicode-supported/2.1.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/is-unicode-supported/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/isexe/2.0.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/isexe/LICENSE",
+      "kind": "verbatim",
+      "bytes": 765,
+      "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+    },
+    {
+      "file": "npm/js-tokens/4.0.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/js-tokens/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1103,
+      "sha256": "2213d91c606205c71eb051a199478cdc2adde945893404d7f1421436dd6d5cc1"
+    },
+    {
+      "file": "npm/js-yaml/4.3.2/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/js-yaml/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1084,
+      "sha256": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550"
+    },
+    {
+      "file": "npm/json-parse-even-better-errors/2.3.1/LICENSE.md.txt",
+      "source": "firmware/runtime_apps/hello/node_modules/json-parse-even-better-errors/LICENSE.md",
+      "kind": "verbatim",
+      "bytes": 1209,
+      "sha256": "50627796eb4236cd05674e71d090e594447995225b7d94cd59e57c25fa3a0217"
+    },
+    {
+      "file": "npm/jsonfile/6.2.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/jsonfile/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1110,
+      "sha256": "a9801fb52ba22ef808682a094da8a7a480584b7ed0dfd0d888ab543616335031"
+    },
+    {
+      "file": "npm/lines-and-columns/1.2.4/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/lines-and-columns/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1080,
+      "sha256": "456fe85ad3e71db9523313cf7437b0f90c392d8a48c869908e46716b26d2cf53"
+    },
+    {
+      "file": "npm/npm-run-path/6.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/npm-run-path/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/parent-module/1.0.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/parent-module/license",
+      "kind": "verbatim",
+      "bytes": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "file": "npm/parse-json/5.2.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/parse-json/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/parse-ms/4.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/parse-ms/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/path-key/3.1.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/path-key/license",
+      "kind": "verbatim",
+      "bytes": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "file": "npm/path-key/4.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/npm-run-path/node_modules/path-key/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/pend/1.2.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/pend/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1082,
+      "sha256": "7e64acffcb0d20d33f5a86949ffd4a99ae045b10c7332a9c3a58635876c16880"
+    },
+    {
+      "file": "npm/picocolors/1.1.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/picocolors/LICENSE",
+      "kind": "verbatim",
+      "bytes": 787,
+      "sha256": "6582629e2979466878f6014313dcc2f3756c9616148682227ce3063dde310750"
+    },
+    {
+      "file": "npm/playwright-core/1.63.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/playwright-core/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11601,
+      "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+    },
+    {
+      "file": "npm/playwright-core/1.63.0/NOTICE",
+      "source": "firmware/runtime_apps/hello/node_modules/playwright-core/NOTICE",
+      "kind": "verbatim",
+      "bytes": 254,
+      "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+    },
+    {
+      "file": "npm/playwright/1.63.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/playwright/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11601,
+      "sha256": "45873d00a0dd243596deb4aa23b2493b3d1f0671921bf2538ea431d7380220eb"
+    },
+    {
+      "file": "npm/playwright/1.63.0/NOTICE",
+      "source": "firmware/runtime_apps/hello/node_modules/playwright/NOTICE",
+      "kind": "verbatim",
+      "bytes": 254,
+      "sha256": "6d602191187b35b9b01d2cffa01c8469c2c8d9de8a96f1bf868e0f264f51c81d"
+    },
+    {
+      "file": "npm/pretty-ms/9.3.1/license",
+      "source": "firmware/runtime_apps/hello/node_modules/pretty-ms/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/resolve-from/4.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/resolve-from/license",
+      "kind": "verbatim",
+      "bytes": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "file": "npm/shebang-command/2.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/shebang-command/license",
+      "kind": "verbatim",
+      "bytes": 1116,
+      "sha256": "69dee148a2cc470554dfa7142e830662062394d0fe67cddd379aba90dc60d6b3"
+    },
+    {
+      "file": "npm/shebang-regex/3.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/shebang-regex/license",
+      "kind": "verbatim",
+      "bytes": 1109,
+      "sha256": "48da2f39e100d4085767e94966b43f4fa95ff6a0698fba57ed460914e35f94a0"
+    },
+    {
+      "file": "npm/signal-exit/4.1.0/LICENSE.txt",
+      "source": "firmware/runtime_apps/hello/node_modules/signal-exit/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 790,
+      "sha256": "b173e19b9a78df305577ace0e52ef45a4bcc915ea28b47b256dc3b68dcb1f7e7"
+    },
+    {
+      "file": "npm/strip-final-newline/4.0.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/strip-final-newline/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/unicorn-magic/0.3.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/unicorn-magic/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "npm/universalify/2.0.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/universalify/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1100,
+      "sha256": "3fda5977c0904e226190b4e21d64340c1731e2142d6fe5f3dee0090a216b8b63"
+    },
+    {
+      "file": "npm/which/2.0.2/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/which/LICENSE",
+      "kind": "verbatim",
+      "bytes": 765,
+      "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b"
+    },
+    {
+      "file": "npm/yauzl/3.4.0/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/yauzl/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1077,
+      "sha256": "b303783d5eb7ca50b853ffa5f145e4e7998fab339831d848f507ca6cd970577a"
+    },
+    {
+      "file": "npm/yazl/3.3.1/LICENSE",
+      "source": "firmware/runtime_apps/hello/node_modules/yazl/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1077,
+      "sha256": "b303783d5eb7ca50b853ffa5f145e4e7998fab339831d848f507ca6cd970577a"
+    },
+    {
+      "file": "npm/yoctocolors/2.2.0/license",
+      "source": "firmware/runtime_apps/hello/node_modules/yoctocolors/license",
+      "kind": "verbatim",
+      "bytes": 1117,
+      "sha256": "5c932d88256b4ab958f64a856fa48e8bd1f55bc1d96b8149c65689e0c61789d3"
+    },
+    {
+      "file": "standard/Apache-2.0.txt",
+      "source": "firmware/managed_components/espressif__brookesia_system_core/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "standard/BSL-1.0.txt",
+      "source": "https://www.boost.org/LICENSE_1_0.txt",
+      "kind": "verbatim",
+      "bytes": 1338,
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
+    },
+    {
+      "file": "standard/CC-BY-4.0.txt",
+      "source": "https://creativecommons.org/licenses/by/4.0/legalcode.txt",
+      "kind": "verbatim",
+      "bytes": 18657,
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+    },
+    {
+      "file": "standard/LGPL-2.0.txt",
+      "source": "https://www.gnu.org/licenses/old-licenses/lgpl-2.0.txt",
+      "kind": "verbatim",
+      "bytes": 25270,
+      "sha256": "cc535c21133c895b56b374c8a1dc1eb948d99003ed2b47372069456b62f42b24"
+    }
+  ]
+}

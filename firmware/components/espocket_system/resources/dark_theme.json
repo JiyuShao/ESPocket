@@ -7,28 +7,28 @@
       "data": {
         "colors": {
           "border": {
-            "default": "#46576b",
-            "muted": "#293544",
-            "strong": "#94a3b8"
+            "default": "#3a3a40",
+            "muted": "#2b2b30",
+            "strong": "#96969e"
           },
           "text": {
-            "default": "#f1f5f9",
-            "muted": "#b0bccb",
-            "subtle": "#94a3b8",
-            "inverse": "#10151c"
+            "default": "#f5f5f7",
+            "muted": "#96969e",
+            "subtle": "#96969e",
+            "inverse": "#141416"
           },
           "primary": {
-            "fill": "#59a9ff",
-            "on": "#10151c",
-            "soft": "#203a58",
-            "hover": "#86c1ff"
+            "fill": "#f5f5f7",
+            "on": "#141416",
+            "soft": "#2b2b30",
+            "hover": "#d7d7dc"
           },
           "bg": {
-            "base": "#10151c",
-            "overlay": "#202934",
-            "app": "#10151c",
-            "scrim": "#07090d",
-            "quick": "#151e2b"
+            "base": "#000000",
+            "overlay": "#1b1b1e",
+            "app": "#000000",
+            "scrim": "#000000",
+            "quick": "#000000"
           },
           "info": {
             "fill": "#59a9ff",
@@ -41,11 +41,12 @@
             "on": "#10151c"
           },
           "surface": {
-            "base": "#10151c",
-            "raised": "#202934",
-            "muted": "#293544",
-            "pressed": "#203a58",
-            "inverse": "#f1f5f9"
+            "base": "#000000",
+            "raised": "#1b1b1e",
+            "muted": "#2b2b30",
+            "pressed": "#343439",
+            "inverse": "#f5f5f7",
+            "icon": "#171717"
           },
           "success": {
             "fill": "#5fd28a",
@@ -59,6 +60,17 @@
           },
           "control": {
             "knob": "#ffffff"
+          },
+          "watch": {
+            "text": "#F2F4F8",
+            "muted": "#A4ACB8",
+            "canvas": "#000000"
+          },
+          "watchPet": {
+            "ink": "#181e1c",
+            "caption": "#758079",
+            "battery": "#297348",
+            "onRed": "#f6f5ef"
           }
         }
       }
@@ -70,7 +82,9 @@
       "textColor": "${color.text.default}",
       "radius": "16dp",
       "stateStyles": {
-        "pressed": { "bgColor": "${color.surface.pressed}" }
+        "pressed": {
+          "bgColor": "${color.surface.pressed}"
+        }
       }
     },
     "app.primaryChip": {
@@ -78,7 +92,9 @@
       "textColor": "${color.primary.on}",
       "radius": "16dp",
       "stateStyles": {
-        "pressed": { "bgColor": "${color.primary.hover}" }
+        "pressed": {
+          "bgColor": "${color.primary.hover}"
+        }
       }
     },
     "app.secondaryChip": {
@@ -86,7 +102,9 @@
       "textColor": "${color.text.default}",
       "radius": "16dp",
       "stateStyles": {
-        "pressed": { "bgColor": "${color.surface.pressed}" }
+        "pressed": {
+          "bgColor": "${color.surface.pressed}"
+        }
       }
     },
     "app.selectableLabelSelected": {
@@ -98,7 +116,9 @@
       "textColor": "${color.primary.on}",
       "radius": "16dp",
       "stateStyles": {
-        "pressed": { "bgColor": "${color.primary.hover}" }
+        "pressed": {
+          "bgColor": "${color.primary.hover}"
+        }
       }
     },
     "app.buttonSecondary": {
@@ -106,7 +126,9 @@
       "textColor": "${color.text.default}",
       "radius": "16dp",
       "stateStyles": {
-        "pressed": { "bgColor": "${color.surface.pressed}" }
+        "pressed": {
+          "bgColor": "${color.surface.pressed}"
+        }
       }
     },
     "app.caption": {
@@ -254,32 +276,6 @@
     "shell.rowText": {
       "textColor": "${color.text.default}"
     },
-    "shell.brightnessAction": {
-      "bgColor": "${color.warning.soft}",
-      "stateStyles": {
-        "pressed": {
-          "bgColor": "${color.warning.soft}",
-          "borderColor": "${color.warning.fill}",
-          "borderWidth": "2dp"
-        }
-      }
-    },
-    "shell.brightnessActionText": {
-      "textColor": "${color.warning.fill}"
-    },
-    "shell.wifiAction": {
-      "bgColor": "${color.info.soft}",
-      "stateStyles": {
-        "pressed": {
-          "bgColor": "${color.info.soft}",
-          "borderColor": "${color.primary.fill}",
-          "borderWidth": "2dp"
-        }
-      }
-    },
-    "shell.wifiActionText": {
-      "textColor": "${color.info.fill}"
-    },
     "shell.brightnessPrimary": {
       "bgColor": "${color.warning.fill}",
       "stateStyles": {
@@ -291,6 +287,91 @@
     },
     "shell.brightnessPrimaryText": {
       "textColor": "${color.warning.on}"
+    },
+    "app.notice": {
+      "bgColor": "${color.surface.raised}",
+      "textColor": "${color.text.default}",
+      "borderWidth": 0,
+      "radius": "22dp",
+      "padding": "10dp"
+    },
+    "app.dialog": {
+      "bgColor": "${color.surface.raised}",
+      "textColor": "${color.text.default}",
+      "borderWidth": 0,
+      "radius": "32dp",
+      "padding": "24dp"
+    },
+    "shell.watchText": {
+      "textColor": "${color.watch.text}"
+    },
+    "shell.watchCaption": {
+      "textColor": "${color.watch.muted}"
+    },
+    "shell.launcherItem": {
+      "backgroundOpacity": 0,
+      "stateStyles": {
+        "pressed": {
+          "backgroundOpacity": 255,
+          "bgColor": "${color.surface.pressed}"
+        }
+      }
+    },
+    "shell.launcherDisc": {
+      "bgColor": "${color.surface.icon}"
+    },
+    "shell.launcherGroup": {
+      "bgColor": "${color.surface.raised}",
+      "stateStyles": {
+        "pressed": {
+          "bgColor": "${color.surface.pressed}"
+        }
+      }
+    },
+    "shell.petPress": {
+      "bgColor": "${color.watchPet.ink}"
+    },
+    "shell.petDate": {
+      "textColor": "${color.watchPet.caption}"
+    },
+    "shell.petBattery": {
+      "textColor": "${color.watchPet.battery}"
+    },
+    "shell.petLightText": {
+      "textColor": "${color.watchPet.onRed}"
+    },
+    "shell.separator": {
+      "bgColor": "${color.border.default}"
+    },
+    "shell.quickToggle": {
+      "bgColor": "${color.surface.raised}",
+      "stateStyles": {
+        "pressed": {
+          "opacity": 180
+        }
+      }
+    },
+    "shell.quickSurface": {
+      "bgColor": "${color.surface.raised}",
+      "stateStyles": {
+        "pressed": {
+          "bgColor": "${color.surface.pressed}"
+        }
+      }
+    },
+    "shell.selectionApply": {
+      "bgColor": "${color.watch.text}",
+      "textColor": "${color.watch.canvas}"
+    },
+    "shell.selectorPage": {
+      "bgColor": "${color.watch.canvas}"
+    },
+    "shell.quickSun": {
+      "backgroundOpacity": 0,
+      "borderColor": "${color.text.muted}"
+    },
+    "shell.quickRay": {
+      "bgColor": "${color.text.muted}"
     }
   }
 }

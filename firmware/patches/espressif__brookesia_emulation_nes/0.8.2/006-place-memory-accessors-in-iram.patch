@@ -1,0 +1,48 @@
+--- a/src/nofrendo/nes/mem.c
++++ b/src/nofrendo/nes/mem.c
+@@ -91,7 +91,7 @@
+ }
+ 
+ /* read a byte of 6502 memory space */
+-uint8 mem_getbyte(uint32 address)
++NOFRENDO_IRAM_ATTR uint8 mem_getbyte(uint32 address)
+ {
+    uint32 flags = mem.flags[address >> MEM_PAGESHIFT];
+ 
+@@ -114,7 +114,7 @@
+ }
+ 
+ /* write a byte of data to 6502 memory space */
+-void mem_putbyte(uint32 address, uint8 value)
++NOFRENDO_IRAM_ATTR void mem_putbyte(uint32 address, uint8 value)
+ {
+    uint32 flags = mem.flags[address >> MEM_PAGESHIFT];
+ 
+@@ -139,7 +139,7 @@
+    MESSAGE_DEBUG("Write to unmapped region: $%2X to $%4X\n", address, value);
+ }
+ 
+-uint32 mem_getword(uint32 address)
++NOFRENDO_IRAM_ATTR uint32 mem_getword(uint32 address)
+ {
+    return mem_getbyte(address + 1) << 8 | mem_getbyte(address);
+ }
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -39,7 +39,15 @@
+     next_perf_log_ms_ = get_current_time_ms() + BROOKESIA_EMULATION_NES_PERF_LOG_INTERVAL_MS;
+ 
+     lib_utils::TaskScheduler::TaskId task_id = 0;
+-    auto task = [this]() -> bool {
++    auto task = [this, logged = false]() mutable -> bool {
++        if (!logged) {
++            const auto current = lib_utils::ThreadConfig::get_current_config();
++            BROOKESIA_LOGI(
++                "NES frame worker: name=%1%, core=%2%, priority=%3%, external_stack=%4%",
++                current.name, current.core_id, current.priority, current.stack_in_ext
++            );
++            logged = true;
++        }
+         return frame_task();
+     };
+     if (!scheduler->post_periodic(

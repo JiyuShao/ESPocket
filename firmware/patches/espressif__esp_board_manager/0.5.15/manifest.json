@@ -589,6 +589,12 @@
     {
       "file": "001-release-current-i2s-state.patch",
       "sha256": "5c71a620149f5b83c5618be7060a95e24ae33024242b728d3423f5691ef4fa8d"
+    },
+    {
+      "file": "002-reset-touch-before-i2c-probe.patch",
+      "sha256": "054ea0bf18b5b1b2c15c80ae8cd0793af115e91db0e73a28fae4df4f82d5a5f1",
+      "issue": ".scratch/035-035-product-settings-app/issues/02-unified-build-device-acceptance.md",
+      "remove_when": "Upstream resets configured touch hardware before I2C discovery; reset/polarity/failure regressions and repeated device startup pass."
     }
   ],
   "issue": ".scratch/004-m4-device-capabilities/issues/07-fix-audio-playback-teardown.md",

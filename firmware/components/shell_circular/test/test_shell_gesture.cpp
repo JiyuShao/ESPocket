@@ -137,30 +137,28 @@ int main()
         assert(pending(app) == GestureIntent::Back);
     }
 
-    for (bool starts_at_top : {false, true}) {
+    {
         ShellGestureState launcher;
         launcher.surface = ShellSurface::Launcher;
         launcher.launcher_return_threshold = 93;
-        launcher.launcher_scroll_top = starts_at_top ? 0 : 200;
         press(launcher);
         move(launcher, ShellGestureDirection::Down);
         assert(launcher.pointer_cancel_pending);
         assert(pending(launcher) == GestureIntent::None);
         process_shell_gesture(launcher, {.phase = ShellGesturePhase::Release}, {});
-        assert(pending(launcher) == (starts_at_top ? GestureIntent::WatchFace : GestureIntent::None));
+        assert(pending(launcher) == GestureIntent::WatchFace);
         assert(launcher.surface == ShellSurface::Launcher);
     }
-    for (auto direction : {ShellGestureDirection::Up, ShellGestureDirection::Down}) {
+    for (auto direction : {ShellGestureDirection::Left, ShellGestureDirection::Right}) {
         ShellGestureState page;
         page.surface = ShellSurface::Launcher;
-        page.launcher_scroll_top = 2;
         page.launcher_return_threshold = 93;
         press(page);
         move(page, direction);
         assert(page.pointer_cancel_pending && page.click_suppressed);
         assert(pending(page) == GestureIntent::None);
         release(page, direction);
-        assert(pending(page) == (direction == ShellGestureDirection::Up ? GestureIntent::LauncherNext : GestureIntent::LauncherPrevious));
+        assert(pending(page) == (direction == ShellGestureDirection::Left ? GestureIntent::LauncherNext : GestureIntent::LauncherPrevious));
         const auto committed = pending(page);
         release(page, direction);
         assert(pending(page) == committed);
@@ -171,7 +169,6 @@ int main()
     }
     ShellGestureState cancelled;
     cancelled.surface = ShellSurface::Launcher;
-    cancelled.launcher_scroll_top = 0;
     cancelled.launcher_return_threshold = 93;
     press(cancelled);
     process_shell_gesture(cancelled, {
@@ -192,7 +189,6 @@ int main()
 
     ShellGestureState modal;
     modal.surface = ShellSurface::Launcher;
-    modal.launcher_scroll_top = 0;
     modal.launcher_return_threshold = 93;
     modal.modal_active = true;
     press(modal);

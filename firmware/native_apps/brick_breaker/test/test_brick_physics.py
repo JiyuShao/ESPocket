@@ -12,8 +12,8 @@ class BrickPhysicsTest(unittest.TestCase):
 using namespace espocket::brick;
 int main(){
  Model m;m.advance(0,true,false,1,{});m.advance(0,true,false,2,{{233,390,1}});
- m.set_tilt(10,0);m.advance(0,true,false,3,{});assert(m.state().paddle_angle==232);
- m.advance(0,true,false,4,{{233,390,2}});m.advance(0,true,false,5,{{300,380,2}});assert(m.state().paddle_angle<232);
+ m.set_tilt(10,0);m.advance(0,true,false,3,{});assert(m.state().paddle_angle==128);
+ m.advance(0,true,false,4,{{233,390,2}});m.advance(0,true,false,5,{{166,380,2}});assert(m.state().paddle_angle>128);
  m.clear_tilt();const auto held=m.state().paddle_angle;m.advance(0,true,false,6,{});assert(m.state().paddle_angle==held);
  m.set_tilt(std::numeric_limits<float>::quiet_NaN(),0);m.advance(0,true,false,7,{});assert(m.state().paddle_angle==held);
  m.reset();m.advance(0,true,false,8,{});m.advance(0,true,false,9,{{233,390,3}});m.advance(0,true,false,10,{});assert(m.state().paddle_angle==180);

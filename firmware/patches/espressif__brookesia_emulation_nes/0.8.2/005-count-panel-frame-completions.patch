@@ -1,0 +1,71 @@
+--- a/src/private/nes_impl.hpp
++++ b/src/private/nes_impl.hpp
+@@ -296,6 +296,7 @@
+         uint32_t render_height = 0;
+         Nes::VideoMode video_mode = Nes::VideoMode::Fit;
+         uint32_t display_backpressure_count = 0;
++        uint32_t presented_count = 0;
+         uint32_t present_drop_count = 0;
+         uint32_t present_error_count = 0;
+     };
+@@ -402,6 +403,7 @@
+         {
+             std::lock_guard lock(present_mutex_);
+             snapshot.display_backpressure_count = display_backpressure_count_;
++            snapshot.presented_count = presented_count_;
+             snapshot.present_drop_count = present_drop_count_;
+             snapshot.present_error_count = present_error_count_;
+         }
+@@ -1077,6 +1079,7 @@
+         present_error_logged_ = false;
+         display_backpressure_pending_ = false;
+         display_backpressure_count_ = 0;
++        presented_count_ = 0;
+         present_drop_count_ = 0;
+         present_error_count_ = 0;
+         return {};
+@@ -1091,6 +1094,7 @@
+         }
+         display_backpressure_pending_ = false;
+         display_backpressure_count_ = 0;
++        presented_count_ = 0;
+         present_drop_count_ = 0;
+         present_error_count_ = 0;
+         present_cv_.notify_all();
+@@ -1130,7 +1134,10 @@
+         {
+             std::lock_guard lock(present_mutex_);
+             present_buffers_[buffer_index].busy = false;
+-            if (result == dataflow::VisualPresentResult::DroppedQueueFull) {
++            if (result == dataflow::VisualPresentResult::Presented) {
++                // Panel completion, not producer enqueue success.
++                presented_count_++;
++            } else if (result == dataflow::VisualPresentResult::DroppedQueueFull) {
+                 present_drop_count_++;
+                 mark_display_backpressure_locked();
+             } else if (result == dataflow::VisualPresentResult::Error) {
+@@ -1317,6 +1324,7 @@
+     bool present_error_logged_ = false;
+     bool display_backpressure_pending_ = false;
+     uint32_t display_backpressure_count_ = 0;
++    uint32_t presented_count_ = 0;
+     uint32_t present_drop_count_ = 0;
+     uint32_t present_error_count_ = 0;
+     std::array<HeapBuffer, NES_VIDEO_BUFFER_COUNT> nes_vidbufs_;
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -267,12 +267,12 @@
+                 "max_step=%7% ms, max_emulate=%8% ms, max_convert=%9% ms, max_present=%10% ms, "
+                 "max_late_by=%11% ms, audio=%12%, audio_chunks=%13%, audio_max_feed=%14% ms, "
+                 "audio_depth=%15%, audio_drop=%16%, render=%17%x%18%, video_mode=%19%, frame_skip=%20%->%21%, "
+-                "backpressure=%22%, present_drop=%23%, present_error=%24%",
++                "backpressure=%22%, present_drop=%23%, present_error=%24%, presented=%25%",
+                 frames, drawn, skipped, late, avg_step, avg_draw_step, max_step, max_emulate, max_convert,
+                 max_present, max_late_by, audio_state, audio_chunks, audio_max_feed, perf.audio_queue_depth,
+                 perf.audio_drop_count, perf.render_width, perf.render_height,
+                 BROOKESIA_DESCRIBE_ENUM_TO_STR(perf.video_mode), frame_skip_level, current_frame_skip_, backpressure,
+-                perf.present_drop_count, perf.present_error_count
++                perf.present_drop_count, perf.present_error_count, perf.presented_count
+             );
+             next_perf_log_ms_ = perf_now_ms + BROOKESIA_EMULATION_NES_PERF_LOG_INTERVAL_MS;
+         }

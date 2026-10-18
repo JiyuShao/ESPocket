@@ -13,7 +13,10 @@ PageDeclaration GravityMazeApp::get_page_declaration() const { return {.app_id =
 bool GravityMazeApp::present_page(std::string_view from, std::string_view to) const { return from.empty() && to == "root"; }
 core::AppManifest GravityMazeApp::get_manifest() const
 {
-    core::AppManifest m; m.id = "espocket.app.gravity_maze"; m.name = "重力迷宫";
+    core::AppManifest m; m.id = "espocket.app.gravity_maze";
+    m.icon_id = "launcher_icon";
+    m.icon_path = "images/index.json";
+    m.resource_dir = m.id + "/res"; m.name = "重力迷宫";
     m.localized_names = {{"zh_CN", "重力迷宫"}, {"en", "Gravity Maze"}}; m.version = "0.1.0";
     m.kind = core::AppKind::Native; m.visible = true; m.supported_systems = {"espocket"}; return m;
 }

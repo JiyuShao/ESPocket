@@ -1,6 +1,7 @@
 #include "shell_internal.hpp"
 #include "brookesia/lib_utils/function_guard.hpp"
 #include "pointer_click_filter.hpp"
+#include <cmath>
 
 namespace espocket {
 
@@ -46,6 +47,7 @@ std::expected<void, std::string> CircularShell::on_start(
     // Core does not call Native on_stop when on_start fails.
     esp_brookesia::lib_utils::FunctionGuard start_cleanup([this, &context]() {
         launcher_connection_.disconnect();
+        quick_brightness_connection_.disconnect();
         gesture_connection_.disconnect();
         if (pointer_click_filters_) {
             LvglLock lock;
@@ -89,10 +91,10 @@ std::expected<void, std::string> CircularShell::on_start(
              OPEN_SETTINGS_CARD_ACTION,
              OPEN_SETTINGS_QUICK_ACTION,
              OPEN_APP_STORE_ACTION,
+             NEXT_LAUNCHER_GROUP_ACTION,
              STEP_BRIGHTNESS_ACTION,
-             STEP_BRIGHTNESS_QUICK_ACTION,
              TOGGLE_WIFI_ACTION,
-             TOGGLE_DEVELOPER_MODE_ACTION,
+             TOGGLE_MUTE_ACTION,
          }) {
         auto action_result = context.gui().subscribe_action(action);
         if (!action_result) {
@@ -130,6 +132,20 @@ std::expected<void, std::string> CircularShell::on_start(
     if (!launcher_connection_.connected()) {
         return std::unexpected("Failed to subscribe dynamic Launcher action");
     }
+    quick_brightness_connection_ = context.gui().subscribe_action(SET_BRIGHTNESS_QUICK_ACTION,
+        [state = callback_state_](const esp_brookesia::gui::Event &event) {
+            std::lock_guard lock(state->mutex);
+            if (!state->owner || !state->owner->quick_settings_open() ||
+                    event.path != "/quick_settings/brightness_action/slider") return;
+            const auto value = event.get_double("value");
+            if (!value || !std::isfinite(*value)) return;
+            // GUI publishes only an intent. The Owner coalesces a drag to one
+            // brightness write per existing Shell tick; no Flash/IO on GUI.
+            state->owner->quick_brightness_intent_.store(static_cast<int>(std::clamp(*value, 10.0, 100.0)));
+        });
+    if (!quick_brightness_connection_.connected()) {
+        return std::unexpected("Failed to subscribe Quick Settings brightness");
+    }
     launcher_generation_ = UINT64_MAX;
     launcher_refresh_at_us_ = 0;
     refresh_launcher();
@@ -147,17 +163,19 @@ std::expected<void, std::string> CircularShell::on_action(
     (void)context;
     // GUI actions are queued. A released pull may navigate Home before the
     // clicked row reaches this callback; reject actions from the old Launcher.
-    const bool launcher_action = action == OPEN_HELLO_NATIVE_ACTION ||
+    const bool fixed_launcher_action = action == OPEN_HELLO_NATIVE_ACTION ||
         action == OPEN_HELLO_RUNTIME_ACTION || action == OPEN_SETTINGS_ACTION ||
         action == OPEN_APP_STORE_ACTION;
+    const bool launcher_action = fixed_launcher_action || action == NEXT_LAUNCHER_GROUP_ACTION;
     if (launcher_action && (current_surface() != ShellSurface::Launcher ||
             (host_.app_visible && host_.app_visible()) ||
             (home_gesture_state_ && home_gesture_state_->modal_active.load(std::memory_order_acquire)))) {
         return {};
     }
+    if (fixed_launcher_action && launcher_page_ != 0) return {};
     const bool quick_action = action == OPEN_SETTINGS_QUICK_ACTION ||
-        action == STEP_BRIGHTNESS_QUICK_ACTION || action == TOGGLE_WIFI_ACTION ||
-        action == TOGGLE_DEVELOPER_MODE_ACTION;
+        action == TOGGLE_WIFI_ACTION ||
+        action == TOGGLE_MUTE_ACTION;
     if (quick_action && !quick_settings_open()) return {}; // Retired overlay cannot change settings.
     // A completed pull also suppresses the row while Launcher is still active.
     if (current_surface() == ShellSurface::Launcher && home_gesture_state_ &&
@@ -178,8 +196,13 @@ std::expected<void, std::string> CircularShell::on_action(
     if (action == OPEN_APP_STORE_ACTION) {
         return open_app(APP_STORE_MANIFEST_ID, "App Store");
     }
+    if (action == NEXT_LAUNCHER_GROUP_ACTION) {
+        const auto count = launcher_page(launcher_entries_.size(), launcher_page_).count;
+        return show_launcher_page((launcher_page_ + 1) % count);
+    }
+    if (action == SET_BRIGHTNESS_QUICK_ACTION) return {}; // Payload is coalesced by the GUI subscription.
     if (action == OPEN_DYNAMIC_APP_ACTION) { return {}; } // Event path is dispatched on the Owner tick.
-    if (action == STEP_BRIGHTNESS_ACTION || action == STEP_BRIGHTNESS_QUICK_ACTION) {
+    if (action == STEP_BRIGHTNESS_ACTION) {
         auto result = step_brightness();
         if (!result) {
             set_status_text(BRIGHTNESS_CARD_PATH, "Brightness: unavailable");
@@ -194,14 +217,7 @@ std::expected<void, std::string> CircularShell::on_action(
         }
         return result;
     }
-    if (action == TOGGLE_DEVELOPER_MODE_ACTION) {
-        if (!host_.developer_mode.enabled || !host_.developer_mode.set_enabled) {
-            return std::unexpected("Developer mode control is unavailable");
-        }
-        auto result = host_.developer_mode.set_enabled(!host_.developer_mode.enabled());
-        refresh_developer_mode();
-        return result;
-    }
+    if (action == TOGGLE_MUTE_ACTION) return toggle_mute();
     return {};
 }
 

@@ -1,0 +1,69 @@
+{
+    "type": "viewTemplate",
+    "id": "product_info_row",
+    "node": {
+        "type": "container",
+        "commonProps": {
+            "scrollable": false
+        },
+        "layout": {
+            "type": "flex",
+            "flexFlow": "column",
+            "gap": "4dp"
+        },
+        "style": {
+            "paddingTop": "8dp",
+            "paddingBottom": "8dp"
+        },
+        "placement": {
+            "mode": "flow",
+            "width": "match",
+            "height": "wrap",
+            "alignSelf": "stretch"
+        },
+        "children": [
+            {
+                "type": "label",
+                "id": "title",
+                "styleRefs": [
+                    "app.cardSubtitle"
+                ],
+                "style": {
+                    "fontSize": "${constant.settings.font.caption}"
+                },
+                "labelProps": {
+                    "text": "Information"
+                },
+                "bindings": {
+                    "labelProps.text": "labelProps.text"
+                },
+                "placement": {
+                    "mode": "flow",
+                    "width": "match",
+                    "height": "wrap"
+                }
+            },
+            {
+                "type": "label",
+                "id": "value",
+                "styleRefs": [
+                    "app.listItemTitle"
+                ],
+                "style": {
+                    "fontSize": "${constant.settings.font.body}"
+                },
+                "labelProps": {
+                    "text": "--"
+                },
+                "bindings": {
+                    "labelProps.text": "labelProps.text"
+                },
+                "placement": {
+                    "mode": "flow",
+                    "width": "match",
+                    "height": "wrap"
+                }
+            }
+        ]
+    }
+}

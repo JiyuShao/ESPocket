@@ -1,0 +1,137 @@
+{
+    "type": "viewScreen",
+    "id": "about",
+    "mountMode": "dynamic",
+    "styleRefs": [
+        "app.page"
+    ],
+    "children": [
+        {
+            "type": "container",
+            "id": "page",
+            "commonProps": {
+                "scrollable": true
+            },
+            "layout": {
+                "type": "flex",
+                "flexFlow": "column",
+                "gap": "${constant.settings.layout.pageGap}"
+            },
+            "placement": {
+                "mode": "absolute",
+                "x": "${constant.settings.layout.pageX}",
+                "y": "${constant.settings.layout.pageY}",
+                "width": "${constant.settings.layout.pageWidth}",
+                "height": "${constant.settings.layout.pageHeight}"
+            },
+            "children": [
+                {
+                    "type": "label",
+                    "id": "about_caption",
+                    "styleRefs": [
+                        "app.caption"
+                    ],
+                    "labelProps": {
+                        "text": "About this device"
+                    },
+                    "bindings": {
+                        "labelProps.text": "labelProps.text"
+                    },
+                    "placement": {
+                        "mode": "flow"
+                    }
+                },
+                {
+                    "type": "templateRef",
+                    "id": "about_card",
+                    "templateId": "settings_card",
+                    "overrides": {
+                        ".": {
+                            "style": {
+                                "padding": "${constant.settings.layout.cardPadding}"
+                            },
+                            "placement": {
+                                "mode": "flow",
+                                "width": "match",
+                                "height": "wrap",
+                                "alignSelf": "stretch"
+                            }
+                        }
+                    },
+                    "slots": {
+                        "content": [
+                            {
+                                "type": "templateRef",
+                                "id": "system",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "System"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "ESPocket"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "version",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Version"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "board",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Board"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "--"
+                                        }
+                                    }
+                                }
+                            },
+                            {
+                                "type": "templateRef",
+                                "id": "settings",
+                                "templateId": "product_info_row",
+                                "overrides": {
+                                    "title": {
+                                        "labelProps": {
+                                            "text": "Settings app"
+                                        }
+                                    },
+                                    "value": {
+                                        "labelProps": {
+                                            "text": "ESPocket Settings"
+                                        }
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+    ]
+}

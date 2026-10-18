@@ -28,10 +28,15 @@ std::expected<void, std::string> GravityMazeContent::attach(lv_obj_t *root)
 void GravityMazeContent::paint(const gravity_maze::Model &model)
 {
     const auto &s = model.state();
-    lv_obj_set_pos(hole_, static_cast<int>(s.hole_x - 17), static_cast<int>(s.hole_y - 17));
-    lv_obj_set_pos(marble_, static_cast<int>(s.marble_x - 11), static_cast<int>(s.marble_y - 11));
-    lv_label_set_text_fmt(score_, "%u", static_cast<unsigned>(s.score));
+    if (!painted_ || static_cast<int>(painted_->hole_x - 17) != static_cast<int>(s.hole_x - 17) ||
+        static_cast<int>(painted_->hole_y - 17) != static_cast<int>(s.hole_y - 17))
+        lv_obj_set_pos(hole_, static_cast<int>(s.hole_x - 17), static_cast<int>(s.hole_y - 17));
+    if (!painted_ || static_cast<int>(painted_->marble_x - 11) != static_cast<int>(s.marble_x - 11) ||
+        static_cast<int>(painted_->marble_y - 11) != static_cast<int>(s.marble_y - 11))
+        lv_obj_set_pos(marble_, static_cast<int>(s.marble_x - 11), static_cast<int>(s.marble_y - 11));
+    if (!painted_ || painted_->score != s.score) lv_label_set_text_fmt(score_, "%u", static_cast<unsigned>(s.score));
+    painted_ = s;
     if (imu_available_ != s.imu_available) { imu_available_ = s.imu_available; lv_label_set_text(hint_, imu_available_ ? "倾斜控制" : "倾斜不可用 · 触摸控制"); }
 }
-void GravityMazeContent::detach() noexcept { board_ = ring_ = hole_ = marble_ = score_ = hint_ = nullptr; }
+void GravityMazeContent::detach() noexcept { painted_.reset(); board_ = ring_ = hole_ = marble_ = score_ = hint_ = nullptr; }
 }

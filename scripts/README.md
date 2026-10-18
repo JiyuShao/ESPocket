@@ -8,6 +8,7 @@
 |---|---|---|
 | `docs/` | 文档结构、架构图生成与布局验证 | `python3 scripts/docs/check.py` |
 | `tracker/` | 本地 Markdown tracker 的 Sequence 分配与脚手架 | `python3 scripts/tracker/new-effort.py` |
+| `licenses/` | 收集已物化第三方依赖的许可原文、来源与哈希 | `python3 scripts/licenses/collect.py --check` |
 | `firmware/` | firmware 日志验证与目标板诊断 | `verify_m2_lifecycle.py`、`diagnose_syscore_boot.py`、`run_device_tests.py` |
 
 `scripts/docs/generate-architecture-diagrams.mjs` 默认写入 `docs/design/architecture/assets/`。`scripts/docs/check.py` 使用临时输出重新生成并比较，不直接改写已提交 SVG。
@@ -19,3 +20,9 @@
 `firmware/run_device_tests.py` 在明确的设备开发者模式、镜像 identity 和输入 profile 下运行 USB 合成输入；协议、CLI、失败清理与证据分类见 [开发协议](../docs/development/interaction-test-protocol.md)。Driver 输出为独立 attempt 的临时报告与原始日志，不提交源码树，不替代物理或视觉验收。
 
 设备测试用例与支撑代码位于 `firmware/test/device/`，本目录只保留 CLI 入口。目录分工与主机发现规则见 [Firmware 测试说明](../firmware/README.md)。旧 `interaction_driver.py` 保留为 CLI 兼容入口。
+
+`firmware/check_resource_log.py --log <captured.log> --require-startup` 离线拒绝内存分配失败、驱动缓冲不足、堆／栈错误和文件系统写满；它与 USB 客户端、boot probe 共用分类器。退出码 0 只证明未发现已知错误，不能代替[资源预算实测](../docs/development/resource-budget-contract.md)。
+
+Launcher 自有图标的源码、生成方式与资源归属见 [Launcher artwork](firmware/icons/README.md)。
+
+`licenses/collect.py --idf-path "$IDF_PATH"` 从本地已解析依赖生成许可证副本、索引和清单；`--check` 仅校验现有副本与依赖输入哈希，不需要安装 SDK。准备方式、来源范围与许可边界见[许可证指南](../LICENSES/README.md)。

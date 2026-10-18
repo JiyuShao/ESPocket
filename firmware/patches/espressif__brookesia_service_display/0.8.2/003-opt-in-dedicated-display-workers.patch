@@ -1,0 +1,80 @@
+--- a/Kconfig
++++ b/Kconfig
+@@ -8,6 +8,39 @@
+     menuconfig BROOKESIA_SERVICE_DISPLAY_ENABLE_DEBUG_LOG
+         bool "Enable debug or lower level logs"
+         default n
++
++    menuconfig BROOKESIA_SERVICE_DISPLAY_ENABLE_WORKER
++        bool "Use a dedicated Display scheduler"
++        default n
++        help
++            Separate blocking panel transfers and touch polling from shared service
++            workers. Two workers preserve touch progress during a render loop.
++
++    if BROOKESIA_SERVICE_DISPLAY_ENABLE_WORKER
++        config BROOKESIA_SERVICE_DISPLAY_WORKER_PRIORITY
++            int "Worker priority"
++            default 5
++            range 1 24
++        config BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_SIZE
++            int "Worker stack size (bytes)"
++            default 8192
++            range 4096 65536
++        config BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT
++            bool "Allocate worker stacks in external RAM"
++            default y
++        config BROOKESIA_SERVICE_DISPLAY_WORKER_POLL_INTERVAL_MS
++            int "Worker poll interval (ms)"
++            default 1
++            range 1 1000
++        config BROOKESIA_SERVICE_DISPLAY_WORKER_0_CORE_ID
++            int "First worker core (-1 for no affinity)"
++            default -1
++            range -1 1
++        config BROOKESIA_SERVICE_DISPLAY_WORKER_1_CORE_ID
++            int "Second worker core (-1 for no affinity)"
++            default -1
++            range -1 1
++    endif
+ 
+     config BROOKESIA_SERVICE_DISPLAY_DRAW_TIMEOUT_MS
+         int "Synchronous draw timeout (ms)"
+--- a/include/brookesia/service_display/service_display.hpp
++++ b/include/brookesia/service_display/service_display.hpp
+@@ -278,6 +278,35 @@
+         .dependencies = {
+             helper::Storage::get_name().data(),
+         },
++#if defined(CONFIG_BROOKESIA_SERVICE_DISPLAY_ENABLE_WORKER) && CONFIG_BROOKESIA_SERVICE_DISPLAY_ENABLE_WORKER
++        .task_scheduler_config = lib_utils::TaskScheduler::StartConfig{
++            .worker_configs = {
++                lib_utils::ThreadConfig{
++                    .name = "SvcDisplay0",
++                    .core_id = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_0_CORE_ID,
++                    .priority = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_PRIORITY,
++                    .stack_size = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_SIZE,
++#if defined(CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT) && CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT
++                    .stack_in_ext = true,
++#else
++                    .stack_in_ext = false,
++#endif
++                },
++                lib_utils::ThreadConfig{
++                    .name = "SvcDisplay1",
++                    .core_id = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_1_CORE_ID,
++                    .priority = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_PRIORITY,
++                    .stack_size = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_SIZE,
++#if defined(CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT) && CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT
++                    .stack_in_ext = true,
++#else
++                    .stack_in_ext = false,
++#endif
++                },
++            },
++            .worker_poll_interval_ms = CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_POLL_INTERVAL_MS,
++        },
++#endif
+     })
+     {}
+     ~Display() = default;

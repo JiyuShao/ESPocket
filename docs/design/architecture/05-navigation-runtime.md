@@ -37,6 +37,18 @@ ESPocket 的导航接口包含声明、转移和观察三部分：App 安装时�
 
 旧不变量的替代关系：NAV-002 → NAV-008、NAV-009；NAV-003 → NAV-009、NAV-010；NAV-004 → NAV-010、NAV-014。旧 ID 保留在 Git 历史中，不再表示当前结构。
 
+## Watch Face 选择
+
+CircularShell 持有编译期 catalog、当前稳定 ID、选择模式和动态视图。转换成功且预览获准的项按 manifest 成功序号排列；创建和销毁复用 AppContext GUI，图片注册使用 LVGL 9 native image descriptor。选择偏好通过 Storage worker 提交，不直接调用 NVS。时间有效性与电量来自原有 SNTP/Device 订阅，亮屏可见时由 Shell Owner tick 每秒刷新，不为每张表盘创建任务或 timer。
+
+选择模式仍属于 Watch Face，不新增 Surface 或 App Back 栈。System 的 PWR 编排先询问 Shell 是否确认选择模式；未消费时继续正常 Home/息屏语义。Quick Settings 临时覆盖保留该模式，离开 Watch Face 或打开完整 App 时结束该模式。无可用资源时同一 Surface 呈现诊断页，PWR 不受影响。Exposure Decision：暂不增加表盘专属 Assistant 注册。
+
+转换与导入流程见 [Watch Face 工具](../../../scripts/firmware/watchfaces/README.md)，像素角色资源见 [Companions 说明](../../../firmware/components/shell_circular/resources/companions/README.md)。
+
+## Launcher 呈现
+
+CircularShell 以六个固定环形槽位显示 Launcher，显式固定入口与 Core committed App 投影共同形成确定性分组。中央点击及 Release 手势复用同一组切换入口，切组只提交前后两组条目的可见性；Core snapshot reconciliation 仍以隐藏 replacement region 准备后批量交换，失败保留旧视图。App 图标复用 GUI 的 preload/release 生命周期，不引入 Launcher 动画线程或独立图片缓存。启动时重新解析 manifest identity，隐藏或失效视图不能启动 App。
+
 ## 官方 Settings 适配
 
 官方 Settings 使用组合式 IApp Adapter 转发官方回调；其自带可见 Back 不叠加系统控件，Edge Back 与按钮均委托官方 Back 动作。适配只开放统一 Page 观察与 Back，绑定锁定版页面映射，不为 Settings 提供通用 push/pop。未知屏或 Flow 不可读取时报告错误、关闭适配 Back；原 App 和 PWR Home 仍可使用。选择理由见 [ADR-0012](../../adr/0012-official-settings-keeps-its-navigation-owner.md)。

@@ -1,0 +1,82 @@
+--- a/src/display/lcd_panel_impl.cpp
++++ b/src/display/lcd_panel_impl.cpp
+@@ -374,11 +374,14 @@
+             BROOKESIA_LOGE("Cannot allocate bounded LCD DMA staging buffer");
+             return false;
+         }
+-        BROOKESIA_LOGI(
+-            "LCD DMA staging: bytes=%1%, dma_free=%2%, dma_largest=%3%",
+-            staging_capacity_, heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
+-            heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)
+-        );
++        if (!staging_allocation_logged_) {
++            BROOKESIA_LOGI(
++                "LCD DMA staging: bytes=%1%, dma_free=%2%, dma_largest=%3%",
++                staging_capacity_, heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA),
++                heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA)
++            );
++            staging_allocation_logged_ = true;
++        }
+     }
+     const uint32_t rows_per_transfer = staging_capacity_ / row_bytes;
+     const TickType_t started = xTaskGetTickCount();
+@@ -386,6 +389,7 @@
+     for (uint32_t y = y1; y < y2;) {
+         const TickType_t elapsed = xTaskGetTickCount() - started;
+         if (elapsed >= budget) {
++            release_idle_staging_locked();
+             return false;
+         }
+         const uint32_t rows = std::min(rows_per_transfer, y2 - y);
+@@ -405,18 +409,35 @@
+         portENTER_CRITICAL(&event_lock_);
+         // Resolve a callback racing the timeout under the same sequence lock.
+         completed = completed || (submitted && completed_draw_seq_ >= target);
++        if (!submitted) {
++            staging_inflight_draw_seq_ = 0;
++        }
+         if (!completed) {
+-            suppressed_color_done_seq_ = target;
++            suppressed_color_done_seq_ = submitted ? target : 0;
+         }
+         sync_waiting_ = false;
+         sync_target_draw_seq_ = 0;
+         portEXIT_CRITICAL(&event_lock_);
+         if (!completed) {
++            release_idle_staging_locked();
+             return false;
+         }
+         y += rows;
+     }
++    release_idle_staging_locked();
+     return true;
++}
++
++void LcdDisplayPanelImpl::release_idle_staging_locked()
++{
++    portENTER_CRITICAL(&event_lock_);
++    const bool pending = completed_draw_seq_ < staging_inflight_draw_seq_;
++    portEXIT_CRITICAL(&event_lock_);
++    if (!pending) {
++        heap_caps_free(staging_buffer_);
++        staging_buffer_ = nullptr;
++        staging_capacity_ = 0;
++    }
+ }
+ 
+ bool LcdDisplayPanelImpl::draw_bitmap_sync(
+--- a/src/display/lcd_panel_impl.hpp
++++ b/src/display/lcd_panel_impl.hpp
+@@ -69,9 +69,11 @@
+     bool draw_staged_bitmap_locked(
+         uint32_t x1, uint32_t y1, uint32_t x2, uint32_t y2, const uint8_t *data, uint32_t timeout_ms
+     );
+-    // Lazily allocated for external-memory producers; internal LVGL buffers bypass it.
++    void release_idle_staging_locked();
++    // Held only during external-memory DMA (including a timed-out transfer).
+     uint8_t *staging_buffer_ = nullptr;
+     size_t staging_capacity_ = 0;
++    bool staging_allocation_logged_ = false;
+     uint64_t staging_inflight_draw_seq_ = 0;
+     uint64_t suppressed_color_done_seq_ = 0;
+ 

@@ -1,0 +1,106 @@
+{
+  "version": "0.1.0",
+  "assets": [
+    {
+      "type": "viewScreen",
+      "id": "root",
+      "commonProps": {
+        "scrollable": false
+      },
+      "style": {
+        "padding": 0
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "title",
+          "labelProps": {
+            "text": "超级马里奥"
+          },
+          "styleRefs": [
+            "app.pageTitle"
+          ],
+          "style": {
+            "fontSize": "28sp",
+            "textAlign": "center"
+          },
+          "placement": {
+            "width": "300dp",
+            "height": "42dp",
+            "x": "68dp",
+            "y": "50dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "hint",
+          "labelProps": {
+            "text": "尚未添加游戏\n请添加自己的游戏 ROM 后重新打开"
+          },
+          "styleRefs": [
+            "app.caption"
+          ],
+          "style": {
+            "fontSize": "18sp",
+            "textAlign": "center"
+          },
+          "placement": {
+            "width": "330dp",
+            "height": "70dp",
+            "x": "68dp",
+            "y": "160dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "controls",
+          "labelProps": {
+            "text": "倾斜移动 · 上半屏跳跃 · 下半屏加速"
+          },
+          "styleRefs": [
+            "app.caption"
+          ],
+          "style": {
+            "fontSize": "16sp",
+            "textAlign": "center"
+          },
+          "placement": {
+            "width": "340dp",
+            "height": "28dp",
+            "x": "68dp",
+            "y": "320dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "start",
+          "labelProps": {
+            "text": "START / PAUSE"
+          },
+          "styleRefs": [
+            "app.caption"
+          ],
+          "style": {
+            "fontSize": "16sp",
+            "textAlign": "center"
+          },
+          "placement": {
+            "x": "155dp",
+            "y": "400dp",
+            "width": "156dp",
+            "height": "32dp"
+          }
+        }
+      ]
+    },
+    {
+      "type": "screenFlow",
+      "id": "main",
+      "screens": [
+        "root"
+      ],
+      "initial": "root",
+      "transitions": []
+    }
+  ]
+}

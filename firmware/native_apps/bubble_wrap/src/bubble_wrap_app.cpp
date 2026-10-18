@@ -18,7 +18,10 @@ bool BubbleWrapApp::present_page(std::string_view from, std::string_view to) con
 core::AppManifest BubbleWrapApp::get_manifest() const
 {
     core::AppManifest manifest;
-    manifest.id = "espocket.app.bubble_wrap"; manifest.name = "泡泡纸";
+    manifest.id = "espocket.app.bubble_wrap";
+    manifest.icon_id = "launcher_icon";
+    manifest.icon_path = "images/index.json";
+    manifest.resource_dir = manifest.id + "/res"; manifest.name = "泡泡纸";
     manifest.localized_names = {{"zh_CN", "泡泡纸"}, {"en", "Bubble Wrap"}};
     manifest.version = "0.1.0"; manifest.kind = core::AppKind::Native;
     manifest.visible = true; manifest.supported_systems = {"espocket"};

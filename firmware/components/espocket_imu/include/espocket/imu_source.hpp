@@ -19,7 +19,7 @@ enum class Error {
 enum class Channels { acceleration, acceleration_and_gyro };
 
 struct Sample {
-    // Linear acceleration in milli-g and angular rate in degrees/second.
+    // Acceleration including gravity in milli-g; angular rate in degrees/second.
     // Axes are board coordinates: +X/+Y/+Z are fixed to the PCB, not the UI.
     float accel_x_mg = 0;
     float accel_y_mg = 0;
@@ -32,6 +32,16 @@ struct Sample {
     bool accel_valid = false;
     bool gyro_valid = false;
 };
+
+struct ScreenAcceleration { float right_mg, down_mg, outward_mg; };
+
+// Mounting of create_board_source's supported Waveshare 1.75C board, with the
+// display in its default orientation. Keep this PCB transform out of game math;
+// raw Sample axes/units remain unchanged (including for gyro consumers).
+inline ScreenAcceleration board_screen_acceleration(const Sample &sample)
+{
+    return {sample.accel_y_mg, sample.accel_x_mg, sample.accel_z_mg};
+}
 
 class Source {
 public:

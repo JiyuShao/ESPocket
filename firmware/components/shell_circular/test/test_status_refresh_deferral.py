@@ -11,7 +11,7 @@ class StatusRefreshDeferralTest(unittest.TestCase):
     def test_foreground_defers_status_reads_and_return_refreshes_once(self):
         text = (OWNER / 'src/shell_status.cpp').read_text()
         begin = text.index('void CircularShell::refresh_status()')
-        method = text[begin:text.index('void CircularShell::refresh_developer_mode()', begin)]
+        method = text[begin:text.index('void CircularShell::refresh_clock()', begin)]
         code = r'''
 #include <cassert>
 #include <functional>
@@ -24,7 +24,7 @@ struct CircularShell {
  void refresh_status();
  void refresh_clock(){++calls;}void refresh_wifi(){++calls;}
  void refresh_battery(){++calls;}void refresh_brightness(){++calls;}
- void refresh_developer_mode(){++calls;}
+ void refresh_quick_controls(){++calls;}
 };
 ''' + method + r'''
 }

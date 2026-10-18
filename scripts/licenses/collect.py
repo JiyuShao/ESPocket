@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Copy supplied legal documents without changing their bytes; never infer grants."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+DEST = ROOT / "LICENSES"
+LEGAL_NAME = re.compile(r"^(?:licen[cs]e|copying|notice|copyrights?)(?:$|[._-])", re.I)
+EXCLUDED_SUFFIXES = {".py", ".c", ".h", ".yaml", ".yml", ".cmake"}
+EXTRA_NAMES = {"ftl.txt", "gplv2.txt", "bdf-license.txt", "ofl.txt", "unlicense", "unlicence"}
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def legal_files(base: Path):
+    return sorted(p for p in base.rglob("*") if p.is_file()
+                  and not any(part in {".git", "__pycache__"} for part in p.relative_to(base).parts)
+                  and p.suffix.lower() not in EXCLUDED_SUFFIXES
+                  and (LEGAL_NAME.match(p.name) or p.name.lower() in EXTRA_NAMES))
+
+
+def text_name(path: Path) -> Path:
+    # Upstream Markdown licenses are documents, not repository Markdown pages.
+    return path.with_name(path.name + ".txt") if path.suffix.lower() in {".md", ".rst"} else path
+
+
+def lock_components():
+    """Read only the stable top-level component/version/hash subset of the lock."""
+    result = {}
+    current = None
+    for line in (ROOT / "firmware/dependencies.lock").read_text().splitlines():
+        match = re.fullmatch(r"  ([\w/.-]+):", line)
+        if match:
+            current = match[1]
+            result[current] = {}
+        elif current:
+            match = re.fullmatch(r"    (version|component_hash): (.+)", line)
+            if match:
+                result[current][match[1]] = match[2].strip("'\"")
+    return result
+
+
+def declared_license(path: Path):
+    if not path.is_file():
+        return None
+    match = re.search(r"^license:\s*([^\n]+)$", path.read_text(), re.M)
+    return match[1].strip().strip("'\"") if match else None
+
+
+def leading_comment(path: Path, count=1) -> bytes:
+    data = path.read_bytes()
+    end = -2
+    for _ in range(count):
+        start = end + 2
+        while start < len(data) and data[start:start + 1].isspace():
+            start += 1
+        end = data.find(b"*/", start)
+        if data[start:start + 2] != b"/*" or end < 0:
+            raise ValueError(f"No leading notice: {path}")
+    return data[:end + 2]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--idf-path", type=Path, default=os.environ.get("IDF_PATH"))
+    parser.add_argument("--check", action="store_true", help="Verify the saved inventory; do not regenerate")
+    args = parser.parse_args()
+    if args.check:
+        manifest = json.loads((DEST / "manifest.json").read_text())
+        for item in manifest["documents"]:
+            data = (DEST / item["file"]).read_bytes()
+            if len(data) != item["bytes"] or sha(data) != item["sha256"]:
+                raise SystemExit(f"License copy changed: {item['file']}")
+        for relative, expected in manifest["inputs"].items():
+            if sha((ROOT / relative).read_bytes()) != expected:
+                raise SystemExit(f"Dependency input changed; regenerate licenses: {relative}")
+        print(f"Verified {len(manifest['documents'])} license/notice copies")
+        return
+
+    idf = args.idf_path
+    if not idf or not (idf / "LICENSE").is_file():
+        parser.error("Activate ESP-IDF or provide --idf-path to the installed SDK")
+    managed = ROOT / "firmware/managed_components"
+    npm_base = ROOT / "firmware/runtime_apps/hello"
+    if not managed.is_dir() or not (npm_base / "node_modules").is_dir():
+        parser.error("Resolve firmware dependencies and run npm ci in firmware/runtime_apps/hello first")
+
+    documents = []
+    components = []
+    npm_packages = []
+    previous_files = set()
+    if (DEST / "manifest.json").is_file():
+        previous_files = {d["file"] for d in json.loads((DEST / "manifest.json").read_text())["documents"]}
+
+    def add(source: Path, dest: Path, *, source_name=None, kind="verbatim", content=None):
+        data = source.read_bytes() if content is None else content
+        if any(d["file"] == dest.as_posix() for d in documents):
+            raise ValueError(f"Duplicate license destination: {dest}")
+        target = DEST / dest
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        documents.append({"file": dest.as_posix(), "source": source_name or source.relative_to(ROOT).as_posix(),
+                          "kind": kind, "bytes": len(data), "sha256": sha(data)})
+
+    # Managed components include optional libraries, examples and their notices.
+    locked = lock_components()
+    for directory in sorted(p for p in managed.iterdir() if p.is_dir()):
+        name = directory.name.replace("__", "/", 1)
+        files = legal_files(directory)
+        for source in files:
+            add(source, Path("managed") / directory.name / text_name(source.relative_to(directory)))
+        component = {"name": name, **locked.get(name, {}),
+                     "declared_license": declared_license(directory / "idf_component.yml"),
+                     "documents": [d["file"] for d in documents if d["file"].startswith(f"managed/{directory.name}/")]}
+        hash_path = directory / ".component_hash"
+        if hash_path.is_file():
+            component["materialized_component_hash"] = hash_path.read_text().strip()
+        components.append(component)
+
+    # Retain notices already supplied with local adaptations and references.
+    retained = [
+        "firmware/components/espocket_settings/license.txt",
+        "firmware/components/espocket_imu/upstream/license.txt",
+        "firmware/components/espocket_system/resources/fonts/OFL.txt",
+        "firmware/native_apps/badge/upstream/LICENSE", "firmware/native_apps/badge/upstream/NOTICE",
+        "firmware/native_apps/bubble_wrap/LICENSE", "firmware/native_apps/brick_breaker/LICENSE",
+        "firmware/native_apps/pinball/LICENSE", "firmware/native_apps/water/LICENSE",
+        "firmware/native_apps/solar_system/LICENSE", "firmware/native_apps/solar_system/NOTICE",
+        "scripts/firmware/watchfaces/upstream/LICENSE",
+    ]
+    for relative in retained:
+        add(ROOT / relative, Path("local") / relative)
+
+    # SDK notice files: do not imply all SDK components are linked into firmware.
+    add(idf / "LICENSE", Path("esp-idf/LICENSE"), source_name="$IDF_PATH/LICENSE")
+    for source in legal_files(idf / "components"):
+        relative = source.relative_to(idf)
+        add(source, Path("esp-idf") / text_name(relative), source_name="$IDF_PATH/" + relative.as_posix())
+
+    # Build-time npm dependencies are separate from the firmware components.
+    npm_lock = json.loads((npm_base / "package-lock.json").read_text())
+    for relative, locked_package in sorted(npm_lock["packages"].items()):
+        if not relative:
+            continue
+        directory = npm_base / relative
+        package_json = directory / "package.json"
+        if not package_json.is_file():
+            npm_packages.append({"lock_path": relative, "version": locked_package.get("version"),
+                                 "declared_license": locked_package.get("license"), "status": "not installed", "documents": []})
+            continue
+        package = json.loads(package_json.read_text())
+        if package.get("version") != locked_package.get("version"):
+            raise ValueError(f"Installed npm package version differs from lock: {relative}")
+        paths = []
+        for source in legal_files(directory):
+            # A nested package has its own lock entry and notices.
+            rel = source.relative_to(directory)
+            if "node_modules" in rel.parts:
+                continue
+            dest = Path("npm") / package["name"] / package["version"] / text_name(rel)
+            add(source, dest)
+            paths.append(dest.as_posix())
+        npm_packages.append({"name": package["name"], "version": package["version"], "lock_path": relative,
+                             "declared_license": package.get("license", locked_package.get("license")),
+                             "repository": package.get("repository"), "author": package.get("author"),
+                             "integrity": locked_package.get("integrity"), "documents": paths,
+                             "status": "supplied documents copied" if paths else "license declared; no supplied license document"})
+
+    # Some build-tool packages declare Apache-2.0 without shipping its text.
+    # Supply the standard text separately; never invent a package copyright.
+    add(managed / "espressif__brookesia_system_core/license.txt", Path("standard/Apache-2.0.txt"))
+    for item in npm_packages:
+        if item.get("declared_license") == "Apache-2.0":
+            item["declared_license_text"] = "standard/Apache-2.0.txt"
+
+    # Keep key font notices easy to find without searching the full LVGL tree.
+    font_base = managed / "lvgl__lvgl/scripts/built_in_font/font_license"
+    for folder, name in [("Montserrat", "OFL.txt"), ("SourceHanSansSC", "LICENSE.txt"),
+                         ("FontAwesome5", "LICENSE.txt")]:
+        add(font_base / folder / name, Path("fonts") / folder / name)
+
+    # Preserve the exact conflicting Nofrendo header and the QuickJS port notice.
+    for component, relative, filename in [
+        ("espressif__brookesia_emulation_nes", "src/nofrendo/nes/nes.c", "Nofrendo-source-header.txt"),
+        ("espressif__quickjs-ng", "port/stub.c", "QuickJS-port-source-header.txt"),
+        ("espressif__freetype", "freetype/include/freetype/freetype.h", "FreeType-source-header.txt"),
+    ]:
+        source = managed / component / relative
+        add(source, Path("headers") / filename, kind="verbatim leading comment", content=leading_comment(source))
+
+    # FreeType explicitly points to embedded contributions with separate terms.
+    freetype = managed / "espressif__freetype/freetype"
+    for relative in ["src/bdf/README", "src/pcf/README"]:
+        source = freetype / relative
+        add(source, Path("managed/espressif__freetype/freetype") / (relative + ".txt"))
+    for relative, count in [
+        ("src/gzip/zlib.h", 1), ("src/autofit/ft-hb-ft.c", 1),
+        ("src/autofit/ft-hb-decls.h", 1), ("src/autofit/ft-hb-types.h", 1),
+        ("src/autofit/hb-script-list.h", 1), ("src/base/fthash.c", 2),
+        ("include/freetype/internal/fthash.h", 2),
+    ]:
+        source = freetype / relative
+        add(source, Path("headers/FreeType") / (relative + ".txt"),
+            kind="verbatim leading comments", content=leading_comment(source, count))
+
+    # Canonical texts were fetched once from their publishers; regeneration is offline.
+    canonical = json.loads((DEST / "standard/sources.json").read_text())
+    for item in canonical:
+        source = DEST / "standard" / item["file"]
+        if sha(source.read_bytes()) != item["sha256"]:
+            raise ValueError(f"Canonical license text changed: {source}")
+        add(source, Path("standard") / item["file"], source_name=item["url"])
+
+    try:
+        idf_revision = subprocess.check_output(["git", "-C", str(idf), "describe", "--always", "--dirty"], text=True).strip()
+    except subprocess.CalledProcessError:
+        idf_revision = "unknown"
+    for component in components:
+        prefix = "managed/" + component["name"].replace("/", "__", 1) + "/"
+        component["documents"] = [d["file"] for d in documents if d["file"].startswith(prefix)]
+    manifest = {"schema": 1, "scope": "supplied legal documents, including optional and build-only dependencies; not a binary clearance report",
+                "inputs": {p: sha((ROOT / p).read_bytes()) for p in
+                           ["firmware/dependencies.lock", "firmware/store-app-dependencies.json", "firmware/runtime_apps/hello/package-lock.json"]},
+                "idf_revision": idf_revision, "components": components, "npm_packages": npm_packages,
+                "locked_components_not_materialized": sorted(k for k in locked if k not in {"brookesia_hal_custom", "idf"} and not (managed / k.replace("/", "__", 1)).is_dir()),
+                "documents": sorted(documents, key=lambda d: d["file"])}
+    (DEST / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    for retired in sorted(previous_files - {d["file"] for d in documents}):
+        # Remove only previously inventoried generated copies, not hand-written guides.
+        target = DEST / retired
+        if target.is_file():
+            target.unlink()
+
+    index = ["# Collected license and notice texts", "", "[License guide](README.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md) · [Source and SHA-256 inventory](manifest.json)", "",
+             "These are copies of supplied documents, including optional components and build tools. A copied license does not establish that its component is linked, or that unrelated artwork is licensed.", "",
+             "## Firmware components", "", "| Materialized component | Locked version | Declared license | Supplied documents |", "| --- | --- | --- | --- |"]
+    for item in components:
+        docs = ", ".join(f"[{Path(p).name}]({p})" for p in item["documents"])
+        index.append(f"| `{item['name']}` | {item.get('version', 'not in current lock')} | {item.get('declared_license') or 'see supplied texts / headers'} | {docs or 'see nested source headers'} |")
+    index += ["", "## Build-time npm packages", "", "A declaration without a supplied document is recorded as such; it is not rewritten into a new grant.", "",
+              "| Package | Version | Declared license | Supplied documents / status |", "| --- | --- | --- | --- |"]
+    for item in npm_packages:
+        docs = ", ".join(f"[{Path(p).name}]({p})" for p in item["documents"])
+        if not docs and item.get("declared_license_text"):
+            docs = f"{item['status']}; [standard license text]({item['declared_license_text']})"
+        index.append(f"| `{item.get('name', item['lock_path'])}` | {item['version']} | {item.get('declared_license') or 'not declared'} | {docs or item['status']} |")
+    for title, prefix in [("SDK texts", "esp-idf/"), ("Local adaptations and references", "local/"),
+                          ("Font texts", "fonts/"), ("Source-header notices", "headers/"), ("Canonical license texts", "standard/")]:
+        index += ["", "## " + title, ""]
+        index.extend(f"- [{item['file']}]({item['file']})" for item in manifest["documents"] if item["file"].startswith(prefix))
+    (DEST / "INDEX.md").write_text("\n".join(index) + "\n")
+    print(f"Collected {len(documents)} documents, {len(components)} materialized components, {len(npm_packages)} locked npm packages")
+
+
+if __name__ == "__main__":
+    main()

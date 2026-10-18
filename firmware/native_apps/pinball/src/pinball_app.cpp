@@ -10,7 +10,10 @@ PinballApp::PinballApp(std::shared_ptr<imu::Source> source) : imu_(std::move(sou
 PinballApp::~PinballApp() = default;
 PageDeclaration PinballApp::get_page_declaration() const { return {.app_id = "espocket.app.pinball", .root_page_id = "root", .page_ids = {"root"}}; }
 bool PinballApp::present_page(std::string_view from, std::string_view to) const { return from.empty() && to == "root"; }
-core::AppManifest PinballApp::get_manifest() const { core::AppManifest m; m.id = "espocket.app.pinball"; m.name = "弹球"; m.localized_names = {{"zh_CN", "弹球"}, {"en", "Pinball"}}; m.version = "0.1.0"; m.kind = core::AppKind::Native; m.visible = true; m.supported_systems = {"espocket"}; return m; }
+core::AppManifest PinballApp::get_manifest() const { core::AppManifest m; m.id = "espocket.app.pinball";
+    m.icon_id = "launcher_icon";
+    m.icon_path = "images/index.json";
+    m.resource_dir = m.id + "/res"; m.name = "弹球"; m.localized_names = {{"zh_CN", "弹球"}, {"en", "Pinball"}}; m.version = "0.1.0"; m.kind = core::AppKind::Native; m.visible = true; m.supported_systems = {"espocket"}; return m; }
 core::AppGuiDescriptor PinballApp::get_gui_descriptor() const { return {.root_kind = core::GuiRootKind::JsonString, .root = std::string(pinball_gui_json_start), .resources = {}, .screen_flows = {{.screen_flow = "main", .layer = core::GuiAppLayer::AppDefault}}}; }
 std::expected<void, std::string> PinballApp::on_start(core::AppContext &context)
 {
@@ -32,7 +35,10 @@ std::expected<void, std::string> PinballApp::on_timer(core::AppContext &context,
     auto frame = context.gui().read_native_pointer_frame(mount_); if (!frame) { model_.cancel_input(); return std::unexpected(frame.error()); }
     const auto now = esp_timer_get_time(); const auto elapsed = static_cast<uint32_t>(std::max<int64_t>(0, (now - last_tick_us_) / 1000)); last_tick_us_ = now;
     std::vector<pinball::Point> points; for (const auto &point : frame->points) points.push_back({point.x, point.y, point.track_id});
-    if (auto sample = imu_.read(now)) model_.set_tilt(sample->accel_x_mg / 1000.0f, sample->accel_y_mg / 1000.0f);
+    if (auto sample = imu_.read(now)) {
+        const auto acceleration = imu::board_screen_acceleration(*sample);
+        model_.set_tilt(acceleration.right_mg / 1000.0f, acceleration.down_mg / 1000.0f);
+    }
     else if (!imu_.available()) model_.clear_tilt();
     const auto tones = model_.advance(elapsed, frame->valid, frame->cancelled, frame->sequence, points);
     if (frame->valid && !frame->cancelled && !points.empty() && state->activity_epoch && (!has_frame_ || frame->sequence != last_sequence_)) context.system_service().report_user_activity(instance_, *state->activity_epoch);

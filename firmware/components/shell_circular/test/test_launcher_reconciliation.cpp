@@ -30,6 +30,7 @@ struct FakeGui {
     std::string fail;
     std::map<std::string, std::string> bindings;
     int preparations = 0;
+    size_t last_batch_size = 0;
     bool fixed_available = true;
     mutable int language_reads = 0;
     std::string get_language() const { ++language_reads; return "en"; }
@@ -51,6 +52,7 @@ struct FakeGui {
         return {};
     }
     std::expected<void, std::string> set_binding_values(const std::vector<esp_brookesia::gui::BindingValueUpdate> &updates) {
+        last_batch_size = updates.size();
         for (const auto &update : updates) {
             if ((fail == "bindings" && update.key == "src") || (fail == "swap" && update.value == "false"))
                 return std::unexpected("binding failure");

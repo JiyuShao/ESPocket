@@ -18,17 +18,27 @@ class WaterAppTest(unittest.TestCase):
 #include "espocket/water_input.hpp"
 int64_t now=1000000;int64_t esp_timer_get_time(){return now;}
 namespace espocket {
+struct TiltSensor : imu::Source {
+ imu::Sample sample;
+ std::expected<void,imu::Error>start()override{return {};}
+ std::expected<void,imu::Error>stop()override{return {};}
+ std::expected<void,imu::Error>pause()override{return {};}
+ std::expected<void,imu::Error>resume()override{return {};}
+ std::expected<imu::Sample,imu::Error>read()override{return sample;}
+};
+std::shared_ptr<imu::Source> sensor_source=imu::create_board_source();
+
 namespace water {
 struct Worker {
  enum class Status {Starting,Ready,Failed};Status current=Status::Ready;
  bool fail_start=false,fail_stop=false,fail_pause=false,fail_resume=false;
  int starts=0,stops=0,pauses=0,resumes=0,submits=0,cancels=0;
- std::shared_ptr<const Frame>image;
+ std::shared_ptr<const Frame>image;Gravity last_gravity;
  std::expected<void,std::string>start(){++starts;return fail_start?std::expected<void,std::string>{std::unexpected("start")}:std::expected<void,std::string>{};}
  std::expected<void,std::string>stop(){++stops;return fail_stop?std::expected<void,std::string>{std::unexpected("stop")}:std::expected<void,std::string>{};}
  std::expected<void,std::string>pause(){++pauses;return fail_pause?std::expected<void,std::string>{std::unexpected("pause")}:std::expected<void,std::string>{};}
  std::expected<void,std::string>resume(){++resumes;return fail_resume?std::expected<void,std::string>{std::unexpected("resume")}:std::expected<void,std::string>{};}
- void submit(uint64_t,Impulse,Gravity){++submits;}void cancel_input(){++cancels;}
+ void submit(uint64_t,Impulse,Gravity value){++submits;last_gravity=value;}void cancel_input(){++cancels;}
  auto take_frame(){auto out=image;image.reset();return out;}auto status(){return current;}
 };
 }
@@ -49,7 +59,7 @@ struct Timer {bool fail=false;int next=1,stops=0;std::expected<int,std::string>s
 struct AppContext {System s;Gui g;Timer t;auto&system_service(){return s;}auto&gui(){return g;}auto&timer(){return t;}};
 }
 struct WaterApp {
- imu::SamplingSession imu_;water::Gravity gravity_;
+ imu::SamplingSession imu_{sensor_source};water::Gravity gravity_;
  water::Input input_;std::unique_ptr<water::Worker>worker_=std::make_unique<water::Worker>();std::shared_ptr<WaterContent>content_;
  int mount_=0,timer_=0;uint64_t instance_=0;bool running_=false,has_frame_=false,failed_=false;uint32_t last_sequence_=0;
  std::expected<void,std::string>on_start(core::AppContext&);std::expected<void,std::string>on_pause(core::AppContext&);std::expected<void,std::string>on_resume(core::AppContext&);std::expected<void,std::string>on_stop(core::AppContext&);std::expected<void,std::string>on_timer(core::AppContext&,int,std::string_view);
@@ -79,6 +89,16 @@ int main(){using namespace espocket;WaterApp app;core::AppContext c;
  const int submitted=app.worker_->submits;assert(app.on_timer(c,old,"old timer")&&app.worker_->submits==submitted);
  c.s.state->instance=3;assert(app.on_timer(c,app.timer_,"new instance")&&app.worker_->submits==submitted);
  assert(app.on_stop(c));assert(app.on_stop(c));
+ {auto sensor=std::make_shared<TiltSensor>();sensor_source=sensor;WaterApp tilted;core::AppContext context;
+  assert(tilted.on_start(context));
+  for(float degrees:{-90.f,-45.f,0.f,30.f,90.f,180.f}){
+   float a=degrees*0.01745329252f;now+=20000;
+   sensor->sample={.accel_x_mg=1000*std::cos(a),.accel_y_mg=1000*std::sin(a),.timestamp_us=uint64_t(now),.generation=1,.accel_valid=true};
+   assert(tilted.on_timer(context,tilted.timer_,"tilt"));auto g=tilted.worker_->last_gravity;
+   assert(std::fabs(std::remainder(std::atan2(g.x_g,g.y_g)*57.29577951f-degrees,360.f))<.01f);
+  }
+  assert(tilted.on_stop(context));}
+
 }
 ''')
 

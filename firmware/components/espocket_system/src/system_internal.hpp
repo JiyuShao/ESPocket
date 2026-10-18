@@ -5,6 +5,7 @@
 #include "espocket/solar_system_app.hpp"
 #include "espocket/gravity_maze_app.hpp"
 #include "espocket/ble_remote_app.hpp"
+#include "espocket/nes_mario_app.hpp"
 #pragma once
 
 #include "espocket/system.hpp"

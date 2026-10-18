@@ -32,6 +32,8 @@ Core 的 embedded-theme GUI task seam 与 Settings 0.8.3 的当前圆屏内容�
 
 ## 组织约定
 
+HAL 0.8.4 的 [PSRAM 显示暂存补丁](espressif__brookesia_hal_adaptor/0.8.4/010-stage-external-display-dma.patch)修复 Generic panel 直接从外部内存执行 DMA 时的 TX underflow。真实 Panel Owner 延迟分配一个内部 DMA 缓冲，当前 466px RGB565 配置为 8 KiB，按完整行传输；内部 LVGL 缓冲直接走原路径。只有末条带交付整帧完成，先前 GUI 完成保持有效；整帧共用 deadline，超时后保留尚由 DMA 使用的暂存，迟到完成不冒充整帧成功。完成整帧、提交失败或无在途 DMA 的 deadline 退出会立即释放缓冲；真实 DMA 超时仍保留缓冲直到后续安全回收或 panel 销毁、底层 IO 结束。真实提交／同步／ISR 方法的 host 回归覆盖像素、分配失败、旧完成、超时保留、失败后重试及安全回收；真机结论由 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)持有。
+
 ```text
 patches/
 └── <registry-component>/
@@ -90,4 +92,33 @@ Core `026-revoke-input-requests-on-system-stop.patch` 在正常 stop 的 App Own
 
 ## Native App 自绘与多点输入
 
+LVGL 9.5.0 的[索引图压缩逐行解码补丁](lvgl__lvgl/9.5.0/001-partial-compressed-indexed-images.patch)允许 `RAM_LOAD=0` 的原生 RLE 索引图保留调色板／索引图，按需转换一行 ARGB；不全局展开全部索引图。[变换完整图补丁](lvgl__lvgl/9.5.0/002-complete-indexed-map-for-transforms.patch)让缩放／旋转绘制按需请求完整 ARGB，避免单行源图在变换中读取错误坐标；未变换图片继续逐行绘制。输出长度、短 header、失败清理、实际软件渲染像素与真实 decoder 回归由 [031/12](../../.scratch/031-chronos-dials-research/issues/12-unified-companion-acceptance.md)持有。上游提供等价能力并通过同组回归后移除；完整候选与设备门槛单独记录。
+
+精灵像素表盘通过 GUI Interface 的[图像采样字段](espressif__brookesia_gui_interface/0.8.2/006-declare-image-antialias.patch)和 GUI LVGL 的[采样保持补丁](espressif__brookesia_gui_lvgl/0.8.5/010-preserve-image-sampling.patch)，显式选择最近邻放大。`imageProps.antialias` 默认 true，保持既有文档行为；source、尺寸和相对布局更新不再强制覆盖该选项。字段类型、默认兼容和真实 Backend 调用点回归由 [031/11](../../.scratch/031-chronos-dials-research/issues/11-pokemon-companion-implementation.md)持有。上游提供等价逐图采样配置并通过同组回归后移除；真机显示门槛不由 host 结果替代。
+
 GUI Interface、GUI LVGL 和 Core 的 App 所属自绘补丁沿既有节点生命周期管理挂载，Core 选择调用 App 的 document，LVGL 负责 thread guard、失败清理和销毁前撤销。输入复用 MultiTouchPointerManager 的缓存，产品 Shell 提供覆盖、息屏和系统手势的取消代次；不新增输入采样器或 GUI Manager。Core 的新公共类型要求所有构建组合共同选择 GUI Interface 补丁；scheduler-candidate manifest 与 canonical manifest 保持一致。API 与限制见 [开发契约](../../docs/development/native-content-api.md)，源码/构建证据由 [028/10](../../.scratch/028-badge-native-app-migration/issues/10-native-content-and-pointer-seam.md)持有；上游提供等价公开能力并通过同组回归后移除补丁。
+
+
+2026-10-18 的产品 Settings 统一验收在两次 reset 中发现触摸 I2C probe 发生于 chip factory 复位之前。Board Manager 0.5.15 第二个补丁按声明的 reset pin／极性先复位再探测，并清理新增失败资源；未声明 reset pin 的设备保留原流程。生产初始化器原始失败／补丁成功测试为 `firmware/test/host/test_touch_probe_reset.py`，构建与设备门槛由 [035/02](../../.scratch/035-035-product-settings-app/issues/02-unified-build-device-acceptance.md) 持有，不能仅凭 host 通过认定硬件原因已验证。
+
+
+NES 0.8.2 的[输出字节序补丁](espressif__brookesia_emulation_nes/0.8.2/001-respect-visual-output-byte-order.patch)消费真实 Display 输出的 `byte_order`，只在载入时编码 256 项 RGB565 调色板；Native、Swap16 与明确大小端输出均由实际转换函数回归覆盖，屏幕和 buffer 输出不按产品名称特判。HAL 的[条带批量补丁](espressif__brookesia_hal_adaptor/0.8.4/011-batch-external-display-dma.patch)将延迟内部 DMA 暂存增加到 8 KiB，347×304 画面从 152 次减为 28 次提交，并让内部 GUI 缓冲跳过板级总线查询。保留原完成、deadline 和迟到 DMA 生命周期语义；上游提供同等安全输出、正确字节序及相同回归通过后移除，真机性能结果由 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)持有。
+
+
+NES 的[外部栈关闭补丁](espressif__brookesia_emulation_nes/0.8.2/002-honor-disabled-external-worker-stack.patch)修复 ESP Kconfig n 不生成宏时被错误解释为默认 1：ESP 上未定义即为 0，非 ESP 的原默认值与显式覆盖保留。真实生产头文件的 host 编译回归分别覆盖 n、y、portable default 和 explicit override。产品配置使用已有的 NES 专用 scheduler、两个 8 KiB 外部栈和 priority 7；内部栈未获得足够收益且挤占音频 DMA 内存，因此不作为产品默认。较低优先级实测让模拟速度退化，因此保留已测的 7；构建入口纠正旧配置并验证 numeric core 0。运行性能与资源门槛仍由 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)持有；上游正确消费 Kconfig n 并通过同组回归后移除此补丁。
+
+NES 的[可选 CPU IRAM 补丁](espressif__brookesia_emulation_nes/0.8.2/003-allow-cpu-interpreter-in-iram.patch)让 ESP 构建可将既有 CPU interpreter 热点放入内部指令 RAM。组件默认关闭，产品构建显式选择；不改变 CPU 指令语义、PC 默认值或画面分辨率。真实 CPU 源码回归验证开／关时的 section 和小程序执行，内部内存与性能验收见 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)。
+
+NES 的[超时 cadence 补丁](espressif__brookesia_emulation_nes/0.8.2/004-avoid-extra-idle-after-frame-overrun.patch)保留正常期限，严重超时仅将期限钳制到当前时刻，移除额外完整帧周期的 idle。原生产调度控制流在可控时钟下复现失败，修复后覆盖提前、正常、轻微迟到和长耗时。另以[Panel 完成计数](espressif__brookesia_emulation_nes/0.8.2/005-count-panel-frame-completions.patch)区分真实显示完成与 producer enqueue，性能结论必须分别报告模拟、绘制与完成率。
+
+HAL 的[完成即回收补丁](espressif__brookesia_hal_adaptor/0.8.4/012-release-completed-display-staging.patch)避免游戏退出后继续占用 8 KiB 内部 DMA 内存。回收只在没有在途传输时进行；提交失败不会留下虚假的在途序号阻止后续帧，首次分配日志不随每帧重复。真实 HAL 回归覆盖完成回收、deadline 回收、超时保留和失败重试；蓝牙与音频的设备内存验收见 028/12。
+
+Display 0.8.2 的[独立执行补丁](espressif__brookesia_service_display/0.8.2/003-opt-in-dedicated-display-workers.patch)提供可选的两个专用 scheduler worker，默认仍使用共享 scheduler。两个 worker 让持续 render loop 与触摸任务可分别推进；产品选择 PSRAM 栈、priority=8、两个 worker 均固定 core=0，NES 的两个 worker 在当前对比候选均选择 core=1；此前同绑 core1 的 v28 曾触发 Idle 看门狗并被拒绝，当前候选包含 pthread 默认初始化修正，仍须重新通过稳定性与性能验收，不能由配置推定安全。真实构造函数回归覆盖默认共享、显式独立、ESP 布尔选项未定义时的内部栈选择。产品 GUI 实际条带另在 System 装配处设为 8 行，给 BLE 运行后的 codec DMA 重建留出内部内存；构建配置的 GUI 默认高度不覆盖这个显式值。设备门槛见 028/12。
+
+NES [006 内存访问补丁](espressif__brookesia_emulation_nes/0.8.2/006-place-memory-accessors-in-iram.patch)让既有 CPU IRAM 选项同时覆盖高频读写函数，保留设备 handler、镜像和跨页访问语义；真实函数主机回归同时检查 section 与行为。一次性 frame worker 日志核对实际线程、核心、优先级与栈位置，配置选择不能代替执行证据。
+
+Lib Utils [004 线程默认配置补丁](espressif__brookesia_lib_utils/0.8.2/004-initialise-pthread-defaults.patch)从 ESP pthread 默认值初始化全部字段，避免未初始化 `inherit_cfg` 改变后代线程配置。真实 `ThreadConfig::apply` 在确定性未初始化内存填充下复现并验证，移除门槛记录在 manifest。HAL 012 另外保证提交失败后不抑制下一次 GUI 完成；超时后真实在途传输仍保持抑制与缓冲生命周期。
+
+产品保留 Lib Utils 002 的有界 `run_one_for` 等待；System Core 空闲等待 10 ms，Display 5 ms，NES 保留 1 ms。无工作时降低唤醒频率，忙时仍每次仅调度一个 callback 并让出。无限等待候选未通过设备状态／网络验收，已撤回；设备性能必须绑定对应候选测量。
+
+HAL [013 功放恢复补丁](espressif__brookesia_hal_adaptor/0.8.4/013-restore-pa-state-after-codec-open.patch)修复 codec enable 外部改变 PA GPIO 后缓存仍显示关闭的问题。每次 codec open 强制恢复目标状态，恢复失败关闭 codec；真实 open／close 方法回归覆盖静音重开、正常播放、失败重试与无 PA 控制设备。

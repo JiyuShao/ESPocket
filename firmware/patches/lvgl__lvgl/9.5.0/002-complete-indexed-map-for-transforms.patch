@@ -1,0 +1,73 @@
+--- a/src/draw/lv_image_decoder_private.h
++++ b/src/draw/lv_image_decoder_private.h
+@@ -38,6 +38,7 @@
+     bool premultiply;       /**< Whether image should be premultiplied or not after decoding */
+     bool no_cache;          /**< When set, decoded image won't be put to cache, and decoder open will also ignore cache. */
+     bool use_indexed;       /**< Decoded indexed image as is. Convert to ARGB8888 if false. */
++    bool require_full;     /**< Transforming draw units require the full decoded map, not individual rows. */
+     bool flush_cache;       /**< Whether to flush the data cache after decoding */
+ };
+ 
+--- a/src/draw/lv_draw_image.c
++++ b/src/draw/lv_draw_image.c
+@@ -242,8 +242,14 @@
+         return;
+     }
+ 
++    /* A transformed row has a different origin and extent from the full image.
++     * Partial row decoding cannot satisfy the transform's source sampling. */
++    lv_image_decoder_args_t args = {0};
++    if(decoder_args) args = *decoder_args;
++    if(draw_dsc->rotation || draw_dsc->scale_x != LV_SCALE_NONE || draw_dsc->scale_y != LV_SCALE_NONE)
++        args.require_full = true;
+     lv_image_decoder_dsc_t decoder_dsc;
+-    lv_result_t res = lv_image_decoder_open(&decoder_dsc, draw_dsc->src, decoder_args);
++    lv_result_t res = lv_image_decoder_open(&decoder_dsc, draw_dsc->src, &args);
+     if(res != LV_RESULT_OK) {
+         LV_LOG_ERROR("Failed to open image");
+         return;
+--- a/src/libs/bin_decoder/lv_bin_decoder.c
++++ b/src/libs/bin_decoder/lv_bin_decoder.c
+@@ -622,7 +622,7 @@
+ 
+         decoder_data->palette = (void *)palette; /*Need to free when decoder closes*/
+ 
+-#if LV_BIN_DECODER_RAM_LOAD
++    if(LV_BIN_DECODER_RAM_LOAD || dsc->args.require_full) {
+         draw_buf_indexed = lv_draw_buf_create_ex(image_cache_draw_buf_handlers, dsc->header.w, dsc->header.h, cf,
+                                                  dsc->header.stride);
+         if(draw_buf_indexed == NULL) {
+@@ -646,7 +646,7 @@
+             LV_LOG_WARN("Read indexed image failed: %d, with len: %" LV_PRIu32 ", expected: %" LV_PRIu32, res, rn, data_len);
+             goto exit_with_buf;
+         }
+-#endif
++    }
+     }
+     else if(dsc->src_type == LV_IMAGE_SRC_VARIABLE) {
+         lv_image_dsc_t * image = (lv_image_dsc_t *)dsc->src;
+@@ -660,7 +660,7 @@
+     dsc->palette = palette;
+     dsc->palette_size = LV_COLOR_INDEXED_PALETTE_SIZE(cf);
+ 
+-#if LV_BIN_DECODER_RAM_LOAD
++    if(LV_BIN_DECODER_RAM_LOAD || dsc->args.require_full) {
+     /*Convert to ARGB8888, since sw renderer cannot render it directly even it's in RAM*/
+     lv_draw_buf_t * decoded = lv_draw_buf_create_ex(image_cache_draw_buf_handlers, dsc->header.w, dsc->header.h,
+                                                     LV_COLOR_FORMAT_ARGB8888,
+@@ -697,13 +697,9 @@
+ 
+     if(draw_buf_indexed) lv_draw_buf_destroy(draw_buf_indexed);
+     return LV_RESULT_INVALID;
+-#else
+-    LV_UNUSED(stride);
+-    LV_UNUSED(indexed_data);
+-    LV_UNUSED(draw_buf_indexed);
+-    /*It needs to be read by get_area_cb later*/
++    }
++    /* Untransformed draws keep their compact indexed map and one ARGB row. */
+     return LV_RESULT_OK;
+-#endif
+ }
+ 
+ static lv_result_t load_indexed(lv_image_decoder_t * decoder, lv_image_decoder_dsc_t * dsc)

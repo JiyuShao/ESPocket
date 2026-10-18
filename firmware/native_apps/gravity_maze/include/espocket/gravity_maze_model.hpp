@@ -38,7 +38,8 @@ private:
     void new_hole();
     State state_{};
     uint32_t seed_ = 0xA341316Cu;
-    uint32_t last_sequence_ = 0;
+    uint32_t last_sequence_ = 0, accumulated_ms_ = 0;
+    float control_x_ = 0, control_y_ = 0, imu_x_ = 0, imu_y_ = 0;
     bool have_sequence_ = false;
     bool wait_release_ = true;
     bool have_reference_ = false;

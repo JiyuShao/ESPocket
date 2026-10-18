@@ -30,6 +30,16 @@ class PinballAppTest(unittest.TestCase):
 #include "espocket/pinball_model.hpp"
 int64_t now=1000000;int64_t esp_timer_get_time(){return now;}
 namespace espocket {
+struct TiltSensor : imu::Source {
+ imu::Sample sample;
+ std::expected<void,imu::Error>start()override{return {};}
+ std::expected<void,imu::Error>stop()override{return {};}
+ std::expected<void,imu::Error>pause()override{return {};}
+ std::expected<void,imu::Error>resume()override{return {};}
+ std::expected<imu::Sample,imu::Error>read()override{return sample;}
+};
+std::shared_ptr<imu::Source> sensor_source=imu::create_board_source();
+
 struct PinballContent { int paints=0; void paint(const pinball::Model&){++paints;} };
 struct ShortEffect { int closes=0,plays=0; explicit ShortEffect(std::string){} void close(){++closes;} void poll(){} void play(unsigned,unsigned){++plays;} };
 namespace core {
@@ -47,7 +57,7 @@ struct Timer { bool fail=false; int next=1,stops=0; std::expected<int,std::strin
 struct AppContext { System s;Gui g;Timer t;auto&system_service(){return s;}auto&gui(){return g;}auto&timer(){return t;} };
 }
 struct PinballApp {
- imu::SamplingSession imu_;
+ imu::SamplingSession imu_{sensor_source};
  pinball::Model model_; std::shared_ptr<PinballContent>content_; std::unique_ptr<ShortEffect>sound_=std::make_unique<ShortEffect>("test");
  int mount_=0,timer_=0;uint64_t instance_=0;int64_t last_tick_us_=0;bool running_=false,has_frame_=false;uint32_t last_sequence_=0;
  std::expected<void,std::string>on_start(core::AppContext&);std::expected<void,std::string>on_pause(core::AppContext&);std::expected<void,std::string>on_resume(core::AppContext&);std::expected<void,std::string>on_stop(core::AppContext&);std::expected<void,std::string>on_timer(core::AppContext&,int,std::string_view);
@@ -64,6 +74,28 @@ int main(){using namespace espocket;core::AppContext c;PinballApp app;
  c.s.state->paused=false;assert(app.on_resume(c));now+=20000;c.g.frame.cancelled=true;c.g.frame.points.clear();assert(app.on_timer(c,old,"resume"));assert(app.model_.state().balls==start_balls);
  assert(app.on_stop(c)&&!app.content_&&c.t.stops==1);assert(app.on_timer(c,old,"stale"));assert(app.on_stop(c));
  c.s.state=core::State{.instance=2};assert(app.on_start(c));assert(app.model_.state().phase==pinball::Phase::Ready&&app.model_.state().balls==3);assert(app.on_timer(c,old,"old id"));assert(app.on_stop(c));
+ {auto sensor=std::make_shared<TiltSensor>();sensor_source=sensor;PinballApp tilted;core::AppContext context;
+  assert(tilted.on_start(context));
+  auto tick=[&](std::vector<pinball::Point> points){now+=20000;++context.g.frame.sequence;context.g.frame.points=std::move(points);
+   sensor->sample.timestamp_us=now;sensor->sample.generation=1;sensor->sample.accel_valid=true;
+   assert(tilted.on_timer(context,tilted.timer_,"tilt"));};
+  tick({});tick({{233,233,1}});
+  const float before=tilted.model_.state().vx;
+  sensor->sample.accel_y_mg=500;tick({});
+  assert(tilted.model_.state().vx>before*.996f+.01f);
+  assert(tilted.on_stop(context));}
+ auto vertical=[](float ax){
+  auto sensor=std::make_shared<TiltSensor>();sensor_source=sensor;
+  PinballApp app;core::AppContext context;assert(app.on_start(context));
+  auto tick=[&](std::vector<pinball::Point> points){now+=20000;++context.g.frame.sequence;context.g.frame.points=std::move(points);
+   sensor->sample.timestamp_us=now;sensor->sample.generation=1;sensor->sample.accel_valid=true;
+   assert(app.on_timer(context,app.timer_,"vertical tilt"));};
+  tick({});tick({{233,233,1}});sensor->sample.accel_x_mg=ax;tick({});
+  const auto vy=app.model_.state().vy;assert(app.on_stop(context));return vy;
+ };
+ const auto neutral=vertical(0);
+ assert(vertical(500)>neutral && vertical(-500)<neutral);
+
 }
 ''')
 

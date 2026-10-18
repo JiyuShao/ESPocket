@@ -40,7 +40,7 @@ namespace esp_brookesia::gui {using NativeContentToken=int;}
 namespace esp_brookesia::system::core {
 using TimerId=int;
 enum class AppKind{Native};enum class GuiRootKind{JsonString};enum class GuiAppLayer{AppDefault};
-struct AppManifest{std::string id,name,version;std::vector<std::pair<std::string,std::string>>localized_names;AppKind kind;bool visible;std::vector<std::string>supported_systems;};
+struct AppManifest{std::string id,name,version,icon_id,icon_path,resource_dir;std::vector<std::pair<std::string,std::string>>localized_names;AppKind kind;bool visible;std::vector<std::string>supported_systems;};
 struct AppGuiDescriptor{GuiRootKind root_kind;std::string root;std::vector<int>resources;struct Flow{std::string screen_flow;GuiAppLayer layer;};std::vector<Flow>screen_flows;};
 struct State{uint64_t instance=1;bool paused=false;std::optional<uint64_t>activity_epoch=5;bool suspended()const{return paused;}};
 struct System{std::optional<State>state=State{};int activity=0;auto execution_state(){return state;}void report_user_activity(uint64_t,uint64_t){++activity;}};

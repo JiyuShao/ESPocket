@@ -2,6 +2,7 @@
 import copy
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -158,7 +159,20 @@ def exercise(binary, source, budget=0, colors=None):
     if result.returncode not in (0, 1, 2) or not lines:
         raise AssertionError(result.stdout + result.stderr)
     metrics = json.loads(lines[0])
-    return result.returncode, metrics, lines[1] if len(lines) > 1 else None
+    spec = json.loads(lines[1]) if len(lines) > 1 else None
+    def normalize_defaults(value):
+        # The added optional sampling setting defaults to existing behavior.
+        # Ignore that default in comparisons with the locked upstream parser.
+        if isinstance(value, dict):
+            if value.get('antialias') is True:
+                del value['antialias']
+            for child in value.values():
+                normalize_defaults(child)
+        elif isinstance(value, list):
+            for child in value:
+                normalize_defaults(child)
+    normalize_defaults(spec)
+    return result.returncode, metrics, json.dumps(spec, sort_keys=True) if spec is not None else None
 
 
 class GuiParserAllocationTest(unittest.TestCase):
@@ -178,6 +192,52 @@ class GuiParserAllocationTest(unittest.TestCase):
             with self.subTest(app=source.parents[1].name):
                 status, _, spec = exercise(self.patched, source)
                 self.assertEqual(status, 0, spec)
+
+    def test_product_settings_document_parses_with_product_parser(self):
+        source = ROOT / 'firmware/components/espocket_settings/package/res/root.json'
+        status, _, spec = exercise(self.patched, source)
+        self.assertEqual(status, 0, spec)
+        paths = set()
+
+        def visit(node, parent=''):
+            path = parent + '/' + node['id']
+            paths.add(path)
+            for child in node['children']:
+                visit(child, path)
+
+        for screen in json.loads(spec)['screens']:
+            visit(screen)
+        for locale in sorted((source.parent / 'i18n').glob('*.json')):
+            for binding in json.loads(locale.read_text())['updates']:
+                with self.subTest(locale=locale.name, path=binding['path']):
+                    self.assertIn(binding['path'], paths)
+
+    def test_shell_document_with_generated_watch_faces_parses_with_product_parser(self):
+        shell = ROOT / 'firmware/components/shell_circular'
+        document = json.loads((shell / 'resources/gui.json').read_text())
+        catalog = (shell / 'src/generated/watch_face_catalog.cpp').read_text()
+        templates = re.search(r'R"watchfaces\((.*?)\)watchfaces"', catalog, re.DOTALL)
+        self.assertIsNotNone(templates)
+        # Match the production Shell descriptor's merge, including every
+        # generated template rather than an independent synthetic image node.
+        document['assets'].extend(json.loads(templates.group(1)))
+        source = self.directory / 'shell-with-watch-faces.json'
+        source.write_text(json.dumps(document))
+        status, _, spec = exercise(self.patched, source)
+        self.assertEqual(status, 0, spec)
+        self.assertIn('"antialias": false', spec)
+
+    def test_image_sampling_is_typed_and_defaults_to_existing_behavior(self):
+        source = self.directory / 'sampling.json'
+        for setting, accepted in [(False, True), (True, True), ('false', False), (0, False)]:
+            with self.subTest(setting=setting):
+                source.write_text(json.dumps({'version':'0.1.0','assets':[{
+                    'type':'viewScreen','id':'main','children':[{
+                        'type':'image','id':'pixel','imageProps':{'antialias':setting}}]}]}))
+                status, _, spec = exercise(self.patched, source)
+                self.assertEqual(status, 0 if accepted else 1, spec)
+                if setting is False:
+                    self.assertIn('"antialias": false', spec)
 
     def test_nested_templates_fit_budget_without_changing_expanded_document(self):
         source = self.directory / 'nested.json'

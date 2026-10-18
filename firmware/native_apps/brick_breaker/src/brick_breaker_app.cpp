@@ -19,7 +19,10 @@ bool BrickBreakerApp::present_page(std::string_view from, std::string_view to) c
 core::AppManifest BrickBreakerApp::get_manifest() const
 {
     core::AppManifest manifest;
-    manifest.id = "espocket.app.brick_breaker"; manifest.name = "打砖块";
+    manifest.id = "espocket.app.brick_breaker";
+    manifest.icon_id = "launcher_icon";
+    manifest.icon_path = "images/index.json";
+    manifest.resource_dir = manifest.id + "/res"; manifest.name = "打砖块";
     manifest.localized_names = {{"zh_CN", "打砖块"}, {"en", "Brick Breaker"}};
     manifest.version = "0.1.0"; manifest.kind = core::AppKind::Native;
     manifest.visible = true; manifest.supported_systems = {"espocket"};
@@ -75,7 +78,10 @@ std::expected<void, std::string> BrickBreakerApp::on_timer(core::AppContext &con
     last_tick_us_ = now;
     std::vector<brick::Point> points;
     for (const auto &point : frame->points) points.push_back({point.x, point.y, point.track_id});
-    if (auto sample = imu_.read(now)) model_.set_tilt(sample->accel_x_mg / 1000.0f, sample->accel_y_mg / 1000.0f);
+    if (auto sample = imu_.read(now)) {
+        const auto acceleration = imu::board_screen_acceleration(*sample);
+        model_.set_tilt(acceleration.right_mg / 1000.0f, acceleration.down_mg / 1000.0f);
+    }
     else if (!imu_.available()) model_.clear_tilt();
     const auto tones = model_.advance(elapsed, frame->valid, frame->cancelled, frame->sequence, points);
     if (frame->valid && !frame->cancelled && !points.empty() && state->activity_epoch &&

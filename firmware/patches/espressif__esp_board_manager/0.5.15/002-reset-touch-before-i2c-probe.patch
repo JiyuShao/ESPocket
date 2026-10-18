@@ -1,0 +1,58 @@
+--- a/devices/dev_lcd_touch/dev_lcd_touch_sub_i2c.c
++++ b/devices/dev_lcd_touch/dev_lcd_touch_sub_i2c.c
+@@ -11,6 +11,9 @@
+ #include "esp_idf_version.h"
+ #include "esp_log.h"
+ #include "driver/i2c_master.h"
++#include "driver/gpio.h"
++#include "freertos/FreeRTOS.h"
++#include "freertos/task.h"
+ #include "esp_lcd_panel_io.h"
+ #include "esp_lcd_touch.h"
+ #include "dev_lcd_touch.h"
+@@ -41,6 +44,7 @@
+ 
+     void *i2c_bus_handle = NULL;
+     bool i2c_refd = false;
++    bool reset_configured = false;
+     esp_err_t ret = ESP_OK;
+     uint16_t effective_addr = 0;
+     uint16_t runtime_addr = 0;
+@@ -56,6 +60,27 @@
+         goto init_err;
+     }
+     i2c_refd = true;
++
++    // Probe must not depend on a reset performed later by the chip factory.
++    // A controller left in reset or an unfinished transaction can hold I2C low
++    // across a CPU reset. Use the declared pin and polarity before discovery.
++    if (touch_cfg->touch_config.rst_gpio_num != GPIO_NUM_NC) {
++        const int pin = touch_cfg->touch_config.rst_gpio_num;
++        const int active_level = touch_cfg->touch_config.levels.reset;
++        const gpio_config_t reset_gpio_config = {
++            .pin_bit_mask = BIT64(pin),
++            .mode = GPIO_MODE_OUTPUT,
++        };
++        ret = gpio_config(&reset_gpio_config);
++        if (ret != ESP_OK) goto init_err;
++        reset_configured = true;
++        ret = gpio_set_level(pin, active_level);
++        if (ret != ESP_OK) goto init_err;
++        vTaskDelay(pdMS_TO_TICKS(10));
++        ret = gpio_set_level(pin, !active_level);
++        if (ret != ESP_OK) goto init_err;
++        vTaskDelay(pdMS_TO_TICKS(50));
++    }
+ 
+     for (size_t i = 0; i < touch_cfg->sub_cfg.i2c.i2c_addr_count; i++) {
+         uint16_t candidate = touch_cfg->sub_cfg.i2c.i2c_addr[i];
+@@ -122,6 +147,9 @@
+     if (i2c_refd) {
+         esp_board_periph_unref_handle(touch_cfg->sub_cfg.i2c.i2c_name);
+     }
++    if (reset_configured) {
++        gpio_reset_pin(touch_cfg->touch_config.rst_gpio_num);
++    }
+     free(touch_handles);
+     return -1;
+ }

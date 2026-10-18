@@ -18,10 +18,13 @@
 #include "espocket/shell_gesture.hpp"
 #include "espocket/launcher_projection.hpp"
 #include "espocket/launcher_pages.hpp"
+#include "espocket/watch_face.hpp"
+#include "espocket/companion.hpp"
 
 namespace espocket {
 
 class PointerClickFilters;
+class PcmEffect;
 
 struct ShellBackUiState {
     bool default_visible = false;
@@ -42,6 +45,7 @@ struct ShellHost {
     // System temporarily selects GUI; restoration must validate source and running instance.
     std::function<std::expected<void, std::string>(bool visible, bool restore)> quick_settings_display;
     std::function<void()> screen_timeout;
+    std::function<uint32_t()> screen_timeout_seconds;
     std::function<std::expected<void, std::string>(std::string_view, ShellSurface)> launch_app;
     std::function<void()> back;
     std::function<void(esp_brookesia::system::core::AppId,
@@ -110,7 +114,11 @@ public:
     std::expected<void, std::string> finish_synthetic_touch(bool cancelled);
     void cancel_gesture_input();
     bool is_watch_face() const;
+    // Consumes PWR only while the selector is visible; normal Watch Face PWR sleeps.
+    bool confirm_watch_face_selection();
     std::expected<void, std::string> set_display_on(bool on);
+    // Only System calls this after the real display transition succeeds.
+    void watch_face_display_changed(bool on);
     std::expected<void, std::string> show_keyboard(
         esp_brookesia::system::core::AppId app_id,
         esp_brookesia::system::core::KeyboardRequestId request_id,
@@ -170,6 +178,37 @@ private:
     std::expected<void, std::string> show_launcher_page(size_t requested);
     void dispatch_launcher();
     void stop_launcher();
+    void poll_watch_face();
+    void stop_watch_face();
+    std::expected<void, std::string> select_watch_face(GestureIntent intent);
+    void poll_companion();
+    void render_companion(std::string_view path, bool selecting, int64_t now_us);
+    void interact_companion(GestureIntent intent);
+    void stop_companion();
+    Companion companion_;
+    bool companion_initialized_ = false;
+    bool companion_save_failed_ = false;
+    int64_t companion_save_retry_us_ = 0;
+    std::map<std::string, std::string> companion_bindings_;
+    std::shared_ptr<PcmEffect> companion_sound_;
+    std::vector<WatchFaceDescriptor> watch_face_descriptors_;
+    WatchFaceSelection watch_face_selection_;
+    bool watch_face_initialized_ = false;
+    std::string watch_face_view_id_;
+    struct WatchFaceFrameCache {
+        bool valid = false;
+        std::optional<size_t> frame;
+    };
+    std::vector<WatchFaceFrameCache> watch_face_frames_;
+    std::string watch_face_notice_;
+    int64_t watch_face_notice_until_us_ = 0;
+    int watch_face_opacity_ = 255;
+    int watch_face_applied_opacity_ = -1;
+    int64_t watch_face_transition_started_us_ = 0;
+    int64_t watch_face_retry_at_us_ = 0;
+    std::atomic<int64_t> watch_face_second_ = -1;
+    std::atomic_bool watch_face_time_synced_ = false;
+    std::atomic_int watch_face_battery_ = -1;
 
     void start_status();
     void stop_status();
@@ -178,7 +217,11 @@ private:
     void refresh_wifi();
     void refresh_battery();
     void refresh_brightness();
-    void refresh_developer_mode();
+    void refresh_quick_controls();
+    void close_quick_controls();
+    void dispatch_quick_brightness();
+    std::expected<void, std::string> toggle_mute();
+    void set_quick_toggle(std::string_view id, std::optional<bool> active, std::string_view text);
     std::expected<void, std::string> step_brightness();
     std::expected<void, std::string> toggle_wifi();
     void set_status_text(std::string_view path, std::string text);
@@ -213,6 +256,9 @@ private:
     std::mutex launcher_intent_mutex_;
     std::string launcher_intent_;
     esp_brookesia::gui::ScopedConnection launcher_connection_;
+    esp_brookesia::gui::ScopedConnection quick_brightness_connection_;
+    std::atomic_int quick_brightness_intent_{-1};
+    std::atomic_bool quick_status_dirty_{false};
     uint64_t launcher_generation_ = UINT64_MAX;
     uint64_t launcher_view_generation_ = 0;
     int64_t launcher_refresh_at_us_ = 0;
@@ -223,6 +269,8 @@ private:
     esp_brookesia::service::ServiceBinding wifi_binding_;
     esp_brookesia::service::ServiceBinding device_binding_;
     esp_brookesia::service::ServiceBinding sntp_binding_;
+    esp_brookesia::service::ServiceBinding quick_audio_binding_;
+    esp_brookesia::service::EventRegistry::SignalConnection quick_mute_connection_;
     esp_brookesia::lib_utils::connection gesture_connection_;
     esp_brookesia::service::EventRegistry::SignalConnection wifi_connection_;
     esp_brookesia::service::EventRegistry::SignalConnection battery_connection_;

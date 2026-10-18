@@ -7,3 +7,7 @@ idf_component_register(
     PRIV_REQUIRES brookesia_gui_lvgl esp_timer lvgl
 )
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_23)
+
+# App-owned Launcher resources are staged by the product assembly.
+set_property(GLOBAL APPEND PROPERTY ESPOCKET_NATIVE_RESOURCE_PACKAGES
+    "${CMAKE_CURRENT_LIST_DIR}/resources/launcher")

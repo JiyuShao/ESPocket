@@ -1,4 +1,5 @@
 #include "shell_overlay_internal.hpp"
+#include "shell_popup_style.hpp"
 
 namespace espocket {
 
@@ -183,14 +184,13 @@ std::expected<void, std::string> CircularShell::show_loading(esp_brookesia::syst
     lv_obj_set_size(overlay, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
     lv_obj_set_style_bg_color(overlay, lv_color_hex(theme_color("surface.raised")), 0);
     lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_color(overlay, lv_color_hex(theme_color("border.default")), 0);
-    lv_obj_set_style_border_width(overlay, 1, 0);
+    lv_obj_set_style_border_width(overlay, 0, 0);
     lv_obj_set_style_radius(overlay, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_pad_all(overlay, 12, 0);
-    lv_obj_set_style_pad_column(overlay, 10, 0);
+    lv_obj_set_style_pad_all(overlay, popup_style::NOTICE_PADDING, 0);
+    lv_obj_set_style_pad_column(overlay, popup_style::GAP, 0);
     lv_obj_set_flex_flow(overlay, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_size(spinner, 24, 24);
+    lv_obj_set_size(spinner, 20, 20);
     lv_spinner_set_anim_params(spinner, 1200, 90);
     lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
     lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
@@ -200,7 +200,8 @@ std::expected<void, std::string> CircularShell::show_loading(esp_brookesia::syst
     lv_obj_set_style_text_font(label, &lv_font_montserrat_18, 0);
     lv_obj_set_style_text_color(label, lv_color_hex(theme_color("text.default")), 0);
     // Keep the whole pill inside the circular edge, scaled to the active display.
-    lv_obj_align(overlay, LV_ALIGN_BOTTOM_MID, 0, -lv_obj_get_height(lv_layer_top()) / 10);
+    lv_obj_align(overlay, LV_ALIGN_BOTTOM_MID, 0,
+                     -lv_obj_get_height(lv_layer_top()) / popup_style::NOTICE_INSET_DIVISOR);
     lv_obj_remove_flag(overlay, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(overlay, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_remove_flag(spinner, LV_OBJ_FLAG_CLICKABLE);

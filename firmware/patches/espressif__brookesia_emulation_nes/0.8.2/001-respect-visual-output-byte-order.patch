@@ -1,0 +1,43 @@
+--- a/src/private/nes_impl.hpp
++++ b/src/private/nes_impl.hpp
+@@ -7,6 +7,7 @@
+  */
+ #include <algorithm>
+ #include <array>
++#include <bit>
+ #include <chrono>
+ #include <condition_variable>
+ #include <cstdio>
+@@ -759,6 +760,7 @@
+         }
+ 
+         output_name_ = output_it->output.name;
++        output_byte_order_ = output_it->byte_order;
+         output_width_ = output_it->output.width;
+         output_height_ = output_it->output.height;
+         output_is_buffer_ = output_it->slot == dataflow::VisualOutputSlot::Buffer;
+@@ -836,6 +838,16 @@
+             return palette_result;
+         }
+         std::memcpy(palette_.data(), built_palette.get(), palette_bytes);
++        // Encode once in the output's declared byte order, not once per pixel.
++        const bool swap_palette = output_byte_order_ == dataflow::VisualByteOrder::Swap16 ||
++            (output_byte_order_ == dataflow::VisualByteOrder::BigEndian && std::endian::native == std::endian::little) ||
++            (output_byte_order_ == dataflow::VisualByteOrder::LittleEndian && std::endian::native == std::endian::big);
++        if (swap_palette) {
++            auto *colors = reinterpret_cast<uint16_t *>(palette_.data());
++            for (size_t i = 0; i < palette_bytes / sizeof(uint16_t); ++i) {
++                colors[i] = static_cast<uint16_t>((colors[i] >> 8) | (colors[i] << 8));
++            }
++        }
+ 
+         for (size_t i = 0; i < nes_vidbufs_.size(); ++i) {
+             auto label = "nes_vidbuf[" + std::to_string(i) + "]";
+@@ -1294,6 +1306,7 @@
+     uint32_t output_width_ = 0;
+     uint32_t output_height_ = 0;
+     bool output_is_buffer_ = false;
++    dataflow::VisualByteOrder output_byte_order_ = dataflow::VisualByteOrder::Native;
+     uint32_t output_x_ = 0;
+     uint32_t output_y_ = 0;
+     uint32_t render_width_ = NES_NATIVE_WIDTH;

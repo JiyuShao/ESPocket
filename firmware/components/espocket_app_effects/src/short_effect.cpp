@@ -13,9 +13,12 @@ void ShortEffect::play(unsigned hz, unsigned ms)
     poll();
     try {
     if (source_ || hz == 0 || ms == 0 || ms > 130 || !Playback::is_available()) return;
+    // Keep control state alive through this effect, independently of other Apps.
+    playback_binding_ = esp_brookesia::service::ServiceManager::get_instance().bind("AudioPlayback");
+    if (!playback_binding_.is_valid() || !Playback::is_running()) { close(); return; }
     const auto mute = Playback::call_function_sync<bool>(Playback::FunctionId::GetMute,
         esp_brookesia::service::helper::Timeout(20));
-    if (!mute || *mute) return;
+    if (!mute || *mute) { close(); return; }
     binding_ = esp_brookesia::service::ServiceManager::get_instance().bind("AudioDecoder0");
     auto *decoder = Decoder::get_instance(0);
     if (!binding_.is_valid() || !decoder) { close(); return; }
@@ -29,7 +32,7 @@ void ShortEffect::play(unsigned hz, unsigned ms)
     source_ = *registered;
     if (!decoder->request_output(*source_, output_)) { close(); return; }
     // Public native Owner seam checks/selects atomically. No check-then-steal race.
-    if (!decoder->set_active_source(output_, source_name_, true)) { close(); return; }
+    if (!decoder->set_active_source(output_, source_name_)) { close(); return; }
     esp_brookesia::service::AudioStreamConfig config;
     config.general = {.channels = 2, .sample_bits = 16, .sample_rate = 16000, .frame_duration = 20};
     config.queue_size_bytes = 12 * 1024;
@@ -72,5 +75,6 @@ void ShortEffect::close()
         (void)decoder->unregister_source(*source_);
     }
     source_.reset(); released_at_us_.reset(); output_.clear(); binding_.release();
+    playback_binding_.release();
 }
 }

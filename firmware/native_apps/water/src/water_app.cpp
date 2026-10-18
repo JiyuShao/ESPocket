@@ -19,7 +19,10 @@ bool WaterApp::present_page(std::string_view from, std::string_view to) const
 core::AppManifest WaterApp::get_manifest() const
 {
     core::AppManifest manifest;
-    manifest.id = "espocket.app.water"; manifest.name = "水池";
+    manifest.id = "espocket.app.water";
+    manifest.icon_id = "launcher_icon";
+    manifest.icon_path = "images/index.json";
+    manifest.resource_dir = manifest.id + "/res"; manifest.name = "水池";
     manifest.localized_names = {{"zh_CN", "水池"}, {"en", "Water"}};
     manifest.version = "0.1.0"; manifest.kind = core::AppKind::Native;
     manifest.visible = true; manifest.supported_systems = {"espocket"};
@@ -105,7 +108,10 @@ std::expected<void, std::string> WaterApp::on_timer(core::AppContext &context, c
         context.system_service().report_user_activity(instance_, *state->activity_epoch);
     has_frame_ = frame->valid && !frame->cancelled; last_sequence_ = frame->sequence;
     const uint64_t now = esp_timer_get_time();
-    if (auto sample = imu_.read(now)) gravity_ = {sample->accel_x_mg / 1000.0f, sample->accel_y_mg / 1000.0f};
+    if (auto sample = imu_.read(now)) {
+        const auto acceleration = imu::board_screen_acceleration(*sample);
+        gravity_ = {acceleration.right_mg / 1000.0f, acceleration.down_mg / 1000.0f};
+    }
     else if (!imu_.available()) gravity_ = {};
     worker_->submit(now / 1000, touch, gravity_);
     if (auto image = worker_->take_frame()) {

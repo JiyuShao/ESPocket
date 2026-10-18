@@ -1,12 +1,18 @@
 #include "system_internal.hpp"
+
+#include <array>
+
 #include "brookesia/hal_adaptor/audio/device.hpp"
 #include "brookesia/hal_adaptor/wifi/device.hpp"
 #include "runtime_render_probe.hpp"
 #include "espocket_builtin_packages.hpp"
 #include "product_fonts.hpp"
+#include "product_settings_storage.hpp"
 #include "round_presentation.hpp"
 #include "espocket/reset_resume_checkpoint.hpp"
 #include "brookesia/lib_utils/function_guard.hpp"
+#include "brookesia/service_helper/system/storage.hpp"
+#include "espocket/mouse_endpoint.hpp"
 
 extern const char dark_theme_start[] asm("_binary_espocket_dark_theme_json_start");
 extern const char dark_theme_end[] asm("_binary_espocket_dark_theme_json_end");
@@ -14,6 +20,20 @@ extern const char light_theme_start[] asm("_binary_espocket_light_theme_json_sta
 extern const char light_theme_end[] asm("_binary_espocket_light_theme_json_end");
 
 namespace espocket {
+
+namespace {
+
+uint32_t normalize_screen_timeout(uint32_t seconds)
+{
+    constexpr std::array<uint32_t, 6> options = {0, 15, 30, 60, 120, 300};
+    return *std::min_element(options.begin(), options.end(), [seconds](uint32_t left, uint32_t right) {
+        const auto left_distance = left > seconds ? left - seconds : seconds - left;
+        const auto right_distance = right > seconds ? right - seconds : seconds - right;
+        return left_distance < right_distance;
+    });
+}
+
+} // namespace
 
 System::System()
     : foreground_restoration_(ShellSurface::WatchFace)
@@ -46,6 +66,7 @@ System::~System()
 {
     // Derived hooks and callback targets must still exist during Core teardown.
     esp_brookesia::system::core::System::deinit();
+    ble_endpoint_.reset();
     stop_runtime_navigation();
     stop_display();
 }
@@ -197,6 +218,17 @@ std::expected<void, std::string> System::on_init()
         ESP_LOGW(TAG, "Developer mode disabled after storage read failure: %s",
                  restored.error().c_str());
     }
+    if (auto timeout = esp_brookesia::service::helper::Storage::get_key_value<uint32_t>(
+            product_settings_storage::PRODUCT_NAMESPACE,
+            product_settings_storage::SCREEN_TIMEOUT_KEY, 1000); timeout) {
+        screen_timeout_seconds_.store(normalize_screen_timeout(*timeout), std::memory_order_release);
+    }
+    if (auto name = esp_brookesia::service::helper::Storage::get_key_value<std::string>(
+            product_settings_storage::PRODUCT_NAMESPACE,
+            product_settings_storage::DEVICE_NAME_KEY, 1000); name) {
+        std::lock_guard lock(product_settings_mutex_);
+        device_name_ = *name;
+    }
     init_cards();
     init_reset_resume();
     test_power_input_ = std::make_unique<TestInputQueue>();
@@ -218,6 +250,12 @@ std::expected<void, std::string> System::on_init()
             const auto deadline = esp_timer_get_time() + 2'000'000;
             while (esp_timer_get_time() < deadline) {
                 if (auto result = sample->result()) { return std::move(*result); }
+                // This callback runs on the USB input worker. Waiting for the
+                // Owner must not starve an accepted press or its release.
+                if (auto input = tick_test_touch(); !input) {
+                    ESP_LOGW(TAG, "Synthetic input tick failed: %s", input.error().c_str());
+                    return std::unexpected(input.error());
+                }
                 vTaskDelay(pdMS_TO_TICKS(10));
             }
             return std::unexpected("snapshot_owner_timeout");
@@ -283,6 +321,14 @@ std::expected<void, std::string> System::on_init()
             auto app = weak.lock(); return app && app->present_page(from, to);
         });
     if (!pinball_result) return std::unexpected("Failed to install Pinball: " + pinball_result.error());
+
+    auto nes_mario = std::make_shared<NesMarioApp>();
+    auto nes_mario_result = install_navigated_app(nes_mario, nes_mario->get_page_declaration(),
+        [weak = std::weak_ptr<NesMarioApp>(nes_mario)](std::string_view from, std::string_view to) {
+            auto app = weak.lock(); return app && app->present_page(from, to);
+        });
+    if (!nes_mario_result) return std::unexpected("Failed to install Super Mario: " + nes_mario_result.error());
+
     auto water = std::make_shared<WaterApp>();
     auto water_result = install_navigated_app(water, water->get_page_declaration(),
         [weak = std::weak_ptr<WaterApp>(water)](std::string_view from, std::string_view to) {
@@ -305,7 +351,8 @@ std::expected<void, std::string> System::on_init()
         });
     if (!maze_result) return std::unexpected("Failed to install Gravity Maze: " + maze_result.error());
 
-    auto remote = std::make_shared<BleRemoteApp>();
+    ble_endpoint_ = hid::create_board_endpoint();
+    auto remote = std::make_shared<BleRemoteApp>(ble_endpoint_);
     auto remote_result = install_navigated_app(remote, remote->get_page_declaration(),
         [weak = std::weak_ptr<BleRemoteApp>(remote)](std::string_view from, std::string_view to) {
             auto app = weak.lock(); return app && app->present_page(from, to);
@@ -313,7 +360,7 @@ std::expected<void, std::string> System::on_init()
     if (!remote_result) return std::unexpected("Failed to install BLE Remote: " + remote_result.error());
 
     settings_adapter_ = std::make_shared<SettingsNavigationAdapter>(
-        std::make_shared<esp_brookesia::app::settings::SettingsApp>()
+        std::make_shared<esp_brookesia::app::settings::SettingsApp>(make_settings_bridge())
     );
     auto settings_result = install_app(settings_adapter_);
     if (!settings_result) {
@@ -363,6 +410,9 @@ std::expected<void, std::string> System::on_init()
         },
         .screen_timeout = [this]() {
             handle_screen_timeout();
+        },
+        .screen_timeout_seconds = [this]() {
+            return read_screen_timeout_seconds();
         },
         .launch_app = [this](std::string_view manifest_id, ShellSurface source) {
             return launch_app(manifest_id, source);

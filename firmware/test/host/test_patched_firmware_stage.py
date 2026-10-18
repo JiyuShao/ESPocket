@@ -29,6 +29,9 @@ class PatchedFirmwareStageTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'HID'):
             BUILDER.verify_hid_config(configured.replace('# CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION is not set',
                                                         'CONFIG_BT_NIMBLE_HANDLE_REPEAT_PAIRING_DELETION=y'))
+        for key in ('CONFIG_ESP_WIFI_IRAM_OPT', 'CONFIG_ESP_WIFI_RX_IRAM_OPT'):
+            with self.assertRaisesRegex(ValueError, 'HID'):
+                BUILDER.verify_hid_config(configured.replace('# ' + key + ' is not set', key + '=y'))
 
     def test_storage_configuration_rejects_autoformat_and_small_flash(self):
         configured = BUILDER.configure_storage('CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y\nCONFIG_PARTITION_TABLE_FILENAME="partitions_16m.csv"\nCONFIG_BROOKESIA_HAL_ADAPTOR_STORAGE_FILE_SYSTEM_LITTLEFS_FORMAT_IF_MOUNT_FAILED=y\n')
@@ -47,6 +50,27 @@ class PatchedFirmwareStageTest(unittest.TestCase):
         BUILDER.verify_performance_config(configured)
         with self.assertRaisesRegex(ValueError, 'performance'):
             BUILDER.verify_performance_config(configured.replace('CONFIG_LV_FONT_MONTSERRAT_14=y', '# CONFIG_LV_FONT_MONTSERRAT_14 is not set'))
+
+    def test_existing_nes_config_preserves_dma_headroom(self):
+        configured = BUILDER.configure_performance(
+            '# CONFIG_BROOKESIA_EMULATION_NES_ENABLE_WORKER is not set\n'
+            '# CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT is not set\n'
+            'CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_SIZE=65536\n'
+            'CONFIG_BROOKESIA_EMULATION_NES_AUDIO_SAMPLE_RATE=22050\n')
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_CPU_IN_IRAM=y', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_ENABLE_WORKER=y', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_SERVICE_DISPLAY_ENABLE_WORKER=y', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_PRIORITY=8', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT=y', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_SIZE=8192', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_WORKER_1_CORE_ID=1', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT=y', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_WORKER_PRIORITY=7', configured.splitlines())
+        self.assertIn('CONFIG_BROOKESIA_EMULATION_NES_AUDIO_SAMPLE_RATE=16000', configured.splitlines())
+        self.assertNotIn('# CONFIG_BROOKESIA_EMULATION_NES_WORKER_STACK_IN_EXT is not set', configured)
+        BUILDER.verify_performance_config(configured)
+        with self.assertRaisesRegex(ValueError, 'performance'):
+            BUILDER.verify_performance_config(configured.replace('WORKER_STACK_SIZE=8192', 'WORKER_STACK_SIZE=65536'))
 
     def test_gui_candidate_aliases_validated_production(self):
         self.assertEqual(BUILDER.PATCH_SETS['gui-candidate'], BUILDER.PATCH_SETS['production'])
@@ -71,7 +95,9 @@ class PatchedFirmwareStageTest(unittest.TestCase):
                          BUILDER.PATCH_SETS['baseline'])
 
     def test_production_promotes_validated_display_board_and_store_owner_fixes(self):
-        self.assertEqual(BUILDER.PATCH_SETS['production'],
+        nes_patch = ('espressif__brookesia_emulation_nes', '0.8.2')
+        self.assertEqual(BUILDER.PATCH_SETS['production'].count(nes_patch), 1)
+        self.assertEqual(tuple(item for item in BUILDER.PATCH_SETS['production'] if item != nes_patch),
                          BUILDER.PATCH_SETS['display-candidate'] + (('espressif__esp_board_manager', '0.5.15'),
                          ('espressif__brookesia_app_store', '0.8.2'),
                          ('espressif__brookesia_lib_utils', '0.8.2'),
@@ -83,7 +109,7 @@ class PatchedFirmwareStageTest(unittest.TestCase):
                      ('espressif__brookesia_agent_manager', '0.8.2'),
                      ('espressif__brookesia_service_audio', '0.8.2'),
                      ('espressif__esp_xiaozhi', '0.1.2'),
-                     ('espressif__esp-sr', '2.4.4')))
+                         ('espressif__esp-sr', '2.4.4'), ('lvgl__lvgl', '9.5.0')))
         self.assertEqual(BUILDER.PATCH_SETS['store-candidate'], BUILDER.PATCH_SETS['production'])
 
     def setUp(self):
@@ -257,6 +283,29 @@ class PatchedFirmwareStageTest(unittest.TestCase):
         self.assertTrue((candidate/'inputs/sdkconfig.original').exists())
         self.assertTrue((candidate/'patches'/BUILDER.COMPONENT/BUILDER.VERSION/'001.patch').exists())
         with self.assertRaises(ValueError):BUILDER.archive_candidate(self.workspace)
+
+    def test_configure_resource_generator_is_isolated_frozen_and_archived(self):
+        verifier = self.firmware / 'components/shell_circular/tools/verify_companions.py'
+        verifier.parent.mkdir(parents=True)
+        verifier.write_text('# resource verifier\n')
+        relative = Path('scripts/firmware/watchfaces/companions.py')
+        generator = self.root / relative
+        generator.parent.mkdir(parents=True)
+        generator.write_text('# exact generator input\n')
+        self.prepare_candidate_fixture()
+        isolated = self.workspace / relative
+        self.assertEqual(isolated.read_bytes(), generator.read_bytes())
+        fingerprint = BUILDER.verify_inputs(self.workspace)
+        generator.write_text('# later checkout change\n')
+        self.assertEqual(BUILDER.verify_inputs(self.workspace), fingerprint)
+        original = isolated.read_bytes()
+        isolated.write_text('# staged drift\n')
+        with self.assertRaisesRegex(ValueError, 'support_files'):
+            BUILDER.verify_inputs(self.workspace)
+        isolated.write_bytes(original)
+        candidate = BUILDER.archive_candidate(self.workspace)
+        archived = candidate / 'inputs/build-support' / relative
+        self.assertEqual(archived.read_bytes(), original)
 
     def test_prepare_only_has_no_successful_candidate(self):
         BUILDER.stage(self.root,self.workspace,self.config,'baseline')

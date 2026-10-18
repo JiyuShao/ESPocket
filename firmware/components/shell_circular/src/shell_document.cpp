@@ -1,4 +1,7 @@
 #include "shell_internal.hpp"
+#include "watch_face_catalog.hpp"
+#include "companion_resources.hpp"
+#include "launcher_icons_generated.hpp"
 
 #include <charconv>
 
@@ -62,10 +65,20 @@ uint32_t CircularShell::theme_color(std::string_view token) const
 
 esp_brookesia::system::core::AppGuiDescriptor CircularShell::get_gui_descriptor() const
 {
+    auto document = boost::json::parse(std::string_view(shell_gui_json_start));
+    auto templates = boost::json::parse(watch_face_templates());
+    for (const auto &item : templates.as_array()) {
+        document.as_object().at("assets").as_array().push_back(item);
+    }
+    auto resources = watch_face_resources();
+    auto companions = companion_resources();
+    for (auto &image : companions.images) resources.images.push_back(std::move(image));
+    auto launcher = launcher_icon_resources();
+    for (auto &image : launcher.images) resources.images.push_back(std::move(image));
     return {
         .root_kind = esp_brookesia::system::core::GuiRootKind::JsonString,
-        .root = std::string(shell_gui_json_start),
-        .resources = {},
+        .root = boost::json::serialize(document),
+        .resources = std::move(resources),
         .screen_flows = {
             {
                 .screen_flow = std::string(PAGE_FLOW),

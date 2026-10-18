@@ -18,14 +18,14 @@
 | INT-001 | Watch Face 必须是唯一 Home，也是 Home Space 的中心锚点。 |
 | INT-002 | 从 Watch Face 上滑必须进入 Launcher，下滑必须打开 Quick Settings，左右滑必须在 Cards 间移动；Launcher 与 Cards 属于 Home Space，Quick Settings 为可从各页面打开的临时系统覆盖。 |
 | INT-003 | 任一时刻必须只有一个顶层 Surface 可见；临时系统层不得进入普通 Back 历史。 |
-| INT-004 | PWR 短按在亮屏非 Home 时必须返回 Watch Face，在亮屏 Watch Face 时必须息屏，在息屏时必须唤醒。 |
+| INT-004 | PWR 短按在亮屏非 Home 时必须返回 Watch Face，在亮屏 Watch Face 时必须息屏，在息屏时必须唤醒；Watch Face 选择模式中先确认并退出选择模式，再次短按才息屏。 |
 | INT-006 | Home 与 Back 必须保持不同语义，不得互相替代。 |
 | INT-007 | Screen Off 必须与导航状态正交；目标仍有效时唤醒恢复原页面，目标失效时返回 Watch Face。 |
 | INT-008 | 息屏期间触摸不得触发页面动作；基础唤醒入口为 PWR。 |
 | INT-010 | Card 是 Home Space 中的一级位置，可展示 Shell 内容或同一 App 的专门 App Card 形态；需要多级流程时进入完整 App 页面。 |
 | INT-011 | Launcher 只负责发现和启动 App，不得成为 Home。 |
 | INT-017 | 从 Launcher 内容区域向下、左右 Card 向表盘方向滑动时，必须能返回 Watch Face；Quick Settings 向上收起并恢复仍有效的原页面；周边页应有轻微的返回方向提示。 |
-| INT-018 | Circular Shell 的 Launcher 使用每页最多四个入口的纵向分页列表；上滑下一页、下滑上一页，越过阈值并松手后一次切换，不连续滚动或播放翻页动画。第一页继续下拉才返回 Watch Face；拉动期间提供方向与阈值提示，并取消本次触摸的 App 点击。页码可见，最后一页上滑保持当前页；重新进入 Launcher 从第一页开始。 |
+| INT-018 | Circular Shell 的 Launcher 使用每组最多六个入口的三列两行固定网格，底部显示组号；点底部分页按钮循环切组，左滑下一组、右滑上一组，手势越过阈值并松手后一次切换，不连续滚动或播放整屏翻页动画。任意组内容区下拉返回 Watch Face，顶部边缘仍优先打开 Quick Settings；拉动期间提供返回提示并取消本次触摸的 App 点击。滑动到首末边界保持当前组，末组不重排槽位；重新进入 Launcher 从第一组开始。 |
 | INT-019 | 用户可增删和排序左右 Card；Quick Settings 与 Launcher 的位置固定。 |
 | INT-020 | 所有页面不得显示 Shell 常驻顶部状态栏。App 自行呈现所需状态信息；临时系统告警可覆盖当前页面。 |
 | INT-022 | Launcher 与 Cards 以反方向手势返回 Watch Face；Quick Settings 收起恢复原页面；App 的子页面 Back 返回 App 页面栈的上一项，App Root 没有 Back。 |
@@ -41,6 +41,14 @@
 | INT-033 | 首版 Loading 必须覆盖 App 启动等待和 App 主动请求的等待反馈；具体操作的进度、超时、取消与结果继续由真实 Owner 定义。 |
 | INT-035 | 任一正常运行的亮屏页面均支持顶部边缘下拉打开 Quick Settings；松手后呈现临时系统覆盖，不改变 App Page 栈或 Running Instance。收起恢复原页面，Home 清除临时覆盖；底层确认期限和操作超时不得延长。 |
 | INT-034 | App 启动期间，有效 PWR 短按被识别后，返回 Watch Face 的目标上限为 250 ms；Loading 呈现不得替代该响应要求的验证。 |
+| INT-036 | Watch Face 有可用表盘时支持长按进入选择模式，移动取消长按；左右滑动立即应用并持久化，点击表盘或 PWR 确认退出，不提供取消或 Edge Back。顶部边缘 Quick Settings 仍可打开并恢复选择模式。重启恢复最后 ID，失效 ID 回退首个可用项。没有可用项时呈现 Watch Face 诊断页，禁止进入选择模式，保留 PWR 息屏/唤醒。 |
+| INT-037 | Assistant 主入口为正常运行且亮屏时的专用 AI 键；当前板以 BOOT 运行时复用为目标，须验证板级可用性。短按唤起 Assistant，已有有效会话时打开原会话控制，不创建第二会话；Quick Settings 提供备用按钮。PWR 保留 INT-004 与硬件长按关机职责；启动/复位时 BOOT 保留下载恢复用途。 |
+| INT-038 | Assistant 不保留顶端按住或全局底边上滑触区，底部胶囊只作状态反馈。AI 键不提供业务确认或重放旧操作；音频就绪后才呈现正在聆听。首版不分配 AI 键双击/长按动作，息屏仍由 PWR 唤醒；开机时已按住的键须先释放，不补发 Assistant。 |
+| INT-039 | Quick Settings、业务确认或键盘接管输入时，AI 键不抢占且不排队；关闭上层不补发唤起。Assistant 控制面板不进入 App Page 栈，打开时暂停语音并保留会话，关闭不自动开麦；PWR 与原请求身份、期限继续按 INT-004、028、030–032 处理。 |
+
+| INT-040 | Launcher、Quick Settings 与表盘选择的系统控件统一使用黑白中性色，App 自有图标与表盘图像保留内容颜色。Quick Settings 提供 Wi-Fi、静音、亮度滑条及设置入口；开关呈现真实 Owner 状态，失败不得伪造成功。开发者模式位于 Settings，助手备用入口在相应能力接通后提供。表盘选择缩小预览并保留名称、确认提示，状态反馈与 Loading 继续位于底部。 |
+
+系统反馈的视觉及输入规则见 [通用提示与弹窗](10-system-feedback.md)。
 
 旧要求的替代关系：INT-005 → INT-022、INT-023；INT-009 → INT-023、INT-024；INT-012 → INT-026；INT-014 → INT-027。旧 ID 保留在 Git 历史中，不再表示当前产品要求。
 
@@ -56,5 +64,5 @@
 ## 非目标
 
 - 手势阈值、动画时长、识别算法和内部页面栈实现。
-- Watch Face 自定义、通知中心和完整后台调度。
+- 运行时表盘资源安装、通知中心和完整后台调度。
 - 规定 Assistant 的视觉形态或输入供应商。

@@ -14,7 +14,10 @@ PageDeclaration BleRemoteApp::get_page_declaration() const { return {.app_id = "
 bool BleRemoteApp::present_page(std::string_view from, std::string_view to) const { return from.empty() && to == "root"; }
 core::AppManifest BleRemoteApp::get_manifest() const
 {
-    core::AppManifest m; m.id = "espocket.app.ble_remote"; m.name = "蓝牙遥控";
+    core::AppManifest m; m.id = "espocket.app.ble_remote";
+    m.icon_id = "launcher_icon";
+    m.icon_path = "images/index.json";
+    m.resource_dir = m.id + "/res"; m.name = "蓝牙遥控";
     m.localized_names = {{"zh_CN", "蓝牙遥控"}, {"en", "BLE Remote"}}; m.version = "0.1.0";
     m.kind = core::AppKind::Native; m.visible = true; m.supported_systems = {"espocket"}; return m;
 }

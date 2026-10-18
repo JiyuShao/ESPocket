@@ -4,8 +4,6 @@ namespace espocket {
 
 void CircularShell::start_status()
 {
-    set_status_text(WATCH_FACE_TIME_PATH, "--:--");
-    set_status_text(WATCH_FACE_DATE_PATH, "Waiting for sync");
 
     auto &manager = esp_brookesia::service::ServiceManager::get_instance();
 
@@ -22,14 +20,7 @@ void CircularShell::start_status()
                 if (unexpected) {
                     ESP_LOGW(SHELL_TAG, "Wi-Fi reported unexpected event: %s", event.c_str());
                 }
-                if (event == "Connected") {
-                    state->owner->set_status_text(QUICK_WIFI_PATH, "Linked");
-                } else if (event == "Deinited" || event == "Inited" || event == "Stopped" ||
-                           event == "Started" || event == "Disconnected") {
-                    state->owner->set_status_text(QUICK_WIFI_PATH, "Unlinked");
-                } else {
-                    state->owner->set_status_text(QUICK_WIFI_PATH, "Unknown");
-                }
+                state->owner->quick_status_dirty_.store(true);
             }
                                );
         }
@@ -49,6 +40,7 @@ void CircularShell::start_status()
                 }
                 auto item = items.find("State");
                 if (item == items.end() || !std::holds_alternative<boost::json::object>(item->second)) {
+                    callback_state->owner->watch_face_battery_.store(-1);
                     callback_state->owner->set_status_text(BATTERY_CARD_PATH, "Battery: ?");
                     callback_state->owner->set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
                     return;
@@ -56,10 +48,12 @@ void CircularShell::start_status()
                 DeviceHelper::PowerBatteryState state;
                 if (!BROOKESIA_DESCRIBE_FROM_JSON(std::get<boost::json::object>(item->second), state) ||
                         !state.is_present || !state.percentage.has_value()) {
+                    callback_state->owner->watch_face_battery_.store(-1);
                     callback_state->owner->set_status_text(BATTERY_CARD_PATH, "Battery: ?");
                     callback_state->owner->set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
                     return;
                 }
+                callback_state->owner->watch_face_battery_.store(*state.percentage);
                 const auto text = "Battery: " + std::to_string(*state.percentage) + "%";
                 callback_state->owner->set_status_text(BATTERY_CARD_PATH, text);
                 callback_state->owner->set_status_text(QUICK_BATTERY_PATH, text);
@@ -123,6 +117,7 @@ void CircularShell::stop_status()
         std::lock_guard lock(callback_state_->mutex);
         callback_state_->owner = nullptr;
     }
+    close_quick_controls();
     wifi_binding_.release();
     device_binding_.release();
     sntp_binding_.release();
@@ -141,56 +136,40 @@ void CircularShell::refresh_status()
     refresh_wifi();
     refresh_battery();
     refresh_brightness();
-    refresh_developer_mode();
-}
-
-void CircularShell::refresh_developer_mode()
-{
-    set_status_text(
-        QUICK_DEVELOPER_MODE_PATH,
-        host_.developer_mode.enabled && host_.developer_mode.enabled() ?
-            "On" : "Off"
-    );
+    refresh_quick_controls();
 }
 
 void CircularShell::refresh_clock()
 {
-    std::string text = "--:--";
-    std::string date = "Waiting for sync";
+    bool valid = false;
     if (sntp_binding_.is_valid()) {
         auto synced = SNTPHelper::call_function_sync<bool>(SNTPHelper::FunctionId::IsTimeSynced);
-        if (synced && *synced) {
-            text = make_clock_text();
-            date = make_date_text();
-        }
+        valid = synced && *synced;
     }
-    set_status_text(WATCH_FACE_TIME_PATH, std::move(text));
-    set_status_text(WATCH_FACE_DATE_PATH, std::move(date));
+    watch_face_time_synced_.store(valid);
+    watch_face_second_ = -1;
 }
 
 void CircularShell::refresh_wifi()
 {
-    if (!wifi_binding_.is_valid()) {
-        set_status_text(QUICK_WIFI_PATH, "Unknown");
+    if (!quick_settings_open()) return;
+    const auto state = wifi_binding_.is_valid() ?
+        WifiHelper::call_function_sync<std::string>(WifiHelper::FunctionId::GetGeneralState) :
+        std::expected<std::string, std::string>(std::unexpected("Wi-Fi unavailable"));
+    if (!state) {
+        set_quick_toggle("wifi_action", std::nullopt, "Unavailable");
         return;
     }
-    auto state = WifiHelper::call_function_sync<std::string>(WifiHelper::FunctionId::GetGeneralState);
-    if (!state) {
-        set_status_text(QUICK_WIFI_PATH, "Unknown");
-    } else if (*state == "Connected") {
-        set_status_text(QUICK_WIFI_PATH, "Linked");
-    } else if (*state == "Idle" || *state == "Initing" || *state == "Inited" || *state == "Deiniting" ||
-               *state == "Starting" || *state == "Started" || *state == "Stopping" ||
-               *state == "Connecting" || *state == "Disconnecting") {
-        set_status_text(QUICK_WIFI_PATH, "Unlinked");
-    } else {
-        set_status_text(QUICK_WIFI_PATH, "Unknown");
-    }
+    const bool enabled = *state == "Started" || *state == "Connecting" ||
+                         *state == "Connected" || *state == "Disconnecting";
+    set_quick_toggle("wifi_action", enabled, *state == "Connected" ? "Connected" :
+        *state == "Connecting" ? "Connecting" : enabled ? "On" : "Off");
 }
 
 void CircularShell::refresh_battery()
 {
     if (!device_binding_.is_valid()) {
+        watch_face_battery_.store(-1);
         set_status_text(BATTERY_CARD_PATH, "Battery: ?");
         set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
         return;
@@ -201,10 +180,12 @@ void CircularShell::refresh_battery()
     DeviceHelper::PowerBatteryState state;
     if (!value || !BROOKESIA_DESCRIBE_FROM_JSON(*value, state) || !state.is_present ||
             !state.percentage.has_value()) {
+        watch_face_battery_.store(-1);
         set_status_text(BATTERY_CARD_PATH, "Battery: ?");
         set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
         return;
     }
+    watch_face_battery_.store(*state.percentage);
     const auto text = "Battery: " + std::to_string(*state.percentage) + "%";
     set_status_text(BATTERY_CARD_PATH, text);
     set_status_text(QUICK_BATTERY_PATH, text);
@@ -218,6 +199,10 @@ void CircularShell::refresh_brightness()
                              "Brightness: ?";
     set_status_text(BRIGHTNESS_CARD_PATH, text);
     set_status_text(QUICK_BRIGHTNESS_PATH, value ? std::to_string(static_cast<int>(*value)) + "%" : "?%");
+    if (value && quick_settings_open()) {
+        (void)context_->gui().set_binding_value("/quick_settings/brightness_action/slider", "value",
+            std::to_string(std::clamp(static_cast<int>(*value), 10, 100)));
+    }
 }
 
 std::expected<void, std::string> CircularShell::step_brightness()

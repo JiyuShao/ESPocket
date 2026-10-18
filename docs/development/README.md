@@ -8,7 +8,9 @@
 - [Native App 的 IMU 与鼠标输入](device-input-api.md)：共享传感器使用权、样本有效性、标准 HID、安全连接与有界配对。
 - [Runtime 包发行输入](runtime-release.md)：签名包、metadata 和真实发布门槛。
 - [交互自动化测试协议](interaction-test-protocol.md)：开发者模式、USB 命令、快照和证据边界。
+- [内存与存储资源契约](resource-budget-contract.md)：跨模块预算归属、资源类型、变更复验与构建／设备证据要求。
 
 - [系统能力兼容 seam](system-capability-seams.md)：状态、调试、环境刷新、Files、显示源与配网的目标接口边界。
+- [系统能力调用契约](ai-capability-contract.md)：Owner 能力声明、可信调用关联、参数化准入、确认提交、结果与生命周期的目标契约提案。
 
 产品必须呈现的行为以[产品设计](../design/product/README.md)为准；模块所有权以[架构视图](../design/architecture/README.md)为准。本目录的示例名称与字段是接口设计草案，具体语言绑定及线缆格式需在对应实现工作项中确定并版本化。

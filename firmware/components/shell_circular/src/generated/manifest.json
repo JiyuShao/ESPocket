@@ -1,0 +1,1111 @@
+{
+  "schema": 1,
+  "converter": {
+    "upstream_commit": "7ba3a93b1d2882c4e990927f13c8b0a2bdafbf61",
+    "upstream_sha256": "c8e53cf21b28bb47bcf1ff48483b15d2a8a58d731888cbd785bf195d6324fe5d",
+    "adapter_sha256": "c49b0fc9dfa7a8bb1ccaed0aa421148aab59ce78a1f5f7b51b7df238db16beec"
+  },
+  "input_manifest_sha256": "1f4a7875a4f4905bc95dcd25dd8768be8907dcac669477fba14f1b660d518255",
+  "width": 466,
+  "height": 466,
+  "color": "LVGL9 lossless indexed BGRA palette; RGB565A8 fallback",
+  "all_failed": false,
+  "expanded_bytes": 5030211,
+  "stored_bytes": 494087,
+  "uncompressed_stored_bytes": 1364105,
+  "unique_images": 464,
+  "faces": [
+    {
+      "id": "tiger",
+      "name": "TIGER",
+      "status": "accepted",
+      "input_sha256": "2cec6644227354822515e35bb91a8c857a216718ab32417477f40ff7f2f54bb3",
+      "source": "https://chronos.ke/dials?share=0b2a257d5bc9e29403bb796d830acbd7",
+      "authorization": "用户提供并要求用于本次 ESPocket 构建（2026-10-17）",
+      "input_bytes": 161712,
+      "source_width": 360,
+      "source_height": 360,
+      "foreground_transparency": "black-key",
+      "layout": "circle-crop",
+      "canvas_inset": 0,
+      "component_edits": {
+        "0": {
+          "reason": "移除没有真实数据来源的心率、卡路里、步数图标；将日期分隔符随日期移至居中行",
+          "fills": [
+            {
+              "rect": [
+                83,
+                263,
+                20,
+                20
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                137,
+                290,
+                20,
+                21
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                202,
+                290,
+                22,
+                22
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                99,
+                294,
+                9,
+                16
+              ],
+              "rgb565": 2145
+            },
+            {
+              "rect": [
+                175,
+                301,
+                5,
+                1
+              ],
+              "rgb565": 64870
+            }
+          ]
+        },
+        "3": {
+          "position": [
+            213,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        },
+        "4": {
+          "position": [
+            199,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        },
+        "5": {
+          "position": [
+            251,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        },
+        "6": {
+          "position": [
+            237,
+            378
+          ],
+          "reason": "将月日居中排列，复用原字形与真实日期"
+        }
+      },
+      "canvas_rgb565": null,
+      "weekday_variant": 1,
+      "preview_sha256": "eb03c22d034ef266b1ab9ba5e0c267bdf17771ab5021c07fd9f8acf820d1d40a",
+      "expanded_bytes": 1160463,
+      "omitted": [
+        {
+          "component": 1,
+          "type": 6,
+          "reason": "unselected weekday variant"
+        },
+        {
+          "component": 17,
+          "type": 16
+        },
+        {
+          "component": 18,
+          "type": 16
+        },
+        {
+          "component": 19,
+          "type": 16
+        },
+        {
+          "component": 20,
+          "type": 15
+        },
+        {
+          "component": 21,
+          "type": 15
+        },
+        {
+          "component": 22,
+          "type": 15
+        },
+        {
+          "component": 23,
+          "type": 15
+        },
+        {
+          "component": 24,
+          "type": 14
+        },
+        {
+          "component": 25,
+          "type": 14
+        },
+        {
+          "component": 26,
+          "type": 14
+        },
+        {
+          "component": 27,
+          "type": 14
+        },
+        {
+          "component": 28,
+          "type": 14
+        },
+        {
+          "component": 29,
+          "type": 23
+        },
+        {
+          "component": 30,
+          "type": 23
+        },
+        {
+          "component": 31,
+          "type": 23
+        },
+        {
+          "component": 32,
+          "type": 23
+        },
+        {
+          "component": 33,
+          "type": 23
+        },
+        {
+          "component": 34,
+          "type": 23
+        },
+        {
+          "component": 35,
+          "type": 23
+        },
+        {
+          "component": 36,
+          "type": 23
+        },
+        {
+          "component": 37,
+          "type": 23
+        },
+        {
+          "component": 38,
+          "type": 23
+        },
+        {
+          "component": 39,
+          "type": 250
+        },
+        {
+          "component": 40,
+          "type": 250
+        },
+        {
+          "component": 41,
+          "type": 250
+        },
+        {
+          "component": 42,
+          "type": 250
+        },
+        {
+          "component": 43,
+          "type": 250
+        },
+        {
+          "component": 44,
+          "type": 250
+        },
+        {
+          "component": 45,
+          "type": 250
+        },
+        {
+          "component": 46,
+          "type": 250
+        }
+      ],
+      "selector_preview_sha256": "56679631891343a051e3698353bdc29e35bc1b455627ffcca4bb7b29fd70f60a",
+      "success_sequence": 0
+    },
+    {
+      "id": "blue_arctic",
+      "name": "Blue Arctic",
+      "status": "accepted",
+      "input_sha256": "0e5e4178380bd34457983940cba091e5cf64272db15563d3d3321eacd0e46513",
+      "source": "https://chronos.ke/dials?share=30390c0cbf27afd72c599e05d235485a",
+      "authorization": "用户提供并要求用于本次 ESPocket 构建（2026-10-17）",
+      "input_bytes": 304270,
+      "source_width": 360,
+      "source_height": 360,
+      "foreground_transparency": "black-key",
+      "layout": "circle-crop",
+      "canvas_inset": 0,
+      "component_edits": {
+        "0": {
+          "reason": "移除未接入的定位图钉和无意义边缘噪点，纯黑底由原生背景呈现",
+          "fills": [
+            {
+              "rect": [
+                0,
+                0,
+                360,
+                360
+              ],
+              "rgb565": 0
+            }
+          ]
+        }
+      },
+      "canvas_rgb565": null,
+      "weekday_variant": 1,
+      "preview_sha256": "07f5452110490cca653a1499706e279e02b4d9e537dff5c57fbbad113501181a",
+      "expanded_bytes": 1751961,
+      "omitted": [
+        {
+          "component": 0,
+          "type": 9,
+          "reason": "uniform canvas uses native background"
+        },
+        {
+          "component": 7,
+          "type": 6,
+          "reason": "unselected weekday variant"
+        },
+        {
+          "component": 9,
+          "type": 9,
+          "reason": "empty static placeholder"
+        },
+        {
+          "component": 10,
+          "type": 9,
+          "reason": "empty static placeholder"
+        },
+        {
+          "component": 11,
+          "type": 9,
+          "reason": "empty static placeholder"
+        },
+        {
+          "component": 12,
+          "type": 9,
+          "reason": "empty static placeholder"
+        },
+        {
+          "component": 13,
+          "type": 9,
+          "reason": "empty static placeholder"
+        },
+        {
+          "component": 18,
+          "type": 23
+        },
+        {
+          "component": 19,
+          "type": 23
+        },
+        {
+          "component": 20,
+          "type": 23
+        },
+        {
+          "component": 21,
+          "type": 23
+        },
+        {
+          "component": 22,
+          "type": 23
+        },
+        {
+          "component": 23,
+          "type": 23
+        },
+        {
+          "component": 24,
+          "type": 23
+        },
+        {
+          "component": 25,
+          "type": 23
+        },
+        {
+          "component": 26,
+          "type": 23
+        },
+        {
+          "component": 27,
+          "type": 23
+        },
+        {
+          "component": 28,
+          "type": 22
+        },
+        {
+          "component": 29,
+          "type": 22
+        },
+        {
+          "component": 30,
+          "type": 22
+        },
+        {
+          "component": 31,
+          "type": 22
+        },
+        {
+          "component": 32,
+          "type": 22
+        },
+        {
+          "component": 33,
+          "type": 22
+        },
+        {
+          "component": 35,
+          "type": 25,
+          "reason": "原始纯白占位层位于天气/地点区域，与公开预览不一致；首批纯显示不保留"
+        }
+      ],
+      "selector_preview_sha256": "ef4c66cd0e0c4b3675f2bdd39b3bc50571e220b5ebfeaa523380591f76209eef",
+      "success_sequence": 1
+    },
+    {
+      "id": "a_clean_outline",
+      "name": "A Clean Outline",
+      "status": "accepted",
+      "input_sha256": "3cd3c3967d0fa46a2d322e9d3296dd42d7e18634831f149b735bdc0c46acc428",
+      "source": "https://chronos.ke/dials?share=81137bc0581740d17aa68a1ec1cbaed8",
+      "authorization": "用户提供并要求适配，完整构建后置（2026-10-17）",
+      "input_bytes": 376678,
+      "source_width": 360,
+      "source_height": 360,
+      "foreground_transparency": "black-key",
+      "layout": "circle-crop",
+      "canvas_inset": 5,
+      "component_edits": {
+        "7": {
+          "position": [
+            236,
+            53
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "8": {
+          "position": [
+            124,
+            53
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "9": {
+          "position": [
+            236,
+            207
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "10": {
+          "position": [
+            124,
+            207
+          ],
+          "scale": 0.82,
+          "reason": "时间保持等比双行，在圆屏中间留出日期安全区"
+        },
+        "1": {
+          "position": [
+            264,
+            381
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "2": {
+          "position": [
+            229,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "3": {
+          "position": [
+            208,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "4": {
+          "position": [
+            171,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "5": {
+          "position": [
+            151,
+            378
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        },
+        "6": {
+          "position": [
+            195,
+            399
+          ],
+          "reason": "将右边缘的日期和星期移至底部圆屏安全区"
+        }
+      },
+      "canvas_rgb565": null,
+      "weekday_variant": 1,
+      "preview_sha256": "ebfe2eb4d6a5fd8046a21d2106546b1c67e7f1a3509ab1f3cc5b9f98c26d0dd7",
+      "expanded_bytes": 775842,
+      "omitted": [
+        {
+          "component": 0,
+          "type": 6,
+          "reason": "unselected weekday variant"
+        }
+      ],
+      "selector_preview_sha256": "af53cc6a1230c355153ba8a9b9f6d4af25bfeaa0a7e1b2e43335e4a47ea1e171",
+      "success_sequence": 2
+    },
+    {
+      "id": "batslap",
+      "name": "BatSlap",
+      "status": "accepted",
+      "input_sha256": "590f796a2356703eea808d131f03eb0e4fedb101f80b355f0fc80209ada5704c",
+      "source": "https://chronos.ke/dials?share=0c5731999ed4308c631b42f951b7d3d7",
+      "authorization": "用户提供并要求适配，完整构建后置（2026-10-17）",
+      "input_bytes": 96362,
+      "source_width": 240,
+      "source_height": 280,
+      "foreground_transparency": "black-key",
+      "layout": "circle-fit",
+      "canvas_inset": 0,
+      "component_edits": {
+        "0": {
+          "reason": "将矩形背景拆为漫画和两个对话框，漫画铺满圆屏下部；文字留在安全区，所有片段保持等比",
+          "regions": [
+            {
+              "rect": [
+                0,
+                104,
+                240,
+                176
+              ],
+              "position": [
+                0,
+                124
+              ],
+              "width": 466
+            },
+            {
+              "rect": [
+                0,
+                0,
+                92,
+                74
+              ],
+              "position": [
+                57,
+                84
+              ],
+              "width": 110
+            },
+            {
+              "rect": [
+                88,
+                18,
+                152,
+                86
+              ],
+              "position": [
+                170,
+                68
+              ],
+              "width": 213
+            }
+          ]
+        },
+        "1": {
+          "position": [
+            220,
+            110
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "2": {
+          "position": [
+            170,
+            110
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "3": {
+          "position": [
+            330,
+            110
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "4": {
+          "position": [
+            280,
+            110
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "5": {
+          "position": [
+            340,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "6": {
+          "position": [
+            321,
+            72
+          ],
+          "scale": 1.12,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "7": {
+          "position": [
+            285,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "8": {
+          "position": [
+            265,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        },
+        "10": {
+          "position": [
+            201,
+            72
+          ],
+          "scale": 1.1,
+          "reason": "将真实时间/日期字形与重排后的对话框对齐，保留等比缩放"
+        }
+      },
+      "canvas_rgb565": 64300,
+      "weekday_variant": 1,
+      "preview_sha256": "cfdfdc359ec2c2557a8c43cdca76ca39f300f8fe08bbbc7486af9deed5f3105d",
+      "expanded_bytes": 1341945,
+      "omitted": [
+        {
+          "component": 9,
+          "type": 6,
+          "reason": "unselected weekday variant"
+        }
+      ],
+      "selector_preview_sha256": "d1769b31f513cfda531734ab26633b47bc64930ef8d012e450c0b78cc4a8c33d",
+      "success_sequence": 3
+    }
+  ],
+  "artifacts": {
+    "a_clean_outline.png": "ebfe2eb4d6a5fd8046a21d2106546b1c67e7f1a3509ab1f3cc5b9f98c26d0dd7",
+    "a_clean_outline_selector.png": "af53cc6a1230c355153ba8a9b9f6d4af25bfeaa0a7e1b2e43335e4a47ea1e171",
+    "batslap.png": "cfdfdc359ec2c2557a8c43cdca76ca39f300f8fe08bbbc7486af9deed5f3105d",
+    "batslap_selector.png": "d1769b31f513cfda531734ab26633b47bc64930ef8d012e450c0b78cc4a8c33d",
+    "blue_arctic.png": "07f5452110490cca653a1499706e279e02b4d9e537dff5c57fbbad113501181a",
+    "blue_arctic_selector.png": "ef4c66cd0e0c4b3675f2bdd39b3bc50571e220b5ebfeaa523380591f76209eef",
+    "tiger.png": "eb03c22d034ef266b1ab9ba5e0c267bdf17771ab5021c07fd9f8acf820d1d40a",
+    "tiger_selector.png": "56679631891343a051e3698353bdc29e35bc1b455627ffcca4bb7b29fd70f60a",
+    "watch_a_clean_outline_0_0.inc": "1940a89be2cf74f8c88676aa340bab3b974cd2b5d25627fc91e37ffaa1451416",
+    "watch_a_clean_outline_0_1.inc": "5a577c76d3bef8de80d712c6cc485800191e10dead182f2c60c36320f0863a2e",
+    "watch_a_clean_outline_0_2.inc": "8544af9f2b160d4e009072a09be5d94ab41cd52cf85f6607962c0c4a0525ce08",
+    "watch_a_clean_outline_0_3.inc": "61d9b5669a605815c2a0cca9a75dd76ba7ea5bdcf02ec2ea240510e49bd1f153",
+    "watch_a_clean_outline_0_4.inc": "e0cd9c4baf27bd28cb230a56cfb48980850681e14a92f20d0b0e553da458dca4",
+    "watch_a_clean_outline_0_5.inc": "e6c6a5d927e587fd6ce65e90bb45c7f92089a6bc36f8207983d241c4f1fcd181",
+    "watch_a_clean_outline_0_6.inc": "d8770cd6ad6f47cc3eb999f5bbd6f7e906f5b5e42a805af3a3593b57f1ea2293",
+    "watch_a_clean_outline_1_0.inc": "c8b4cff02db57b966f4fca56b42d7362cc36308954e899d18983f12b2112652b",
+    "watch_a_clean_outline_1_1.inc": "5dc2a7c7e4f20b1773101a5b420a49da534608190e19a303a9c6ae2dfa023350",
+    "watch_a_clean_outline_1_2.inc": "4e5e8df855dca62c6080a74cc6f6c7da585c6508ef973653a4213a28ff5f9bcc",
+    "watch_a_clean_outline_1_3.inc": "9ce9c9228eacb52b7d700037a17917198ffad2db490ab4a1b7328e2648850848",
+    "watch_a_clean_outline_1_4.inc": "01763d7b6e335cc7f2f168761c6e26f28f46720dc67db66b11443251b647ed43",
+    "watch_a_clean_outline_1_5.inc": "c47d62cc623ecc70f1335dfc1f5d9b5d68fb022d152be11c571e4102d38be6aa",
+    "watch_a_clean_outline_1_6.inc": "fc23e790d03f0f1d8234c225ba481f0aede0081300caae2e9616418eee8d9b8b",
+    "watch_a_clean_outline_1_7.inc": "764beba20ac94c3d673fbc8b3dc5d7d179daf9a080c52c0614d49df4caf9f234",
+    "watch_a_clean_outline_1_8.inc": "6488775714e43b584df6b8e9d2cd191370e70931d7dd140788e666439394bb3d",
+    "watch_a_clean_outline_1_9.inc": "31ef98f868301493bef31903d300ac9a4815bb70af93ff68bb601f74cb5c9621",
+    "watch_a_clean_outline_5_0.inc": "6423b8c1828f06e241e35206a0188f035eb30bbdb1813536c1cda4f4fee4f1e4",
+    "watch_a_clean_outline_6_0.inc": "d50bfb27f8c0f43563cae7de89ce85487595e220ff96b1ac6f17c391ff49ac84",
+    "watch_a_clean_outline_6_1.inc": "cb4411f6c621e611f345ac7e421c1bd791662d0820c37a33ecc410bcfbb3f1e0",
+    "watch_a_clean_outline_6_2.inc": "31b7d90a10dc38b227f7e3b1d60f627755d4b3ae1bdc1dc98c9dd16fc879cff0",
+    "watch_a_clean_outline_6_3.inc": "2186f3a8857d3a0b409d14de9fc017bd0069858009514f38343b1c7aac72a476",
+    "watch_a_clean_outline_6_4.inc": "17b892acd4f2d41819bd12539d345c879373c38e9abce4d306a77d288695e372",
+    "watch_a_clean_outline_6_5.inc": "4d049d54646a6928d2538057dcfeef5b28db80292261e95596a93a96b510b9f0",
+    "watch_a_clean_outline_6_6.inc": "52cc1f71b26e42e36277e6b965345fd64705047cee1016c39d4bfb076787c51b",
+    "watch_a_clean_outline_6_7.inc": "2ed15150b83b989370b26d0637db33651ab319caf58ea3b7d27a9e41fee47c13",
+    "watch_a_clean_outline_6_8.inc": "003b579084c934f9f17aa9630e6b4f3d4f173eb18bcfb34b7530cf3b5197d538",
+    "watch_a_clean_outline_6_9.inc": "d0cc450f4ccbe9ffe7bfe726d68bf00e7bb043b87bc45f7b68914cf8298c90fc",
+    "watch_a_clean_outline_selector_0_0.inc": "34cdeda70fa58497c8bf2a269aef44b5948ac7b1578f231d630cd21786bd2639",
+    "watch_a_clean_outline_selector_0_1.inc": "d82931fc7306840e9d7ca69c90549169086ca6f0def5c06ab113f5765cc8d645",
+    "watch_a_clean_outline_selector_0_2.inc": "aeedad0e2de4921cae75ecb0d6b764d13f0b5ed208591fd75a5a0d28e96c45c9",
+    "watch_a_clean_outline_selector_0_3.inc": "9343f3c21bdbfcad24d3d338c017f92ae38eeb833aeac21d2b3d7b221998b36b",
+    "watch_a_clean_outline_selector_0_4.inc": "f3838278c271a7e273f443eac0c8a166fd6a91ff5a90565328882182a09105cd",
+    "watch_a_clean_outline_selector_0_5.inc": "c98fcc46acdafa2f495493c361a03e78bbb420a4965798c9fdf6914187a45372",
+    "watch_a_clean_outline_selector_0_6.inc": "8fd6b59e58629b7e453409397a80736717d0d14bb608b1c4fb1b95400c5f0f07",
+    "watch_a_clean_outline_selector_1_0.inc": "838cb2ca351ee465edb02d517df901e1c433e93773c3830a1f4005ed6c42b486",
+    "watch_a_clean_outline_selector_1_1.inc": "5412db666282c29590b7c1b1badeb839f130f2543576e1db187f4386715a767e",
+    "watch_a_clean_outline_selector_1_2.inc": "594786c46a718642697fd9fbcc07dd514c9edafb76413536318151fa68873bec",
+    "watch_a_clean_outline_selector_1_3.inc": "949083b958d148fc3de60dda4b543fadda9841502d080fa555d9a87606870430",
+    "watch_a_clean_outline_selector_1_4.inc": "a2a2a79f1477e3e2ee810b5be816c60e0af6cb2c541e9d7309956eaa382f7098",
+    "watch_a_clean_outline_selector_1_5.inc": "9f18d2448ed4421db5cb4dedf4531eb0008f59fec79ebce164d8e610a677cd41",
+    "watch_a_clean_outline_selector_1_6.inc": "b5102294cb3983eb3248b45f63f4ca30140ca52172ff29eef4ae7463fe06572b",
+    "watch_a_clean_outline_selector_1_7.inc": "07af8d513044d972255cffc844d5066183bcc9d0fb6ed3388ef9a8067b8aac33",
+    "watch_a_clean_outline_selector_1_8.inc": "705033f285e889e8d14bbec51b123110fe4a7eb8d88c729bdf44ceae01dda77c",
+    "watch_a_clean_outline_selector_1_9.inc": "9530c5059f3eb3a44b409e72a2def6b0d29e19479c62daf6f6986aa1b47598af",
+    "watch_a_clean_outline_selector_5_0.inc": "bcd39e5838617afed61915c3fe5576e073e9249175d529b0975adef8a4dae862",
+    "watch_a_clean_outline_selector_6_0.inc": "105c4d00ce9253eb17c9db708342e1766583ab669869b9772053d75aa041093d",
+    "watch_a_clean_outline_selector_6_1.inc": "4961cc487c1bfa47c0a6e767eb751d0eb42c7c7b88680737a1100d8ad2f09f92",
+    "watch_a_clean_outline_selector_6_2.inc": "b68bbe7df6ad7ef8384374ae9a1bb1bd366e81c8bfaeeccb2c48049c6b10593b",
+    "watch_a_clean_outline_selector_6_3.inc": "1f52a97c76c2d54a18444cc6a3411fdda725b34b4daf7fb46710dea6042c0c26",
+    "watch_a_clean_outline_selector_6_4.inc": "54f2f5cb4e0bd538527a0a4f7cfda6a665f4c5c92d082f162be699adb3f4501b",
+    "watch_a_clean_outline_selector_6_5.inc": "fa65738fc2524885f9bdd00a994582e96c2c1cd8d19314b89b27d4507ea10ad8",
+    "watch_a_clean_outline_selector_6_6.inc": "2cb6429287a20ae6309b1ed76fdc6356eb53700d32cd5f07af58f55fead30478",
+    "watch_a_clean_outline_selector_6_7.inc": "70bccb8321448dfd4855b46ec4c39af65b4e9f2ff9f3056afc95afd2f4b9ee5c",
+    "watch_a_clean_outline_selector_6_8.inc": "1f7ed1a65efdb1ce60dbed9b4c5e7b3ac3eb6377c7da22b330baf5b2de267bce",
+    "watch_a_clean_outline_selector_6_9.inc": "7ffd00c4314e399ce903b5eab935fe0c39efb3407badd27949317cc3c69df4a7",
+    "watch_batslap_0_0.inc": "e4aa32d93b5cd5e8dae180d0eec7857e4e3153177c0d32459fbff2410901ce1d",
+    "watch_batslap_11_0.inc": "2c95a34300a25b88acc3d5dbf099a417dfb9a631315e582fdbcb3b92f2418b62",
+    "watch_batslap_11_1.inc": "dd97910f0c6f9359c510daf9e89f0cf1527886d85861667dfeb1874a527cc530",
+    "watch_batslap_11_2.inc": "ab7880027fa974910885cbafc95d854291214c4c7f975aa624f44e0efe2471b9",
+    "watch_batslap_11_3.inc": "7d41e0427b29260cb926648e14bdb9923c3894ed5a51814f49f1e9500d808f6c",
+    "watch_batslap_11_4.inc": "842eec6810498f4376d3b13ca56d606d09eedb7b0b75d5bd0336a12d48f5febb",
+    "watch_batslap_11_5.inc": "9cb5b3e194e277a757022d4a2898894c22ff43ecea060c8942b0dbaad96c093d",
+    "watch_batslap_11_6.inc": "b8e181e541b9949f0b5ab4a1e9f187d78c962ec5249fb9f2873dd0831a01e803",
+    "watch_batslap_1_0.inc": "e62d5e61fe45c90994567dc25f9ba7581733fb44f23219a6c96a871ad7f3cb43",
+    "watch_batslap_2_0.inc": "3724ddb048ede182e54503060a8ebe650b29e1dfc0bc14a53f43bad1d0bf7013",
+    "watch_batslap_3_0.inc": "5197151f9745f949126a4823d80cfe2a82609594cbce1d979c32b4e74b39dfe5",
+    "watch_batslap_3_1.inc": "05de60acbff43875459ccb7a882086303257da21af9051606e53044d471fe47e",
+    "watch_batslap_3_2.inc": "98449dd8132b6f37af18aa4749a786e8daa362f241b82abd9188787f2e80f2da",
+    "watch_batslap_3_3.inc": "6d89641bd62d0d0d8444717f2241b98b94a91eb2d2be05184be7c3eb70f0ecfc",
+    "watch_batslap_3_4.inc": "bcfcc9763e546553b9c21492e6d07434d8fec73488bf8b75124eb3f0d107b2ad",
+    "watch_batslap_3_5.inc": "897267681bb728e365cc39be159ff9700bee0e4dc1bbe0fb35c51202d020a863",
+    "watch_batslap_3_6.inc": "a6d88d1567303cdf011122111baa3f19e6b86da84082d25141ad34ade6d55546",
+    "watch_batslap_3_7.inc": "355ec68a53ec4ecf6183cec75c1d8e2204a6137d00f218ff2a69c9c0beffbc2c",
+    "watch_batslap_3_8.inc": "e2f82017f4ca44262ef10de8e3b1d2c1e9d5981a998232c90ddb9a3ee7945819",
+    "watch_batslap_3_9.inc": "e516fbf2433fe312bf21ec9191c1238fc895bc85fd909aeba107e641130867ee",
+    "watch_batslap_4_0.inc": "237569a7241f850ac3e1b9e1ea6092aefb925e9717bbf8ce3b5424b12a2e1cf2",
+    "watch_batslap_4_1.inc": "52ee43fa422d16bdbe237ce82ae508d6409ba4beb3d9638b5101a0de12891329",
+    "watch_batslap_4_2.inc": "dcee6a68c25836fde1615e566567dd0c8ec914658d71525a973844306e0d8c77",
+    "watch_batslap_4_3.inc": "cbd709693969882ae96360989700470918db93eca53fffba05aa8032c303a50c",
+    "watch_batslap_4_4.inc": "26fd88ea7115a329fa2957d4bf5b2b4ba8cee66c76f3b87a13ab5d662d7814a3",
+    "watch_batslap_4_5.inc": "671ed24b0bed46ac9cba5f11870d3ef039b4e8c25a2d6d80b91292d57ca2aa9f",
+    "watch_batslap_4_6.inc": "e042cf396b6a1c161f12c55b9ee435fb1b302776c32dd2435aaf2cd0d6a12653",
+    "watch_batslap_4_7.inc": "323448d54d018f1e55e36a5fe0e1f33a5f3cf018efeb12a576bf61e4c9112241",
+    "watch_batslap_4_8.inc": "bf8863f9d50603db98f4dbf12c51f58fa2723d554de16980e137aa385ffae6f8",
+    "watch_batslap_4_9.inc": "a0310c263b3be321f8b4a15a448b7ec628ef1f20bfdf11dfb8ea98f37d9cf98f",
+    "watch_batslap_5_0.inc": "ac9b5049bda9257cd0d2ed47279d68f217f443b43c0fcd9252ed3f811fea3825",
+    "watch_batslap_5_1.inc": "f60034a598d9569a7c6a52289a69b5f4b4c0b1dae058282a48cd0a97fe7b7a8b",
+    "watch_batslap_5_2.inc": "ed9e95bb2902b0c9e4314023d3d289816bdbd190ea5e30a3a2a5991bc27af399",
+    "watch_batslap_5_3.inc": "950d1420183361436ce2e5ead42a018d8285f41bc032c1cde65cba6f339e14c1",
+    "watch_batslap_5_4.inc": "250856973bd41c233deb89edff0595dd500f6a6b978bfe959877d795fe9f5258",
+    "watch_batslap_5_5.inc": "005ef018d0a7d3cafbc3752b107fca24bd21bf2cf761beeb1d60509d6f5c3a10",
+    "watch_batslap_5_6.inc": "f257c510e5017e41533fa530d68bbe17dcd1740ad4ec9ee6fdf0b35b0cf0051e",
+    "watch_batslap_5_7.inc": "5038bc67ce80209e18c92dd9eeab961e08a9834cac47462825be8cd754aa3bbd",
+    "watch_batslap_5_8.inc": "50a2c80a69703fd9604b0c5e13994cdf7eb116c52089a5603f79e979438f26fc",
+    "watch_batslap_5_9.inc": "a5f08bfa140f971052d34d4a457dfee776498b86eebf2138be012cb3308c346b",
+    "watch_batslap_7_0.inc": "d17345079dc2eb9248994a44a2a3a4c141c2cf3a6b812ca985785644a94f3712",
+    "watch_batslap_7_1.inc": "7fa9dc50b65e7a86617d914b30abf6c6008f6b7e11a088fd0f5e50e57d08c383",
+    "watch_batslap_7_2.inc": "4389623ccd2f88e0d82f632e4f8aaee87cb0bb31725f0001cec0cdb471dc681a",
+    "watch_batslap_7_3.inc": "d4acd6d6cfb1047896704bf7a9be63b348b8e89c6b8645d2c681f3698b384a1f",
+    "watch_batslap_7_4.inc": "8fa3b3524925f199cfd089865ab2c61971a3f192b36dc596585d9968850990d0",
+    "watch_batslap_7_5.inc": "fdff87d60775a24b6b2b4cd46585ed797c70e32cb1a4db4f558662a389ae8831",
+    "watch_batslap_7_6.inc": "0516ec2f880b3b95bbadf58b35406d17c34ad038c3eb6414086f219368d7e4e5",
+    "watch_batslap_7_7.inc": "f333d1dfaa22c5012da9c3289944382dc28248cb7dfa770a7c177b0ef7aeca6e",
+    "watch_batslap_7_8.inc": "3c1102121b7250e6421c931dc18291d5bf26be8ad5728df6b346b087a66be9df",
+    "watch_batslap_7_9.inc": "e43b6e728ee70a7618fbab37124124cbe35e274124b9ea1aaf620102ed0c1966",
+    "watch_batslap_8_0.inc": "d3227aaa569c0e0f1789314dc0c984d6f78d69f826a4cf998bf4df2c8652e3c0",
+    "watch_batslap_8_1.inc": "c87b07b86c6054f2df7de0663df9a6b029095d147bdd294f032cdc63406563c7",
+    "watch_batslap_8_2.inc": "b99c7e0c27ad73f55a6db3ab90309e3df12273996fdea8a9d6badc1e1cf9e5cc",
+    "watch_batslap_8_3.inc": "1eef2b8d296d826e9c533a28690ec831600d522c580a882d2f279913ebeaa1c3",
+    "watch_batslap_8_4.inc": "7f83642f6cc8e2717624318a16afd416ec6831f8fe22eb3c66fba0d05f41e0cd",
+    "watch_batslap_8_5.inc": "e6db0d3244faa57eeaa0094fef019e727428903a3a1c9b1e037d99a5ec3ac777",
+    "watch_batslap_8_6.inc": "d572febd244c76ba44685fb532c71161e445aea93a23499af2b89d668322cc53",
+    "watch_batslap_8_7.inc": "3b088dce5eff65bab40efefef9617e7a393b5f465f81b0e629e0f316d561c398",
+    "watch_batslap_8_8.inc": "7d401ef5bf1f8d64bb475c77e50c8ac5c1e0a167c1a7c0ffb805134100152c75",
+    "watch_batslap_8_9.inc": "b014c4f90ada80d6bbe60677cb94681846986c4df44b226e33d01e93f4b3e56c",
+    "watch_batslap_selector_0_0.inc": "38a05cc90bdaf3e2d07786b1f1925dbc609f263f87848ada9ee81796e19a9367",
+    "watch_batslap_selector_11_0.inc": "606ffbe9286929791d0e1a41a950b339b01951e299925d9c0ddf8009eba70aa3",
+    "watch_batslap_selector_11_1.inc": "fc5fc90456c9a0894dbc503bf7dee2b991a5f042e995e538815bd2ffc6cf1130",
+    "watch_batslap_selector_11_2.inc": "829efa57269327678832b2f2c8a08a75d7147585c4023f2ecdd4c771696e3213",
+    "watch_batslap_selector_11_3.inc": "3d9b02b725a099038d17d809d1fc7005326820b91d6739e020fe35b826661e47",
+    "watch_batslap_selector_11_4.inc": "f6a9211b2f06d0d52dec614c2e045e3ad0b7d57a3be1b3a03047ff7170219944",
+    "watch_batslap_selector_11_5.inc": "e12279a9719bc7addfb4c13587c32e5558207fbeb3f11be5c19bcf4e1e92c742",
+    "watch_batslap_selector_11_6.inc": "9129c3d6f5394c2c2946971c2b2e0ca8cd2c39e1239d5120a106dd0b671ac941",
+    "watch_batslap_selector_1_0.inc": "1f10e98d312bd744de4d7d2552452684461b9295eb00659646b7763b9e79d06f",
+    "watch_batslap_selector_2_0.inc": "782dd097e5539d4461b31eea06a50c1dda722a9521ae34b53acd13b35c04f13a",
+    "watch_batslap_selector_3_0.inc": "1ae5aafd8cc9530bb0e2d0cc0eba31cf811099bb3d9897187024e7450fd38607",
+    "watch_batslap_selector_3_1.inc": "94982db8d89db90d24975ff01a263813be0ed46fb4902d3f4988ddc413c09fe2",
+    "watch_batslap_selector_3_2.inc": "b12ee4caeb57b69b56c6c526cb6fcec2c39a22a759773b0d87e444623b090d4f",
+    "watch_batslap_selector_3_3.inc": "1fe7ddf82b78a2c73e07cd9aacafa89caaf1577f2c09c431f648824c84e91ead",
+    "watch_batslap_selector_3_4.inc": "a75d7a488a7a8f3230872a806920d3144e62d4c51b235fba2bee09b1a58312e1",
+    "watch_batslap_selector_3_5.inc": "6aaa5c81c3766bc26ecd5a3e1eba32d5338ff4155206a5931a38bfb7d6759838",
+    "watch_batslap_selector_3_6.inc": "2b8b04219a810ce97bdb44a5b9af13dceb80e2dfbe8d70a8ecc4eb18e5433dfb",
+    "watch_batslap_selector_3_7.inc": "45c88e7daae8d1d2fbd198547d16818dc5afcae1332e2b4c76e72a5119755b39",
+    "watch_batslap_selector_3_8.inc": "f7175dc678d4e035dcb7640ad72387158b79354f4c67669f0edb6984dd2fa5f7",
+    "watch_batslap_selector_3_9.inc": "4cc348f4ec5c6efeba36c008b140eecfa57490a8b893b732543b783debd8bef6",
+    "watch_batslap_selector_4_0.inc": "a6e93ef05c37c07a025700fb88511278600963290f997b2147f5c7e77de632c6",
+    "watch_batslap_selector_4_1.inc": "1590f792822ca68b58d6bb84f0f2447da4c6bddbb2effc42d14dd359cb6962fe",
+    "watch_batslap_selector_4_2.inc": "05ecbd4910df596ac593b1e2d7660cdf8d8308123ed14fa207efbe072b4fd4ba",
+    "watch_batslap_selector_4_3.inc": "ad98e38aa23dbde7db7dd47f276ba125d1193a9d32c7a419846227766b8b2a6d",
+    "watch_batslap_selector_4_4.inc": "bf2f06e9608f0c844508451476e8438ae6a94e97c314dbba1293d8b5fb98aed9",
+    "watch_batslap_selector_4_5.inc": "110d27eb1147318758f9c60bd28b1c0640b90e0def50d2f58e34f074facfb152",
+    "watch_batslap_selector_4_6.inc": "377e13c5be2d3b26d8852a1e67a6cce638221e1317620b609daca6373b4647c3",
+    "watch_batslap_selector_4_7.inc": "e720b2cac467df827b26756c08eef5789887e8d9503a34e51611bb2ef7b40c04",
+    "watch_batslap_selector_4_8.inc": "210d7d50f0b1ec72d8545132815965236d02a75da3c35d5698773075bea22e58",
+    "watch_batslap_selector_4_9.inc": "33d93cd91464a64e50189312be61a449273e171710a2d3f77be3859024b7f77f",
+    "watch_batslap_selector_5_0.inc": "199e22904cdf4db5a63f1bca4bb3cdfc8751d3e350daecae3b333995c5485b7a",
+    "watch_batslap_selector_5_1.inc": "42191037cb7815b3b7ab213afd07ba4680da505259862e48639111927cdd395f",
+    "watch_batslap_selector_5_2.inc": "4bb3fcdddba4bd86283b04655e331537bc8017c0cbf1ba8c143a9340e4bdf3b2",
+    "watch_batslap_selector_5_3.inc": "b8158ebc1a3cbf1bec8654e8dc6e5091b2e6027c948eb4e562600434f9ac029a",
+    "watch_batslap_selector_5_4.inc": "d1cbae2f20482f723e49c25705dc8725c7dee9fffefe4c2e33e880efe39b827a",
+    "watch_batslap_selector_5_5.inc": "b7e458ea1963cec2a97f248f35603e5173c82ff993f515670e632abe71840cb0",
+    "watch_batslap_selector_5_6.inc": "6deb1398c27eb76424f39cca5823efe073678315fc3841188815743aac3e5ce1",
+    "watch_batslap_selector_5_7.inc": "9fc4c59afd66ae29fb994ff308c5dcbc1e441021ad5db1d72b214dae4d540aae",
+    "watch_batslap_selector_5_8.inc": "742bcc90a0c58aef5e9da76b6cbf84932e7bd6b7359da05b4514bad10797bd71",
+    "watch_batslap_selector_5_9.inc": "3ef732bd1fd4ccd2ca0051f993c51512d893ca3f303848a0ea521110d75901b5",
+    "watch_batslap_selector_7_0.inc": "ada531bc659495cac5a1095a1855a4f16340a51835a11543bfc23295e7b6acc5",
+    "watch_batslap_selector_7_1.inc": "309c23715dd3e99c5072a2d4bb0fde167d0f4176c1cb473c782fd7e58261cdeb",
+    "watch_batslap_selector_7_2.inc": "24eec954588f2605417c3cc17342d7641397fd091381ce7be5222ece882bc310",
+    "watch_batslap_selector_7_3.inc": "d1d6ce55703c48b5f3e49e4e1362b7badce273fa046e842aeecff4ba51f03777",
+    "watch_batslap_selector_7_4.inc": "e55d988d51d4d6edcd6b1a4577122603f38bdcc86cc6d6aee10f0f5db1cf31fa",
+    "watch_batslap_selector_7_5.inc": "c70daa4003db956e8522f9c6de1e1f036e22bf34ed9a6e4c5b725dfde4d3b145",
+    "watch_batslap_selector_7_6.inc": "c2b8692006ea5676ed8f700982c72cc1ef23ba637ce72880f286f4a763dcee91",
+    "watch_batslap_selector_7_7.inc": "4badbcaf9eca39121b69583c7e0aefe69880ec5c7f31a4b397efe61d4340d780",
+    "watch_batslap_selector_7_8.inc": "a9413982001447e966a4fdf404cd951047b69a8e156169411006838576028d36",
+    "watch_batslap_selector_7_9.inc": "e85fbcd5a705a3d1002ff26f16519b1c66d343dd39fa334853e528f5933678e6",
+    "watch_batslap_selector_8_0.inc": "c7db91af1033a10f5f19f041c61e5ab63cab71f1a8e544430d00d802a713f304",
+    "watch_batslap_selector_8_1.inc": "edd21bebe7ab6a970bf089ac9181fb2e345c302ebe0a7815f306025ed762cfb4",
+    "watch_batslap_selector_8_2.inc": "5e6ed8451d62f380bb91b44063a43861f22c39885ab5b9223fa747235806c1c3",
+    "watch_batslap_selector_8_3.inc": "ae34656e7d431e5bdb6dd23d63ada6e86690b9bad7b4b2bfd6e4b081baaaf13f",
+    "watch_batslap_selector_8_4.inc": "b0203b5f8a037f7116841da3cc40941eb86dd9215c1138de3937c2fe9fb2538c",
+    "watch_batslap_selector_8_5.inc": "bab837cd6d220a7f647656880a164d2f0b2020193e2ee59335312f8d2a091b2f",
+    "watch_batslap_selector_8_6.inc": "fcc4724f0b2847dbf2a63ff7cb1bbd4b75ed231d89f4854b03bf8ca830f30602",
+    "watch_batslap_selector_8_7.inc": "df56f87b50ac43eb06f20772b16472b371657fdc1a5b2f52543eeadb6bf53a15",
+    "watch_batslap_selector_8_8.inc": "1f8b08df8e271d3c1af7515d0c16a34808d245c3f160ca23eec2d5570cd247e6",
+    "watch_batslap_selector_8_9.inc": "ae07bcce070bc0d4468ae72d88a50e16f7ecc3571abd743a6df00896909a5346",
+    "watch_blue_arctic_0_0.inc": "2cba5d9da12e5a5760803bdc92bf79a08b2cfdbccf4f213b6c1cbb384274fca1",
+    "watch_blue_arctic_0_1.inc": "bc07526ec8d42ddf753f7cf79adf1739b7f9560a61034407326871c76f1b1b35",
+    "watch_blue_arctic_0_2.inc": "d059733ad4d50f32f48cd37d71fb89a2b94efd36995e1abd4ebd66b0f10b8daa",
+    "watch_blue_arctic_0_3.inc": "5163ec8693e70cbc924861b183050da1c537ce18c5e85fb88978a4801edb04ff",
+    "watch_blue_arctic_0_4.inc": "7fabe20055857624e180fc5d16e8d638013f47892b58e1f1dc80440f37f2eb2e",
+    "watch_blue_arctic_0_5.inc": "2a499dab042e2d7f406c2c9920be76da7a3aee03bb4311b18dcdfdf102205c55",
+    "watch_blue_arctic_0_6.inc": "4cf59e654543a9eaa1ebadab45c0ca791f7cff38cebc804a275930c2eaef7574",
+    "watch_blue_arctic_0_7.inc": "76bf2c92f9ab23394d83726992835dfb4646bd6d4efaea98b91af6f605f80421",
+    "watch_blue_arctic_0_8.inc": "4a583592b1f2257fd9b2fc5ee5d84301743f01b8a1839554373ea79a89e07929",
+    "watch_blue_arctic_0_9.inc": "a16173caf061c668cbc9a2e4941fc6550fd354fae6f353a368e4cb1756e96341",
+    "watch_blue_arctic_10_0.inc": "cc7ec50d7f5d97f1572dded72ba941091df812febe5aceb7cc401e09d18daef6",
+    "watch_blue_arctic_11_0.inc": "0899e2754c8d9d42d5e967e109eab282e717a5eafecbef7d4c1df94ff530da1d",
+    "watch_blue_arctic_11_1.inc": "04c19ad25ce910c02ba29c6daf714e2597d0f09182c8cc67b659e0e1a8bc006b",
+    "watch_blue_arctic_11_2.inc": "5a286ff8a04e5825e1a760b7dbaed5d65409e4fffae02dccee86b48fc70175b2",
+    "watch_blue_arctic_11_3.inc": "7e777c63f034a66aa3e88057185607eec14cebe769c3e2945466df70cc64992d",
+    "watch_blue_arctic_11_4.inc": "3327ad5ea6a56b32e495fdc623250f92aacda5c938e0e8942db573aa6fe4ab82",
+    "watch_blue_arctic_11_5.inc": "643c4b86d31723740c0b9e2f4c10315a23e0ef7ac7a66af06daee0170070e86f",
+    "watch_blue_arctic_11_6.inc": "3f4921c511bd27ab299aeaa16325bbdb50adb9b3fb851496e4354c1ac056b8ec",
+    "watch_blue_arctic_1_0.inc": "3c8ff8edc4c97263ff323a0094541e372f1c6a6e5f49d383ad2c90acb85be738",
+    "watch_blue_arctic_1_1.inc": "2c47385a94c24b5d3486bc8c5df4a92d4197dba6415234f80c197a59cf067af2",
+    "watch_blue_arctic_1_2.inc": "8657db8ca2e674a887c7c4c491fb5e8c2c0f8fb144075e32e38d35f7c179fe0a",
+    "watch_blue_arctic_1_3.inc": "af414b8bc45746d7930fdcaef81cbb1542f569f8bb642bfc6d5aefa0eaadef90",
+    "watch_blue_arctic_1_4.inc": "f8c87ea47229b45917e188c1dc8f4eae7994538c48c38785408943d3268bc7a8",
+    "watch_blue_arctic_1_5.inc": "39ec829af02be4af73ee50be630f5770bed3cc80ca2aa88d81070d2f806deda6",
+    "watch_blue_arctic_1_6.inc": "77100b48e9fea8ae6bce3ecc72582d63ec8c8dcd863a78fc4619ed924235b918",
+    "watch_blue_arctic_1_7.inc": "210859b6216ababbe44f9932a02d1faf5d6e82d8425fe8ce69ba3de4fa4e6a9d",
+    "watch_blue_arctic_1_8.inc": "0c62f0292a034975d31becf04f91e0afe1acf815abe9217f4a7869659d74dfc5",
+    "watch_blue_arctic_1_9.inc": "995d5bcefb8ca618bfcbbffa9e822971508f8d3baa1b7562455e018b6fe049a5",
+    "watch_blue_arctic_2_0.inc": "b2b8c162c8ed6e53961104420919c62bd1c05382416516aecf63019042b5c6aa",
+    "watch_blue_arctic_2_1.inc": "012fc38e8a6b2d1849258a9818425adba5cb703e62763f20d843bec73f6b14eb",
+    "watch_blue_arctic_2_2.inc": "9a87111933d2fc8c39379014a04b70864a0a7eb2974541d144a69a488495e2e1",
+    "watch_blue_arctic_2_3.inc": "634ab92988ab08720f335ca69bd27db3a258bef21968d62fbadac61e57abe32e",
+    "watch_blue_arctic_2_4.inc": "c9f721695ac8c1f0cf4e3e542497e6032e3050ad6ee7bb1cc47ff7326e86221a",
+    "watch_blue_arctic_2_5.inc": "aa484b8ab67bf65b8b62f2a2410d35e2359238dbb456788601ae6cb64d481871",
+    "watch_blue_arctic_2_6.inc": "eb9da4ae599d8a7539aaa508e2e7996ed0ade30b69d62e4909254f60288fb374",
+    "watch_blue_arctic_2_7.inc": "cc45ed741858055a1b682fc009a855246ee954105084c40f1c2d192ff69043c5",
+    "watch_blue_arctic_2_8.inc": "b64d6c06a1e76834aa4ce2407149f2d1064aba59fca5252fd9dcf61c8cf5a782",
+    "watch_blue_arctic_2_9.inc": "e9cf1338e9b7d2b66d4d8b3da53a835394ef325098d6fa24268b39825d5f1425",
+    "watch_blue_arctic_3_0.inc": "b3760db5827130d11143bd8f555df2e9c345a05cbb8b1970f838f217f9699a30",
+    "watch_blue_arctic_3_1.inc": "5490d4983774f2c08e86273abc7ec405e7b2c18310b63f8cd9dd12606e51d151",
+    "watch_blue_arctic_3_2.inc": "d7fd858cd9c10f24f039de48fc378a9957e04e00ce8c1229643ed848fbbe8b2a",
+    "watch_blue_arctic_3_3.inc": "673e86846bd87447b42fe7af184f9b1bf031eff84cac0ff9537f57029a984db7",
+    "watch_blue_arctic_3_4.inc": "dc63c22f0f8a13749610656c8da822a669b23e94475e3feff08dc2acdc353bcc",
+    "watch_blue_arctic_3_5.inc": "4ef3cb3cf69dd684b9dd77f853789fcb2d940c57705a3d4aadc717c2cdfa6f66",
+    "watch_blue_arctic_3_6.inc": "cc97e671d72a905ee4e346f231264f129f758ea4c7d90eef094db7a9a26d3885",
+    "watch_blue_arctic_3_7.inc": "c0a8010ccd96232b2054525395862d68dd618900807504bde88a4ae8555fabcb",
+    "watch_blue_arctic_3_8.inc": "e8c8f1f958c274ea8dd712f75395fd0b022f89dabac2086e623a971c3a738161",
+    "watch_blue_arctic_3_9.inc": "3a536858909cb0ce0322004b3e94ddc27b6620856174e5133159713bffe78daf",
+    "watch_blue_arctic_4_0.inc": "e8023bdde398d5451a71a6e300be458a42c42cd8805dfdee57d66a1fe938a188",
+    "watch_blue_arctic_4_1.inc": "0644e123bcfa5a8ffd45f164dd48381bedf423b1759ebde33a32abca0c63f4ea",
+    "watch_blue_arctic_4_2.inc": "e38c7b01f086a5cc1efbdbe84830de82c21e17a11f90c7fdf84f66524b022821",
+    "watch_blue_arctic_4_3.inc": "0eb39fd9d621cb8023c301c2f481a8d754817b7c9ec82f99416d488616e5e139",
+    "watch_blue_arctic_4_4.inc": "d0e6bc3a81840df5d246bbb2a3a57e5334dfe7770dd0681bf20ad147e6435520",
+    "watch_blue_arctic_4_5.inc": "5ae0027099bf0fdd044e4cf5604417c0599153cd520d8163d5e0828a2a4159a6",
+    "watch_blue_arctic_4_6.inc": "a9cc3fd8b83d68f68608dd87e1dd2fa4d247049f0a03ebea752c6d874c589863",
+    "watch_blue_arctic_4_7.inc": "8d2d804b67c5b0c5433fd8ec9e524b8320c8eea0060ce6527f70ae2e453c5d22",
+    "watch_blue_arctic_4_8.inc": "6330c83c6ec152ce023551b84af51947583fc0af38457f04c19bedaea71db6af",
+    "watch_blue_arctic_4_9.inc": "3d5fcfac707b2c531d6ede795c87036d4e6c64c03a8206b8204530b9834e1168",
+    "watch_blue_arctic_6_0.inc": "b3e37e915a85e8608d88ec5d0c9831fc92209a916d5feda8e6a0f883e4b411e3",
+    "watch_blue_arctic_6_1.inc": "d6cbaf1ec7a7f45fb6ccc1e1ac2bfac03688679a895379370ac231f4adcd2975",
+    "watch_blue_arctic_6_2.inc": "19ffefb0de3e1b72804509474f26fdae0a1ac2453d229b98315cabb7dc467ae7",
+    "watch_blue_arctic_6_3.inc": "babe565754e81e47555462c9764518fd3c8f49e6b480fb039983b79f368cc1a1",
+    "watch_blue_arctic_6_4.inc": "0d7280d10dd06c632099fbbfe9f6990d379a10c94d69af53e6fe8c6c71e02f24",
+    "watch_blue_arctic_6_5.inc": "c7a478952abcb14f29e660bf8bafec5ecc5abc622fd13ec03fb13b7c773b77d0",
+    "watch_blue_arctic_6_6.inc": "e95f37b315687b10b559d9aee764590b76050a09d32d61549cac39eaf309cd7f",
+    "watch_blue_arctic_7_0.inc": "f5dab0756682caeefd45de916f971cf90f1ea61e491dc6f5c21e341bb935dfc3",
+    "watch_blue_arctic_7_1.inc": "e11709820f42eada21a5dcd200607873782a4a98725c55467f72807ff183433c",
+    "watch_blue_arctic_7_2.inc": "bcd83936e1a6c35dd1e1d5cf522c479c53f2043b389b1ccdf39e84c20b4aa039",
+    "watch_blue_arctic_7_3.inc": "b4a491cd0d53ef89c08e0984140dd058c3fa848d334f037bd4f025276e1d4a4f",
+    "watch_blue_arctic_7_4.inc": "c7e620a58f10ec1408a1d65f137532364767eabc977d56d00dd47792d2bd0707",
+    "watch_blue_arctic_7_5.inc": "f67542c373e6e1dfea64c5a6a2e6ce82a2a39a2c9effb8ee5f79f83c4ab9a200",
+    "watch_blue_arctic_7_6.inc": "430a01fe353cfde11fa77fdada166bb30897188e49b8bf7793d69c0edaded1d8",
+    "watch_blue_arctic_7_7.inc": "ca86afe546cc6eba9b2d271b5398ff8a0487dcf05c2467a2ab74eb2406286df5",
+    "watch_blue_arctic_7_8.inc": "d11bc852df96ef1858198131c17277750b175a05ac33797de22c8b1db98f2be0",
+    "watch_blue_arctic_7_9.inc": "890d19680cdcf6f54b02d5d9d99abda10b023c8afabb7ece835e0441cfb5b5d6",
+    "watch_blue_arctic_selector_0_0.inc": "5c43b187f7bd86075af9d28d1c0ad8b7c249cf7c82e72da819db3b7857bd5278",
+    "watch_blue_arctic_selector_0_1.inc": "df9faf4f76576d3f7d5ef448a4eb6b4d650a840808b7278695cdadcad3745755",
+    "watch_blue_arctic_selector_0_2.inc": "e8031b6251728bff1ca4a2cd1ca74ce05afbc9a5f2d5bf017b4a0593c55c5399",
+    "watch_blue_arctic_selector_0_3.inc": "a383a8ac0452f9650151a0265c8938e7d8292fb7ad491d65d162f8d8a6760b98",
+    "watch_blue_arctic_selector_0_4.inc": "7a5af771f18a1879ea5c3def3d2164ebd6dad095df008f3bf16114c4083e991d",
+    "watch_blue_arctic_selector_0_5.inc": "0d27752f93eb8c7c9bf8e36cd9f58d516fe27c07bfc5a389b1764b1dd5cc9210",
+    "watch_blue_arctic_selector_0_6.inc": "8209955df345120173c6330d38617e5c8c3512d4a74d379a6497a527fa06c407",
+    "watch_blue_arctic_selector_0_7.inc": "df3ee5f4766109fc54641327ef8d3ca70d7ff870c6f8aec28cdd90aeaa15cbe5",
+    "watch_blue_arctic_selector_0_8.inc": "fd51a87bb2b65920da0e6cc1b0266fb6e7714f677133a43d3462dbfdeeaba081",
+    "watch_blue_arctic_selector_0_9.inc": "69972879ca1bd1f396d54394367b8a221ec591287e5b3da69a3c8cb90c392cee",
+    "watch_blue_arctic_selector_10_0.inc": "929fa968edbae3c15d773237fcc84af0a435407051a83b94bd855dd9d450f6d9",
+    "watch_blue_arctic_selector_11_0.inc": "eaef5d79e060f91ba1b6c134c02cb78f27744a459319fd34ed8fac3a56efee7e",
+    "watch_blue_arctic_selector_11_1.inc": "b01c7955688d55e88d147ef8dd82382c76f8c1c8fc4c15c9c63ef0d21a3b9387",
+    "watch_blue_arctic_selector_11_2.inc": "ed62b586d6a6ad4583772c2cd1fd4f3aba245d15a811dae52530a9908ce2f257",
+    "watch_blue_arctic_selector_11_3.inc": "cd9dd1e3ec6825dd43e56713f291583f41f2ed5c1deffbe1f1ca4d18150b65c6",
+    "watch_blue_arctic_selector_11_4.inc": "035cc9d4778b3ae25ffaee7193fb3febc7c5e0667a08a5f8f1bf402c519aa392",
+    "watch_blue_arctic_selector_11_5.inc": "7e6a7350330a0560ec85f6ffccdc375fb1c88b7ab04a3b55d4cbb95c9605c040",
+    "watch_blue_arctic_selector_11_6.inc": "fb9eb92b3b7aaea41e24b0f652f33cba7033de95610f1500efe714beb2998c63",
+    "watch_blue_arctic_selector_1_0.inc": "bf989c6a7df002a01a4f71e7ba245fa53f36fe3133ae47eb9f9ba587ebc6d408",
+    "watch_blue_arctic_selector_1_1.inc": "fae12b0564139cba45598ae5aa85bd5ddd1535e23f8760cea59f4dc31584bf47",
+    "watch_blue_arctic_selector_1_2.inc": "750ee4086b7bdfd6c806868abf29f9cb68aba98209ef49f9f8ff7fdb2ab3c16c",
+    "watch_blue_arctic_selector_1_3.inc": "97b650322be2098568b325ce635910a91fd4a868aa2f33a84c163070ddc5bfd2",
+    "watch_blue_arctic_selector_1_4.inc": "a561d937962ba3d9890b52caf0a474315d818c6280827dd7080e2a15c97dc80d",
+    "watch_blue_arctic_selector_1_5.inc": "436ad81727b16bac514cbcc59f2f8de4609db44bec057faae555c898037b0b3e",
+    "watch_blue_arctic_selector_1_6.inc": "7905db443167a2d0c93103b0c0a37ddc26996f33613be62935d75e493a8a76c2",
+    "watch_blue_arctic_selector_1_7.inc": "1bd8047935b8ed3ca9a2701a0d75b96f3beba02df2e5243e9007b501c6581a58",
+    "watch_blue_arctic_selector_1_8.inc": "cb9f615c7bd960216b7d2b73fc267e3f1c88c7430f15106ac4f5cf74f9d7fd82",
+    "watch_blue_arctic_selector_1_9.inc": "6bcb6208c6d0ab6324d4383c869874b753f9e94793d0cffa5f540401f580062a",
+    "watch_blue_arctic_selector_2_0.inc": "a870345d52f16012c45329d86f91df148693858ddacd9f880d198c49b278edc6",
+    "watch_blue_arctic_selector_2_1.inc": "941c507a8600d7236221922a6bc128dd782be81fa7320bc3a6ea636eb04c2668",
+    "watch_blue_arctic_selector_2_2.inc": "b509ead7e8bc0f0fcbe18df0682ac74a3b3f16c432714bf045ad80f16c6766e7",
+    "watch_blue_arctic_selector_2_3.inc": "4c0d0da76fd5b8d10658a3a770335cf63d73e8b1ff5167cafc74062043b403bf",
+    "watch_blue_arctic_selector_2_4.inc": "57b37a548a3b32ce39fc4a71195a560b2e83edc74408466765e4627324ace275",
+    "watch_blue_arctic_selector_2_5.inc": "7c78bff3bfa0cb037a0e7d2e38f4220c266be60e89e67477176446212a07cfcf",
+    "watch_blue_arctic_selector_2_6.inc": "46ebd319b129a7664a0188ee775920db1cd039b8b0c55413efbbff1794b38363",
+    "watch_blue_arctic_selector_2_7.inc": "f72d1f120a846e80a9f9645310c972d51d4c7c9381c15854bba3065231153c37",
+    "watch_blue_arctic_selector_2_8.inc": "a69c4a0c1c620de630230b6c1beaadb740dcb123eec46e25a7399c6b7c630906",
+    "watch_blue_arctic_selector_2_9.inc": "2195f67a6072331cb432f321f49779c2f3cdf4097c493900b9794c4ef8dae371",
+    "watch_blue_arctic_selector_3_0.inc": "61e5b85e3aa585f310cac0bbf148659d4c88b5c152e51ea4ccd8c28b2868dc75",
+    "watch_blue_arctic_selector_3_1.inc": "9b412f3abc62db5ffb25b8bbcf4aebf2a1d7d91b25ef5d386e7ba741b9e4ad3e",
+    "watch_blue_arctic_selector_3_2.inc": "27547186f728c5b222fd8189d8d09a11997a3b7f050379bcfce360305edbb378",
+    "watch_blue_arctic_selector_3_3.inc": "4060e80464b5b24ce4a3e1d1c7ae5425990d696378407cee80355ccfd0a6a17f",
+    "watch_blue_arctic_selector_3_4.inc": "beed08422e9cc79f1a0b88a100cb13d25593ab056ab4973011dd001af392dc20",
+    "watch_blue_arctic_selector_3_5.inc": "81d5c67a1d53e07098b542ccc7b2bbc302750e748131c5a6f03e8dce53cf18e4",
+    "watch_blue_arctic_selector_3_6.inc": "1d01acb7a57dbbfdc4081ab19a944db5c5fbce4cc9b63b5a0373fad08810907d",
+    "watch_blue_arctic_selector_3_7.inc": "170f31b0f190a3dc51531f2413df17ee42ffa6d0ea770c014255834f5dbe11df",
+    "watch_blue_arctic_selector_3_8.inc": "af3fbf2843a417124e96c6e4eff1ef45f847afdc191d043fb6ae14c7967ae916",
+    "watch_blue_arctic_selector_3_9.inc": "3d1aae0c753594cec3d18938780601e9bb370a5e693c065b814d8d3c17f78d2f",
+    "watch_blue_arctic_selector_4_0.inc": "9d15e6b1b5cffb059ccfaa77469144f01614b94737a98f551c5101e6ff3683fd",
+    "watch_blue_arctic_selector_4_1.inc": "be92676c930cbe792c7468014976c96acb60b3e6aceabd8d6e6cc85d67a4cebb",
+    "watch_blue_arctic_selector_4_2.inc": "da0e913fff837ed33641042ae1e1808859caadd0180400447aa986d3419f66e6",
+    "watch_blue_arctic_selector_4_3.inc": "b3b3507fa08c41949b8786acfe705722247cc4043c709b20cbac2aa3aa6f3b18",
+    "watch_blue_arctic_selector_4_4.inc": "f4abdb83d81f238b07432c8dd5955413693715c0b742735226d0196dbc8e7e37",
+    "watch_blue_arctic_selector_4_5.inc": "70440aa7bd2cb31c6688cdb029ecdaee362e58a5166211b1fc9ec48390f41ce6",
+    "watch_blue_arctic_selector_4_6.inc": "e5929f9fef427e37625eb3c51a0ce5cc984928c491ef7ee2d428eb75abffd29c",
+    "watch_blue_arctic_selector_4_7.inc": "5821aea85f84b52027fb3af9ae59a6ff4e1ea906bb1996b84b37cf5a6c2d45c0",
+    "watch_blue_arctic_selector_4_8.inc": "dbb9f1eb55fa996f072c122fbd2ef951ad3c4786efb72fe05a78fb6e028c1b3b",
+    "watch_blue_arctic_selector_4_9.inc": "e744a9bea0b54c22e21369b0c655865ba5e2a6f1c789c67098e7c7f6b4a2b7a1",
+    "watch_blue_arctic_selector_6_0.inc": "ccc2bc998228906924cf0f8bd669d2dcacd8b3238a36cf8fee2e98ba2c655478",
+    "watch_blue_arctic_selector_6_1.inc": "05324b424a6dc23b686edb099240976391a86c4b98bfab56490bcc29e7855be8",
+    "watch_blue_arctic_selector_6_2.inc": "401f1adc39fab233a4b8aa2516ead6ea882ece20895f829f1685833998fc7da0",
+    "watch_blue_arctic_selector_6_3.inc": "713f817344b8c2da1e781812c5859be6ba0306e7be436feee0763f92ff363093",
+    "watch_blue_arctic_selector_6_4.inc": "07c758b5f79ff9d47e226f409d85ffe52648c05c42a997e9e14adc7a0544f671",
+    "watch_blue_arctic_selector_6_5.inc": "dac6c78c6a47e5c057e3105c29e9f452bc135d9b6401a4009a0aca8ae90bb76a",
+    "watch_blue_arctic_selector_6_6.inc": "4e75996571d215108ecaf628f08f3c0ddba170df36e2f15c2465017e54c9657b",
+    "watch_blue_arctic_selector_7_0.inc": "3171cccac163f03895ad035410c5cbdc491a34346e534700fc7a2544f216eadb",
+    "watch_blue_arctic_selector_7_1.inc": "a0ba760cb37628d1b9e1095ef86bc376e1e1f7cb84f5cdea036d3c74ac7dba2b",
+    "watch_blue_arctic_selector_7_2.inc": "cb27b7b2337cf5b653326fb0f9acaf77be3f16aec44452db290d5d5618fd7a79",
+    "watch_blue_arctic_selector_7_3.inc": "f8645e1e33b61d02dcdc76f894443e4e04a6c6cb21b810c9d45837901a1dc8c1",
+    "watch_blue_arctic_selector_7_4.inc": "431f45477b5b0c3d6bb37b5503ee48c6ce72ee7380d1e7441d42ffae58d5f309",
+    "watch_blue_arctic_selector_7_5.inc": "34dfc6936ba5bd2e76a403b85ca346a649e4b3c0ff3a77056d62461e174eda50",
+    "watch_blue_arctic_selector_7_6.inc": "4220166b4a7832ae107c9994853b32dafe015e2b73bd16c3eab77a26a3bdf7d7",
+    "watch_blue_arctic_selector_7_7.inc": "d7bfdfcf065fd584a44d6e34fc20410adcc6dc0686f7a1a2d20b0c8bc993e5be",
+    "watch_blue_arctic_selector_7_8.inc": "3f4a146abad223ea641c65afb6af906b76a3ea1ff67c0bcdc8e8e450e1d5a1f4",
+    "watch_blue_arctic_selector_7_9.inc": "b4fc5cdb6e6ce16634cb2e006bce5634e260b7c6bbda8e07b8d6f98551a409d6",
+    "watch_face_catalog.cpp": "cc4043b36de9026784da97c63418c020099fb8708f420c4a0c4eb229c2685d49",
+    "watch_tiger_0_0.inc": "a7138e4facf92ef45e4f16112aa420a21e877444b9a9bc782258619da69a96e4",
+    "watch_tiger_10_0.inc": "8c2f765ea9ba89bf205c1720b411f8864ee51f3a2d89838b9daab0a013cdb089",
+    "watch_tiger_10_1.inc": "e96b15e67778181072b080eee6876d0495d4d1848313dab786a079864634fbc1",
+    "watch_tiger_10_2.inc": "93e5c069156f3511e64c73facb8da1c82f0b728619909c45008381bc9da231b0",
+    "watch_tiger_10_3.inc": "7ae0570d8255ea354e35ca172bc83cf6c282edcb46ad863a1d919c91b628ce20",
+    "watch_tiger_10_4.inc": "303083e3d2c9e654c8b4339b71919b09db306e88370f5ab982bf0ccaa08c85c3",
+    "watch_tiger_10_5.inc": "8b93563d9fffb97d99db00f68bf8d92559b45f75ebbb7ca01c3e00d274e70b0a",
+    "watch_tiger_10_6.inc": "6ed3aefc6d479654983d849a0d61bcfdc578e4349d64f59df5afda4ef3a857d3",
+    "watch_tiger_10_7.inc": "3ecaf4bace9a80234b0be57ba97fe62e56a37a66f622daebd15d52baef289147",
+    "watch_tiger_10_8.inc": "c9214bacdbec1b50fbe24676ed1c6fd6293672a27b6c386b600420ecbb18b267",
+    "watch_tiger_10_9.inc": "83f446f4379814364ec9ef3f7f248c5e5bb2cfa6f0f15672705ebeb1dedc9e98",
+    "watch_tiger_11_0.inc": "f00ef7f5d0877c9c165de0be5834fdf070735f12c8958d9b768d783c46ff9388",
+    "watch_tiger_11_1.inc": "ed6ca1b9c93ba04415ce3dfe95f19d783929dfd3a03701ea6e4c55bb36e3a25a",
+    "watch_tiger_11_2.inc": "f7d12819f6c7b39e1f87af942beb1a11b2ad7d441fe634314fc9ac15f5ac8cc1",
+    "watch_tiger_11_3.inc": "cbec649921fe09dd93307e212801f6be7eb3b7247392617b4fd2a40a84cdad6e",
+    "watch_tiger_11_4.inc": "669bfb2dff416b8bc734d2cecc8df2f8dd0708fc825651c66fe44e42797a9910",
+    "watch_tiger_11_5.inc": "8e50b0a685e8ef6d2fec3f1f322b5dd91a02fc120676d791c730000b6caec5b5",
+    "watch_tiger_11_6.inc": "2d6b68c032df91b01d7e4d89f9f4013bc8cbe047f0e085fd774962af0f57f96d",
+    "watch_tiger_11_7.inc": "986ea4e38c7f66c361f6476df06b27794fa7ae69aeaff68cdb653745834cb71c",
+    "watch_tiger_11_8.inc": "fb1073dfc779b168dcc97402b8e9c3a0456e96f27b2ab814995d9758a7a07263",
+    "watch_tiger_11_9.inc": "9b1ceeeb52d59ec59627822ff4f9281e5a93bf9b343f31b0d3f7378ba7f1b9a6",
+    "watch_tiger_15_0.inc": "4f9d5a2341ccceedcc1f99a9e9c0c0d5a455200b500bb72f490fd5ead87ea2e0",
+    "watch_tiger_1_0.inc": "3ad324f3dd9a85acce645a4072f21d2e97d53d7cd4a4643fba49443c98a12316",
+    "watch_tiger_1_1.inc": "65567aa7743e54b5056810c953c0f8d4831822745bbe688cb7453ffdb6682bee",
+    "watch_tiger_1_2.inc": "c4672494291ce18dc3b302c8e256194b2ac76df9419117a2e68784a04c88df09",
+    "watch_tiger_1_3.inc": "94ea7da1f5cb334430b9f3dbf453137fc2d80525d82f476603b5dc3b832f6c09",
+    "watch_tiger_1_4.inc": "2ea7c993ec15709484f8b374791571cc9b39a9127639a0ae205e7c3075fe1801",
+    "watch_tiger_1_5.inc": "9e1d304d8911be0d555fa0f25e4bddefcf19aad90336dde20d4baecadedd1b31",
+    "watch_tiger_1_6.inc": "318a0658e12597a1838a4a33335c0f62957491c65f0455f4d316c3105f239194",
+    "watch_tiger_2_0.inc": "e88cfc11f8d1e66dee398609b2519dfcf44dbe2bc9209fa5170d6db3f67bd71f",
+    "watch_tiger_2_1.inc": "4228df276b794ef6520cb6892afd8bce02d7b697c9405c0ebc479bda7b8af8d2",
+    "watch_tiger_2_2.inc": "ef6af92a3a2b1ed4895a2e2b474db51fd97c3665a7205056177264b9281473c1",
+    "watch_tiger_2_3.inc": "c91e45de3e32072ab78c908f7f04e25dc3b33da02be6514b97b6b42ebe266a90",
+    "watch_tiger_2_4.inc": "2f9c8b0a894e1bafb8c279ca6cf78d26d355791a10f6a48b0e77aee2058ba371",
+    "watch_tiger_2_5.inc": "a810bc9ed0870040334244b79e1abec40877ea25a2680a4f35673b0bbc87eba4",
+    "watch_tiger_2_6.inc": "9ad822efc4fa16d4de998901ccc4e86ecd35d2015946753d1bddb5cc2f05fdf3",
+    "watch_tiger_2_7.inc": "a6b1417992db43ad7126948fe2ddc5ae25d506e00f25185b1f31236a951b65e4",
+    "watch_tiger_2_8.inc": "c1877d2da256c48dcd8168c1b237ea02cb4c98f6f534bab8e40d63275ba7fbdd",
+    "watch_tiger_2_9.inc": "91fee24784f448895625abcb28a5d4a942835e7571b41d0eb99953c05e3c012c",
+    "watch_tiger_3_0.inc": "a192f9420b31ac18bbe434bd4e64fa5824a23758d2d60f48aff5fa8f81d1ffdb",
+    "watch_tiger_3_1.inc": "02c8751362e6d86a982f2351766b558238fa4e62b0c166958b658e9fbf12b2fe",
+    "watch_tiger_3_2.inc": "caa38d8f8753220897d848e728a9b6baaf86ab6877af5ac06385e0ecb3dfcec4",
+    "watch_tiger_3_3.inc": "edbe71baff609f967a9b5ce814a529ae309414bef11148e33f5a1d3b4bd29b27",
+    "watch_tiger_3_4.inc": "e5764296b528c7364c4a1618b3d3b8a06765958a0aa214cec72fb1044ad7e170",
+    "watch_tiger_3_5.inc": "75a4e6db973172fe2fcd17822505cb7490c9eae7ca9a15e743831288b369d6b6",
+    "watch_tiger_3_6.inc": "8c06876fb4aac86e6441664b6d39e3d84c4295fe53be2eb6729ecaa321adcd59",
+    "watch_tiger_3_7.inc": "b9f9323e3c661ca7dd49e5422ea2f1748e977bd0b9a0845f6bdc21fb39d51323",
+    "watch_tiger_3_8.inc": "a22b080449348c1cde435d90edbf01650660f5b3233bfd4100f7417fa8605ffe",
+    "watch_tiger_3_9.inc": "efca789f1cd2491a2d38a60b45f33bbadd5800906c813cfd2a9bcdd9bfc692c9",
+    "watch_tiger_6_0.inc": "13d50a11bc0274966b21bf50f793d753fb155b5f682aec5ad368aae16cb84b46",
+    "watch_tiger_6_1.inc": "88ea518da943370878e37accd6b2edba55855918b9373c7eb23c2ba3b66d5300",
+    "watch_tiger_6_2.inc": "efc39d5258f8395abf71b2b77a4630d6e9715443ba601616c3e791d631f36d04",
+    "watch_tiger_6_3.inc": "2852db98236163e305842cf0acb0136f018bb0409459251e3e5a488288722977",
+    "watch_tiger_6_4.inc": "cd58562cac52ef1bc324f94f93a79767c28135a926f880c3e2693103f4f0cd18",
+    "watch_tiger_6_5.inc": "894b8b598f0da7cc9cc7d06557034e12ba99aaed2b5e6290c372b95c5a563111",
+    "watch_tiger_6_6.inc": "544444d7563e21d618784cb54b03f2e7466479f9fad888283addc0fc53868b1c",
+    "watch_tiger_6_7.inc": "e1bc3090fa409c1320a36a4a9d58c900c8456c1156e47fba9617789e97b9f454",
+    "watch_tiger_6_8.inc": "89964fac48b44b9c308664daf51670d227e1c3b9780dd68aec6e6dbd9bb7f7a6",
+    "watch_tiger_6_9.inc": "b06ef871595933eefdd4fe3b6e0270d2fff541105711eb5b1bcbebc2cada054b",
+    "watch_tiger_7_0.inc": "c78475bfd66c2816b3761166135c11dbad22d01d85964fe045ccd3b1db0d444c",
+    "watch_tiger_7_1.inc": "1842bfb286be95ac35c20fb6e531cbfdce44a1a337d9eac5cb6fe85e675f45f8",
+    "watch_tiger_7_2.inc": "cc8275fca2fb830d6344005bd02d94f77cacbd9a7b214a14f7b79b42437189e6",
+    "watch_tiger_7_3.inc": "75e8e37147ca8cccb7d3edf65114616e0e9d152b6aa5e222e072d38ecbfdb4d0",
+    "watch_tiger_7_4.inc": "f3e36609d1b62748400e28cb2a135287ef0db54b5302003472529eef8c5b52b7",
+    "watch_tiger_7_5.inc": "42bc16c89f6bffcfb7d63861c6d817d21ae50e420197c65d7d7edf59666600e0",
+    "watch_tiger_7_6.inc": "749e019446fedbcf5f4efcf54807332a147ebe096015cea03f84a059a2c21d3c",
+    "watch_tiger_7_7.inc": "55141682c48751cbe056983705aefe2b577ae57b5f181a682e94a866a11eecc7",
+    "watch_tiger_7_8.inc": "801e4c552523668cc643a8d2141a31606b8f98a1dac656fd413a165d451e4dff",
+    "watch_tiger_7_9.inc": "32563a5be2506b5c70b39fd0c14d8caf97fd90121c38714461a14eb10b5f77e9",
+    "watch_tiger_selector_0_0.inc": "2bbf2fa101aff16eaa978d3577d4a2cc2c4c869af42855145f9eb848ff3f82c5",
+    "watch_tiger_selector_10_0.inc": "5ac7b907efcee33025ee11097c751af70ea0c8f51f80aff27584a2f85da98969",
+    "watch_tiger_selector_10_1.inc": "447f26f518288687ad111008385362c177642cf7801c94550d5baafd4a7740a1",
+    "watch_tiger_selector_10_2.inc": "5054f9bd32b878a3a2e9e9bf11e852a8df785f61b6b91b09247525cfeaaa139a",
+    "watch_tiger_selector_10_3.inc": "1e3939868ec302edfd170d7925b6fec6a4af2a06eac6d6c68f2e93db04e48e7d",
+    "watch_tiger_selector_10_4.inc": "3fc13cec6038e116504cb3090cab118219accaca71dc334ac299caf57bf46508",
+    "watch_tiger_selector_10_5.inc": "b0cf522704c8f382101e66f39db0d67013f4b0c37c8197200149a004f68a41fc",
+    "watch_tiger_selector_10_6.inc": "2995343c6546271f1047d967b252779dca6b80c5843752239d61c2c20917235e",
+    "watch_tiger_selector_10_7.inc": "be42ab357f1148c5f8caa7053b8c539193273b66a9a0881556ff6d39037dfa9c",
+    "watch_tiger_selector_10_8.inc": "96f95b06a8a4f53ecd58f49d522d0f75d89a53a94f47906213fdb469a3e8bd6c",
+    "watch_tiger_selector_10_9.inc": "c05b37591b9d3e1e193fbf2e2176ba917cab8f3a5a8c4872aecd8eef26d3f9e0",
+    "watch_tiger_selector_11_0.inc": "0148e2152d312df24529366e4e3f410decc11ac111d4c4b0aedd1d6e3159c195",
+    "watch_tiger_selector_11_1.inc": "8439cf53442a5a91b82e9f11d769156b5cdbe92d16fe37a2e54161b70ebfe47b",
+    "watch_tiger_selector_11_2.inc": "fb4537b260f7787132f7ac38f9a0ad4b103f5085caae5043ff73e659f8a74584",
+    "watch_tiger_selector_11_3.inc": "3952c4529a0bb968f1fe228168e43c49bc588d80134e07121f4d477e488fca5e",
+    "watch_tiger_selector_11_4.inc": "04da66e2b300903deccc39827560a10e8d07eb9c47ed0c5fde0811d2989ccf1c",
+    "watch_tiger_selector_11_5.inc": "73defeb837491ac8c3fe2506f24e72a54c27db0e18f9412e6bd4d29265502eb8",
+    "watch_tiger_selector_11_6.inc": "5342a85663b8a6e1cefa3c91e391e590572096b21c40aaeb9e6bc37721abd9cd",
+    "watch_tiger_selector_11_7.inc": "4669e1a598fc24465e68ca527960feecfa05cab0e4223af7da09fa5f1eeffb7f",
+    "watch_tiger_selector_11_8.inc": "1432a2e5fabf1723125de3fe91bed8160eb66f3bdc3d79eb3015731468da1d65",
+    "watch_tiger_selector_11_9.inc": "28623a14d2ea649909532c2c8c7ac8ef1752b957502ac03fd1d06cf36cc9cd04",
+    "watch_tiger_selector_15_0.inc": "8018bcb7c028ab0ac2a2ac283fd0b13d72bdc119c83579d2274acb36f1f0729a",
+    "watch_tiger_selector_1_0.inc": "24d673872ba90ebc5f220ab86bca4d4b0706754906e0f8fd0061334e32849312",
+    "watch_tiger_selector_1_1.inc": "815e4cd62418f7b369c8392fa6fb775997961bc81fefd782ce0a70f88c2e311b",
+    "watch_tiger_selector_1_2.inc": "f01880059fb659e5a125532e2e2802ddf44aeed33f9148c270d730edfd084bf3",
+    "watch_tiger_selector_1_3.inc": "d084efaacc7772e280ae25d3e9c4563022fb64783097a29ee900628e627df5cf",
+    "watch_tiger_selector_1_4.inc": "fc1f46d02ccd77fbe942b558b76c7f641cb1be8e2ff76ab7fa35d5d52ae09bb3",
+    "watch_tiger_selector_1_5.inc": "5f8dd28982f0827e484d50d4fce95df02971c66e96c1df30aba17d184936952a",
+    "watch_tiger_selector_1_6.inc": "0fa8b4d321960a722be357057b045f88685593e739d1d5f9560ca606395eb709",
+    "watch_tiger_selector_2_0.inc": "aed7d1c13d09e9dced7cb4c0f751df91f39de55ce5ebe2911a985991096dfcb4",
+    "watch_tiger_selector_2_1.inc": "bb6b58e0329e2e2129ffdcb96820384f476d5868f5ab07c49ec5099c90c18b36",
+    "watch_tiger_selector_2_2.inc": "f483b27002313bf11d04e10169450a1aabb6e952455e678ba03b1a18719d01ce",
+    "watch_tiger_selector_2_3.inc": "d86a79a8c1a3b804d044e17ffb507a519d3121284830e67bb99554975589d80a",
+    "watch_tiger_selector_2_4.inc": "878f7c04d66df9deedd40ed35ad27e1c543a23c8ee843b8fb92b108987a74c35",
+    "watch_tiger_selector_2_5.inc": "5c2736bf448b3e41bf649b5abf0e688f8fc0983d67af035bcf7620a395180bae",
+    "watch_tiger_selector_2_6.inc": "12aab1a58c6b34b0f70f060e639d51f10ee6ea93b95caaaa1999e885ba8cefac",
+    "watch_tiger_selector_2_7.inc": "84841adcd8e5bdec2afee2811c08fb4fb1acbaf2a8b578f40fa039243049eed6",
+    "watch_tiger_selector_2_8.inc": "2982f7a94c10ae58226e069359b142f65c8ec3d3471897a350910e136013e53b",
+    "watch_tiger_selector_2_9.inc": "c8bb3bac3a6aa61a9b3c6c1802553dce0099bf4c0be323409857dcc581284dbe",
+    "watch_tiger_selector_3_0.inc": "836dc5ad6df2e1a0a1b2835833a459c682ba8c66b918527f7f76ca6a90e0b37a",
+    "watch_tiger_selector_3_1.inc": "45ef1335d634f196b69c1d3ab9c868567c32f88b89d59ed6a98afee958e12aa0",
+    "watch_tiger_selector_3_2.inc": "a2bb04eb12daaa7f8e0a0db2e04b85852191ce90a804d8619fce97e4b9ce2602",
+    "watch_tiger_selector_3_3.inc": "d768c0a6af5f67170ad35651d6d4299844b4b4f27a19b31c02279d35d24b5f23",
+    "watch_tiger_selector_3_4.inc": "63a80106122ce58746f1c7c28057fb95af6318bc52c60909d5351cd28ece620f",
+    "watch_tiger_selector_3_5.inc": "d746b1e5d19f2c188e8960aaa565de4ccfa76740778c40020de1ef9204471ba0",
+    "watch_tiger_selector_3_6.inc": "77e20f66e6a6d19ca551219fa5e8b6d9b675d38c21708526c7e70b794179d052",
+    "watch_tiger_selector_3_7.inc": "93cb6fd81f72fa2d150df2cb607dc8505df22682b11c70478240484a486c6acf",
+    "watch_tiger_selector_3_8.inc": "c13f834b86620e753eddb5b045058ed3ea9a96ffff656ce21d757919150393a1",
+    "watch_tiger_selector_3_9.inc": "291110ddb3c548da7322207e8fcac1aeddd4af60178357c49f50a1baa3d2ccd5",
+    "watch_tiger_selector_6_0.inc": "3f862287d7b55a964c58dc6066aaa5918c206f615e128b731ec1d61cfedbb19b",
+    "watch_tiger_selector_6_1.inc": "75417db864bbd073f67f1f019f9fdc516707811c079dadefa15189f3577c1421",
+    "watch_tiger_selector_6_2.inc": "54c574a8129e829caea2ca863b646fbfde19172c50b64cf0146f468680a68f05",
+    "watch_tiger_selector_6_3.inc": "354fc67ff24ce440d3d1b6d249f95023cc94c1ad2b769758f1ccb2059f7a4ab5",
+    "watch_tiger_selector_6_4.inc": "dfad76e2f70689261b7f5094914a6b74b90f9ded45db79c2a0095f1ec810ea7a",
+    "watch_tiger_selector_6_5.inc": "f9760b88a7dc2260344c70a2a82abd729a758a45328efc24f0fd6b0ca8d403a2",
+    "watch_tiger_selector_6_6.inc": "21143cb9afcbb6ae25795f51b43c48017a441b52f5c9b62d708e9433b870e99e",
+    "watch_tiger_selector_6_7.inc": "76cfd8daf19e8a09ed27894651a5077eb05af9c45156a00cef45745d534b90fc",
+    "watch_tiger_selector_6_8.inc": "cac34f62df133854a9e6d1b362269c621a5ec3cb2952a44ae99b4e0632e8fe5a",
+    "watch_tiger_selector_6_9.inc": "97b1ceb597c15af87e6bb185b8716f1b432dfd558bdda18f5fd1a0ec24e041e1",
+    "watch_tiger_selector_7_0.inc": "96967643c8ec5210f7b384f764776fc2503ab49d3939827e7065271aef3b7f81",
+    "watch_tiger_selector_7_1.inc": "580621930b0d5e7d5c3643b3dc6b84359a284eee19926f4ed1a7dcff56e38500",
+    "watch_tiger_selector_7_2.inc": "181d7af65fc0ddc4a32510cc4e928b05b319bce0592b1bbbf8be3b973d3cbc37",
+    "watch_tiger_selector_7_3.inc": "86d64443a244b62418cfe89630cc5e6887db4748f76a3cfe29474b8c9f72d57d",
+    "watch_tiger_selector_7_4.inc": "60709e9daa7792c9a5bd9ed336e40c78fdcebec62409467a8793e20966109f1e",
+    "watch_tiger_selector_7_5.inc": "38ca1e891a9a46012750236facfd57002664581019724c3ea300202cd191abf4",
+    "watch_tiger_selector_7_6.inc": "851fa30fb6f923d51060d86a63b66a61f2368049f5ee152d34f048bb3fd29896",
+    "watch_tiger_selector_7_7.inc": "1ad7eaac820ae4657c768a5f09e435f79cbee83af08865d60679eaed923a3e6c",
+    "watch_tiger_selector_7_8.inc": "78917f5fe1791e67199878fdde75b63582c8bd4b8fcf4f6b14cf994f7e720ca8",
+    "watch_tiger_selector_7_9.inc": "10386382bec8ceba2882f14c2b2221d267d9a866709da64a0f5894125a40a502"
+  }
+}

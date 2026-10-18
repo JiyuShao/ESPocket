@@ -1,0 +1,36 @@
+--- a/src/nofrendo/nes/utils.h
++++ b/src/nofrendo/nes/utils.h
+@@ -10,9 +10,16 @@
+ #define CRC32(a, b, c) (0)
+ #endif
+ 
++#ifdef ESP_PLATFORM
++#include "sdkconfig.h"
++#endif
++
+ /* Keep the fallback private because ESP-IDF may define IRAM_ATTR after this header. */
+ #ifndef NOFRENDO_IRAM_ATTR
+ #ifdef RETRO_GO
++#define NOFRENDO_IRAM_ATTR IRAM_ATTR
++#elif defined(ESP_PLATFORM) && defined(CONFIG_BROOKESIA_EMULATION_NES_CPU_IN_IRAM) && CONFIG_BROOKESIA_EMULATION_NES_CPU_IN_IRAM
++#include "esp_attr.h"
+ #define NOFRENDO_IRAM_ATTR IRAM_ATTR
+ #else
+ #define NOFRENDO_IRAM_ATTR
+--- a/Kconfig
++++ b/Kconfig
+@@ -8,6 +8,14 @@
+     menuconfig BROOKESIA_EMULATION_NES_ENABLE_DEBUG_LOG
+         bool "Enable debug or lower level logs"
+         default n
++
++    config BROOKESIA_EMULATION_NES_CPU_IN_IRAM
++        bool "Run the NES CPU interpreter from internal instruction RAM"
++        default n
++        help
++            Keep the CPU interpreter in IRAM to reduce instruction cache misses.
++            Uses approximately 16 KiB of internal memory on ESP32-S3; verify
++            startup, audio, display DMA and exit memory before enabling.
+ 
+     config BROOKESIA_EMULATION_NES_FRAME_INTERVAL_MS
+         int "NES frame scheduler tick interval (ms)"

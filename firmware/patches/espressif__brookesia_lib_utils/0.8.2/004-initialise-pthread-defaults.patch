@@ -1,0 +1,12 @@
+--- a/src/thread_config.cpp
++++ b/src/thread_config.cpp
+@@ -48,7 +48,8 @@
+     static thread_local std::string s_applied_name;
+     s_applied_name = name;
+ 
+-    esp_pthread_cfg_t new_cfg;
++    // Initialise every ESP-IDF field, including inheritance of child defaults.
++    esp_pthread_cfg_t new_cfg = esp_pthread_get_default_config();
+     new_cfg.thread_name = s_applied_name.empty() ? CONFIG_PTHREAD_TASK_NAME_DEFAULT : s_applied_name.c_str();
+     new_cfg.pin_to_core = (core_id < 0) ? tskNO_AFFINITY : core_id;
+     new_cfg.prio = static_cast<int>(priority);

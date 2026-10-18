@@ -25,6 +25,7 @@ public:
     Model() { reset(); }
     void reset();
     void cancel_input();
+    // Screen-right and screen-down acceleration in g; no PCB axes here.
     void set_tilt(float x_g, float y_g);
     void clear_tilt() { tilt_x_ = tilt_y_ = 0; state_.imu_available = false; }
     void suspend() { cancel_input(); accumulated_ms_ = 0; }
