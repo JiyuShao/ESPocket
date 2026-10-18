@@ -308,3 +308,11 @@ Native 256×224 输出走 `Runtime::convert_frame_to` 的直接 palette lookup �
 `outside_step_mean_us` 为 6.01–6.14 ms，不能归为系统 CPU。`start_frame_task_locked` 使用 2 ms periodic interval，TaskScheduler 每次 worker dispatch 后还 sleep 1 ms；音频任务每 4 ms 调度，`flush_audio_queue` 在 `write_borrowed` 后同步等待 HAL release。v53 配置让两个 NES worker 都是 core 1、priority 7、poll interval 1 ms；这解释了“同一核心上的竞争”是可验证假设，却属于调度／音频执行环境，暂不改动。phase 的 active audio flush wall mean 为 14.97–16.77 ms，不能与视频阶段相加为 CPU 占比。
 
 因此当前最小、可证的下一步是 fixture-only 分段探针：分别记录 periodic callback 到 `nes_emulate` 起点、`nes_emulate` 结束到 conversion、conversion、present submit、audio HAL wait 和下一次 timer enqueue 的时间，并保持生产路径与既有门槛完全不变。只有该探针确认 conversion 是主要可控项，才评估 native RGB565 批量写入；若 gap 主要来自 core 1 竞争，则另开受控配置 A/B，不能在没有 Wi-Fi／显示回归证据时调整 worker core。Mario 当前 50/18/18 门槛继续 FAIL，不能通过放宽门槛或增加 skip 掩盖。
+
+## 2026-10-19：Assistant getter fixture-only phase probe
+
+在源码树外准备了 fixture-only service phase probe：`/private/tmp/espocket-service-phase-v54/`。它通过 ASan、UBSan 与 `-Werror`；trace record 为 20 bytes，使用有界 1024-entry pool，不做每请求分配，显式统计 drops 与 allocator failure。O2/no-inline 观察到 begin／request／finish 边界各 48 bytes，host fixture call 为 96 bytes。
+
+探针保持生产 schema 差异：inline `SetTimezone` 为 Submit → WaitBegin → Start → StateLock → RegistryDone → Handler → WaitEnd；scheduler-backed `GetTimezone` 为 Submit → WaitBegin → Queued → WaitEnd → Start → StateLock → RegistryDone → Handler，并保留 500 ms timeout 后迟到 callback。Run/token fencing 会在 close 后拒绝新 admission、在下一次 BEGIN 后丢弃旧 token，并等待 active callbacks drained 后才开始下一 run。证据 SHA256 为 `d94bd702f4bfb0a9ad218fc11118915677cf056cb16271069a32ec5f73c783d8`，README SHA256 为 `8a098bd4234f5d0d462053cabb3e29a13ed1df8d0988a8803af26b5463d6fd39`，最新 header SHA256 为 `d34e9b758a1691ed39e6241fa89e1a4461edd0d4d380f01e1a1b7f4cc938f307`。
+
+`actual/` 中的 ServiceBase hooks 仍是 draft，因为本机 host 构建缺少 `libboost_system`；它们未进入主树、未刷机，也不能被当作生产诊断。下一步需要真实 ServiceBase 构建与 reviewer pass，保持现有 500 ms timeout 和调度契约不变。
