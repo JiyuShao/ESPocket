@@ -1,34 +1,38 @@
-# 06 — 设计现有状态的有效性与呈现
+# 06 — 简化系统状态显示
 
-**What to build:** 对齐 Super 实际 Wi-Fi/时钟/时区、状态栏展开与 App 内临时呈现能力，并为现有 Battery 等产品状态输出有效性矩阵和实施/验收工作。
+**What to build:** 复用现有 Watch Face、Card 与 Quick Settings，按真实 Owner 显示最小 Wi-Fi、时间与电量状态，核对未知值和失败降级，不新增状态详情页或独立 peek。
 
-**Blocked by:** 离线时间有效性与 Battery 失败旧值的呈现规则待精确确认；公开 SNTP 无跨停止有效时间快照。状态栏兼容方案已形成。
+**Blocked by:** 本批新候选的统一设备安排；物理及真实 Owner 显示恢复条件未验。
 
-**Status:** needs-info
+**Status:** ready-for-human
 
-- [ ] 以现有 Service 为事实源，核实状态、首次读取、订阅、失败与刷新路径，不建立全局状态缓存。
-- [ ] 对照 Super 状态栏展开/peek 和手势路径，复用已有 Quick Settings/导航能力并适配圆屏；不迁移已停用的 Quick Control/System Monitor 页面。
-- [ ] 明确连接中/失败/关闭、充电/缺失/读取失败、离线有效时间/未同步的用户可见区别；确认旧结果的失效与降级规则。
-- [ ] 区分状态表达与 callback 停止安全；后者引用首批 01–03 的真实 Owner 验收，避免延后可靠性修复。
-- [ ] 已接受行为进入产品文档，Exposure Decision 按 009 契约记录；具体实施票包含停止/恢复、读失败和迟到结果验收。
-- [ ] 用户确认完整设计，Markdown 检查通过；设计阶段不宣称状态表达已实现。
+- [x] 核对现有 Wi-Fi、SNTP、Device 的读取、订阅与失败路径，只补与下述最小规则不符的分支，不建立全局状态缓存。
+- [x] Wi-Fi 使用 `Off`、`On`、`Connecting`、`Connected` 和 `Unavailable`；未知枚举、不可用或读取失败不得显示为 `Off`。
+- [x] 电量有有效 percentage 时显示百分比；缺失、未知或读取失败显示 `?`，不保留旧百分比冒充当前值，不增加充电／故障详情。
+- [x] 时间由现有时间 Owner 判定有效后显示；未同步、不可用或失败显示 `--:--`。断网本身不覆盖 Owner 的有效性结论，不新增离线时钟缓存或跨 Service stop 保时承诺。
+- [x] 沿用现有 Surface 和全局 Quick Settings 入口，界面文案先按英语验收；不新增状态栏展开、独立 peek、age 标签或状态详情中心。
+- [ ] 产品与开发契约同步；只在真实代码、构建及设备证据分别成立后记录相应结果，不因规则已确定而关闭实施验收。
 
 ## 兼容设计与执行单元
 
-事实与产品规则分别见[源码核查](../records/2026-10-04-compatibility-design.md#06-状态有效性与状态栏)、[SCA-001–002](../../../docs/design/product/08-system-capability-alignment.md)。保持 needs-info，仅以下真实规则未选定：已同步后离线是否继续走时；Battery 失败是否展示明确标旧值的最近数据。推荐离线持续走时并标离线、失败 Battery 显示未知；尚未接受。
+历史扩展草案见[源码核查](../records/2026-10-04-compatibility-design.md#06-状态有效性与状态栏)；当前范围由用户 2026-10-19 的“状态显示从简”收敛，产品规则见 [SCA-001–002](../../../docs/design/product/08-system-capability-alignment.md)。展开详情、独立 peek、可见数据年龄和新增离线保时均退出本票，不再等待这些设计选择。
 
-1. 建立 Wi-Fi/Device/SNTP 的状态解析与 validity seam，记录 Owner、sample generation、可用性与错误；首次读取和订阅按先订阅再读合流。Wi-Fi Idle/Inited 为未开启或未运行，Started 为运行未连接，Connecting/Disconnecting 为过渡，Connected 为已连接；error/unexpected 与未知枚举分别呈现，不把 Started 推断为失败。Battery absence、charging/full/fault、未知 percentage、读取错误分别处理。
-2. 时间 validity 若跨 Service stop 保留，先在 SNTP/时间 Owner 增加可审查 seam，不在 Shell 制造有效时间缓存；TimezoneChanged 触发重格式化，不重设导航。冷启动未同步显示 `--:--`，不能以固件编译时间冒充当前时间。
-3. Shell 维护圆屏 compact status 与展开详情；Watch Face 下拉复用 Quick Settings。App 内只从专用顶部入口/短暂 peek 显示，不把普通纵向内容滚动或 Edge Back 改为新 Home；若照搬 Super 顶部手势会冲突，使用明确的系统手势区域。状态层不拦 PWR、键盘和确认请求。
-4. Exposure Decision 为 deferred，未来只读状态必须带 validity/age，禁止隐式网络写操作；接口约束见[开发 seam](../../../docs/development/system-capability-seams.md#状态与采样)。
+1. 复用 `shell_status.cpp` 的 Service binding 和有限呈现值。Wi-Fi Idle/Inited 为 `Off`，Started/Disconnecting 为 `On`，Connecting 为 `Connecting`，Connected 为 `Connected`；未识别的值为 `Unavailable`，不凭 Started 推断连接失败。Disconnecting 仍属已开启，不误报正在建立连接。
+2. Device 的 absence、读取失败和未知 percentage 可统一显示 `?`；诊断保留实际原因。有效电量格式和现有时间服务保持，时区变化只重格式化，不重设导航。
+3. 全局 Quick Settings 的手势、App 恢复和 Overlay 竞争继续由 [021/01](../../021-global-quick-settings/issues/01-global-pull-overlay.md) 与 [024/01](../../024-shell-overlay-presentation/issues/01-overlay-presentation.md) 持有，不在本票重建入口或复制它们的验收。
+4. Exposure Decision 仍为 deferred；本票不增加 Assistant 状态接口。未来只读状态的 validity/freshness 另按[开发 seam](../../../docs/development/system-capability-seams.md#状态与采样)设计。
 
 ### 实施前置与验收
 
-- [ ] 产品规则确认后形成完整状态表；代码解析回归覆盖未知值、空/错类型、断开、读失败、旧 generation、事件与首次读交错。
+- [x] 对最小显示映射做定向回归，覆盖合法值、未知枚举、空／错类型、断网、读失败和恢复；在真实状态路径上验证，不另写一套镜像实现。
 - [ ] GUI 更新采用共同停止安全方案；callback/锁/迟到结果的共同门槛引用 [01](01-close-initialization-cleanup-gaps.md)、[02](02-complete-stop-and-normal-restart.md)，不另建 Service cache。
-- [ ] 圆屏测试覆盖 Watch Face、Card、Quick Settings、Native/Runtime App peek，Keyboard/Dialog 优先级依赖 [03](03-arbitrate-overlay-input-and-deadlines.md)。peek 进入退出不改变 Page/canBack，PWR 路径依赖 [04](04-add-loading-and-responsive-startup.md) 的 250 ms 门槛。
-- [ ] 统一 host checks 与完整生产补丁构建；设备分别验证无网络冷启动、同步后断网/时区、充电/缺电池/读取故障注入与显示恢复，记录实际值和人工像素。设备条件未验收。
+- [ ] 修改 firmware 后运行统一 host checks 与独立完整构建；不修改的现有能力引用已有证据，不重复开发。
+- [ ] 最终统一设备候选验证现有 Watch Face、Card、Quick Settings：无网络冷启动、有效时间后断网／时区变化、有效电量与未知／读取失败后的显示恢复，记录 Owner 事实和实际显示。物理条件尚未验收，故障注入不冒充真实电池结论。
 
 ## Comments
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+2026-10-19：用户要求状态显示从简。本票改为上述最小显示与未知降级核对，移除额外详情／peek 和保时策略选择，转 ready-for-agent；当前只确定范围，尚未修改 firmware 或勾选实施／真机条件。
+
+2026-10-19：累计固定交付 `531f3e51349c5f3179ba612001200785e5cdb751` 已通过独立全新快照统一检查。首次复验拒绝 `499a492` 的小数电量截断；最终在真实解码前验证原始整数类型及 0..100，增加清旧值／恢复矩阵。GUI 回调改为现有 tick 消费 dirty 标志，受控替身回归不代表物理锁时序验收。完整构建、PR、真机结果分别绑定实际版本；本票设备条件保持未完成。[本批证据与真机清单](../../035-035-product-settings-app/records/2026-10-19-first-batch-offline.md)。

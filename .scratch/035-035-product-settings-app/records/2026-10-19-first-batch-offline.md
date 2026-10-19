@@ -1,0 +1,40 @@
+# 首批 Settings 与最小系统状态：离线证据和统一真机清单
+
+2026-10-19。仅覆盖 [035/03](../issues/03-settings-long-text-layout.md) 与 [019/06](../../019-system-shell-remediation/issues/06-design-status-validity-and-presentation.md)。本记录不提升旧镜像、合成输入或 Host 替身为新候选设备通过。
+
+## 固定输入与独立证据
+
+共同基线 `956f3285a005c9463141f666ac73e2ed3000441e`。Settings `5aa9e821b7c68ffcf1eaa25376e6dfd1a882e064`；Status 累计 `531f3e51349c5f3179ba612001200785e5cdb751`（包含初版 `499a492` 及独立复验 P2 修复）。保留作者提交，在 `feature/integration-first-batch-20261019` 串行 merge；不包含主工作区无关的 12 个提交和未提交工作。
+
+| 范围 | 观测结果 | 限制 |
+|---|---|---|
+| Settings | 4 项 Owner／资源测试通过；原始资源负控失败；实际 LVGL 长标题 110×44，中央区域 182×48，Back 右界 x140、标题左界 x142；完整长值换行保留 | 无新候选设备帧与物理触摸 |
+| Settings 独立统一检查 | 新 detached snapshot，`python3 scripts/check.py` 退出 0；`check-be28d98b0acc4bfcb93b2d42d01c8b55` | 复制真实锁定组件和 Board Manager 输入；既有 3 skips |
+| Status 首次独立复验 | 原始 JSON `100.5` 被 uint8 解码成 100，拒绝初版；新增真实路径矩阵先红后绿 | 失败历史保留，未接受旧版本 |
+| Status 修正 | 原始 percentage 只接受 0..100 的 int64/uint64；覆盖小数、错类型、溢出、清旧值及恢复；Shell 全套 38 项通过 | 替身 transport/GUI/timer 不证明物理时序 |
+| Status 独立统一检查 | 累计固定版本新快照，`python3 scripts/check.py` 退出 0；`check-d56f736442134468a0504219e440c5c9` | 无设备与物理结论；既有 3 skips |
+
+Settings 独立统一日志 SHA256 `80bdac6a7bb45f8f57c84b39d221e8ea0ffb0037376ca402b0722e285bf46f69`；Status 独立统一日志 SHA256 `13e6c1a7a2299c51d9e490cbdc27c78b64444ecf94c9e89732990d9e042d9f14`。原始日志和不可变 attempt 保存在本地 `.agent-runtime/`；可读结论在本记录，CI 另公开可复验的执行结果。
+
+作者统一检查最初因两处文档链接指向 ignored 生成目录失败。集成仅改为 tracked Board Manager 配置步骤；最后组合检查使用独立锁定组件复制，刻意不准备生成目录，验证 Host CI 不再依赖本机目录。另仅同步最小状态的 SCA-001/002 与状态采样段，不引入其他领域范围。
+
+Status 修复后作者日志输出 All host checks passed，但外层 time 因 sysctl 权限返回 1，未单独捕获 inner exit；不把计时器结果改写为退出 0，最终通过结论取自独立检查。
+
+## 候选与 PR 门槛
+
+此记录在组合检查与全新 production 构建前固定，不能预先宣称组合或构建通过。最终 PR 必须记录本记录所在 head 完整 SHA、最新 base、组合检查 attempt、冻结配置、构建 manifest 与哈希、分区预算、实际 CI。任何 base/head 变化都重做适用验证。候选使用新 workspace，不复用旧 build；锁定依赖、真实 board 输入、esp32s3 16MB sdkconfig、466 profile 与生产补丁集分别冻结。
+
+无持久化 schema 变更、无新状态线程或全局缓存；Settings JSON 增加 491 字节。最终 Flash/RAM 预算以该候选构建输出为准。候选 fresh filesystem 不能直接覆盖设备私人数据。
+
+私有仓库当前 protection/rulesets API 返回 403，提示需 Pro 或公开；保持私有和现有套餐。缺少强制 PR／必需 checks／最新 base 门槛时保留 PR，不自动合并、不直接写 main、不管理员绕过。该阻塞与软件检查通过分别记录。
+
+## 统一真机清单（均未执行）
+
+1. 排定唯一设备窗口并领取预约；核对设备身份、当前镜像、分区及候选 manifest，备份用户文件、NVS、App 与 Settings 资源，确认迁移及恢复路径。不得直接刷 fresh filesystem。
+2. 按 [035/02](../issues/02-unified-build-device-acceptance.md) 的统一候选检查 My device 完整板名／长设备名、Display & brightness 标题与独立 Back 区域，保存精确版本的实际帧。编辑、取消、失败恢复后原值与持久化正确；其他 Settings 页面、Back／Home／Quick Settings 无回归。物理触摸另记。
+3. 在现有 Watch Face、Card、Quick Settings 检查无网络冷启动、Wi-Fi Off/On/Connecting/Connected/Unavailable；核对真实 Owner 事实，不能以未知枚举伪造 Off。
+4. 时间未同步或读取失败显示 --:--；时间有效后断网不擅自作废，时区变化重格式化。核对 Service stop、恢复和迟到事件不写失效 GUI；物理时序压力独立记录。
+5. 有效电量显示百分比，未知／缺失／读取失败后显示 ? 并清旧值，恢复后显示新值。故障注入只证明软件路径，真实电池与充放电须真实物理输入。
+6. 恢复可逆设置，确认用户数据、导航、静音与设备最终状态，保存清理／释放记录；不执行恢复出厂。没有通过的条件保持原票未完成。
+
+回退通过 PR 撤销整批实现与资源；不单独撤销电量边界修复以恢复已知 P2。设备回退使用前一已验镜像及匹配资源，并保留备份与精确身份。
