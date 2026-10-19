@@ -7,6 +7,8 @@ waive its acceptance conditions, deploy an image or assert physical acceptance.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -189,7 +191,7 @@ def environment_info(overrides):
     return {"overrides_and_tool_paths": selected, "python": sys.version, "platform": platform.platform()}
 
 
-def execute(argv, cwd, env, log_path, timeout):
+def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
     """Capture real results, retaining interrupted failures and killing descendants."""
     result = {"argv": argv, "started_at": now(), "log_path": str(log_path), "exit_code": None}
     child = None
@@ -222,7 +224,7 @@ def execute(argv, cwd, env, log_path, timeout):
             signal.signal(signal.SIGTERM, interrupted)
         try:
             child = subprocess.Popen(argv, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT,
-                                     start_new_session=True)
+                                     start_new_session=True, pass_fds=pass_fds)
             try:
                 result["exit_code"] = child.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -359,42 +361,99 @@ def accepted_delivery(store, db, identifier):
     return delivery
 
 
+@contextlib.contextmanager
+def integration_writer(store):
+    """One process owns Git writes; never hold SQLite while a Git child runs."""
+    with (store.runtime_dir / "integration-writer.lock").open("a+b") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise WorkflowError("Another integration process holds the repository writer lock") from error
+        try:
+            yield stream
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def integration_fence(store, db, owner, generation, claim_id, token):
+    claim = active_claim(store, db, owner, generation, claim_id, token)
+    if claim["kind"] != "integration" or claim["resources"].get("integration", 0) < 1:
+        raise WorkflowError("An active integration claim with a reserved integration resource is required")
+    if store.check_coordinator(db, owner, generation).get("stopping"):
+        raise WorkflowError("Coordinator requested stop; no further integration writes")
+    return claim
+
+
 def integrate(store, owner, generation, claim_id, token, delivery_ids):
-    """Single integration writer. Conflicts are retained for the implementation Owner."""
+    """Serialize Git writes while allowing device fencing, status and heartbeats."""
     texts(delivery_ids, "delivery IDs")
     identifier = new_id("integration")
-    # The active integration claim already reserves worker/integration capacity.
-    # Keep its validation, Git mutation and journal write under one writer fence.
-    with store.transaction() as db:
-        claim = active_claim(store, db, owner, generation, claim_id, token)
-        if claim["kind"] != "integration" or claim["resources"].get("integration", 0) < 1:
-            raise WorkflowError("An active integration claim with a reserved integration resource is required")
-        source, initial = clean_worktree(store, claim["worktree"], branch=claim["branch"])
-        deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
-        for delivery in deliveries:
-            ancestor(source, delivery["baseline"], initial)
-            within_scope(delivery["files"], claim["scopes"])
+    with integration_writer(store) as writer:
+        # The durable integration claim already reserves worker/writer capacity.
+        # Its file lock lasts through Git execution; DB transactions stay short.
+        with store.transaction() as db:
+            claim = integration_fence(store, db, owner, generation, claim_id, token)
+            source, initial = clean_worktree(store, claim["worktree"], branch=claim["branch"])
+            deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
+            for delivery in deliveries:
+                ancestor(source, delivery["baseline"], initial)
+                within_scope(delivery["files"], claim["scopes"])
+            store.event(db, "integration-start", {"id": identifier, "claim_id": claim_id,
+                        "commit": initial, "delivery_ids": delivery_ids})
         directory = store.runtime_dir / "artifacts" / identifier
         directory.mkdir(parents=True, exist_ok=False)
-        results = []
-        for index, delivery in enumerate(deliveries):
-            argv = ["git", "merge", "--no-ff", "--no-edit", delivery["commit"]]
-            result = execute(argv, source, os.environ.copy(), directory / f"merge-{index + 1}.log", 120)
-            result["delivery_id"] = delivery["id"]
-            results.append(result)
-            if result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out"):
-                break
-        status = "integrated" if len(results) == len(deliveries) and all(item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") for item in results) else "needs-owner-resolution"
-        final = git(source, "rev-parse", "HEAD")
-        if status == "integrated":
-            clean_worktree(store, source, final, claim["branch"])
-        return store.save_record(db, "integration", identifier, {
-            "id": identifier, "created_at": now(), "claim_id": claim_id, "worktree": str(source),
-            "initial_commit": initial, "commit": final, "delivery_ids": delivery_ids,
-            "results": results, "status": status,
-            "next_step": "Run combined checks before freezing" if status == "integrated" else
-                         "Implementation Owner must review and resolve the retained merge conflict; rerun combined checks",
-        })
+        inputs = {"id": identifier, "claim_id": claim_id, "coordinator_owner": owner,
+                  "coordinator_generation": generation, "worktree": str(source),
+                  "initial_commit": initial, "delivery_ids": delivery_ids, "started_at": now()}
+        with (directory / "inputs.json").open("x") as stream:
+            stream.write(canonical_json(inputs) + "\n")
+        results, error, final = [], None, initial
+        status = "integrated"
+        try:
+            for index, delivery in enumerate(deliveries):
+                with store.transaction() as db:
+                    integration_fence(store, db, owner, generation, claim_id, token)
+                clean_worktree(store, source, final, claim["branch"])
+                argv = ["git", "merge", "--no-ff", "--no-edit", delivery["commit"]]
+                result = execute(argv, source, os.environ.copy(), directory / f"merge-{index + 1}.log", 120,
+                                 pass_fds=(writer.fileno(),))
+                result["delivery_id"] = delivery["id"]
+                results.append(result)
+                final = git(source, "rev-parse", "HEAD")
+                # Check the fence after every child and before admitting the next.
+                with store.transaction() as db:
+                    integration_fence(store, db, owner, generation, claim_id, token)
+                    store.event(db, "integration-merge", {"id": identifier, "delivery_id": delivery["id"],
+                                "commit": final, "exit_code": result["exit_code"]})
+                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or result.get("error")):
+                    status = "needs-owner-resolution"
+                    break
+                clean_worktree(store, source, final, claim["branch"])
+                ancestor(source, delivery["commit"], final)
+            if len(results) != len(deliveries):
+                status = "needs-owner-resolution"
+        except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
+            status, error = "needs-owner-resolution", str(failure)
+        payload = {**inputs, "created_at": now(), "commit": final, "results": results,
+                   "status": status, "error": error,
+                   "next_step": "Run combined checks before freezing" if status == "integrated" else
+                       "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
+        try:
+            with store.transaction() as db:
+                store.check_coordinator(db, owner, generation)
+                if status == "integrated":
+                    integration_fence(store, db, owner, generation, claim_id, token)
+                    clean_worktree(store, source, final, claim["branch"])
+                return store.save_record(db, "integration", identifier, payload)
+        except WorkflowError as failure:
+            # A fenced executor may retain its own bytes, but cannot append to
+            # or release the successor's shared journal or claim. Reconcile it.
+            payload.update(status="fenced", error=str(failure), journaled=False,
+                           next_step="Current coordinator must reconcile this retained local integration attempt")
+            path = directory / "fenced-result.json"
+            with path.open("x") as stream:
+                stream.write(canonical_json(payload) + "\n")
+            return {**payload, "record_path": str(path), "record_sha256": digest(path)}
 
 
 def file_input(path, source, directory, index):
@@ -636,7 +695,7 @@ def main(argv=None):
             record = build(*shared, args.batch, args.workspace, args.sdkconfig, timeout=args.timeout,
                            environment=load(args.environment) if args.environment else None)
         print(json.dumps(record, ensure_ascii=False, indent=2))
-        return 1 if record.get("status") in ("failed", "needs-owner-resolution") else 0
+        return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced") else 0
     except (WorkflowError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Integration admission failed: {error}\n")
 
