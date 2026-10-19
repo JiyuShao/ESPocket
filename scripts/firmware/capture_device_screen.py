@@ -12,6 +12,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts.agents.device import require_managed, publish_managed_report
 from firmware.test.device.support.usb_test_client import UsbTestClient, DeviceTestError
 
 
@@ -66,6 +67,7 @@ def main():
     parser.add_argument('--expected-image', required=True)
     parser.add_argument('--output', type=Path, default=Path('/private/tmp/espocket-screenshots'))
     args = parser.parse_args()
+    require_managed(args.port, expected_image=args.expected_image, stages=("screenshot",))
     # Dependencies are checked before talking to the device.
     import serial
     directory = args.output.resolve() / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + str(uuid.uuid4()))
@@ -91,6 +93,7 @@ def main():
             except Exception as error:
                 result.update(status='FAIL', cleanup_error=str(error))
     (directory / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
+    publish_managed_report(result, port=args.port, expected_image=args.expected_image)
     print(json.dumps(result))
     return 0 if result['status'] == 'PASS' else 1
 
