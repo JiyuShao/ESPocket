@@ -10,8 +10,26 @@ int main() {
  auto battery=[&](boost::json::value value,int percentage,const char* text){test::battery=value;shell.refresh_battery();assert(shell.watch_face_battery_==percentage);assert(shell.context.g.text["battery"]==text);assert(shell.context.g.text["quick_battery"]==text);};
  battery({{"is_present",true},{"percentage",75}},75,"Battery: 75%");
  for(auto value:{boost::json::value(),boost::json::value("wrong"),boost::json::value(boost::json::object{}),boost::json::value({{"is_present",true}}),boost::json::value({{"is_present",true},{"percentage",nullptr}}),boost::json::value({{"is_present",true},{"percentage","75"}}),boost::json::value({{"is_present",true},{"percentage",101}}),boost::json::value({{"is_present",false},{"percentage",75}})}) battery(value,-1,"Battery: ?");
+ // Reject raw non-integers before the real uint8 decoder can truncate them.
+ // Seed a current valid value before every failure, then recover independently.
+ const std::vector<boost::json::value> invalid_percentages{
+     -1, 101, 255, 256, std::numeric_limits<int64_t>::min(),
+     std::numeric_limits<uint64_t>::max(), 75.5, 100.5, -0.5,
+     75.0, 0.0, 100.0, true, "75", nullptr,
+     boost::json::array{}, boost::json::object{}
+ };
+ for (const auto &percentage : invalid_percentages) {
+     battery({{"is_present",true},{"percentage",75}},75,"Battery: 75%");
+     battery({{"is_present",true},{"percentage",percentage}},-1,"Battery: ?");
+     battery({{"is_present",true},{"percentage",25}},25,"Battery: 25%");
+ }
+ // Both JSON integer representations are valid at the exact boundaries.
+ for (auto percentage : {uint64_t{0}, uint64_t{100}}) {
+     const auto text = "Battery: " + std::to_string(percentage) + "%";
+     battery({{"is_present",true},{"percentage",percentage}},percentage,text.c_str());
+ }
  battery({{"is_present",true},{"percentage",100}},100,"Battery: 100%");
- test::failed=true;shell.refresh_battery();assert(shell.watch_face_battery_==-1);assert(shell.context.g.text["battery"]=="Battery: ?");
+ test::failed=true;shell.refresh_battery();assert(shell.watch_face_battery_==-1);assert(shell.context.g.text["battery"]=="Battery: ?");assert(shell.context.g.text["quick_battery"]=="Battery: ?");
  test::failed=false;battery({{"is_present",true},{"percentage",0}},0,"Battery: 0%");
  shell.device_binding_.valid=false;shell.refresh_battery();assert(shell.watch_face_battery_==-1);shell.device_binding_.valid=true;
  test::synced=true;shell.refresh_clock();assert(shell.watch_face_time_synced_);

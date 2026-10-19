@@ -168,8 +168,15 @@ void CircularShell::refresh_battery()
     auto value = DeviceHelper::call_function_sync<boost::json::object>(
                      DeviceHelper::FunctionId::GetPowerBatteryState
                  );
+    // The Owner schema uses an integer percentage. Its uint8 decoder also
+    // accepts doubles and truncates them, so validate the raw value first.
+    const auto percentage = value ? value->if_contains("percentage") : nullptr;
+    const bool percentage_valid = percentage && (
+        (percentage->is_int64() && percentage->as_int64() >= 0 && percentage->as_int64() <= 100) ||
+        (percentage->is_uint64() && percentage->as_uint64() <= 100)
+    );
     DeviceHelper::PowerBatteryState state;
-    if (!value || !BROOKESIA_DESCRIBE_FROM_JSON(*value, state) || !state.is_present ||
+    if (!percentage_valid || !BROOKESIA_DESCRIBE_FROM_JSON(*value, state) || !state.is_present ||
             !state.percentage.has_value() || *state.percentage > 100) {
         watch_face_battery_.store(-1);
         set_status_text(BATTERY_CARD_PATH, "Battery: ?");
