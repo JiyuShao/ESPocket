@@ -44,6 +44,7 @@
 | 036 | [AI 系统能力与执行策略方案](036-assistant-system-capabilities/spec.md) | 用户要求梳理 AI 能力并形成架构方案 |
 | 037 | [中英文 README 与分类界面图集](037-bilingual-readme/spec.md) | 用户要求英文优先的中英文 README、完整第三方来源与主要功能分类截图 |
 | 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
+| 040 | [分层测试体系与证据规范](040-testing-strategy/spec.md) | 用户确认按官方工具分层，覆盖全项目与分层发布门禁 |
 
 ## 当前工作入口
 

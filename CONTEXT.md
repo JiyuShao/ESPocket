@@ -52,6 +52,24 @@ _Avoid_: App installation、persistent app identity
 **Build Candidate（构建候选）**：
 基于确定输入生成、等待后续验收的交付产物；候选身份与已通过的验收证据分别记录。
 
+## 测试与证据
+
+**Host Business Flow（Host 业务链路）**：
+在受控硬件替身上运行真实产品代码，验证多个 Owner 串联后的软件状态和生命周期结果。
+_Avoid_: 真机通过、模拟器整机
+
+**Test Image（测试镜像）**：
+为诊断、故障注入或异常时序构建的测试固件；它用于验证软件边界，不能作为 Product Candidate 的发布证据。
+_Avoid_: 发布固件、候选镜像
+
+**Physical Acceptance（物理验收）**：
+在真实设备、真实输入和真实输出条件下，对触摸、显示、音频、传感器、连接、功耗或性能作出的硬件结论。
+_Avoid_: 合成输入通过、截图通过
+
+**Evidence Attempt（证据尝试）**：
+一次绑定了输入、环境、命令、结果和限制的不可变测试记录；重试必须创建新的 Attempt，不能覆盖旧失败。
+_Avoid_: 最终测试结果、最新报告
+
 ## Shell 交互
 
 **Watch Face**：
