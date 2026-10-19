@@ -1,10 +1,12 @@
 """Integration admission tests execute real Git and child processes, without IDF or hardware."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 # In the isolated feature branch state.py is supplied by the coordinating line.
@@ -290,6 +292,141 @@ class IntegrationTest(unittest.TestCase):
         self.assertIn("Owner", result["next_step"])
         with self.assertRaises(WorkflowError):
             flow.integrate(self.store, "main", 1, claim["id"], "secret", [delivery["id"]])
+
+    def integration_claim(self):
+        ticket = self.root / self.claim["ticket"]
+        ticket.parent.mkdir(parents=True, exist_ok=True)
+        ticket.write_text("# Work\nStatus: ready-for-agent\nBlocked by: None.\n")
+        integration_ticket = ticket.with_name("02-integration.md")
+        integration_ticket.write_text("# Integration\nStatus: ready-for-agent\nBlocked by: None.\n")
+        git(self.root, "add", ".scratch")
+        git(self.root, "commit", "-qm", "tracker fixtures")
+        claim = {**self.claim, "id": "integration-claim", "owner": "integrator", "kind": "integration",
+            "worktree": str(self.root), "branch": "main", "scopes": ["."],
+            "ticket": integration_ticket.relative_to(self.root).as_posix(), "ticket_sha256": flow.digest(integration_ticket),
+            "resources": {"workers": 1, "integration": 1}}
+        with self.store.transaction() as db:
+            self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 1,
+                "stopping": False, "efforts": [".scratch/001"]})
+            self.store.put(db, "claim", self.claim["id"], {**self.claim, "ticket_sha256": flow.digest(ticket)})
+            self.store.put(db, "claim", claim["id"], claim)
+        return claim
+
+    def paused_merge(self, delivery_ids):
+        """A real Git hook waits on a file while other processes exercise SQLite."""
+        started, release = self.directory / "merge-started", self.directory / "merge-release"
+        hook = self.root / ".git/hooks/pre-merge-commit"
+        hook.write_text("#!" + sys.executable + "\n" +
+            "from pathlib import Path\nimport os,time\n" +
+            "started=Path(os.environ['TEST_MERGE_STARTED']); release=Path(os.environ['TEST_MERGE_RELEASE'])\n" +
+            "started.touch(); deadline=time.monotonic()+20\n" +
+            "while not release.exists() and time.monotonic()<deadline: time.sleep(.025)\n" +
+            "assert release.exists(), 'Test did not release merge hook'\n")
+        hook.chmod(0o755)
+        argv = [sys.executable, str(Path(flow.__file__)), "--root", str(self.root), "--owner", "main",
+                "--generation", "1", "integrate", "--claim", "integration-claim", "--token", "secret"]
+        for identifier in delivery_ids:
+            argv += ["--delivery", identifier]
+        env = {**os.environ, "TEST_MERGE_STARTED": str(started), "TEST_MERGE_RELEASE": str(release),
+               "PYTHONDONTWRITEBYTECODE": "1"}
+        process = subprocess.Popen(argv, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        deadline = time.monotonic() + 6
+        while not started.exists() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(.025)
+        if not started.exists():
+            release.touch()
+            out, err = process.communicate(timeout=8)
+            self.fail(f"Merge hook did not start: {out} {err}")
+        return process, release, argv
+
+    def test_slow_merge_allows_other_process_heartbeat_status_and_single_writer(self):
+        delivery, _ = self.accepted()
+        self.integration_claim()
+        process, release, argv = self.paused_merge([delivery["id"]])
+        try:
+            state_directory = Path(sys.modules["state"].__file__).parent
+            code = ("import sys; sys.path.insert(0," + repr(str(state_directory)) + ")\n"
+                "from state import Store\nfrom run import heartbeat, main\n"
+                "s=Store(" + repr(str(self.root)) + ")\n"
+                "heartbeat(s,'claim-worker','secret','Heartbeat while merge is paused')\n"
+                "with s.transaction() as db: s.event(db,'concurrent-short-write',{})\n"
+                "raise SystemExit(main(['--root'," + repr(str(self.root)) + ",'status']))\n")
+            started = time.monotonic()
+            observer = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=6)
+            self.assertEqual(observer.returncode, 0, observer.stderr)
+            self.assertLess(time.monotonic() - started, 6)
+            self.assertIn('coordinator', observer.stdout)
+            second_writer = subprocess.run(argv, capture_output=True, text=True, timeout=4)
+            self.assertNotEqual(second_writer.returncode, 0)
+            self.assertIn("writer lock", second_writer.stderr)
+            self.assertIsNone(process.poll(), "First Git merge should still be paused")
+        finally:
+            release.touch()
+            out, err = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 0, err)
+        record = json.loads(out)
+        self.assertEqual(record["status"], "integrated")
+        self.assertIn("Heartbeat while merge is paused", self.store.get("claim", "claim-worker")["next_step"])
+
+    def test_git_child_retains_writer_lock_when_manager_is_killed(self):
+        delivery, _ = self.accepted()
+        self.integration_claim()
+        process, release, argv = self.paused_merge([delivery["id"]])
+        try:
+            process.kill()
+            process.communicate(timeout=4)
+            second = subprocess.run(argv, capture_output=True, text=True, timeout=4)
+            self.assertNotEqual(second.returncode, 0)
+            self.assertIn("writer lock", second.stderr)
+        finally:
+            release.touch()
+            if process.poll() is None:
+                process.kill()
+                process.communicate(timeout=4)
+            deadline = time.monotonic() + 8
+            while True:
+                try:
+                    with flow.integration_writer(self.store):
+                        break
+                except WorkflowError:
+                    if time.monotonic() >= deadline:
+                        self.fail("Git child did not release its inherited writer lock")
+                    time.sleep(.025)
+        self.assertEqual(self.store.get("claim", "integration-claim")["status"], "active")
+
+    def test_lost_fence_during_merge_prevents_next_merge_and_retains_local_result(self):
+        first, _ = self.accepted()
+        second_worker = self.directory / "second-worker"
+        git(self.root, "worktree", "add", "-qb", "codex/second", str(second_worker), self.commit)
+        (second_worker / "code/second.txt").write_text("second change")
+        git(second_worker, "add", "code/second.txt")
+        git(second_worker, "commit", "-qm", "second change")
+        second_commit = git(second_worker, "rev-parse", "HEAD")
+        second_claim = {**self.claim, "id": "claim-second", "owner": "developer-2", "branch": "codex/second",
+                        "worktree": str(second_worker), "ticket": ".scratch/001/issues/03-second.md"}
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", second_claim["id"], second_claim)
+        second = flow.deliver(self.store, "main", 1, second_claim["id"], "secret", second_commit, self.metadata)
+        attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"], delivery_id=second["id"])
+        flow.accept(self.store, "main", 1, second["id"], attempt["id"], "reviewer", "Independent actual check")
+        self.integration_claim()
+        process, release, _ = self.paused_merge([first["id"], second["id"]])
+        try:
+            with self.store.transaction() as db:
+                self.store.put(db, "control", "coordinator", {"owner": "new-main", "generation": 2, "stopping": False})
+        finally:
+            release.touch()
+            out, err = process.communicate(timeout=10)
+        self.assertEqual(process.returncode, 1, err)
+        result = json.loads(out)
+        self.assertEqual(result["status"], "fenced")
+        self.assertFalse(result["journaled"])
+        self.assertEqual(len(result["results"]), 1)
+        self.assertTrue(Path(result["record_path"]).is_file())
+        self.assertEqual(flow.digest(result["record_path"]), result["record_sha256"])
+        self.assertEqual(self.store.list("integration"), [])
+        with self.assertRaises(WorkflowError):
+            flow.ancestor(self.root, second_commit, git(self.root, "rev-parse", "HEAD"))
 
 
 class CandidateTest(unittest.TestCase):
