@@ -1,0 +1,357 @@
+"""Integration admission tests execute real Git and child processes, without IDF or hardware."""
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+# In the isolated feature branch state.py is supplied by the coordinating line.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import integration as flow
+from state import Store, WorkflowError, git
+
+
+class IntegrationTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+        self.root = self.directory / "repo"
+        self.root.mkdir()
+        subprocess.run(["git", "init", "-q", "-b", "main", str(self.root)], check=True)
+        git(self.root, "config", "user.name", "Test")
+        git(self.root, "config", "user.email", "test@example.invalid")
+        for name, text in {
+            ".gitignore": ".agent-runtime/\n__pycache__/\n",
+            "code/value.txt": "baseline\n", "scripts/check.py": "from pathlib import Path\nassert Path('code/value.txt').read_text().strip() in ('changed', 'other')\nprint('real host assertion ran')\n",
+            "config.txt": "CONFIG_TEST=y\n", "profile.json": '{"kind":"host"}\n',
+        }.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "baseline")
+        self.baseline = git(self.root, "rev-parse", "HEAD")
+        self.worker = self.directory / "worker"
+        git(self.root, "worktree", "add", "-qb", "codex/worker", str(self.worker), self.baseline)
+        (self.worker / "code/value.txt").write_text("changed\n")
+        git(self.worker, "add", "code/value.txt")
+        git(self.worker, "commit", "-qm", "change value")
+        self.commit = git(self.worker, "rev-parse", "HEAD")
+        self.store = Store(self.root)
+        self.argv = [sys.executable, "scripts/check.py"]
+        self.claim = {
+            "id": "claim-worker", "ticket": ".scratch/001/issues/01-work.md", "owner": "developer",
+            "kind": "developer", "coordinator_generation": 1, "generation": 1, "token": "secret",
+            "baseline": self.baseline, "worktree": str(self.worker), "branch": "codex/worker",
+            "scopes": ["code"], "resources": {"workers": 1}, "status": "active",
+            "check_commands": [self.argv], "acceptance_ref": "01-work.md#acceptance-criteria",
+        }
+        with self.store.transaction() as db:
+            self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 1})
+            self.store.put(db, "control", "budget", {"workers": 8, "runtime_limit": 9, "cpu": 8,
+                "memory_mb": 8192, "disk_mb": 100000, "builds": 1, "integration": 1})
+            self.store.put(db, "claim", self.claim["id"], self.claim)
+        self.metadata = {
+            "checks": [{"argv": self.argv, "exit_code": 0, "environment": {"python": sys.version}, "limitations": ["Host only"]}],
+            "limitations": ["Physical device not tested"], "resource_changes": "none",
+            "migration": "none", "rollback": "restore baseline",
+        }
+        self.batch_metadata = {"configuration": ["config.txt"], "profiles": ["profile.json"],
+            "data": {"mode": "preserve existing"}, "prerequisites": ["Deployment requires device ownership"],
+            "limitations": ["No build or physical acceptance yet"]}
+
+    def delivery(self):
+        return flow.deliver(self.store, "main", 1, self.claim["id"], "secret", self.commit, self.metadata)
+
+    def checked(self, delivery):
+        return flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"], delivery_id=delivery["id"])
+
+    def accepted(self):
+        delivery = self.delivery()
+        attempt = self.checked(delivery)
+        review = flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "Checked actual assertion")
+        self.assertEqual(self.store.get("review", review["id"]), review)
+        return delivery, attempt
+
+    def batch(self):
+        delivery, _ = self.accepted()
+        git(self.root, "merge", "--no-ff", "--no-edit", self.commit)
+        combined = git(self.root, "rev-parse", "HEAD")
+        attempt = flow.check(self.store, "main", 1, "integration-checker", [self.argv], ["Host only"],
+                             worktree=self.root, commit=combined)
+        self.assertEqual(attempt["status"], "passed", attempt)
+        batch = flow.freeze(self.store, "main", 1, self.root, combined, [delivery["id"]], attempt["id"], self.batch_metadata)
+        return batch, delivery, attempt
+
+    def test_delivery_versions_and_immutable_overwrite(self):
+        first, second = self.delivery(), self.delivery()
+        self.assertEqual((first["revision"], second["revision"]), (1, 2))
+        self.assertNotEqual(first["id"], second["id"])
+        self.assertEqual(first["files"], ["code/value.txt"])
+        self.assertFalse(first["physical_validation"])
+        with self.assertRaises(WorkflowError):
+            with self.store.transaction() as db:
+                self.store.save_record(db, "delivery", first["id"], first)
+
+    def test_missing_owner_checks_rejected(self):
+        for update in ({"checks": []}, {"checks": [{"argv": ["echo", "PASS"], "exit_code": 0}]}, {"rollback": ""}):
+            with self.subTest(update=update), self.assertRaises((WorkflowError, ValueError)):
+                flow.deliver(self.store, "main", 1, self.claim["id"], "secret", self.commit, {**self.metadata, **update})
+
+    def test_literal_whole_repository_scope(self):
+        flow.within_scope(["code/value.txt", "scripts/check.py"], ["."])
+        with self.assertRaises(WorkflowError):
+            flow.within_scope(["../outside"], ["."])
+
+    def test_scope_escape_and_dirty_source_rejected(self):
+        (self.worker / "outside.txt").write_text("escape")
+        with self.assertRaisesRegex(WorkflowError, "clean"):
+            self.delivery()
+        git(self.worker, "add", "outside.txt")
+        git(self.worker, "commit", "-qm", "outside scope")
+        self.commit = git(self.worker, "rev-parse", "HEAD")
+        with self.assertRaisesRegex(WorkflowError, "scope"):
+            self.delivery()
+
+    def test_fences_and_short_commit_rejected(self):
+        with self.assertRaises(WorkflowError):
+            flow.deliver(self.store, "main", 2, self.claim["id"], "secret", self.commit, self.metadata)
+        with self.assertRaises(WorkflowError):
+            flow.deliver(self.store, "main", 1, self.claim["id"], "old-token", self.commit, self.metadata)
+        with self.assertRaises(WorkflowError):
+            flow.deliver(self.store, "main", 1, self.claim["id"], "secret", self.commit[:8], self.metadata)
+
+    def test_authoritative_ticket_edit_fences_handoff(self):
+        ticket = self.root / self.claim["ticket"]
+        ticket.parent.mkdir(parents=True, exist_ok=True)
+        ticket.write_text("Status: ready-for-agent\nScope: code\n")
+        with self.store.transaction() as db:
+            claim = {**self.claim, "ticket_sha256": flow.digest(ticket)}
+            self.store.put(db, "claim", claim["id"], claim)
+        ticket.write_text("Status: ready-for-agent\nScope: another owner\n")
+        with self.assertRaisesRegex(WorkflowError, "ticket changed"):
+            self.delivery()
+
+    def test_stale_nonreleased_claim_requires_reconciliation_before_recheck(self):
+        delivery = self.delivery()
+        with self.store.transaction() as db:
+            self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 2})
+        with self.assertRaisesRegex(WorkflowError, "Reconcile"):
+            flow.check(self.store, "main", 2, "checker", [self.argv], ["Host only"], delivery_id=delivery["id"])
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", self.claim["id"], {**self.claim, "status": "released"})
+        attempt = flow.check(self.store, "main", 2, "checker", [self.argv], ["Host only"], delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "passed")
+
+    def test_actual_snapshot_check_and_independent_review(self):
+        delivery, attempt = self.accepted()
+        self.assertEqual(attempt["status"], "passed")
+        self.assertNotEqual(Path(attempt["snapshot_worktree"]), self.worker)
+        self.assertIn("real host assertion ran", Path(attempt["results"][0]["log_path"]).read_text())
+        self.assertTrue(all(item["status"] == "released" for item in self.store.list("operation")))
+        with self.assertRaises(WorkflowError):
+            flow.check(self.store, "main", 1, "developer", [self.argv], ["Host only"], delivery_id=delivery["id"])
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "developer", "self accept")
+
+    def test_fake_pass_cannot_replace_required_command(self):
+        delivery = self.delivery()
+        with self.assertRaisesRegex(WorkflowError, "task-package"):
+            flow.check(self.store, "main", 1, "checker", [["echo", "PASS"]], ["Host only"], delivery_id=delivery["id"])
+        with self.assertRaisesRegex(WorkflowError, "scripts/check.py"):
+            flow.check(self.store, "main", 1, "checker", [["echo", "PASS"]], ["Host only"], worktree=self.worker, commit=self.commit)
+        with self.assertRaisesRegex(WorkflowError, "scripts/check.py"):
+            flow.check(self.store, "main", 1, "checker", [[sys.executable, "scripts/check.py", "--help"]], ["Host only"], worktree=self.worker, commit=self.commit)
+
+    def test_real_failure_and_retry_are_distinct(self):
+        delivery = self.delivery()
+        failed = flow.check(self.store, "main", 1, "checker", [self.argv, [sys.executable, "-c", "raise SystemExit(7)"]],
+                            ["Host only"], delivery_id=delivery["id"])
+        self.assertEqual(failed["status"], "failed")
+        self.assertEqual(failed["results"][1]["exit_code"], 7)
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], failed["id"], "reviewer", "failed")
+        passed = self.checked(delivery)
+        self.assertNotEqual(failed["id"], passed["id"])
+        self.assertEqual(self.store.get("check", failed["id"])["status"], "failed")
+
+    def test_check_input_drift_and_log_tampering(self):
+        delivery = self.delivery()
+        attempt = flow.check(self.store, "main", 1, "checker", [self.argv, [sys.executable, "-c", "from pathlib import Path; Path('code/value.txt').write_text('drift')"]],
+                             ["Host only"], delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "failed")
+        self.assertIn("clean", attempt["error"])
+        good = self.checked(delivery)
+        Path(good["results"][0]["log_path"]).write_text("PASS")
+        with self.assertRaisesRegex(WorkflowError, "log"):
+            flow.accept(self.store, "main", 1, delivery["id"], good["id"], "reviewer", "tampered")
+
+    def test_timeout_is_retained_and_releases_operation(self):
+        delivery = self.delivery()
+        attempt = flow.check(self.store, "main", 1, "checker", [self.argv, [sys.executable, "-c", "import time; time.sleep(5)"]],
+                             ["Host only"], delivery_id=delivery["id"], timeout=0.15)
+        self.assertEqual(attempt["status"], "failed")
+        self.assertTrue(attempt["results"][1]["timed_out"])
+        self.assertTrue(all(item["status"] == "released" for item in self.store.list("operation")))
+
+    def test_combined_check_not_inherited_from_branch(self):
+        delivery, branch_check = self.accepted()
+        with self.assertRaises(WorkflowError):
+            flow.freeze(self.store, "main", 1, self.worker, self.commit, [delivery["id"]], branch_check["id"], self.batch_metadata)
+
+    def test_freeze_exact_combination_and_profile_drift(self):
+        batch, delivery, attempt = self.batch()
+        self.assertEqual(batch["delivery_ids"], [delivery["id"]])
+        self.assertEqual(batch["ticket_map"][delivery["id"]]["ticket"], self.claim["ticket"])
+        self.assertEqual(batch["check_id"], attempt["id"])
+        flow.verify_file_input(batch["profiles"][0])
+        (self.root / "profile.json").write_text('{"kind":"changed"}')
+        with self.assertRaisesRegex(WorkflowError, "drift"):
+            flow.verify_file_input(batch["profiles"][0])
+
+    def test_unmerged_delivery_cannot_freeze(self):
+        delivery, _ = self.accepted()
+        # The baseline fails the real host assertion, so execute an additional
+        # command that still cannot turn it into a successful combination gate.
+        attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"], worktree=self.root, commit=self.baseline)
+        with self.assertRaisesRegex(WorkflowError, "ancestry"):
+            flow.freeze(self.store, "main", 1, self.root, self.baseline, [delivery["id"]], attempt["id"], self.batch_metadata)
+
+    def test_build_rejects_reused_workspace_and_unfrozen_configuration(self):
+        batch, _, _ = self.batch()
+        workspace = self.directory / "already-used"
+        workspace.mkdir()
+        with self.assertRaisesRegex(WorkflowError, "nonexistent"):
+            flow.build(self.store, "main", 1, batch["id"], workspace, self.root / "config.txt")
+        with self.assertRaisesRegex(WorkflowError, "frozen configuration"):
+            flow.build(self.store, "main", 1, batch["id"], self.directory / "new", self.root / "profile.json")
+
+    def test_failed_builder_retained_without_candidate(self):
+        batch, _, _ = self.batch()
+        # This fixture intentionally has no firmware builder. An actual process
+        # exits nonzero; no mocked PASS or physical evidence is synthesized.
+        record = flow.build(self.store, "main", 1, batch["id"], self.directory / "build-new", self.root / "config.txt")
+        self.assertEqual(record["status"], "failed")
+        self.assertIsNone(record["candidate"])
+        self.assertFalse(record["physical_validation"])
+        self.assertTrue(Path(record["results"][0]["log_path"]).is_file())
+
+    def test_merge_uses_claimed_single_writer(self):
+        delivery, _ = self.accepted()
+        with self.store.transaction() as db:
+            claim = {**self.claim, "id": "integration-claim", "owner": "integrator", "kind": "integration",
+                "worktree": str(self.root), "branch": "main", "resources": {"workers": 1, "integration": 1}}
+            self.store.put(db, "claim", claim["id"], claim)
+        result = flow.integrate(self.store, "main", 1, claim["id"], "secret", [delivery["id"]])
+        self.assertEqual(result["status"], "integrated")
+        flow.ancestor(self.root, self.commit, result["commit"])
+        self.assertEqual((self.root / "code/value.txt").read_text(), "changed\n")
+
+    def test_delivery_record_tampering_rejected(self):
+        delivery = self.delivery()
+        Path(delivery["record_path"]).write_text('{"status":"PASS"}')
+        with self.assertRaisesRegex(WorkflowError, "Immutable"):
+            self.checked(delivery)
+
+    def test_source_commit_drift_rejected(self):
+        delivery = self.delivery()
+        (self.worker / "code/value.txt").write_text("other")
+        git(self.worker, "add", "code/value.txt")
+        git(self.worker, "commit", "-qm", "next revision")
+        with self.assertRaisesRegex(WorkflowError, "commit drift"):
+            self.checked(delivery)
+
+    def test_resource_wait_does_not_create_check_attempt(self):
+        delivery = self.delivery()
+        with self.store.transaction() as db:
+            budget = self.store.read(db, "control", "budget")
+            budget.update(workers=1, runtime_limit=2)
+            self.store.put(db, "control", "budget", budget)
+        with self.assertRaisesRegex(WorkflowError, "Capacity waiting"):
+            self.checked(delivery)
+        self.assertEqual(self.store.list("check"), [])
+        self.assertEqual(self.store.list("operation"), [])
+
+    def test_merge_conflict_retained_for_owner(self):
+        delivery, _ = self.accepted()
+        (self.root / "code/value.txt").write_text("conflicting integration change")
+        git(self.root, "add", "code/value.txt")
+        git(self.root, "commit", "-qm", "conflict")
+        with self.store.transaction() as db:
+            claim = {**self.claim, "id": "integration-claim", "owner": "integrator", "kind": "integration",
+                "worktree": str(self.root), "branch": "main", "resources": {"workers": 1, "integration": 1}}
+            self.store.put(db, "claim", claim["id"], claim)
+        result = flow.integrate(self.store, "main", 1, claim["id"], "secret", [delivery["id"]])
+        self.assertEqual(result["status"], "needs-owner-resolution")
+        self.assertIn("UU code/value.txt", git(self.root, "status", "--porcelain"))
+        self.assertIn("Owner", result["next_step"])
+        with self.assertRaises(WorkflowError):
+            flow.integrate(self.store, "main", 1, claim["id"], "secret", [delivery["id"]])
+
+
+class CandidateTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        snapshot = {"schema_version": 1, "status": "prepared", "product_files": {"test": "bytes"}}
+        fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        snapshot["input_fingerprint"] = fingerprint
+        files = {"configuration/sdkconfig": b"CONFIG_TEST=y", "configuration/dependencies.lock": b"lock",
+            "flasher_args.json": b'{"flash_files":{"0x10000":"app.bin"}}', "flash_args": b"0x10000 app.bin", "project_description.json": b'{"project_name":"test"}', "test.elf": b"ELF",
+            "inputs/input-snapshot.json": json.dumps(snapshot).encode(), "inputs/sdkconfig.original": b"CONFIG_TEST=y", "app.bin": b"firmware bytes"}
+        self.manifest = {"schema_version": 1, "status": "built_candidate", "deployed": False,
+            "physical_validation": False, "reliability_fixture": None, "input_fingerprint": fingerprint,
+            "flash_files": {"0x10000": "app.bin"}, "artifacts": {}}
+        for name, content in files.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            self.manifest["artifacts"][name] = {"bytes": len(content), "sha256": hashlib.sha256(content).hexdigest()}
+        self.write_manifest()
+
+    def write_manifest(self):
+        (self.root / "manifest.json").write_text(json.dumps(self.manifest))
+
+    def test_artifacts_and_fingerprint_checked(self):
+        candidate = flow.candidate_manifest(self.root)
+        self.assertEqual(candidate["manifest_sha256"], flow.digest(self.root / "manifest.json"))
+        (self.root / "app.bin").write_bytes(b"tampered")
+        with self.assertRaisesRegex(WorkflowError, "identity"):
+            flow.candidate_manifest(self.root)
+
+    def test_candidate_directory_cannot_alias_an_old_archive(self):
+        alias = self.root / "old-candidate"
+        alias.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(WorkflowError, "symlink"):
+            flow.candidate_manifest(alias)
+
+    def test_escape_and_physical_promotion_rejected(self):
+        self.manifest["artifacts"]["../escape.bin"] = {"bytes": 1, "sha256": "x"}
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "Unsafe"):
+            flow.candidate_manifest(self.root)
+        self.manifest["artifacts"].pop("../escape.bin")
+        self.manifest["physical_validation"] = True
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "undeployed production"):
+            flow.candidate_manifest(self.root)
+
+    def test_fingerprint_cannot_be_inherited_or_relabelled(self):
+        self.manifest["input_fingerprint"] = "0" * 64
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "fingerprint"):
+            flow.candidate_manifest(self.root)
+
+    def test_flash_map_must_match_actual_archived_arguments(self):
+        self.manifest["flash_files"] = {"0x20000": "app.bin"}
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "flasher arguments"):
+            flow.candidate_manifest(self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()
