@@ -349,6 +349,7 @@ pyrightconfig.json
 # Custom rules (everything added below won't be overriden by 'Generate .gitignore File' if you use 'Update' option)
 
 ## AI
+.agent-runtime/
 .claude/*
 !.claude/settings.json
 !.claude/scheduled_tasks.json

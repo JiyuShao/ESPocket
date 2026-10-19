@@ -1,7 +1,7 @@
 # 05 — 统一验收试运行
 
-**Status:** needs-triage
-**Blocked by:** [02 隔离集成](02-isolated-integration.md)、[03 用户概览](03-observable-overview.md)、[04 设备独占](04-device-ownership.md)；试运行前选定业务票、设备条件和人工范围。
+**Status:** needs-info
+**Blocked by:** [02 隔离集成](02-isolated-integration.md)、[03 用户概览](03-observable-overview.md)、[04 设备独占](04-device-ownership.md)、[06 Production 候选验证](06-production-candidate-validation.md)；试运行前选定业务票、设备条件和人工范围。
 
 ## Scope
 
@@ -27,4 +27,4 @@
 
 ## Resolution
 
-尚未实施。
+需要选定首轮原业务票、候选输入、设备条件与人工范围。机制离线实施不替代本票真实业务和物理演练；进展见 [实施记录](../records/2026-10-19-agent-execution-rollout.md)。

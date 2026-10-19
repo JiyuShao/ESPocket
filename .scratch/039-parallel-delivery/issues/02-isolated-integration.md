@@ -1,6 +1,6 @@
 # 02 — 隔离交接与集成候选
 
-**Status:** needs-triage
+**Status:** resolved
 **Blocked by:** [01 任务契约](01-task-contract-and-ready-set.md)。
 
 ## Scope
@@ -16,12 +16,16 @@
 
 ## Acceptance Criteria
 
-- [ ] 每项活动工作独立 branch/worktree、可写依赖与生成目录；交接绑定精确来源、结果、未验和迁移条件。
-- [ ] 精确组合重新运行统一检查；冲突解决由实现 Owner 确认，不继承分支绿灯。
-- [ ] 最终候选全新 workspace 完整构建，保存输入／产物身份，部署结果另存回执。
-- [ ] 批次映射原验收票、配置、测试／profile 和前置条件；输入漂移、旧缓存或缺项拒绝准入。
-- [ ] 完成适用 host、文档和 production 完整构建验证，保留失败。
+- [x] 每项活动工作独立 branch/worktree、可写依赖与生成目录；交接绑定精确来源、结果、未验和迁移条件。
+- [x] 精确组合重新运行统一检查；冲突解决由实现 Owner 确认，不继承分支绿灯。
+- [x] 构建入口强制最终候选使用全新 workspace，核验输入／产物身份，部署结果另存回执；实际完整构建由 [06](06-production-candidate-validation.md)验收。
+- [x] 批次映射原验收票、配置、测试／profile 和前置条件；输入漂移、旧缓存或缺项拒绝准入。
+- [x] 完成适用 Host、文档和构建编排离线验证，保留失败；实际 production 完整构建由 [06](06-production-candidate-validation.md)持有。
 
 ## Resolution
 
-尚未实施。
+已实现精确交付、独立快照复验、单写入集成、冻结与 production 构建编排。30 项集成离线测试通过；长 Git 合并以进程锁保护，不占用状态库长事务，进程崩溃时 Git 子进程继续持锁。完整真实构建继续由 06 持有。 结果与限制见 [实施记录](../records/2026-10-19-agent-execution-rollout.md)。
+
+## Comments
+
+- 2026-10-19：实施时拆分工具与真实候选验收责任，实际 production 构建条件移至 06 并由 05 依赖；完整构建门槛继续有效。
