@@ -222,7 +222,7 @@ int main()
     shell.poll_watch_face();
     assert(!shell.watch_face_frames_.back().frame);
     assert(context.g.bindings.at("/watch_face/dial_host/dial_rich/digit_16:hidden") == "true");
-    assert(context.g.texts.at("/watch_face/diagnostic") == "Waiting for time sync");
+    assert(context.g.texts.at("/watch_face/diagnostic") == "--:--");
     assert(shell.on_stop(context));
     context.g.source_slots = -1;
 

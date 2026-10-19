@@ -189,7 +189,7 @@ void CircularShell::poll_watch_face()
         watch_face_retry_at_us_ = now_us + 1'000'000;
     }
     const std::string feedback = !submitted ? "Display busy; retrying" :
-        !watch_face_notice_.empty() ? watch_face_notice_ : snapshot.time_valid || face->id == "pokemon_companions" ? "" : "Waiting for time sync";
+        !watch_face_notice_.empty() ? watch_face_notice_ : snapshot.time_valid || face->id == "pokemon_companions" ? "" : "--:--";
     notice("/watch_face/diagnostic", feedback);
     // Bottom feedback temporarily owns the caption area; do not overlap the face name.
     const bool show_caption = watch_face_selection_.selecting() && feedback.empty();
