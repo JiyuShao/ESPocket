@@ -62,4 +62,4 @@
 - 001–008 的目录保留历史名称中的 m1–m8，以保持路径及来源可追溯；这些编号不再定义阶段或状态。
 - Spec 定义范围、整体状态和完成条件；ticket 定义执行内容、依赖和验收。records 保存有日期的历史事实，不决定当前状态。
 - 新 Effort 通过 `scripts/tracker/new-effort.py` 分配 Sequence。已完成与 wontfix 的工作继续保留。
-- 在一个 Effort 内，选择编号最小、依赖已全部解决且为 `ready-for-agent` 或 `ready-for-human` 的 ticket。跨 Effort 依赖优先于编号；外部 blocker 未解除时不能自动推进。
+- 在用户已授权的 Effort 中，依赖已解决且为 `ready-for-agent` 的票组成就绪集合；按 [主 Agent 协议](../docs/agents/coordinator.md)核对范围、Owner 与预算后并行领取。`ready-for-human` 是人工／设备待办。跨 Effort 依赖优先于编号；外部 blocker 未解除时保持等待。

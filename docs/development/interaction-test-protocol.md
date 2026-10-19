@@ -99,8 +99,13 @@ Driver 下载并校验截图后，应立即 `release`，再进行性能或内存
 
 [run_device_tests.py](../../scripts/firmware/run_device_tests.py) 是可执行设备测试 CLI；需要 `pyserial`（可使用 ESP-IDF 的 Python 环境）。必须先刷入支持上述能力的准确镜像并在设备开启开发者模式，不能把源码能力当作旧镜像能力。Driver 不自动刷写、重启设备或开启模式。
 
+该命令及截图、启动诊断、在线生命周期观察、键盘探针均经 [单设备预约](../agents/coordinator.md#交接批次和设备)执行。调用前完成 acquire 与 preflight；下面的包装器持有同一 lease 并串行运行命令，报告路径每次新建。缺少预约、错误代次、profile 或镜像不匹配时拒绝继续。
+
 ```bash
-python scripts/firmware/run_device_tests.py \
+python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
+  run --device-id <inventory-board-id> --token <lease-token> --generation <device-generation> \
+  --stage test --report /private/tmp/new-managed-report.json -- \
+  python3 scripts/firmware/run_device_tests.py \
   --port /dev/cu.usbmodem101 \
   --device-id <inventory-board-id> \
   --expected-image <exact-hello-image-identity> \

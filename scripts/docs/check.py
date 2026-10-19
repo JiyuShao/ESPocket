@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = Path(__file__).resolve().parent
-SKIP_PARTS = {".git", "build", "managed_components", "node_modules", "dist"}
+SKIP_PARTS = {".git", ".agent-runtime", "build", "managed_components", "node_modules", "dist"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 TERM_RE = re.compile(r"^\*\*(.+?)\*\*[：:]$")
