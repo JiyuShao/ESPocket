@@ -2,7 +2,9 @@
 
 Only this runner owns the serial access interval. External tools can bypass this
 cooperative boundary; their port ownership blocks managed commands instead of
-being forcibly stolen. A stale lease never expires automatically.
+being forcibly stolen. A stale lease never expires automatically. Recovery uses
+run --recovery --stage restore/monitor without releasing occupancy, followed by
+recover --attempt <immutable-restore-id>; hand-written reports cannot release it.
 """
 from __future__ import annotations
 
@@ -254,8 +256,39 @@ class DeviceManager:
                 raise WorkflowError("Another command is using this device lease") from error
             yield
 
+    def _prepare_recovery(self, db, device_id, token, generation, *, confirmed_stopped, stop_old):
+        self._coordinator(db)
+        lease = self.store.read(db, "device", device_id)
+        if (not lease or lease.get("token") != token or lease.get("generation") != generation or
+                lease.get("state") not in ("held", "recovery")):
+            raise WorkflowError("Recovery requires the existing unreleased token/generation")
+        if not confirmed_stopped:
+            raise WorkflowError("Confirm old executors stopped before recovery commands")
+        abandoned = lease.get("command") or {}
+        pgid = abandoned.get("pgid")
+        if _group_alive(pgid):
+            if not stop_old:
+                raise WorkflowError("Old process group is still active; stop/reconcile explicitly")
+            stamp = abandoned.get("process_stamp")
+            if not stamp or _process_stamp(pgid) != stamp:
+                raise WorkflowError("Cannot prove old process group identity; reconcile cleanup externally")
+            if not _stop_group(pgid):
+                raise WorkflowError("Old process group cleanup could not be verified")
+        abandoned_id = abandoned.get("attempt")
+        if abandoned_id and not self.store.read(db, "device_attempt", abandoned_id):
+            self.store.save_record(db, "device_attempt", abandoned_id,
+                {"id": abandoned_id, "device_id": device_id, "lease_generation": generation,
+                 "batch": lease["batch"], "stage": abandoned.get("stage"), "command": abandoned.get("argv"),
+                 "status": "FAIL", "error": "Runner stopped without final evidence; reconciled explicitly",
+                 "physical_verified": False, "ended_at": now()})
+            lease["attempts"].append(abandoned_id)
+        lease.update(state="recovery", command=None, coordinator_owner=self.owner,
+                     coordinator_generation=self.coordinator_generation)
+        # Reservation, token, lease generation and operation are deliberately retained.
+        return lease
+
     @staticmethod
-    def _report(lease, stage, report):
+    def _report(lease, stage, report, *, recovery=False):
         if not isinstance(report, dict) or report.get("status") not in ("PASS", "pass"):
             raise WorkflowError("A successful, explicit command report is required")
         if report.get("device_identity") != lease["identity"]:
@@ -286,11 +319,24 @@ class DeviceManager:
             if report.get("hello_image") != lease["recovery_conditions"]["final_image"]:
                 raise WorkflowError("Final restore image mismatch")
             lease["restore_ok"], lease["final_state"] = True, report
+        elif recovery and stage == "monitor":
+            if not report.get("hello_image"):
+                raise WorkflowError("Recovery diagnostics require observed hello identity")
+            lease["observed_image"] = report["hello_image"]
         elif report.get("hello_image") != lease["expected_image"]:
             raise WorkflowError("Command hello image mismatch")
 
     def run(self, device_id, token, generation, command, *, stage, report_path, timeout=None,
-            port_check=_port_blocker):
+            port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False):
+        """Execute one fenced command; recovery retains occupancy and permits only cleanup/reads.
+
+        Recovery requires explicit old-executor reconciliation. A successful restore
+        creates immutable evidence; recover() consumes that attempt before release.
+        """
+        if recovery and stage not in ("restore", "monitor"):
+            raise WorkflowError("Recovery commands only allow restore or diagnostic monitor")
+        if (confirmed_stopped or stop_old) and not recovery:
+            raise WorkflowError("Old-executor reconciliation options require --recovery")
         if timeout is not None and timeout <= 0:
             raise WorkflowError("Timeout must be positive")
         if stage not in STAGES or not command:
@@ -300,21 +346,27 @@ class DeviceManager:
             raise WorkflowError("Report path must be new for every attempt")
         with self._lock(device_id):
             with self.store.transaction() as db:
-                lease = self._lease(db, device_id, token, generation)
-                if lease["command"]:
-                    raise WorkflowError("Unreconciled prior command; recover before continuing")
-                self._pipeline(db, lease)
-                if lease["purpose"] == "diagnostic" and stage in ("test", "manual"):
-                    raise WorkflowError("Diagnostic leases cannot perform acceptance tests or manual acceptance")
-                if stage != "preflight" and not lease["preflight_ok"]:
-                    raise WorkflowError("Preflight report is required")
-                if stage in ("test", "screenshot", "manual") and not lease["candidate_verified"]:
-                    raise WorkflowError("Candidate deployment/hello has not been verified")
-                _reference(lease["candidate"])
-                _reference(lease["profile"])
+                if recovery:
+                    lease = self._prepare_recovery(db, device_id, token, generation,
+                                                   confirmed_stopped=confirmed_stopped, stop_old=stop_old)
+                else:
+                    lease = self._lease(db, device_id, token, generation)
+                    if self._coordinator(db).get("stopping"):
+                        raise WorkflowError("Coordinator stopped new commands; use explicit recovery cleanup")
+                    if lease["command"]:
+                        raise WorkflowError("Unreconciled prior command; recover before continuing")
+                    self._pipeline(db, lease)
+                    if lease["purpose"] == "diagnostic" and stage in ("test", "manual"):
+                        raise WorkflowError("Diagnostic leases cannot perform acceptance tests or manual acceptance")
+                    if stage != "preflight" and not lease["preflight_ok"]:
+                        raise WorkflowError("Preflight report is required")
+                    if stage in ("test", "screenshot", "manual") and not lease["candidate_verified"]:
+                        raise WorkflowError("Candidate deployment/hello has not been verified")
+                    _reference(lease["candidate"])
+                    _reference(lease["profile"])
                 attempt_id = new_id("device-attempt")
                 lease["command"] = {"attempt": attempt_id, "manager_pid": os.getpid(), "pgid": None,
-                                    "stage": stage, "argv": list(command), "started_at": now(),
+                                    "stage": stage, "recovery": recovery, "argv": list(command), "started_at": now(),
                                     "manager_stamp": _process_stamp(os.getpid())}
                 lease["restore_ok"] = False
                 lease["updated_at"] = now()
@@ -323,7 +375,8 @@ class DeviceManager:
                       "coordinator_generation": self.coordinator_generation, "batch": lease["batch"],
                       "expected_image": lease["expected_image"], "candidate": lease["candidate"],
                       "profile": lease["profile"], "data_conditions": lease["data_conditions"],
-                      "purpose": lease["purpose"], "acceptance_eligible": lease["purpose"] == "acceptance",
+                      "purpose": lease["purpose"], "recovery": recovery,
+                      "acceptance_eligible": lease["purpose"] == "acceptance" and not recovery,
                       "stage": stage, "command": list(command), "started_at": now(),
                       "physical_verified": False, "status": "FAIL", "report_path": str(report_path)}
             process, cleanup_ok = None, True
@@ -339,7 +392,7 @@ class DeviceManager:
                 process = subprocess.Popen([sys.executable, "-c", _GATE, str(gate), *command],
                                            env=env, start_new_session=True)
                 with self.store.transaction() as db:
-                    current = self._lease(db, device_id, token, generation)
+                    current = self._lease(db, device_id, token, generation, recovery=recovery)
                     current["command"]["pgid"] = process.pid
                     current["command"]["process_stamp"] = _process_stamp(process.pid)
                     self.store.put(db, "device", device_id, current)
@@ -347,8 +400,8 @@ class DeviceManager:
                 deadline = time.monotonic() + timeout if timeout else None
                 while process.poll() is None:
                     with self.store.transaction() as db:
-                        self._lease(db, device_id, token, generation)
-                        if self._coordinator(db).get("stopping"):
+                        self._lease(db, device_id, token, generation, recovery=recovery)
+                        if self._coordinator(db).get("stopping") and not recovery:
                             raise WorkflowError("Coordinator requested stop; explicit recovery required")
                     if deadline and time.monotonic() >= deadline:
                         raise WorkflowError("Command timed out; explicit recovery required")
@@ -360,7 +413,7 @@ class DeviceManager:
                     raise WorkflowError(f"Command failed with exit {process.returncode}")
                 content = report_path.read_bytes()
                 report = json.loads(content)
-                self._report(lease, stage, report)
+                self._report(lease, stage, report, recovery=recovery)
                 result.update(status="RECORDED", report=report,
                               report_sha256=hashlib.sha256(content).hexdigest())
             except BaseException as error:
@@ -381,7 +434,7 @@ class DeviceManager:
                     # executor cannot mutate or free the resource owned by its successor.
                     reference = self.store.save_record(db, "device_attempt", attempt_id, result)
                     try:
-                        current = self._lease(db, device_id, token, generation)
+                        current = self._lease(db, device_id, token, generation, recovery=recovery)
                     except WorkflowError:
                         pass
                     else:
@@ -410,53 +463,57 @@ class DeviceManager:
             self.store.event(db, "device-released", {"device_id": device_id, "generation": generation})
             return lease
 
-    def recover(self, device_id, report, *, stop=False):
-        """Explicit reconciliation, including coordinator takeover. Never TTL based."""
-        with self._lock(device_id):
-            with self.store.transaction() as db:
-                self._coordinator(db)
-                lease = self.store.read(db, "device", device_id)
-                if not lease or lease["state"] == "released":
-                    raise WorkflowError("No unreconciled device lease")
-                pgid = (lease.get("command") or {}).get("pgid")
-            if _group_alive(pgid):
-                recorded_stamp = (lease.get("command") or {}).get("process_stamp")
-                if stop and (not recorded_stamp or _process_stamp(pgid) != recorded_stamp):
-                    raise WorkflowError("Cannot prove old process group identity; reconcile cleanup externally")
-                if not stop or not _stop_group(pgid):
-                    raise WorkflowError("Old process group is still active; stop/reconcile explicitly")
-            if report.get("old_processes_stopped") is not True:
-                raise WorkflowError("Explicit stopped-process reconciliation is required")
-            self._report(lease, "restore", report)
-            with self.store.transaction() as db:
-                self._coordinator(db)
-                current = self.store.read(db, "device", device_id)
-                if current["token"] != lease["token"]:
-                    raise WorkflowError("Lease changed during recovery")
-                abandoned = current.get("command") or {}
-                abandoned_id = abandoned.get("attempt")
-                if abandoned_id and not self.store.read(db, "device_attempt", abandoned_id):
-                    self.store.save_record(db, "device_attempt", abandoned_id,
-                        {"id": abandoned_id, "device_id": device_id, "lease_generation": lease["generation"],
-                         "stage": abandoned.get("stage"), "command": abandoned.get("argv"),
-                         "status": "FAIL", "error": "Runner stopped without final evidence; reconciled explicitly",
-                         "physical_verified": False, "ended_at": now()})
-                    current["attempts"].append(abandoned_id)
-                attempt_id = new_id("device-recovery")
-                self.store.save_record(db, "device_attempt", attempt_id,
-                    {"id": attempt_id, "device_id": device_id, "lease_generation": lease["generation"],
-                     "stage": "recovery", "status": "RECORDED", "report": report, "at": now(),
-                     "physical_verified": False})
-                current.update(state="released", command=None, restore_ok=True, final_state=report,
-                               released_at=now(), updated_at=now())
-                current["attempts"].append(attempt_id)
-                self.store.finish_operation(db, current["operation_id"], {"status": "recovered"})
-                self.store.put(db, "device", device_id, current)
-                self.store.event(db, "device-recovered", {"device_id": device_id, "attempt": attempt_id})
-                return current
+    def recover(self, device_id, report=None, *, attempt_id=None):
+        """Consume an immutable managed recovery-restore attempt and release once.
+
+        A hand-authored PASS/cleanup declaration cannot replace command execution.
+        Optional report bytes must equal the recorded managed output exactly.
+        """
+        try:
+            from . import integration
+        except ImportError:
+            import integration
+        with self._lock(device_id), self.store.transaction() as db:
+            self._coordinator(db)
+            lease = self.store.read(db, "device", device_id)
+            if not lease or lease["state"] != "recovery":
+                raise WorkflowError("A recovery lease and managed restore attempt are required")
+            if lease.get("command"):
+                raise WorkflowError("Old or failed command remains; run managed recovery restore first")
+            if not attempt_id:
+                raise WorkflowError("An immutable managed recovery restore --attempt is required")
+            attempt = integration.immutable(self.store, db, "device_attempt", attempt_id)
+            if (attempt_id not in lease["attempts"] or attempt.get("device_id") != device_id or
+                    attempt.get("lease_generation") != lease["generation"] or
+                    attempt.get("coordinator_generation") != self.coordinator_generation or
+                    attempt.get("status") != "RECORDED" or attempt.get("stage") != "restore" or
+                    attempt.get("recovery") is not True or attempt.get("cleanup_ok") is not True):
+                raise WorkflowError("A successful managed recovery restore attempt for this lease is required")
+            # Later monitor/failure/condition changes invalidate the older restore.
+            if lease["attempts"][-1] != attempt_id or not lease.get("restore_ok"):
+                raise WorkflowError("Restore attempt is no longer the final verified device state")
+            path = Path(attempt["report_path"])
+            content = path.read_bytes()
+            if hashlib.sha256(content).hexdigest() != attempt.get("report_sha256"):
+                raise WorkflowError("Managed restore report changed or lacks its fingerprint")
+            recorded = json.loads(content)
+            if recorded != attempt.get("report") or (report is not None and report != recorded):
+                raise WorkflowError("Restore report differs from the managed command output")
+            self._report(lease, "restore", recorded, recovery=True)
+            recovery_id = new_id("device-recovery")
+            self.store.save_record(db, "device_attempt", recovery_id,
+                {"id": recovery_id, "device_id": device_id, "lease_generation": lease["generation"],
+                 "batch": lease["batch"], "stage": "recovery", "status": "RECORDED",
+                 "restore_attempt": attempt_id, "report": recorded, "at": now(), "physical_verified": False})
+            lease.update(state="released", command=None, released_at=now(), updated_at=now())
+            lease["attempts"].append(recovery_id)
+            self.store.finish_operation(db, lease["operation_id"], {"status": "recovered", "restore_attempt": attempt_id})
+            self.store.put(db, "device", device_id, lease)
+            self.store.event(db, "device-recovered", {"device_id": device_id, "attempt": recovery_id})
+            return lease
 
 
-def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None):
+def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False):
     """Fail closed before serial/esptool access; usable from existing USB CLIs."""
     try:
         root = os.environ["ESPOCKET_DEVICE_ROOT"]
@@ -471,8 +528,13 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
         if not lease:
             raise WorkflowError("Device lease does not exist")
         manager = DeviceManager(store, lease["coordinator_owner"], lease["coordinator_generation"])
-        manager._lease(db, inventory, token, generation)
         command = lease.get("command") or {}
+        recovery = command.get("recovery") is True
+        if recovery and (not recovery_allowed or command.get("stage") not in ("restore", "monitor")):
+            raise WorkflowError("This serial entry point is not explicitly allowed during recovery")
+        manager._lease(db, inventory, token, generation, recovery=recovery)
+        if manager._coordinator(db).get("stopping") and not recovery:
+            raise WorkflowError("Coordinator stopped new serial access; use explicit recovery cleanup")
         if not command.get("pgid") or os.getpgrp() != command["pgid"]:
             raise WorkflowError("Serial access must run inside the managed process group")
         if stages and command.get("stage") not in stages:
@@ -481,10 +543,12 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
             raise WorkflowError("Diagnostic leases cannot perform acceptance tests or manual acceptance")
         if port != lease["port"] or (device_id and device_id != inventory):
             raise WorkflowError("Port/inventory identity differs from the device lease")
-        if expected_image and expected_image != lease["expected_image"]:
+        target_image = lease["recovery_conditions"]["final_image"] if recovery else lease["expected_image"]
+        if expected_image and expected_image != target_image:
             raise WorkflowError("Expected image differs from the frozen lease")
-        _reference(lease["candidate"])
-        _reference(lease["profile"])
+        if not recovery:
+            _reference(lease["candidate"])
+            _reference(lease["profile"])
         if profile and Path(profile).resolve() != Path(lease["profile"]["path"]):
             raise WorkflowError("Profile differs from the frozen lease")
         # Different scripts inside one managed command can also race. Retain a
@@ -538,11 +602,14 @@ def main(argv=None):
             item.add_argument("--stage", choices=STAGES, required=True)
             item.add_argument("--report", type=Path, required=True)
             item.add_argument("--timeout", type=float)
+            item.add_argument("--recovery", action="store_true", help="Retain lease/operation and run only restore or diagnostic monitor")
+            item.add_argument("--confirmed-stopped", action="store_true", help="Confirm old executors stopped before managed recovery")
+            item.add_argument("--stop-old-processes", action="store_true", help="Explicitly stop the identity-checked old process group before recovery")
             item.add_argument("command", nargs=argparse.REMAINDER)
     recover = sub.add_parser("recover")
     recover.add_argument("--device-id", required=True)
-    recover.add_argument("--report", type=Path, required=True)
-    recover.add_argument("--stop", action="store_true")
+    recover.add_argument("--attempt", required=True, help="Successful immutable attempt from run --recovery --stage restore")
+    recover.add_argument("--report", type=Path, help="Optional exact copy of that managed restore report; cannot replace execution")
     sub.add_parser("status")
     args = parser.parse_args(argv)
     try:
@@ -556,13 +623,15 @@ def main(argv=None):
         if args.action == "acquire":
             result = manager.acquire(json.loads(args.request.read_text()))
         elif args.action == "recover":
-            result = manager.recover(args.device_id, json.loads(args.report.read_text()), stop=args.stop)
+            result = manager.recover(args.device_id, json.loads(args.report.read_text()) if args.report else None,
+                                     attempt_id=args.attempt)
         elif args.action == "release":
             result = manager.release(args.device_id, args.token, args.generation)
         else:
             command = args.command[1:] if args.command[:1] == ["--"] else args.command
             result = manager.run(args.device_id, args.token, args.generation, command,
-                                 stage=args.stage, report_path=args.report, timeout=args.timeout)
+                                 stage=args.stage, report_path=args.report, timeout=args.timeout, recovery=args.recovery,
+                                 confirmed_stopped=args.confirmed_stopped, stop_old=args.stop_old_processes)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 1 if result.get("status") == "FAIL" else 0
     except (WorkflowError, OSError, json.JSONDecodeError) as error:

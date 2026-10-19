@@ -221,7 +221,7 @@ def capture_should_stop(data: bytes) -> bool:
 
 
 def capture_serial(port: str, timeout: float) -> bytes:
-    require_managed(port, stages=("preflight", "monitor", "restore"))
+    require_managed(port, stages=("preflight", "monitor", "restore"), recovery_allowed=True)
     import serial
 
     deadline = time.monotonic() + timeout

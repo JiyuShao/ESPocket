@@ -72,8 +72,22 @@ class DeviceTests(unittest.TestCase):
         path = self.root / ('report-' + str(time.monotonic_ns()) + '.json')
         if code is None:
             code = "import json,os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report or self.report(stage))) + ")"
-        return self.manager.run(self.lease['device_id'], self.lease['token'], self.lease['generation'],
+        manager = kwargs.pop('manager', self.manager)
+        return manager.run(self.lease['device_id'], self.lease['token'], self.lease['generation'],
             [sys.executable, '-c', code], stage=stage, report_path=path, port_check=lambda _: None, **kwargs)
+
+    def recovery_restore(self, *, manager=None, stop_old=False):
+        manager = manager or self.manager
+        report = self.report('restore')
+        report['hello_image'] = self.request['recovery_conditions']['final_image']
+        code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                "from device import require_managed;require_managed('/dev/offline-a',recovery_allowed=True,"
+                "stages=('restore',),expected_image=" + repr(report['hello_image']) + ");"
+                "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")")
+        result = self.command('restore', code=code, manager=manager, recovery=True,
+                              confirmed_stopped=True, stop_old=stop_old)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        return manager.recover('board-01', attempt_id=result['id'])
 
     def test_contention_is_atomic_and_never_ttl_reissued(self):
         barrier = threading.Barrier(2)
@@ -143,9 +157,12 @@ class DeviceTests(unittest.TestCase):
             self.manager.acquire(self.request)
         bad = self.report('restore')
         bad['cleanup_verified'] = False
-        with self.assertRaisesRegex(WorkflowError, 'cleanup_verified'):
+        with self.assertRaisesRegex(WorkflowError, 'restore'):
             self.manager.recover('board-01', bad)
-        restored = self.manager.recover('board-01', self.report('restore'))
+        failed_restore = self.command('restore', bad, recovery=True, confirmed_stopped=True)
+        self.assertEqual(failed_restore['status'], 'FAIL')
+        self.assertIn('cleanup_verified', failed_restore['error'])
+        restored = self.recovery_restore()
         self.assertEqual(restored['state'], 'released')
         self.assertEqual(self.store.get('device_attempt', result['id'])['status'], 'FAIL')
         self.assertFalse(json.loads(Path(result['record_path']).read_text())['physical_verified'])
@@ -169,7 +186,7 @@ class DeviceTests(unittest.TestCase):
                     result = self.command(code='raise OSError("disconnect")' if mode == 'disconnect' else 'pass')
                 self.assertEqual(result['status'], 'FAIL')
                 self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
-                self.manager.recover('board-01', self.report('restore'))
+                self.recovery_restore()
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
     def test_external_port_owner_is_not_killed(self):
@@ -205,7 +222,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(result['status'], 'FAIL')
         self.assertIn('descendants', result['error'])
         self.assertFalse(device._group_alive(result['process_group']))
-        self.manager.recover('board-01', self.report('restore'))
+        self.recovery_restore()
         self.acquire()
         with patch.object(device, '_stop_group', return_value=False):
             result = self.command(code='raise SystemExit(4)')
@@ -231,7 +248,7 @@ class DeviceTests(unittest.TestCase):
         self.assertFalse(device._group_alive(result['process_group']))
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
         current = device.DeviceManager(self.store, 'next', 2)
-        current.recover('board-01', self.report('restore'))
+        self.recovery_restore(manager=current)
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'released')
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
@@ -256,8 +273,8 @@ class DeviceTests(unittest.TestCase):
             process.wait(timeout=2)
             self.assertEqual(device.device_status(self.store)[0]['state'], 'recovery')
             with self.assertRaisesRegex(WorkflowError, 'still active'):
-                self.manager.recover('board-01', self.report('restore'))
-            self.manager.recover('board-01', self.report('restore'), stop=True)
+                self.recovery_restore()
+            self.recovery_restore(stop_old=True)
             attempt = self.store.get('device_attempt', lease['command']['attempt'])
             self.assertEqual(attempt['status'], 'FAIL')
             self.assertFalse(attempt['physical_verified'])
@@ -307,7 +324,7 @@ class DeviceTests(unittest.TestCase):
                 self.assertEqual(result['status'], 'FAIL')
                 self.assertFalse(device._group_alive(result['process_group']))
                 self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
-                self.manager.recover('board-01', self.report('restore'))
+                self.recovery_restore()
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
     def test_parallel_descendants_cannot_copy_one_connection_token(self):
@@ -345,6 +362,86 @@ class DeviceTests(unittest.TestCase):
             self.assertEqual(projected['state'], 'recovery')
             self.assertIn('unavailable', projected['recovery_reason'])
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_recovery_restore_under_stop_retains_lease_and_operation_until_consumed(self):
+        first = self.acquire()
+        failed = self.command(code='raise SystemExit(9)')
+        with self.store.transaction() as db:
+            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
+        ready = self.root / 'recovery-ready'
+        report = self.report('restore')
+        code = ("import sys,time,pathlib;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                "from device import require_managed;require_managed('/dev/offline-a',recovery_allowed=True,stages=('restore',));"
+                "pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(.25);"
+                "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")")
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.command, 'restore', code=code, recovery=True, confirmed_stopped=True)
+            deadline = time.monotonic() + 3
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(ready.exists())
+            active = self.store.get('device', 'board-01')
+            self.assertEqual(active['state'], 'recovery')
+            self.assertEqual((active['token'], active['generation'], active['operation_id']),
+                             (first['token'], first['generation'], first['operation_id']))
+            self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
+            with self.assertRaises(WorkflowError):
+                self.manager.acquire(self.request)
+            result = pending.result(timeout=3)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertFalse(result['acceptance_eligible'])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+        with self.assertRaises(WorkflowError):
+            self.manager.recover('board-01', report)
+        restored = self.manager.recover('board-01', attempt_id=result['id'])
+        self.assertEqual(restored['state'], 'released')
+        self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'released')
+        self.assertEqual(self.store.get('device_attempt', failed['id'])['status'], 'FAIL')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_recovery_requires_opt_in_stage_stop_confirmation_and_current_fence(self):
+        self.acquire()
+        self.command(code='raise SystemExit(3)')
+        Path(self.request['candidate']['path']).unlink()
+        Path(self.request['profile']['path']).write_text('old input changed')
+        with self.assertRaisesRegex(WorkflowError, 'Confirm old executors'):
+            self.command('restore', recovery=True)
+        for stage in ('deploy', 'test', 'manual', 'screenshot'):
+            with self.assertRaisesRegex(WorkflowError, 'only allow'):
+                self.command(stage, recovery=True, confirmed_stopped=True)
+        stale = device.DeviceManager(self.store, 'main', 0)
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            self.command('restore', recovery=True, confirmed_stopped=True, manager=stale)
+        denied = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                  "from device import require_managed;require_managed('/dev/offline-a')")
+        result = self.command('monitor', code=denied, recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'FAIL')
+        observed = self.report('monitor')
+        observed['hello_image'] = 'observed-old-image'
+        allowed = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                   "from device import require_managed;require_managed('/dev/offline-a',recovery_allowed=True,stages=('monitor',));"
+                   "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(observed)) + ")")
+        result = self.command('monitor', code=allowed, recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        with self.assertRaisesRegex(WorkflowError, 'restore attempt'):
+            self.manager.recover('board-01', attempt_id=result['id'])
+        # Corruption/missing candidate inputs must not prevent restoring baseline.
+        self.assertEqual(self.recovery_restore()['state'], 'released')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_recovery_report_tampering_never_releases_reservation(self):
+        first = self.acquire()
+        self.command(code='raise SystemExit(2)')
+        result = self.command('restore', recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'RECORDED')
+        report = Path(result['report_path'])
+        report.write_text(json.dumps({**self.report('restore'), 'hello_image': 'forged'}))
+        with self.assertRaisesRegex(WorkflowError, 'fingerprint'):
+            self.manager.recover('board-01', attempt_id=result['id'])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+        self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
+        self.assertEqual(self.recovery_restore()['state'], 'released')
 
     def acceptance_request(self):
         # Small archive fixture tests the gate; it does not run IDF or hardware.
