@@ -4,7 +4,7 @@
 
 ## 固定输入与独立证据
 
-共同基线 `956f3285a005c9463141f666ac73e2ed3000441e`。Settings `5aa9e821b7c68ffcf1eaa25376e6dfd1a882e064`；Status 累计 `531f3e51349c5f3179ba612001200785e5cdb751`（包含初版 `499a492` 及独立复验 P2 修复）。保留作者提交，在 `feature/integration-first-batch-20261019` 串行 merge；不包含主工作区无关的 12 个提交和未提交工作。
+共同基线 `956f3285a005c9463141f666ac73e2ed3000441e`。Settings `5aa9e821b7c68ffcf1eaa25376e6dfd1a882e064`；Status 最终 `282ab1aafc9b7c5e3a0f4b6cdcbd77e41ca86f19`（包含初版 `499a492`、原始整数校验 `531f3e5` 和 bitmap 未知提示修复）。保留作者提交，在 `feature/integration-first-batch-20261019` 串行 merge；不包含主工作区无关的 12 个提交和未提交工作。
 
 | 范围 | 观测结果 | 限制 |
 |---|---|---|
@@ -19,6 +19,16 @@ Settings 独立统一日志 SHA256 `80bdac6a7bb45f8f57c84b39d221e8ea0ffb0037376c
 作者统一检查最初因两处文档链接指向 ignored 生成目录失败。集成仅改为 tracked Board Manager 配置步骤；最后组合检查使用独立锁定组件复制，刻意不准备生成目录，验证 Host CI 不再依赖本机目录。另仅同步最小状态的 SCA-001/002 与状态采样段，不引入其他领域范围。
 
 Status 修复后作者日志输出 All host checks passed，但外层 time 因 sysctl 权限返回 1，未单独捕获 inner exit；不把计时器结果改写为退出 0，最终通过结论取自独立检查。
+
+## bitmap 最终 Spec 复验与修正
+
+初次把普通 bitmap 未知电量仅隐藏数字层列作视觉限制，判断过宽。最终复验在时间有效且无 notice 时确认没有 `?`，按原票另作 P2 退回，撤回电量复合条件勾选。旧组合 `d582e1c97e8c5641ed42d27050fc146dea784f08` 虽已通过 CI 式 `--diagrams`，不能覆盖这项软件缺口，因此未冻结或构建。
+
+修复 `282ab1aafc9b7c5e3a0f4b6cdcbd77e41ca86f19` 仅改现有反馈逻辑和真实路径回归：普通 bitmap 未知电量显示 `Battery: ?`，时间同时未知显示 `--:--  Battery: ?`；错误、临时 notice 与 selector caption 保持优先及互斥。没有新页面、glyph 资产、线程或状态缓存。Companion 沿用自己的 `?`，不叠加公共反馈。
+
+作者统一检查实际退出 0，Shell 38 项、host 233 项通过，共 3 既有 skips。独立 reviewer 从精确 SHA 导出真实源，bitmap lifecycle 与 Companion 场景通过；仅换回 parent 生产文件保留相同矩阵，`Battery: ?` 断言失败（预期负控）。覆盖双未知、恢复数字与清问号、保存失败 notice、提交失败优先、重试及过期恢复。独立报告 SHA256 `ab6adaa998dbeb8a52e786031df2ac75ba9ad969f6bcc26c3aedf064cfbf336e`。
+
+原 `/watch_face/diagnostic` 为 264×44、16sp，软件断言只证明文字/可见性请求，不代替 Brookesia 真实解析、组合文字的圆屏几何及面板帧。修复后的完整独立检查、重新组合 `--diagrams` 和构建分别执行并由最终 PR 绑定，旧组合绿灯不沿用。
 
 ## 候选与 PR 门槛
 
