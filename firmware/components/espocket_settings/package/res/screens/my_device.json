@@ -139,16 +139,9 @@
                         "padding": "${constant.settings.layout.cardPadding}"
                     },
                     "layout": {
-                        "type": "grid",
-                        "gridTemplateColumns": [
-                            "${constant.settings.layout.navValueColumn}",
-                            "match"
-                        ],
-                        "gridTemplateRows": [
-                            "${constant.settings.layout.smallRowHeight}"
-                        ],
-                        "gap": "10dp",
-                        "crossAlign": "center"
+                        "type": "flex",
+                        "flexFlow": "column",
+                        "gap": "6dp"
                     },
                     "placement": {
                         "mode": "flow",
@@ -168,12 +161,19 @@
                             },
                             "placement": {
                                 "mode": "flow",
-                                "gridColumn": 0,
-                                "gridRow": 0,
-                                "alignSelf": "center"
+                                "width": "match",
+                                "height": "wrap",
+                                "alignSelf": "stretch"
                             },
                             "bindings": {
                                 "labelProps.text": "labelProps.text"
+                            },
+                            "commonProps": {
+                                "clickable": false
+                            },
+                            "style": {
+                                "fontSize": "${constant.settings.font.body}",
+                                "textAlign": "left"
                             }
                         },
                         {
@@ -187,12 +187,19 @@
                             },
                             "placement": {
                                 "mode": "flow",
-                                "gridColumn": 1,
-                                "gridRow": 0,
-                                "alignSelf": "center"
+                                "width": "match",
+                                "height": "wrap",
+                                "alignSelf": "stretch"
                             },
                             "bindings": {
                                 "labelProps.text": "labelProps.text"
+                            },
+                            "commonProps": {
+                                "clickable": false
+                            },
+                            "style": {
+                                "fontSize": "${constant.settings.font.body}",
+                                "textAlign": "left"
                             }
                         }
                     ]
