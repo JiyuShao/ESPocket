@@ -159,7 +159,7 @@ void CircularShell::render_companion(std::string_view view, bool selecting, int6
     bind("unknown_time", "hidden", valid ? "true" : "false");
     bind("colon", "hidden", valid ? "false" : "true");
     const auto battery = watch_face_battery_.load();
-    bind("battery", "text", battery >= 0 && battery <= 100 ? std::to_string(battery) + "%" : "--%");
+    bind("battery", "text", battery >= 0 && battery <= 100 ? std::to_string(battery) + "%" : "?");
     if (!updates.empty() && context_->gui().set_binding_values(updates)) {
         for (auto &update : updates)
             companion_bindings_[update.absolute_path + ":" + update.key] = std::move(update.value);
