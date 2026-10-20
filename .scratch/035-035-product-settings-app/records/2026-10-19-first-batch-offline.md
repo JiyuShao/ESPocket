@@ -66,3 +66,9 @@ Status 修复后作者日志输出 All host checks passed，但外层 time 因 s
 ## 2026-10-20 CI 准备修复授权
 
 用户确认纳入两项已独立复验的最小提案：Host 准备脚本在产品自有 Settings 存在时跳过已移除的上游 Settings，其他依赖继续严格校验；固件 CI job 设置 PYTHONDONTWRITEBYTECODE=1，覆盖 Python 子进程。后者已本地验证缓存机制，远端实际清单不匹配仍以新 CI 结果为准。新固定版本重新统一检查、冻结与全新 production 构建后更新同一 PR1；不产生设备通过或绕过远端保护。
+
+## 2026-10-20 完整 CI 输入与工具链修正
+
+首轮 CI 两行修复后，真实远端流程进一步暴露已有测试输入未全部物化、IDF 清理未启用的 esp-sr、Board Manager 移走 sdkconfig、board defaults 未加载及 Host 编译器不匹配。按继续跑通本批 CI 的授权，准备入口使用当前 lock、既有补锁与 patch manifest 的精确身份；旧 Settings 仅作历史回归 fixture，不加入产品依赖。目录旧哈希校验保留，现代包额外与独立官方下载完整 inventory 比对；现存变更不覆盖，冲突和篡改拒绝。Firmware CI 采用 gen → 显式 product+board defaults reconfigure → 锁输入准备 → production build；Host CI 使用 Clang18/libc++18，并实际探测 expected/栈帧警告，测试与警告门槛不变。
+
+独立真实配置/stage及19源码清单、12定向测试、篡改负控和四项严格配置验证器通过；报告SHA256 `20a396edae32db923a46e95b3966c013eb73560e02dea5865a4606928e264f1e`。本地 Linux 工具链/完整远端流程仍以新 CI 为准；旧失败保留，不把局部通过提升为远端或设备通过。

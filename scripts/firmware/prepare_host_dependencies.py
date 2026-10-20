@@ -1,42 +1,91 @@
 #!/usr/bin/env python3
-"""Materialize the locked component sources exercised by host checks.
+"""Materialize exact registry inputs for host checks and production staging.
 
-Separate from read-only checks. Uses IDF Component Manager 3.0.3, as in IDF 6.0.1.
+Includes historical patch fixtures used by regression tests, without adding them
+as product dependencies. Uses IDF Component Manager 3.0.3, as in IDF 6.0.1.
 """
 
+import json
+import tempfile
 from pathlib import Path
 
-from idf_component_tools.hash_tools.validate import validate_hash_eq_hashdir
+from idf_component_tools.hash_tools.validate import (
+    validate_hash_eq_hashdir, validate_hash_eq_hashfile, validate_hashfile_eq_hashdir,
+)
+from idf_component_tools.hash_tools.errors import HashNotEqualError
 from idf_component_tools.lock.manager import LockManager
+from idf_component_tools.manifest.models import SolvedComponent
 from idf_component_tools.sources.fetcher import ComponentFetcher
+from idf_component_tools.sources.web_service import WebServiceSource
+
+from build_patched_firmware import (
+    audio_dependencies, merge_locked_dependencies, patches_for, patch_manifest,
+)
+from prepare_patched_component import inventory
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def verify_component(existing, component):
+    validate_hash_eq_hashfile(str(existing), component.component_hash)
+    try:
+        validate_hash_eq_hashdir(str(existing), component.component_hash)
+    except HashNotEqualError:
+        # Modern packages can use CHECKSUMS instead of the legacy directory hash.
+        # Compare a fresh official download as well; self-consistent local metadata
+        # alone must not allow existing changed sources to pass.
+        if not (existing / 'CHECKSUMS.json').is_file():
+            raise
+        with tempfile.TemporaryDirectory(prefix='espocket-registry-reference-') as directory:
+            reference_root = Path(directory) / 'components'
+            reference_root.mkdir()
+            source = WebServiceSource(registry_url=component.source.registry_url,
+                                      system_cache_path=str(Path(directory) / 'cache'))
+            reference = component.model_copy(update={'source': source})
+            if not ComponentFetcher(reference, reference_root).download():
+                raise RuntimeError(f'{component.name} reference was not materialized')
+            reference_path = reference_root / component.name.replace('/', '__')
+            validate_hash_eq_hashfile(str(reference_path), component.component_hash)
+            validate_hashfile_eq_hashdir(str(reference_path))
+            validate_hashfile_eq_hashdir(str(existing))
+            if inventory(existing) != inventory(reference_path):
+                raise ValueError(f'Locked registry reference mismatch: {component.name}')
+
+
 def main():
     solution = LockManager(ROOT / 'firmware/dependencies.lock').load()
+    registry_components = {item.name: item for item in solution.dependencies
+                           if item.source.type == 'service'}
+    identities = {name: {'version': str(item.version), 'component_hash': item.component_hash}
+                  for name, item in registry_components.items()}
+    identities = merge_locked_dependencies(identities, audio_dependencies(ROOT))
+    manifests = {}
+    fixtures = (*patches_for(ROOT, 'production'), ('espressif__brookesia_app_settings', '0.8.3'))
+    for component, version in fixtures:
+        manifest = json.loads(patch_manifest(ROOT, component, version, 'production').read_text())
+        if manifest['component'] != component or manifest['upstream_version'] != version:
+            raise ValueError('Unexpected patch fixture identity')
+        name = component.replace('__', '/', 1)
+        identities = merge_locked_dependencies(identities, {
+            name: {'version': version, 'component_hash': manifest['registry_component_hash']},
+        })
+        manifests[name] = manifest
     destination = ROOT / 'firmware/managed_components'
-    names = (
-        'espressif/brookesia_app_settings', 'espressif/esp-boost', 'lvgl/lvgl',
-        'espressif/brookesia_app_store', 'espressif/brookesia_system_core',
-        'espressif/brookesia_gui_interface', 'espressif/brookesia_gui_lvgl',
-        'espressif/brookesia_hal_adaptor', 'espressif/brookesia_lib_utils',
-        'espressif/brookesia_service_display', 'espressif/brookesia_service_http',
-        'espressif/brookesia_service_storage', 'espressif/esp_board_manager',
-        'espressif/esp_lv_decoder',
-    )
-    if (ROOT / 'firmware/components/espocket_settings').is_dir():
-        names = tuple(name for name in names if name != 'espressif/brookesia_app_settings')
-    for name in names:
-        component = next(item for item in solution.dependencies if item.name == name)
+    for name, identity in sorted(identities.items()):
+        if not identity['component_hash']:
+            raise ValueError(f'Missing registry hash: {name}')
+        component = registry_components.get(name) or SolvedComponent.fromdict({name: {
+            **identity, 'source': {'type': 'service', 'registry_url': 'https://components.espressif.com'},
+        }})
         existing = destination / name.replace('/', '__')
         if not existing.exists():
             destination.mkdir(parents=True, exist_ok=True)
             if not ComponentFetcher(component, destination).download():
                 raise RuntimeError(f'{name} dependency was not materialized')
-        validate_hash_eq_hashdir(str(existing), component.component_hash)
-        print(f'Host dependency ready: {component.name} {component.version}')
-
+        if name in manifests and inventory(existing) != manifests[name]['source_files']:
+            raise ValueError(f'Locked source inventory/hash mismatch: {name}')
+        verify_component(existing, component)
+        print(f'Locked input ready: {component.name} {component.version}')
 
 
 if __name__ == '__main__':
