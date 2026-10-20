@@ -82,3 +82,7 @@ Host诊断报告SHA256 `4cb57c3a5ce9ed39d72cf75fc53652025a63a97aae21d1dc354f8d3b
 ### 2026-10-20 Component Manager CI 修复
 
 远端 Host 在 83218b4 的 PR/push 均通过（235 tests、2 existing skips）。Firmware 缺失 CODEC_UAC_SUPPORT 已由独立全图重放定位为 Component Manager 3.0.2 残留未选中依赖候选的配置要求；仅换官方 3.0.3，真实 reconfigure 从退出 2 变为 0，生成配置字节一致，codec 仍为 1.5.11。CI 固定 3.0.3 并检查 pip/IDF 约束，移除临时 sitecustomize 探针；保留版本与失败白名单证据。报告 SHA256 `847ff5e6e91b527695765962451b655902b5098f6a87751baf0231bdcdcdb438`。新组合检查、候选与实际 Linux CI 另行绑定新 head；无设备、无 main 合并。
+
+### 2026-10-20 托管 CI 构建容量
+
+37e8ebd远端CM303已通过原Kconfig配置，实际编译被ENOSPC中断，诊断收集同因失败；不是产品编译错误。新增workflow准备步骤仅在GitHub托管Linux容器、真实挂载`/__t`确认后回收无关宿主toolcache子项，保留根与`/opt/esp`产品工具；记录df/du并要求构建路径与临时路径各至少12GiB可用。12GiB是工程余量门槛，不是实测Linux峰值或成功保证。原构建、debug配置和全部校验不变；六种边界模拟及YAML/Bash/Python检查通过，报告SHA256 `fcbbe19b42df1ca419d6ccaa857c77b7e13f075d5c5aebfba9e98fb7d3d6e919`。实际回收与完整Linux构建仍待新head CI，设备及强制远端保护仍未完成。
