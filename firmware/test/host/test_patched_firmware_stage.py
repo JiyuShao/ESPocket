@@ -16,6 +16,31 @@ SPEC.loader.exec_module(BUILDER)
 
 
 class PatchedFirmwareStageTest(unittest.TestCase):
+    def test_repeated_dependency_identity_is_idempotent_and_conflicts_fail(self):
+        locked = {'espressif/audio': {'version': '1.0', 'component_hash': 'a'}}
+        self.assertEqual(BUILDER.merge_locked_dependencies(locked, locked), locked)
+        for different in ({'version': '2.0', 'component_hash': 'a'},
+                          {'version': '1.0', 'component_hash': 'b'}):
+            with self.assertRaisesRegex(ValueError, 'Conflicting dependency'):
+                BUILDER.merge_locked_dependencies(locked, {'espressif/audio': different})
+        self.assertEqual(locked['espressif/audio']['component_hash'], 'a')
+
+    def test_generated_lock_accepts_same_identity_in_original_and_extra(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            original = root / 'original.lock'
+            generated = root / 'generated.lock'
+            original.write_text('dependencies:\n  espressif/audio:\n    version: 1.0\n    component_hash: a\n')
+            generated.write_bytes(original.read_bytes())
+            with patch.object(BUILDER, 'audio_dependencies', return_value={
+                    'espressif/audio': {'version': '1.0', 'component_hash': 'a'}}), \
+                    patch.object(BUILDER, 'patches_for', return_value=[]):
+                BUILDER.verify_registry_lock(original, generated, root=root)
+                generated.write_text(generated.read_text().replace('component_hash: a', 'component_hash: b'))
+                with self.assertRaisesRegex(ValueError, 'dependency drift'):
+                    BUILDER.verify_registry_lock(original, generated, root=root)
+
+
     def test_hid_configuration_requires_real_secure_persistent_peripheral(self):
         configured = BUILDER.configure_hid('# CONFIG_BT_ENABLED is not set\n')
         self.assertEqual(BUILDER.configure_hid(configured), configured)
