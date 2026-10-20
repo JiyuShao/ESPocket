@@ -32,6 +32,49 @@ jobs:
       - name: Configure board and build firmware
         run: |
           source /opt/esp/idf/export.sh
+          diag="$RUNNER_TEMP/espocket-ci-diagnostics"
+          mkdir -p "$diag/hook"
+          python3 - <<'PYVERSIONS'
+          import importlib.metadata, json, os, platform, sys
+          from pathlib import Path
+          versions = {'python': sys.version, 'executable': sys.executable, 'platform': platform.platform(), 'packages': {}}
+          for name in ('idf-component-manager', 'esp-idf-kconfig', 'kconfiglib'):
+              try:
+                  versions['packages'][name] = importlib.metadata.version(name)
+              except importlib.metadata.PackageNotFoundError:
+                  versions['packages'][name] = None
+          text = json.dumps(versions, indent=2)
+          (Path(os.environ['RUNNER_TEMP']) / 'espocket-ci-diagnostics/versions.json').write_text(text + '\n')
+          print(text)
+          PYVERSIONS
+          idf.py --version | tee "$diag/idf-version.txt"
+          cat > "$diag/hook/sitecustomize.py" <<'PYHOOK'
+          """CI-only observation of Component Manager's unresolved keys; no value changes."""
+          import atexit
+          import json
+          import re
+          import sys
+
+          def _report_unresolved_kconfig():
+              module = sys.modules.get('idf_component_tools.debugger')
+              if module is None:
+                  return
+              try:
+                  context = module.KCONFIG_CONTEXT.get()
+                  rows = []
+                  for key, requirements in context.missed_keys.items():
+                      if not re.fullmatch(r'[A-Z0-9_]+', key):
+                          continue
+                      for requirement in requirements:
+                          manager = getattr(requirement, '_manifest_manager', None)
+                          rows.append({'key': key, 'dependency': requirement.name,
+                                       'manifest': str(manager.path) if manager else None})
+                  print('[DEBUG-kconfig-de039] ' + json.dumps({'unresolved': sorted(rows, key=lambda r: (r['key'], r['dependency']))}), file=sys.stderr, flush=True)
+              except Exception as error:
+                  print('[DEBUG-kconfig-de039] observation_error=' + type(error).__name__, file=sys.stderr, flush=True)
+
+          atexit.register(_report_unresolved_kconfig)
+          PYHOOK
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware reconfigure
           board_path="$GITHUB_WORKSPACE/firmware/managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c"
@@ -40,7 +83,44 @@ jobs:
           idf.py -C firmware -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults" reconfigure
           # Board configuration may prune optional production sources; restore exact locked inputs.
           python3 scripts/firmware/prepare_host_dependencies.py
+          export PYTHONPATH="$diag/hook${PYTHONPATH:+:$PYTHONPATH}"
           python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig
+      - name: Preserve Kconfig diagnosis whitelist
+        if: always()
+        run: |
+          python3 - <<'PYCOLLECT'
+          import os, shutil
+          from pathlib import Path
+          root = Path(os.environ['GITHUB_WORKSPACE'])
+          temp = Path(os.environ['RUNNER_TEMP'])
+          output = temp / 'espocket-ci-diagnostics'
+          output.mkdir(exist_ok=True)
+          for label, firmware in (('clean', root / 'firmware'), ('staged', temp / 'espocket-patched-build/firmware')):
+              names = ('sdkconfig', 'sdkconfig.defaults', 'components/gen_bmgr_codes/board_manager.defaults',
+                       'build/CMakeCache.txt', 'build/config/sdkconfig.json', 'build/config/sdkconfig.cmake',
+                       'build/config/sdkconfig.h', 'build/config/kconfig_menus.json',
+                       'build/CMakeFiles/CMakeConfigureLog.yaml', 'build/CMakeFiles/CMakeOutput.log', 'build/CMakeFiles/CMakeError.log')
+              sources = [firmware / name for name in names]
+              logs = firmware / 'build/log'
+              if logs.is_dir():
+                  sources += list(logs.glob('idf_py_stdout_output_*')) + list(logs.glob('idf_py_stderr_output_*'))
+              for source in sources:
+                  if source.is_file() and not source.is_symlink() and source.resolve().is_relative_to(firmware.resolve()):
+                      destination = output / label / source.relative_to(firmware)
+                      destination.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copyfile(source, destination)
+          for name in ('sdkconfig.original', 'sdkconfig.prepared'):
+              source = temp / 'espocket-patched-build/inputs' / name
+              if source.is_file() and not source.is_symlink():
+                  shutil.copyfile(source, output / name)
+          PYCOLLECT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: espocket-kconfig-diagnostics
+          path: ${{ runner.temp }}/espocket-ci-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: espocket-firmware

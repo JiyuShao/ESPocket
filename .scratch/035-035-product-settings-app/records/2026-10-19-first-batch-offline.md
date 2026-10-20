@@ -72,3 +72,9 @@ Status 修复后作者日志输出 All host checks passed，但外层 time 因 s
 首轮 CI 两行修复后，真实远端流程进一步暴露已有测试输入未全部物化、IDF 清理未启用的 esp-sr、Board Manager 移走 sdkconfig、board defaults 未加载及 Host 编译器不匹配。按继续跑通本批 CI 的授权，准备入口使用当前 lock、既有补锁与 patch manifest 的精确身份；旧 Settings 仅作历史回归 fixture，不加入产品依赖。目录旧哈希校验保留，现代包额外与独立官方下载完整 inventory 比对；现存变更不覆盖，冲突和篡改拒绝。Firmware CI 采用 gen → 显式 product+board defaults reconfigure → 锁输入准备 → production build；Host CI 使用 Clang18/libc++18，并实际探测 expected/栈帧警告，测试与警告门槛不变。
 
 独立真实配置/stage及19源码清单、12定向测试、篡改负控和四项严格配置验证器通过；报告SHA256 `20a396edae32db923a46e95b3966c013eb73560e02dea5865a4606928e264f1e`。本地 Linux 工具链/完整远端流程仍以新 CI 为准；旧失败保留，不把局部通过提升为远端或设备通过。
+
+## 2026-10-20 CI runtime preparation
+
+固定源远端新增失败独立诊断：Orbit径向fixture依赖浮点融合残差，仅改非径向起点、全部断言保留，原off红→提案default/off绿；Host统一CC/CXX以避免ASan家族冲突，Linux完整结果待CI。Firmware clean流程本机staged reconfigure通过，尚未定位远端Kconfig失败；本次只增加工具版本、缺失键只读观察及失败白名单日志，不猜测产品配置，不放宽门槛。
+
+Host诊断报告SHA256 `4cb57c3a5ce9ed39d72cf75fc53652025a63a97aae21d1dc354f8d3bb6d119f2`；旧失败与成功候选均保留，新的head仍须统一检查和独立验证，未设备。
