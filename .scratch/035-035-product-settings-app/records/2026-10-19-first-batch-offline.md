@@ -62,3 +62,7 @@ Status 修复后作者日志输出 All host checks passed，但外层 time 因 s
 ## 2026-10-20 codec 精确补锁授权
 
 用户确认将现有 BoardManager 音频依赖 esp_codec_dev 精确锁定为 1.5.11 / `df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348`。只在 supplemental dependencies 中新增这一项，身份与既有历史及真实生成锁一致；不修改校验逻辑。独立提案复验验证 93 文件 CHECKSUMS、真实 validator 原基线唯一 drift 失败→补锁通过，版本/hash负控仍拒绝，pin函数幂等通过；报告 SHA256 `6dcce4def5f829e38d94903d0652b9910ccbcdc65b9a0aa53c79f1e19dc22954`。此前图标补齐版本已通过组合检查，production 完成资源/CMake 后因这一缺失锁项失败；新固定版本重新检查、冻结和全新构建，不覆盖失败。设备及发布条件继续待验。
+
+## 2026-10-20 CI 准备修复授权
+
+用户确认纳入两项已独立复验的最小提案：Host 准备脚本在产品自有 Settings 存在时跳过已移除的上游 Settings，其他依赖继续严格校验；固件 CI job 设置 PYTHONDONTWRITEBYTECODE=1，覆盖 Python 子进程。后者已本地验证缓存机制，远端实际清单不匹配仍以新 CI 结果为准。新固定版本重新统一检查、冻结与全新 production 构建后更新同一 PR1；不产生设备通过或绕过远端保护。

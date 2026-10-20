@@ -25,6 +25,8 @@ def main():
         'espressif/brookesia_service_storage', 'espressif/esp_board_manager',
         'espressif/esp_lv_decoder',
     )
+    if (ROOT / 'firmware/components/espocket_settings').is_dir():
+        names = tuple(name for name in names if name != 'espressif/brookesia_app_settings')
     for name in names:
         component = next(item for item in solution.dependencies if item.name == name)
         existing = destination / name.replace('/', '__')
