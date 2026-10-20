@@ -78,3 +78,7 @@ Status 修复后作者日志输出 All host checks passed，但外层 time 因 s
 固定源远端新增失败独立诊断：Orbit径向fixture依赖浮点融合残差，仅改非径向起点、全部断言保留，原off红→提案default/off绿；Host统一CC/CXX以避免ASan家族冲突，Linux完整结果待CI。Firmware clean流程本机staged reconfigure通过，尚未定位远端Kconfig失败；本次只增加工具版本、缺失键只读观察及失败白名单日志，不猜测产品配置，不放宽门槛。
 
 Host诊断报告SHA256 `4cb57c3a5ce9ed39d72cf75fc53652025a63a97aae21d1dc354f8d3bb6d119f2`；旧失败与成功候选均保留，新的head仍须统一检查和独立验证，未设备。
+
+### 2026-10-20 Component Manager CI 修复
+
+远端 Host 在 83218b4 的 PR/push 均通过（235 tests、2 existing skips）。Firmware 缺失 CODEC_UAC_SUPPORT 已由独立全图重放定位为 Component Manager 3.0.2 残留未选中依赖候选的配置要求；仅换官方 3.0.3，真实 reconfigure 从退出 2 变为 0，生成配置字节一致，codec 仍为 1.5.11。CI 固定 3.0.3 并检查 pip/IDF 约束，移除临时 sitecustomize 探针；保留版本与失败白名单证据。报告 SHA256 `847ff5e6e91b527695765962451b655902b5098f6a87751baf0231bdcdcdb438`。新组合检查、候选与实际 Linux CI 另行绑定新 head；无设备、无 main 合并。

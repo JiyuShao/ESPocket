@@ -33,7 +33,11 @@ jobs:
         run: |
           source /opt/esp/idf/export.sh
           diag="$RUNNER_TEMP/espocket-ci-diagnostics"
-          mkdir -p "$diag/hook"
+          mkdir -p "$diag"
+          # 3.0.2 leaks missing Kconfig keys from dependency candidates not selected.
+          python3 -m pip install "idf-component-manager==3.0.3"
+          python3 -m pip check
+          python3 "$IDF_PATH/tools/idf_tools.py" check-python-dependencies
           python3 - <<'PYVERSIONS'
           import importlib.metadata, json, os, platform, sys
           from pathlib import Path
@@ -48,33 +52,6 @@ jobs:
           print(text)
           PYVERSIONS
           idf.py --version | tee "$diag/idf-version.txt"
-          cat > "$diag/hook/sitecustomize.py" <<'PYHOOK'
-          """CI-only observation of Component Manager's unresolved keys; no value changes."""
-          import atexit
-          import json
-          import re
-          import sys
-
-          def _report_unresolved_kconfig():
-              module = sys.modules.get('idf_component_tools.debugger')
-              if module is None:
-                  return
-              try:
-                  context = module.KCONFIG_CONTEXT.get()
-                  rows = []
-                  for key, requirements in context.missed_keys.items():
-                      if not re.fullmatch(r'[A-Z0-9_]+', key):
-                          continue
-                      for requirement in requirements:
-                          manager = getattr(requirement, '_manifest_manager', None)
-                          rows.append({'key': key, 'dependency': requirement.name,
-                                       'manifest': str(manager.path) if manager else None})
-                  print('[DEBUG-kconfig-de039] ' + json.dumps({'unresolved': sorted(rows, key=lambda r: (r['key'], r['dependency']))}), file=sys.stderr, flush=True)
-              except Exception as error:
-                  print('[DEBUG-kconfig-de039] observation_error=' + type(error).__name__, file=sys.stderr, flush=True)
-
-          atexit.register(_report_unresolved_kconfig)
-          PYHOOK
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware reconfigure
           board_path="$GITHUB_WORKSPACE/firmware/managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c"
@@ -83,7 +60,6 @@ jobs:
           idf.py -C firmware -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults" reconfigure
           # Board configuration may prune optional production sources; restore exact locked inputs.
           python3 scripts/firmware/prepare_host_dependencies.py
-          export PYTHONPATH="$diag/hook${PYTHONPATH:+:$PYTHONPATH}"
           python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig
       - name: Preserve Kconfig diagnosis whitelist
         if: always()
