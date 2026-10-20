@@ -58,3 +58,7 @@ Status 修复后作者日志输出 All host checks passed，但外层 time 因 s
 用户确认纳入 11 张原资源索引已引用的既有图标（Settings 9、Chat 2，共 11287 bytes）。远端基线漏跟踪这些文件，干净 production 构建在资源检查时失败。图片字节均与历史 `350e762c17b542e35fc2e7a3545a0671702d6ae8` 及本机已有文件一致，无新设计或 Chat 功能变更。独立提案复验用原 checker 检查 3 Runtime、Settings、Store、8 Native 的全部资源，实际退出 0；报告 SHA256 `30433c7604bf82774d333caf78dee34dd366f212f8cc4903f04ef7405bfea035`。新固定 head 重新统一检查、冻结和全新 production 构建，之前失败不覆盖。
 
 板卡输入此前未应用 11 项已生成的同板支持；原锁定 BoardManager 官方修正 sdkconfig 后，原 generated files 全部精确恢复，未改变既有音频参数。独立输入复验报告 SHA256 `f6ee1f513f6485ed873a94c8072f0216cb99c37bd3640e738e2eff558729b503`。生产策略仍为 32MB Flash 与 partitions_32m.csv，原 16MB board 输入不能被误报为最终候选配置；资源预算以最终构建为准。
+
+## 2026-10-20 codec 精确补锁授权
+
+用户确认将现有 BoardManager 音频依赖 esp_codec_dev 精确锁定为 1.5.11 / `df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348`。只在 supplemental dependencies 中新增这一项，身份与既有历史及真实生成锁一致；不修改校验逻辑。独立提案复验验证 93 文件 CHECKSUMS、真实 validator 原基线唯一 drift 失败→补锁通过，版本/hash负控仍拒绝，pin函数幂等通过；报告 SHA256 `6dcce4def5f829e38d94903d0652b9910ccbcdc65b9a0aa53c79f1e19dc22954`。此前图标补齐版本已通过组合检查，production 完成资源/CMake 后因这一缺失锁项失败；新固定版本重新检查、冻结和全新构建，不覆盖失败。设备及发布条件继续待验。
