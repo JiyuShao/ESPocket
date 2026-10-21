@@ -86,3 +86,7 @@ Host诊断报告SHA256 `4cb57c3a5ce9ed39d72cf75fc53652025a63a97aae21d1dc354f8d3b
 ### 2026-10-20 托管 CI 构建容量
 
 37e8ebd远端CM303已通过原Kconfig配置，实际编译被ENOSPC中断，诊断收集同因失败；不是产品编译错误。新增workflow准备步骤仅在GitHub托管Linux容器、真实挂载`/__t`确认后回收无关宿主toolcache子项，保留根与`/opt/esp`产品工具；记录df/du并要求构建路径与临时路径各至少12GiB可用。12GiB是工程余量门槛，不是实测Linux峰值或成功保证。原构建、debug配置和全部校验不变；六种边界模拟及YAML/Bash/Python检查通过，报告SHA256 `fcbbe19b42df1ca419d6ccaa857c77b7e13f075d5c5aebfba9e98fb7d3d6e919`。实际回收与完整Linux构建仍待新head CI，设备及强制远端保护仍未完成。
+
+### 2026-10-21 CI 容量实测校准
+
+ac0fe34远端实际回收成功（缓存5.2GiB→4KiB，workspace空闲9114028KiB=8.69GiB；临时路径df-h同为8.7GiB），仅被12GiB工程预检拒绝。按本地实测5.47GiB完整足迹及新增远端数据，把预检两处12校准为8GiB，保留所有清理guard、产品配置、构建和校验；8GiB边界上下/实测值等九shell场景通过。报告SHA256 `f7d481c59dc42235e6cedbe649ef9abc17956a3e3195bf7c2e7afc0d42026d94`。这是容量同因第二次有新增证据的完整重试；8GiB不是Linux峰值或成功保证，再次容量失败停止下调和盲试，转足容量runner或先测量后另审。Linux全构建和设备条件仍独立待验。

@@ -49,8 +49,8 @@ jobs:
             # Allow build outputs, source copies, compiler/cache temporaries and archive.
             for target_path in /__w /tmp; do
               available_kib=$(df -Pk "$target_path" | awk 'NR == 2 {print $4}')
-              if (( available_kib < 12 * 1024 * 1024 )); then
-                echo "::error::Need at least 12 GiB free on $target_path; found $available_kib KiB"
+              if (( available_kib < 8 * 1024 * 1024 )); then
+                echo "::error::Need at least 8 GiB free on $target_path; found $available_kib KiB"
                 exit 1
               fi
             done
