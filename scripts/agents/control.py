@@ -192,11 +192,164 @@ def observe(store, owner, generation, thread_id, evidence_path, at=None):
                   "failures": failures, "state": "healthy" if not failures else
                   ("backoff" if failures < 3 else "cooldown"), "retry_at": retry_at,
                   "last_turn_id": turn["id"], "last_started_at": started,
+                  "last_failure_turn_id": (turn["id"] if failures else previous.get("last_failure_turn_id")),
                   "seen_turns": previous["seen_turns"] + [turn["id"]],
                   "native_evidence": native}
         store.put(db, "recovery", key, result)
         store.event(db, "coordinator-observed", result)
     return result
+
+
+def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
+    """Count unchanged executable work across completed turns, never planner calls.
+
+    This is a local evidence classifier, not a watchdog for a running process.
+    Follow actions await an already running owner and must not provoke a duplicate.
+    Only execution facts enter the digest: queue order, heartbeats, native success
+    and this classifier's own writes cannot manufacture delivery progress.
+    """
+    key = f"{thread_id}:{generation}"
+    previous = store.read(db, "progress", key) or {}
+    recovery = store.read(db, "recovery", key) or {}
+    turn = recovery.get("native_evidence", {}).get("finished_turn") or {}
+    new_turn = bool(turn.get("id") and turn["id"] != previous.get("last_turn_id"))
+    claims = store.rows(db, "claim")
+    deliveries = store.rows(db, "delivery")
+    evidence = {kind: store.rows(db, kind) for kind in ("check", "review", "integration")}
+    check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
+                   db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
+
+    def check_fact(item):
+        if item.get("status") == "passed":
+            return item  # Successful immutable attempts remain real evidence.
+        # Retain every immutable attempt in the journal, but compare the cause
+        # independently of fresh IDs, timestamps, log paths and timing noise.
+        def normalize(text):
+            for value, replacement in ((item.get("snapshot_worktree"), "<snapshot>"),
+                                       (item.get("id"), "<attempt>")):
+                if value:
+                    text = text.replace(value, replacement)
+            return text
+
+        results = []
+        for result in item.get("results", []):
+            if (result.get("exit_code") == 0 and not result.get("timed_out") and
+                    not result.get("interrupted") and not result.get("error")):
+                continue
+            fact = {field: result.get(field) for field in
+                    ("argv", "exit_code", "timed_out", "interrupted", "error")}
+            output = result.get("log_sha256")
+            path = Path(result.get("log_path") or "")
+            # Use verified diagnostics so two distinct errors with the same
+            # exit code remain distinct. Never mutate the original log. Large
+            # or unavailable logs conservatively retain their recorded hash.
+            try:
+                raw = (path.read_bytes() if output and path.is_file() and not path.is_symlink() and
+                       path.stat().st_size <= 4 * 1024 * 1024 else None)
+            except OSError:
+                raw = None
+            if raw is not None and hashlib.sha256(raw).hexdigest() == output:
+                text = normalize(raw.decode("utf-8", errors="surrogateescape"))
+                text = re.sub(r"(?m)^(Ran \d+ tests? in )\d+(?:\.\d+)?s$", r"\1<duration>s", text)
+                output = hashlib.sha256(text.encode("utf-8", errors="surrogateescape")).hexdigest()
+            fact["output_sha256"] = output
+            results.append(fact)
+        return json.loads(normalize(canonical_json({
+            "delivery_id": item.get("delivery_id"), "commit": item.get("commit"),
+            "status": item.get("status"), "error": item.get("error"),
+            "commands": item.get("commands"), "results": results})))
+
+    def fingerprint(action):
+        claim = next((item for item in claims if item["id"] == action.get("claim")), {})
+        delivery = next((item for item in deliveries if item["id"] == action.get("delivery")), {})
+        ticket = action.get("ticket") or claim.get("ticket") or delivery.get("ticket")
+        relevant_claims = [item for item in claims if not ticket or item["ticket"] == ticket]
+        relevant_deliveries = [item for item in deliveries if not ticket or item.get("ticket") == ticket]
+        claim_ids = {item["id"] for item in relevant_claims}
+        delivery_ids = {item["id"] for item in relevant_deliveries}
+        checks = [item for item in evidence["check"] if not ticket or item.get("delivery_id") in delivery_ids]
+        latest_checks = {}
+        for item in sorted(checks, key=lambda item: (item.get("created_at", ""), check_order.get(item["id"], 0))):
+            latest_checks[canonical_json([item.get("delivery_id"), item.get("commit")])] = check_fact(item)
+        facts = {
+            "claim": [{field: item.get(field) for field in
+                       ("id", "ticket", "kind", "status", "result", "baseline", "native_thread_id")}
+                      for item in relevant_claims],
+            "delivery": relevant_deliveries,
+            "check": sorted({canonical_json(check_fact(item)) for item in checks}),
+            "latest_checks": latest_checks,
+            "review": [item for item in evidence["review"] if not ticket or item.get("delivery_id") in delivery_ids],
+            "integration": [item for item in evidence["integration"] if not ticket or
+                            item.get("claim_id") in claim_ids or delivery_ids.intersection(item.get("delivery_ids", []))],
+            # A failed -> recovered transition is evidence once; successive
+            # successful native turns are not evidence of execution progress.
+            "fault_failures": recovery.get("failures", 0),
+            "last_failure_turn_id": recovery.get("last_failure_turn_id"),
+        }
+        return hashlib.sha256(canonical_json(facts).encode()).hexdigest()
+
+    entries, repairs = {}, []
+    material = fingerprint({})
+    classifications = (["progress"] if previous.get("material_evidence") and
+                       previous["material_evidence"] != material else [])
+    for action in actions:
+        effective_action = action.get("next_action", action["action"])
+        if effective_action in {"follow_check", "follow_native", "follow_operation"}:
+            classifications.append("waiting")
+            continue
+        identity = canonical_json({field: action[field] for field in
+            ("action", "ticket", "claim", "delivery", "attempt", "operation", "thread_id", "device", "id", "next_action")
+            if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
+        digest = fingerprint(action)
+        old = previous.get("entries", {}).get(identity, {})
+        changed = bool(old and old.get("evidence") != digest)
+        repeats = 0 if not old or changed else old.get("unchanged_turns", 0)
+        if old and not changed and new_turn and turn.get("status") == "completed":
+            repeats += 1
+        entry = {"action": action, "evidence": digest, "unchanged_turns": repeats}
+        if repeats >= 2:
+            cooling_down = old.get("retry_at") and instant(at or now()) < instant(old["retry_at"])
+            if not cooling_down and (new_turn or not old.get("retry_at")):
+                attempts = old.get("repair_attempts", 0) + 1
+                delay = 60 * 2 ** (attempts - 1) if attempts < 3 else 1800
+                entry["repair_attempts"] = attempts
+                entry["retry_at"] = (instant(at or now()) + timedelta(seconds=delay)).isoformat()
+                entry["repair_id"] = "progress-" + hashlib.sha256((key + identity + digest).encode()).hexdigest()[:24]
+                repair = {"id": entry["repair_id"], "action": "repair_stalled_action", "pending_action": action,
+                          "unchanged_turns": repeats, "retry_at": entry["retry_at"],
+                          "last_turn_id": turn.get("id"), "evidence_sha256": digest,
+                          "next_step": "Inspect why this executable action produced no new execution evidence; repair its cause before retrying"}
+                store.put(db, "progress-repair", repair["id"], repair)
+                store.event(db, "progress-stalled", repair)
+                repairs.append(repair)
+            else:
+                entry.update(retry_at=old["retry_at"], repair_id=old["repair_id"],
+                             repair_attempts=old.get("repair_attempts", 1))
+                repair = store.read(db, "progress-repair", entry["repair_id"])
+                if instant(at or now()) >= instant(entry["retry_at"]):
+                    repairs.append({**repair, "pending_action": action})
+                else:
+                    waiting.append({"reason": "Unchanged executable action is in recovery backoff",
+                                    "repair_id": entry["repair_id"], "retry_at": entry["retry_at"],
+                                    "pending_action": action})
+            classifications.append("stalled")
+        else:
+            classifications.append("progress" if changed else
+                                   "failure" if effective_action == "resolve_failed_check" else "pending")
+        entries[identity] = entry
+    state = {"thread_id": thread_id, "coordinator_generation": generation,
+             "last_turn_id": turn.get("id"), "entries": entries, "material_evidence": material,
+             "classification": ("stalled" if "stalled" in classifications else
+                                "progress" if "progress" in classifications else
+                                "failure" if "failure" in classifications else
+                                "pending" if "pending" in classifications else
+                                "waiting" if actions or waiting else "complete")}
+    store.put(db, "progress", key, state)
+    if "stalled" in classifications:
+        # Keep independent executable work available during this action's backoff.
+        stalled = {canonical_json(entry["action"]) for entry in entries.values() if entry["unchanged_turns"] >= 2}
+        actions = [action for action in actions if canonical_json(action) not in stalled] + repairs
+    return actions, waiting, state["classification"]
 
 
 def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
@@ -219,7 +372,9 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 actions.append({"action": "reconcile_changed_instruction", "id": identifier})
         # No stale instruction can quietly become an empty authorized frontier.
         if actions:
-            return {"can_finish": False, "outcome": "action_required", "actions": actions, "waiting": waiting}
+            actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
+            return {"can_finish": not actions, "outcome": "action_required" if actions else "recovering",
+                    "actions": actions, "waiting": waiting, "progress": progress}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
         def order(ticket):
@@ -244,6 +399,8 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         reviewed = {item["delivery_id"] for item in store.rows(db, "review") if item.get("status") == "accepted"}
         integrated = {identifier for item in store.rows(db, "integration") if item.get("status") == "integrated"
                       for identifier in item.get("delivery_ids", [])}
+        integrated_claims = {item.get("claim_id") for item in store.rows(db, "integration")
+                             if item.get("status") == "integrated"}
         checks = store.rows(db, "check")
         check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
                        db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
@@ -323,7 +480,9 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 actions.append({**delivery_action(latest), "ticket": ticket})
                 continue
             handed_back = [item for item in all_claims if item["ticket"] == ticket and
-                           item["status"] == "released" and item.get("result") == "delivered"]
+                           item["status"] == "released" and item.get("result") == "delivered" and
+                           item["kind"] not in {"review", "test"} and
+                           not (item["kind"] == "integration" and item["id"] in integrated_claims)]
             if handed_back:
                 latest = max(handed_back, key=lambda item: item.get("ended_at", ""))
                 actions.append({"action": "reconcile_missing_delivery", "ticket": ticket,
@@ -350,11 +509,13 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         for device in store.rows(db, "device"):
             if device.get("state") != "released":
                 actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
-    if not selected and not actions:
-        actions.append({"action": "register_authorized_instructions"})
+        if not selected and not actions:
+            actions.append({"action": "register_authorized_instructions"})
+        actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
     return {"can_finish": not actions, "outcome": "action_required" if actions else
-            ("blocked" if waiting else "complete" if selected else "no_managed_instructions"),
-            "actions": actions, "waiting": waiting}
+            ("recovering" if progress == "stalled" else "blocked" if waiting else
+             "complete" if selected else "no_managed_instructions"),
+            "actions": actions, "waiting": waiting, "progress": progress}
 
 
 def main(argv=None):

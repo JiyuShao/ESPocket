@@ -154,7 +154,11 @@ def claim(store, owner, generation, contract):
         if not authorized_ticket(store, db, package["ticket"]):
             raise WorkflowError("Ticket is not listed in a received control instruction")
         registered = {item["claim_id"] for item in store.rows(db, "delivery")}
+        integration_claims = {item["id"] for item in store.rows(db, "claim") if item["kind"] == "integration"}
+        registered.update(item["claim_id"] for item in store.rows(db, "integration")
+                          if item.get("status") == "integrated" and item.get("claim_id") in integration_claims)
         if any(item["ticket"] == package["ticket"] and item["status"] == "released" and
+               item["kind"] not in {"review", "test"} and
                item.get("result") == "delivered" and item["id"] not in registered
                for item in store.rows(db, "claim")):
             raise WorkflowError("Reconcile the delivered claim's missing delivery before claiming again")
