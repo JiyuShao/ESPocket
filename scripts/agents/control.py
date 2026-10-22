@@ -216,6 +216,48 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     claims = store.rows(db, "claim")
     deliveries = store.rows(db, "delivery")
     evidence = {kind: store.rows(db, kind) for kind in ("check", "review", "integration")}
+    check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
+                   db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
+
+    def check_fact(item):
+        if item.get("status") == "passed":
+            return item  # Successful immutable attempts remain real evidence.
+        # Retain every immutable attempt in the journal, but compare the cause
+        # independently of fresh IDs, timestamps, log paths and timing noise.
+        def normalize(text):
+            for value, replacement in ((item.get("snapshot_worktree"), "<snapshot>"),
+                                       (item.get("id"), "<attempt>")):
+                if value:
+                    text = text.replace(value, replacement)
+            return text
+
+        results = []
+        for result in item.get("results", []):
+            if (result.get("exit_code") == 0 and not result.get("timed_out") and
+                    not result.get("interrupted") and not result.get("error")):
+                continue
+            fact = {field: result.get(field) for field in
+                    ("argv", "exit_code", "timed_out", "interrupted", "error")}
+            output = result.get("log_sha256")
+            path = Path(result.get("log_path") or "")
+            # Use verified diagnostics so two distinct errors with the same
+            # exit code remain distinct. Never mutate the original log. Large
+            # or unavailable logs conservatively retain their recorded hash.
+            try:
+                raw = (path.read_bytes() if output and path.is_file() and not path.is_symlink() and
+                       path.stat().st_size <= 4 * 1024 * 1024 else None)
+            except OSError:
+                raw = None
+            if raw is not None and hashlib.sha256(raw).hexdigest() == output:
+                text = normalize(raw.decode("utf-8", errors="surrogateescape"))
+                text = re.sub(r"(?m)^(Ran \d+ tests? in )\d+(?:\.\d+)?s$", r"\1<duration>s", text)
+                output = hashlib.sha256(text.encode("utf-8", errors="surrogateescape")).hexdigest()
+            fact["output_sha256"] = output
+            results.append(fact)
+        return json.loads(normalize(canonical_json({
+            "delivery_id": item.get("delivery_id"), "commit": item.get("commit"),
+            "status": item.get("status"), "error": item.get("error"),
+            "commands": item.get("commands"), "results": results})))
 
     def fingerprint(action):
         claim = next((item for item in claims if item["id"] == action.get("claim")), {})
@@ -225,12 +267,17 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
         relevant_deliveries = [item for item in deliveries if not ticket or item.get("ticket") == ticket]
         claim_ids = {item["id"] for item in relevant_claims}
         delivery_ids = {item["id"] for item in relevant_deliveries}
+        checks = [item for item in evidence["check"] if not ticket or item.get("delivery_id") in delivery_ids]
+        latest_checks = {}
+        for item in sorted(checks, key=lambda item: (item.get("created_at", ""), check_order.get(item["id"], 0))):
+            latest_checks[canonical_json([item.get("delivery_id"), item.get("commit")])] = check_fact(item)
         facts = {
             "claim": [{field: item.get(field) for field in
                        ("id", "ticket", "kind", "status", "result", "baseline", "native_thread_id")}
                       for item in relevant_claims],
             "delivery": relevant_deliveries,
-            "check": [item for item in evidence["check"] if not ticket or item.get("delivery_id") in delivery_ids],
+            "check": sorted({canonical_json(check_fact(item)) for item in checks}),
+            "latest_checks": latest_checks,
             "review": [item for item in evidence["review"] if not ticket or item.get("delivery_id") in delivery_ids],
             "integration": [item for item in evidence["integration"] if not ticket or
                             item.get("claim_id") in claim_ids or delivery_ids.intersection(item.get("delivery_ids", []))],
@@ -246,12 +293,13 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     classifications = (["progress"] if previous.get("material_evidence") and
                        previous["material_evidence"] != material else [])
     for action in actions:
-        if action["action"] in {"follow_check", "follow_native", "follow_operation"}:
+        effective_action = action.get("next_action", action["action"])
+        if effective_action in {"follow_check", "follow_native", "follow_operation"}:
             classifications.append("waiting")
             continue
         identity = canonical_json({field: action[field] for field in
             ("action", "ticket", "claim", "delivery", "attempt", "operation", "thread_id", "device", "id", "next_action")
-            if field in action})
+            if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
         digest = fingerprint(action)
         old = previous.get("entries", {}).get(identity, {})
         changed = bool(old and old.get("evidence") != digest)
@@ -260,8 +308,11 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             repeats += 1
         entry = {"action": action, "evidence": digest, "unchanged_turns": repeats}
         if repeats >= 2:
-            if repeats != old.get("unchanged_turns") or not old.get("retry_at"):
-                delay = 60 * 2 ** (repeats - 2) if repeats < 4 else 1800
+            cooling_down = old.get("retry_at") and instant(at or now()) < instant(old["retry_at"])
+            if not cooling_down and (new_turn or not old.get("retry_at")):
+                attempts = old.get("repair_attempts", 0) + 1
+                delay = 60 * 2 ** (attempts - 1) if attempts < 3 else 1800
+                entry["repair_attempts"] = attempts
                 entry["retry_at"] = (instant(at or now()) + timedelta(seconds=delay)).isoformat()
                 entry["repair_id"] = "progress-" + hashlib.sha256((key + identity + digest).encode()).hexdigest()[:24]
                 repair = {"id": entry["repair_id"], "action": "repair_stalled_action", "pending_action": action,
@@ -272,22 +323,25 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
                 store.event(db, "progress-stalled", repair)
                 repairs.append(repair)
             else:
-                entry.update(retry_at=old["retry_at"], repair_id=old["repair_id"])
+                entry.update(retry_at=old["retry_at"], repair_id=old["repair_id"],
+                             repair_attempts=old.get("repair_attempts", 1))
                 repair = store.read(db, "progress-repair", entry["repair_id"])
                 if instant(at or now()) >= instant(entry["retry_at"]):
-                    repairs.append(repair)
+                    repairs.append({**repair, "pending_action": action})
                 else:
                     waiting.append({"reason": "Unchanged executable action is in recovery backoff",
                                     "repair_id": entry["repair_id"], "retry_at": entry["retry_at"],
                                     "pending_action": action})
             classifications.append("stalled")
         else:
-            classifications.append("progress" if changed else "pending")
+            classifications.append("progress" if changed else
+                                   "failure" if effective_action == "resolve_failed_check" else "pending")
         entries[identity] = entry
     state = {"thread_id": thread_id, "coordinator_generation": generation,
              "last_turn_id": turn.get("id"), "entries": entries, "material_evidence": material,
              "classification": ("stalled" if "stalled" in classifications else
                                 "progress" if "progress" in classifications else
+                                "failure" if "failure" in classifications else
                                 "pending" if "pending" in classifications else
                                 "waiting" if actions or waiting else "complete")}
     store.put(db, "progress", key, state)
@@ -427,6 +481,7 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 continue
             handed_back = [item for item in all_claims if item["ticket"] == ticket and
                            item["status"] == "released" and item.get("result") == "delivered" and
+                           item["kind"] not in {"review", "test"} and
                            not (item["kind"] == "integration" and item["id"] in integrated_claims)]
             if handed_back:
                 latest = max(handed_back, key=lambda item: item.get("ended_at", ""))

@@ -1,5 +1,6 @@
 """Exercise durable control through real Git worktrees and the shared Store."""
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -421,10 +422,12 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(result["waiting"][0]["repair_id"], repair["id"])
         self.assertEqual(len([item for item in self.store.events() if item["kind"] == "progress-stalled"]), count)
         self.assertEqual(self.actions(at="2026-10-22T06:01:00+00:00"), ["repair_stalled_action"])
-        for index in (3, 4):
-            self.completed_turn(index)
-            result = self.plan()
-        self.assertEqual(result["actions"][0]["retry_at"], "2026-10-22T06:30:00+00:00")
+        self.completed_turn(3)
+        result = self.plan(at="2026-10-22T06:01:00+00:00")
+        self.assertEqual(result["actions"][0]["retry_at"], "2026-10-22T06:03:00+00:00")
+        self.completed_turn(4)
+        result = self.plan(at="2026-10-22T06:03:00+00:00")
+        self.assertEqual(result["actions"][0]["retry_at"], "2026-10-22T06:33:00+00:00")
 
     def test_heartbeat_and_queue_bookkeeping_do_not_hide_stall(self):
         self.sync()
@@ -514,6 +517,157 @@ class ControlTests(unittest.TestCase):
         result = self.plan()
         self.assertEqual(result["progress"], "progress")
         self.assertEqual(result["actions"][0]["action"], "review_delivery")
+
+    def test_completed_review_and_test_claims_do_not_require_developer_delivery(self):
+        self.sync()
+        for kind in ("review", "test"):
+            with self.subTest(kind=kind):
+                package = {**self.package(), "kind": kind}
+                claim = coordinator.claim(self.store, "main", 1, package)
+                coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                                    "delivered", "Independent report saved and worker stopped", True)
+                self.assertEqual(self.actions(), ["dispatch"])
+        self.assertEqual(self.claim()["status"], "active")
+
+    def test_research_claim_still_requires_delivery(self):
+        self.sync()
+        claim = coordinator.claim(self.store, "main", 1, {**self.package(), "kind": "research"})
+        with self.assertRaisesRegex(WorkflowError, "Register.*delivery"):
+            coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                                "delivered", "Research complete", True)
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "status": "released", "result": "delivered"})
+        self.assertEqual(self.actions(), ["reconcile_missing_delivery"])
+        with self.assertRaisesRegex(WorkflowError, "missing delivery"):
+            self.claim()
+
+    def test_terminal_delivery_running_check_is_waiting_across_restart_and_turns(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            operation = self.store.reserve_operation(db, "main", 1, {"workers": 1},
+                "Independent check of " + self.baseline)
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        for index in range(1, 5):
+            self.completed_turn(index)
+            self.store = Store(self.worktree)
+            result = self.plan()
+            self.assertEqual(result["progress"], "waiting")
+            self.assertEqual(result["actions"][0]["next_action"], "follow_check")
+        self.assertEqual(self.store.get("operation", operation["id"])["status"], "active")
+        self.assertEqual(self.store.list("progress-repair"), [])
+
+    def test_fresh_completed_turns_cannot_bypass_existing_backoff(self):
+        self.sync()
+        self.plan()
+        for index in (1, 2):
+            self.completed_turn(index)
+            result = self.plan()
+        repair = result["actions"][0]
+        for index in (3, 4, 5):
+            self.completed_turn(index)
+            self.store = Store(self.worktree)
+            result = self.plan(at="2026-10-22T06:00:10+00:00")
+            self.assertEqual(result["actions"], [])
+            self.assertEqual(result["waiting"][0]["retry_at"], repair["retry_at"])
+            self.assertEqual(result["outcome"], "recovering")
+        self.assertEqual(len([item for item in self.store.events() if item["kind"] == "progress-stalled"]), 1)
+        self.completed_turn(6)
+        result = self.plan(at=repair["retry_at"])
+        self.assertEqual(result["actions"][0]["retry_at"], "2026-10-22T06:03:00+00:00")
+        self.completed_turn(7)
+        self.assertEqual(self.plan(at="2026-10-22T06:01:01+00:00")["actions"], [])
+        # Backoff is local to the stalled action, not a global queue stop.
+        second = self.effort + "/issues/02-work.md"
+        self.write_instruction(self.record.with_name("second.md"),
+                               {**self.payload, "id": "request-2", "tickets": [second]})
+        self.sync()
+        result = self.plan(at="2026-10-22T06:01:02+00:00")
+        self.assertEqual(result["actions"], [{"action": "dispatch", "ticket": second}])
+        self.assertEqual(result["waiting"][0]["pending_action"]["ticket"], self.ticket)
+
+    def failed_check(self, index, error="same missing dependency", argv=None, status="failed", diagnostic=None):
+        with self.store.transaction() as db:
+            item = {"id": "attempt-" + str(index), "delivery_id": "fixed", "commit": self.baseline,
+                    "created_at": self.clock, "status": status, "error": error,
+                    "results": [{"argv": argv or ["python3", "-m", "owner_check"],
+                                 "exit_code": 0 if status == "passed" else 1,
+                                 "log_path": "/tmp/attempt-" + str(index) + ".log", "duration": index}]}
+            if diagnostic is not None:
+                snapshot = str(Path(self.temp.name) / ("snapshot-" + str(index)))
+                item["snapshot_worktree"] = snapshot
+                path = Path(self.temp.name) / (item["id"] + ".log")
+                path.write_text(snapshot + ": " + diagnostic + "\nRan 1 test in " + str(index) + ".00s\n")
+                item["results"][0].update(log_path=str(path),
+                    log_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            self.store.put(db, "check", item["id"], item)
+            self.store.event(db, "check", item)
+
+    def test_equivalent_failed_attempts_cannot_manufacture_progress(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        for index in range(1, 6):
+            self.failed_check(index)
+            self.completed_turn(index)
+            result = self.plan()
+            if index < 3:
+                self.assertEqual(result["progress"], "failure")
+                self.assertEqual(result["actions"][0]["attempt"], "attempt-" + str(index))
+            elif index == 3:
+                self.assertEqual(result["actions"][0]["action"], "repair_stalled_action")
+                self.assertEqual(result["actions"][0]["pending_action"]["attempt"], "attempt-3")
+            else:
+                self.assertEqual(result["progress"], "stalled")
+                self.assertEqual(result["actions"], [])
+                self.assertEqual(result["waiting"][0]["pending_action"]["attempt"], "attempt-" + str(index))
+        self.assertEqual(len(self.store.list("check")), 5)
+        self.store = Store(self.worktree)
+        self.assertEqual(self.plan()["progress"], "stalled")
+        # A changed failure and a resolved success remain visible evidence.
+        self.failed_check(6, error="different failure")
+        self.completed_turn(6)
+        self.assertEqual(self.plan()["progress"], "progress")
+        self.failed_check(7, argv=["python3", "-m", "different_check"], error="different failure")
+        self.completed_turn(7)
+        self.assertEqual(self.plan()["progress"], "progress")
+        self.failed_check(8, status="passed", error=None)
+        self.completed_turn(8)
+        result = self.plan()
+        self.assertEqual(result["progress"], "progress")
+        self.assertEqual(result["actions"][0]["action"], "accept_delivery")
+        self.assertEqual(result["actions"][0]["attempt"], "attempt-8")
+
+    def test_returning_to_previous_failure_cause_is_still_changed_evidence(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        for index, error in enumerate(("fault A", "fault B", "fault A"), 1):
+            self.failed_check(index, error=error)
+            self.completed_turn(index)
+            result = self.plan()
+            self.assertEqual(result["progress"], "failure" if index == 1 else "progress")
+            self.assertEqual(result["actions"][0]["error"], error)
+
+    def test_failed_output_distinguishes_new_cause_but_not_snapshot_path_or_timing(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        for index in (1, 2, 3):
+            self.failed_check(index, error=None, diagnostic="ModuleNotFoundError: missing dependency")
+            self.completed_turn(index)
+            result = self.plan()
+        self.assertEqual(result["progress"], "stalled")
+        self.failed_check(4, error=None, diagnostic="AssertionError: incorrect behavior")
+        self.completed_turn(4)
+        result = self.plan()
+        self.assertEqual(result["progress"], "progress")
+        self.assertEqual(result["actions"][0]["action"], "resolve_failed_check")
+        self.assertEqual(result["actions"][0]["attempt"], "attempt-4")
 
 
 if __name__ == "__main__":
