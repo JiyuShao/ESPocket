@@ -206,6 +206,17 @@ class ControlTests(unittest.TestCase):
             self.store.put(db, "integration", "combined", {"status": "integrated", "delivery_ids": ["fixed"]})
         self.assertEqual(self.actions(), ["reconcile_acceptance"])
 
+    def test_completed_integration_does_not_require_developer_delivery(self):
+        self.sync()
+        claim = self.claim()
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration",
+                           "status": "released", "result": "delivered"})
+            self.store.put(db, "integration", "integrated-1", {
+                "claim_id": claim["id"], "status": "integrated", "delivery_ids": []})
+        self.assertEqual(self.actions(), ["dispatch"])
+        self.assertEqual(self.claim()["status"], "active")
+
     def test_delivered_release_without_registered_delivery_is_not_dispatched_again(self):
         self.sync()
         claim = self.claim()
@@ -223,6 +234,21 @@ class ControlTests(unittest.TestCase):
             self.store.put(db, "delivery", "recovered", {"id": "recovered", "ticket": self.ticket,
                 "claim_id": claim["id"], "revision": 1, "commit": self.baseline})
         self.assertEqual(self.actions(), ["review_delivery"])
+
+    def test_failed_mismatched_or_nonintegration_claim_cannot_bypass_missing_delivery(self):
+        self.sync()
+        claim = self.claim()
+        for kind, status, claim_id in (("integration", "failed", claim["id"]),
+                                      ("integration", "integrated", "other-claim"),
+                                      ("developer", "integrated", claim["id"])):
+            with self.subTest(kind=kind, status=status, claim_id=claim_id):
+                with self.store.transaction() as db:
+                    self.store.put(db, "claim", claim["id"], {**claim, "kind": kind,
+                                   "status": "released", "result": "delivered"})
+                    self.store.put(db, "integration", "integration-1", {
+                        "claim_id": claim_id, "status": status, "delivery_ids": []})
+                with self.assertRaisesRegex(WorkflowError, "missing delivery"):
+                    self.claim()
 
     def test_controlled_delivery_must_be_registered_before_release(self):
         self.sync()
@@ -366,6 +392,128 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(state["last_turn_id"], "preceding-failure")
         self.assertEqual(state["failures"], 1)
         self.assertEqual(self.actions([path]), ["dispatch"])
+
+    def completed_turn(self, index):
+        path = self.native("coordinator", self.root, "completed", "completed-" + str(index), started=index)
+        return control.observe(self.store, "main", 1, "coordinator", path, self.clock)
+
+    def test_successful_native_turns_do_not_prove_delivery_progress_and_restart_retains_stall(self):
+        self.sync()
+        self.assertEqual(self.plan()["progress"], "pending")
+        self.completed_turn(1)
+        self.assertEqual(self.actions(), ["dispatch"])
+        # Repeat observations and plans cannot increase the completed-turn count.
+        self.completed_turn(1)
+        self.assertEqual(self.actions(), ["dispatch"])
+        self.store = Store(self.worktree)
+        self.completed_turn(2)
+        result = self.plan()
+        self.assertEqual(result["progress"], "stalled")
+        self.assertFalse(result["can_finish"])
+        repair = result["actions"][0]
+        self.assertEqual(repair["action"], "repair_stalled_action")
+        self.assertEqual(repair["pending_action"]["action"], "dispatch")
+        self.assertEqual(repair["unchanged_turns"], 2)
+        count = len([item for item in self.store.events() if item["kind"] == "progress-stalled"])
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertEqual(result["outcome"], "recovering")
+        self.assertEqual(result["waiting"][0]["repair_id"], repair["id"])
+        self.assertEqual(len([item for item in self.store.events() if item["kind"] == "progress-stalled"]), count)
+        self.assertEqual(self.actions(at="2026-10-22T06:01:00+00:00"), ["repair_stalled_action"])
+        for index in (3, 4):
+            self.completed_turn(index)
+            result = self.plan()
+        self.assertEqual(result["actions"][0]["retry_at"], "2026-10-22T06:30:00+00:00")
+
+    def test_heartbeat_and_queue_bookkeeping_do_not_hide_stall(self):
+        self.sync()
+        claim = self.claim()
+        self.plan()
+        for index in (1, 2):
+            coordinator.heartbeat(self.store, claim["id"], claim["token"], "New prose " + str(index))
+            coordinator.ready(self.store)
+            self.completed_turn(index)
+            result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "repair_stalled_action")
+        self.assertEqual(result["actions"][0]["pending_action"]["action"], "bind_or_reconcile_native")
+
+    def test_material_check_evidence_resets_only_its_action(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        self.plan()
+        self.completed_turn(1)
+        self.plan()
+        with self.store.transaction() as db:
+            self.store.put(db, "check", "attempt", {"id": "attempt", "delivery_id": "fixed",
+                "commit": self.baseline, "status": "passed"})
+        self.completed_turn(2)
+        self.assertEqual(self.actions(), ["accept_delivery"])
+        self.completed_turn(3)
+        self.assertEqual(self.actions(), ["accept_delivery"])
+
+    def test_external_wait_and_live_checks_do_not_stall_across_completed_turns(self):
+        self.sync()
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "paused", "External input")
+        for index in range(1, 5):
+            self.completed_turn(index)
+            self.assertEqual(self.plan()["progress"], "waiting")
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "resumed", "Input arrived")
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            self.store.reserve_operation(db, "main", 1, {"workers": 1}, "Independent check of " + self.baseline)
+        for index in range(5, 9):
+            self.completed_turn(index)
+            self.assertEqual(self.actions(), ["follow_check", "follow_operation"])
+            self.assertEqual(self.plan()["progress"], "waiting")
+        self.assertEqual(self.store.list("progress-repair"), [])
+
+    def test_unrelated_delivery_cannot_reset_stalled_dispatch(self):
+        self.payload["tickets"].append(self.effort + "/issues/02-work.md")
+        self.write_instruction()
+        self.sync()
+        self.plan()
+        self.completed_turn(1)
+        self.plan()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "other", {"id": "other", "ticket": self.effort + "/issues/02-work.md",
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        self.completed_turn(2)
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["review_delivery", "repair_stalled_action"])
+        self.assertEqual(result["actions"][1]["pending_action"]["ticket"], self.ticket)
+
+    def test_fault_recovery_counts_once_as_material_evidence(self):
+        self.sync()
+        self.plan()
+        self.completed_turn(1)
+        self.plan()
+        failed = self.native("coordinator", self.root, "failed", "fault", started=2)
+        control.observe(self.store, "main", 1, "coordinator", failed, self.clock)
+        self.completed_turn(3)
+        self.assertEqual(self.plan()["progress"], "progress")
+        self.completed_turn(4)
+        self.assertEqual(self.actions(), ["dispatch"])
+        self.completed_turn(5)
+        self.assertEqual(self.actions(), ["repair_stalled_action"])
+
+    def test_active_worker_is_waiting_and_real_delivery_is_progress(self):
+        self.sync()
+        claim = self.claim()
+        native = self.native(at=control.now())
+        control.bind(self.store, "main", 1, claim["id"], native)
+        for index in range(1, 5):
+            self.completed_turn(index)
+            self.assertEqual(self.plan([self.native()])["progress"], "waiting")
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": claim["id"], "revision": 1, "commit": self.baseline})
+        result = self.plan()
+        self.assertEqual(result["progress"], "progress")
+        self.assertEqual(result["actions"][0]["action"], "review_delivery")
 
 
 if __name__ == "__main__":
