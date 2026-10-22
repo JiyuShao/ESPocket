@@ -15,6 +15,8 @@ Blocked by: None. 用户已授权实施；真实业务候选与真机试运行�
 
 Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket、执行与验收的完整流程。Agent 体系嵌入其中：协助研究和设计，将已就绪任务并行执行，并把证据回填到原票。用户可以直接通过 Matt 提想法，不需要先写好实现票，也不需要切换到另一个 Agent 入口。
 
+2026-10-20 用户确认将用户交互与后台执行拆为 Tech Lead 和 Orchestrator，保留同一条 Matt 工作链；职责见 [Tech Lead 协议](../../docs/agents/tech-lead.md)，实际接入由 [09](issues/09-tech-lead-orchestrator-handoff.md)验收。下文“首版落地”中的同一主会话部署保留为迁移前的在途安排；Orchestrator 在安全点衔接，文档和角色配置完成不表示会话绑定或运行演练已通过。
+
 采用“一个协调入口、多条隔离开发线、一条集成线、一条设备验收线”。开发与离线测试按依赖图流水推进，真机按冻结候选分批串行验收。设备验收批次 N 时，可以继续开发批次 N+1。
 
 统一验收指同一批次范围、执行责任和证据矩阵，不保证互斥配置只刷一次。普通产品配置尽量一次部署覆盖多项工作；Card fixture、reclaim 等配置各自构建和验收，最后恢复指定普通产品候选。
@@ -53,7 +55,7 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 
 这些是职责，不要求五个常驻进程。主会话负责协调与集成，开发、研究、测试和审查按任务创建执行者；具体数量由下述并发预算决定。
 
-每项活动工作从明确基线创建 `codex/<ticket>-<slug>` 分支和独立 worktree。生成目录、sdkconfig、可写 managed components、Runtime dist、临时日志和 IDF build 不共享；允许只读、内容寻址的下载缓存。不手改原始 managed_components，继续遵守 ADR-0016。
+每项活动工作从明确基线创建 `feature/<effort>-<ticket>-<slug>` 分支和独立 worktree。组合交付使用 `feature/integration-<batch>` 专用集成分支，按[主 Agent 协议的 PR 门槛](../../docs/agents/coordinator.md#分支与集成位置)进入 develop；固定 release 完成规定验收后经 PR 晋升 main。分支迁移由 [07](issues/07-development-release-promotion.md)持有，当前状态以其证据为准。生成目录、sdkconfig、可写 managed components、Runtime dist、临时日志和 IDF build 不共享；允许只读、内容寻址的下载缓存。不手改原始 managed_components，继续遵守 ADR-0016。
 
 同一 ticket 和同一写入范围只有一个活动执行者。共享 GUI 资源、主题、公共头文件、配置、依赖锁、补丁 inventory 和 tracker 索引须声明写入范围；重叠时由一个 Owner 整合或排队。独立 worktree 不能消除语义冲突。公共接口先交付并验证契约，消费者再并行；不兼容变更使用显式依赖。
 
@@ -217,7 +219,7 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 
 ## Out of Scope
 
-本轮不实现第二套需求／设计入口，不批量改旧业务票，不增加常驻后台服务或定时自动化。第二台设备、设备农场与多主机全局锁另行扩展。完整 production 构建及真实业务／物理试运行分别由 06／05 持有；工具离线测试不生成这些通过结论。
+不实现第二套需求／设计入口，不批量改旧业务票，不增加常驻后台调度服务。08 复用并迁移已有 App heartbeat，不创建另一套定时系统。第二台设备、设备农场与多主机全局锁另行扩展。完整 production 构建及真实业务／物理试运行分别由 06／05 持有；工具离线测试不生成这些通过结论。测试 profile、报告与风险门禁由 040 持有。
 
 ## Tickets
 
@@ -227,8 +229,14 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 4. [设备独占入口与恢复](issues/04-device-ownership.md)
 5. [统一验收试运行](issues/05-unified-acceptance-pilot.md)
 6. [Production 候选组合验证](issues/06-production-candidate-validation.md)
+7. [开发集成、发布验收与主线晋升迁移](issues/07-development-release-promotion.md)
+8. [持续 loop 调度、优先级与自动补位](issues/08-continuous-loop-scheduling.md)
+9. [Tech Lead 入口与 Orchestrator 交接](issues/09-tech-lead-orchestrator-handoff.md)
+10. [自动修复与真实接续验收](issues/10-autonomous-repair-and-acceptance.md)
 
 01 固定共享契约；02、03、04 并行实施；06 持有真实 production 构建；05 汇合并独占设备试运行。当前结果见各票与 [实施记录](records/2026-10-19-agent-execution-rollout.md)。
+
+07 与 040/01 仍是完整范围的前置；2026-10-22 按用户分阶段授权完成 08 的可独立运行时子集并接入本机，随后用户授权恢复既有 `espocket-loop` 自动唤醒，采用动态需求队列；完整 08 AC 尚未完成。阶段授权见 [2026-10-22 授权记录](records/2026-10-22-continuous-dispatch-authorization.md)，自动唤醒授权与配置见 [自动唤醒授权记录](records/2026-10-22-automatic-wake-authorization.md)，执行与原生调度证据见 [2026-10-22 执行记录](records/2026-10-22-continuous-dispatch-execution.md)。039/06 已按原四条 production 构建条件关闭，05 继续持有设备与物理验收门槛。历史 Comments 保留当时的 main 政策，当前目标以 ADR-0026 和主 Agent 协议为准。
 
 ## Further Notes
 
@@ -246,3 +254,41 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 - 2026-10-19：用户指出两条开发线与主 Agent 规范问题。将开发并发明确为可配置 N、默认 2 的起步预算；增加主 Agent 的输入、权限、执行步骤、交付、恢复与停止协议，交由 01 落地，当前执行规则仍未变更。
 
 - 2026-10-19：用户明确授权“帮我实施 Agent”。本轮启用仓库执行协议和工具，在两条隔离工作区并行实现交接与设备入口；原设计阶段的“不启用／不提交”范围由本次实施授权更新。将实际 production 构建条件从 02 拆至 06，真实业务与物理门槛继续由 06／05 持有。
+
+- 2026-10-19：用户要求核销旧任务并授权先处理。完成基于证据的关闭、合并、依赖修正和旧前置回填，见[任务核销记录](records/2026-10-19-backlog-reconciliation.md)。本轮只整理原票；未选择首批业务、未启动业务开发或真机试运行。
+
+- 2026-10-19 后续范围调整：用户明确将“啊灰啊灰”定制模型和正式签名发布输入先作废。020/04 与 005/08 按 wontfix 退出队列，相关活动前置已移除，剩余待办 50 张。既有唤醒词／Reset、Core trust 和实际设备门槛保留；恢复两项工作须由用户重新提出，见[调整记录](records/2026-10-19-backlog-reconciliation.md#用户后续范围调整)。
+
+- 2026-10-19 状态／主题／语言收敛：按用户最新方向将 019/06 改为最小状态显示核对，019/09 多语言和 019/10 额外即时主题刷新退出当前队列；已有深浅主题与字体内容显示能力保留。全仓待办现为 48 张，业务执行授权仍未扩展，见[范围调整](records/2026-10-19-backlog-reconciliation.md#状态主题与语言范围收敛)。
+
+- 2026-10-19 子 Agent 推理配置：用户要求所有子 Agent 使用 `medium`，已写入项目子 Agent 默认配置，并在[主 Agent 协议](../../docs/agents/coordinator.md)中约束创建及派生任务；模型继续继承父会话。
+
+- 2026-10-19 首批 loop：用户要求启动自动续跑，执行边界限定为 035/03 与 019/06，推进至离线候选与统一真机验收清单准备完成。启动核对、范围和停止条件见[首批 loop 记录](records/2026-10-19-first-batch-loop.md)。
+
+- 2026-10-19 分支前缀：按用户要求将新任务及现有五条 `codex/` 分支迁移为 `feature/`，同步准入、协议和 loop；组合交付使用专用集成分支，统一验收后再进入 `main`。本地／GitHub 核对与版本映射见[迁移记录](records/2026-10-19-feature-branch-migration.md)。
+
+- 2026-10-19 续跑提示词修正：按用户反馈移除固定旧协调者、代次、数据库绝对路径和历史迁移快照，改为按当前状态恢复、必要时接管；原业务范围与资源／验收条件保留。原因与实际调整见[loop 记录](records/2026-10-19-first-batch-loop.md#后续提示词修正)。
+
+- 2026-10-19 自动合入：用户设备暂不在身边，并授权自动合入 `main`。将本地 `main` 定义为经离线验证的可构建主线；按协议完成独立复验、组合检查与必要的全新 production 构建后自动合入，真机依赖的关键改动保留候选。首批范围不变，停止点调整为本地合入和真机清单准备完成；远端 push 未纳入此次授权，见[决定记录](records/2026-10-19-first-batch-loop.md#自动合入本地-main)。
+
+- 2026-10-19 PR 流程：用户进一步要求“改成 pr 流程咯”，替代上一条本地直接合入方案。授权推送已复验的批次集成分支、创建／更新 PR，并在远端强制门槛可用且通过时自动合并；远端条件不满足时保留 PR 并暂停，真机条件保留。远端能力核对与停止点见[后续决定](records/2026-10-19-first-batch-loop.md#改用-pr-流程)。
+
+- 2026-10-19 首批执行：完成现场核对和 generation 2 接管，保留未提交工作的本地快照；035/03 与 019/06 已领取并在两个独立 worktree 原生并行开发。从 `origin/main` 建立本批基线，避免混入当前工作分支的无关历史；具体版本、范围及远端限制见[执行记录](records/2026-10-19-first-batch-execution.md)。
+
+2026-10-19 首批执行暂停：两票最终组合 `a1df5de` 已独立统一检查通过，production 构建受基线重复锁身份判断阻塞；两文件构建前置提案待用户纳入，尚无 PR，main 未变，真机未执行。详见[执行证据](records/2026-10-19-first-batch-execution.md#构建失败与范围阻塞等待用户)。
+
+2026-10-20 首批恢复：用户确认最小两文件构建前置修复。最终组合 `39d09bb` 独立复验及统一 `--diagrams` 通过，冻结 `batch-ebc4d4956fff4713af34f595163a9658`，开始全新 production 构建；之前失败和远端强制门槛限制保留，PR 与真机尚未通过。详见[执行证据](records/2026-10-19-first-batch-execution.md#2026-10-20-构建前置独立复验)。
+
+2026-10-20 后续门槛：同板配置修正已独立复验；新 production 通过 Kconfig 后因基线漏跟踪 Settings/Chat 共 11 张图标失败，最小既有资源补齐提案已准备并交 Matt 确认。无候选、无 PR、main 未变，继续条件与精确证据见[记录](records/2026-10-19-first-batch-execution.md#内置资源基线缺项与最小提案待确认)。
+
+2026-10-20 图标补齐完成：用户确认后新 head `9736531` 已独立复验及组合统一检查通过，production 通过资源和配置后拒绝既有板卡 codec 的缺失精确锁项；单文件提案待纳入，仍无候选/PR。[当前门槛](records/2026-10-19-first-batch-execution.md#图标补齐后的生产锁门槛新增范围待确认)。
+
+2026-10-20 离线候选与PR已交付：head467d06d全新production及独立140artifact核验通过，[PR1](https://github.com/JiyuShao/ESPocket-Private/pull/1) open。Host远端准备脚本需两行产品Settings适配提案待纳入；固件CI运行中，分支保护仍不可用。真机未验、main未变，[证据](records/2026-10-19-first-batch-execution.md#2026-10-20-production-候选与-pr1)。
+
+2026-10-20 CI修复已获用户确认并交付：新head `b566434` 独立复验/组合统一检查/全新production及140产物核验均通过，更新同一[PR1](https://github.com/JiyuShao/ESPocket-Private/pull/1)。新远端Host准备已通过，后续测试与FirmwareCI仍运行；远端保护不可用及真机待验保留，main未变。[证据](records/2026-10-19-first-batch-execution.md#2026-10-20-ci-修复获批后恢复)。
+
+2026-10-20 首批CI进展：用户确认CI修复后，固定bfdcda95已独立复验、全新统一检查及production候选核验通过；已更新同一PR1，远端Host/Firmware正在运行。保护门槛仍不可用、统一真机未验，不宣称main合并或原票关闭。详见[执行记录](records/2026-10-19-first-batch-execution.md#2026-10-20-完整-ci-准备与配置固定)。
+
+2026-10-21 首批离线/PR CI完成：27483b2通过独立复验、统一checks、全新production及候选核验，PR1的Host/Firmware在PR/push四作业全success。main未变；私有仓库当前套餐强制保护403与统一真机未验为剩余门槛，保留PR/原票并暂停本loop，未推进无关039迁移。[最终证据与下一步](records/2026-10-19-first-batch-execution.md#2026-10-21-最终ci全部通过与外部门槛暂停)。
+
+2026-10-21：[手动交接接入证据](records/2026-10-21-manual-handoff-acceptance.md)记录两端实际会话与原编号收件；本轮最终回执见 039/09。

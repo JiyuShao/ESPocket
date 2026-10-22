@@ -1,0 +1,396 @@
+"""Durable instruction admission and cycle checks on the existing execution journal.
+
+This module plans native actions; it does not launch chats, release unknown work,
+or provide a scheduler. Native observations are caller-supplied evidence, not an
+independent connection to the host.
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+from state import Store, WorkflowError, canonical_json, git, now
+import tracker
+
+BLOCK = re.compile(r"^```agent-control\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
+MAX_OBSERVATION_AGE = 300
+
+
+def instant(value):
+    if not isinstance(value, str):
+        raise WorkflowError("Evidence timestamps must be ISO strings")
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if result.tzinfo is None:
+        raise WorkflowError("Evidence timestamps must include a timezone")
+    return result.astimezone(timezone.utc)
+
+
+def discover(root, thread_id):
+    """Markdown remains the durable source, including before first delivery."""
+    instructions = {}
+    tickets = tracker.load(root)
+    for path in sorted(root.glob(".scratch/*/records/*.md")):
+        blocks = BLOCK.findall(path.read_text())
+        if not blocks:
+            continue
+        if len(blocks) != 1:
+            raise WorkflowError("One agent-control block per record: " + str(path))
+        value = json.loads(blocks[0])
+        if not isinstance(value, dict):
+            raise WorkflowError("agent-control must contain an object")
+        if value.get("target_thread_id") != thread_id:
+            continue
+        if (type(value.get("schema_version")) is not int or value["schema_version"] != 1 or value.get("action") != "execute" or
+                value.get("host_id") != "local" or
+                not isinstance(value.get("id"), str) or
+                not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", value["id"]) or
+                not isinstance(value.get("authorization"), str) or not value["authorization"].strip() or
+                not isinstance(value.get("tickets"), list) or not value["tickets"] or
+                any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
+            raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+        value["tickets"] = sorted(set(value["tickets"]))
+        digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
+        previous = instructions.get(value["id"])
+        if previous and previous["digest"] != digest:
+            raise WorkflowError("Instruction ID reused with different content: " + value["id"])
+        instructions[value["id"]] = {"id": value["id"], "instruction": value,
+                                      "source": path.relative_to(root).as_posix(), "digest": digest}
+    return instructions
+
+
+def sync(store, owner, generation, thread_id):
+    sources = discover(store.root, thread_id)
+    with store.transaction() as db:
+        current = store.check_coordinator(db, owner, generation)
+        if current.get("stopping"):
+            raise WorkflowError("Coordinator stopping; instructions remain pending in Markdown")
+        managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+        received = []
+        # Validate every replay before accepting any new instruction.
+        for identifier, source in sources.items():
+            previous = store.read(db, "instruction", identifier)
+            if previous and previous["digest"] != source["digest"]:
+                raise WorkflowError("Instruction ID reused with different content: " + identifier)
+        for identifier, source in sources.items():
+            previous = store.read(db, "instruction", identifier)
+            if previous:
+                received.append({"id": identifier, "receipt": "already-received"})
+                continue
+            efforts = {str(Path(ticket).parents[1]) for ticket in source["instruction"]["tickets"]}
+            for effort in efforts:
+                if not (store.root / effort / "spec.md").is_file():
+                    raise WorkflowError("Instruction effort needs its original Spec: " + effort)
+            managed["efforts"] = sorted(set(managed["efforts"]) | (efforts - set(current["efforts"])))
+            current["efforts"] = sorted(set(current["efforts"]) | efforts)
+            payload = {**source, "receipt": "received", "received_at": now(),
+                       "coordinator_owner": owner, "coordinator_generation": generation}
+            store.put(db, "instruction", identifier, payload)
+            store.event(db, "instruction-received", payload)
+            received.append({"id": identifier, "receipt": "received"})
+        store.put(db, "control", "coordinator", current)
+        store.put(db, "control", "managed-efforts", managed)
+    return received
+
+
+def authorized_ticket(store, db, ticket):
+    """Newly admitted efforts grant the listed tickets, not every ready sibling."""
+    managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+    if str(Path(ticket).parents[1]) not in managed["efforts"]:
+        return True  # Existing admission retains its original contract.
+    for receipt in store.rows(db, "instruction"):
+        if ticket in receipt["instruction"]["tickets"]:
+            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
+            if receipt["id"] in sources and sources[receipt["id"]]["digest"] == receipt["digest"]:
+                return True
+    return False
+
+
+def observation(path, at=None):
+    evidence = json.loads(Path(path).read_text())
+    at = instant(at or now())
+    observed = instant(evidence["observed_at"])
+    if not -5 <= (at - observed).total_seconds() <= MAX_OBSERVATION_AGE:
+        raise WorkflowError("Refresh stale/future native evidence")
+    snapshot = evidence["snapshot"]
+    thread = snapshot["thread"]
+    if not isinstance(thread, dict):
+        raise WorkflowError("Native evidence must contain a thread object")
+    if not thread.get("id") or thread.get("hostId") != "local":
+        raise WorkflowError("Native evidence must identify a local thread")
+    turns = snapshot.get("turns", [])
+    def summary(turn):
+        return {key: turn.get(key) for key in ("id", "status", "startedAt", "completedAt", "error")}
+    latest = max(turns, key=lambda item: item.get("startedAt") or 0) if turns else None
+    turn = summary(latest) if latest else None
+    working_directories = sorted({item["cwd"] for item in (latest or {}).get("items", [])
+                                  if item.get("type") == "commandExecution" and
+                                  item.get("status") == "completed" and isinstance(item.get("cwd"), str)})
+    finished = [item for item in turns if item.get("status") in {"completed", "failed", "interrupted"}]
+    completed = summary(max(finished, key=lambda item: item.get("startedAt") or 0)) if finished else None
+    return {"thread": {key: thread.get(key) for key in ("id", "hostId", "cwd", "status")},
+            "turn": turn, "finished_turn": completed, "command_worktrees": working_directories,
+            "observed_at": evidence["observed_at"],
+            "evidence_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+            "evidence_path": str(Path(path).resolve())}
+
+
+def bind(store, owner, generation, claim_id, evidence_path):
+    native = observation(evidence_path)
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        item = store.read(db, "claim", claim_id)
+        if not item or item["status"] != "active" or item["coordinator_generation"] != generation:
+            raise WorkflowError("Bind requires a live claim in the current generation")
+        thread, turn = native["thread"], native["turn"]
+        directories = [thread.get("cwd", ""), *native["command_worktrees"]]
+        if (not any(Path(directory).resolve() == Path(item["worktree"]).resolve() for directory in directories) or
+                thread.get("status", {}).get("type") != "active" or not turn or
+                turn.get("status") != "inProgress"):
+            raise WorkflowError("Native worker must be active in the claimed worktree")
+        if git(item["worktree"], "branch", "--show-current") != item["branch"]:
+            raise WorkflowError("Claimed branch no longer matches native worktree")
+        for other in store.rows(db, "claim"):
+            if (other["id"] != claim_id and other["status"] != "released" and
+                    other.get("native_thread_id") == thread["id"]):
+                raise WorkflowError("Native worker is already bound to another claim")
+        if item.get("native_thread_id") not in {None, thread["id"]}:
+            raise WorkflowError("Reconcile the old native worker before rebinding")
+        item.update(native_thread_id=thread["id"], native_evidence=native, updated_at=now())
+        store.put(db, "claim", claim_id, item)
+        store.event(db, "native-bound", {"claim": claim_id, "thread": thread["id"],
+                                          "evidence_sha256": native["evidence_sha256"]})
+    return item
+
+
+def observe(store, owner, generation, thread_id, evidence_path, at=None):
+    """One failed native turn counts once; no leases are released by a timeout."""
+    native = observation(evidence_path, at)
+    if native["thread"]["id"] != thread_id or not native["finished_turn"]:
+        raise WorkflowError("Native coordinator evidence does not match the bound thread")
+    turn = native["finished_turn"]
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        key = f"{thread_id}:{generation}"
+        previous = store.read(db, "recovery", key) or {"failures": 0, "seen_turns": []}
+        if turn["id"] in previous["seen_turns"]:
+            return previous
+        started = turn.get("startedAt") or 0
+        if started < previous.get("last_started_at", 0):
+            raise WorkflowError("An older turn cannot overwrite newer recovery state")
+        failures = 0 if turn["status"] == "completed" else previous["failures"] + 1
+        # Three consecutive failures enter a cooldown; the next wake may probe.
+        delay = 0 if not failures else (60 * 2 ** (failures - 1) if failures < 3 else 1800)
+        retry_at = (instant(at or now()) + timedelta(seconds=delay)).isoformat()
+        result = {"thread_id": thread_id, "coordinator_generation": generation,
+                  "failures": failures, "state": "healthy" if not failures else
+                  ("backoff" if failures < 3 else "cooldown"), "retry_at": retry_at,
+                  "last_turn_id": turn["id"], "last_started_at": started,
+                  "seen_turns": previous["seen_turns"] + [turn["id"]],
+                  "native_evidence": native}
+        store.put(db, "recovery", key, result)
+        store.event(db, "coordinator-observed", result)
+    return result
+
+
+def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
+    sources = discover(store.root, thread_id)
+    natives = {}
+    for path in evidence_paths:
+        item = observation(path, at)
+        natives[item["thread"]["id"]] = item
+    actions, waiting = [], []
+    tickets = tracker.load(store.root)
+    with store.transaction() as db:
+        current = store.check_coordinator(db, owner, generation)
+        receipts = {item["id"]: item for item in store.rows(db, "instruction")
+                    if item["instruction"]["target_thread_id"] == thread_id}
+        for identifier in sorted(set(sources) | set(receipts)):
+            source, receipt = sources.get(identifier), receipts.get(identifier)
+            if receipt is None:
+                actions.append({"action": "receive_instruction", "id": identifier})
+            elif source is None or receipt["digest"] != source["digest"]:
+                actions.append({"action": "reconcile_changed_instruction", "id": identifier})
+        # No stale instruction can quietly become an empty authorized frontier.
+        if actions:
+            return {"can_finish": False, "outcome": "action_required", "actions": actions, "waiting": waiting}
+        queue = {item["ticket"]: item for item in store.rows(db, "queue")}
+        requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
+        def order(ticket):
+            item = tickets.get(ticket, {})
+            received = min(receipt["received_at"] for receipt in receipts.values()
+                           if ticket in receipt["instruction"]["tickets"])
+            return (item.get("priority", 1000), queue.get(ticket, {}).get("waiting_since", received),
+                    item.get("sequence", 10**9), ticket)
+        selected = sorted(requested, key=order)
+        all_claims = store.rows(db, "claim")
+        claims = [item for item in all_claims if item["status"] != "released"]
+        recovery = store.read(db, "recovery", f"{thread_id}:{generation}")
+        active_native = natives.get(thread_id)
+        recovering_now = (active_native and active_native["turn"] and
+                          active_native["turn"].get("status") == "inProgress" and
+                          (not recovery or active_native["turn"]["id"] != recovery["last_turn_id"]))
+        if recovery and recovery["failures"] and not recovering_now:
+            action = "wait_retry" if instant(at or now()) < instant(recovery["retry_at"]) else "resume_coordinator"
+            return {"can_finish": action == "wait_retry", "outcome": "recovering", "actions": [
+                {"action": action, "retry_at": recovery["retry_at"], "failures": recovery["failures"]}], "waiting": []}
+        deliveries = store.rows(db, "delivery")
+        reviewed = {item["delivery_id"] for item in store.rows(db, "review") if item.get("status") == "accepted"}
+        integrated = {identifier for item in store.rows(db, "integration") if item.get("status") == "integrated"
+                      for identifier in item.get("delivery_ids", [])}
+        checks = store.rows(db, "check")
+        check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
+                       db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
+        operations = [item for item in store.rows(db, "operation") if item["status"] != "released"]
+
+        def delivery_action(delivery):
+            identifier = delivery["id"]
+            active_checks = [item["id"] for item in operations
+                             if item.get("description") == "Independent check of " + delivery["commit"]]
+            if active_checks:
+                return {"action": "follow_check", "delivery": identifier, "operations": active_checks}
+            attempts = [item for item in checks if item.get("delivery_id") == identifier and
+                        item.get("commit") == delivery["commit"]]
+            latest = max(attempts, key=lambda item: (item.get("created_at", ""),
+                         check_order.get(item["id"], 0))) if attempts else None
+            if latest and latest.get("status") != "passed":
+                return {"action": "resolve_failed_check", "delivery": identifier, "attempt": latest["id"],
+                        "error": latest.get("error"), "failed_commands": [
+                            {key: result.get(key) for key in ("argv", "exit_code", "timed_out", "error", "log_path")}
+                            for result in latest.get("results", []) if result.get("exit_code") != 0 or
+                            result.get("timed_out") or result.get("interrupted") or result.get("error")],
+                        "next_step": "Inspect the retained failure, repair its cause, then create a new check attempt"}
+            if identifier in integrated:
+                action = "reconcile_acceptance"
+            elif identifier in reviewed:
+                action = "integrate_delivery"
+            elif latest:
+                return {"action": "accept_delivery", "delivery": identifier, "attempt": latest["id"]}
+            else:
+                action = "review_delivery"
+            return {"action": action, "delivery": identifier}
+
+        bound = {item.get("native_thread_id") for item in claims}
+        for identifier, native in natives.items():
+            if identifier != thread_id and identifier not in bound:
+                actions.append({"action": "reconcile_unclaimed_native", "thread_id": identifier})
+        for claim in claims:
+            claim_deliveries = [item for item in deliveries if item["claim_id"] == claim["id"]]
+            if claim["coordinator_generation"] != generation or claim["status"] != "active":
+                actions.append({"action": "reconcile_claim", "claim": claim["id"]})
+            elif claim_deliveries:
+                latest = max(claim_deliveries, key=lambda item: item.get("revision", 0))
+                actions.append({**delivery_action(latest), "claim": claim["id"]})
+            elif not claim.get("native_thread_id"):
+                actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
+            else:
+                native = natives.get(claim["native_thread_id"])
+                if not native:
+                    action = "refresh_native_evidence"
+                elif (not any(Path(directory).resolve() == Path(claim["worktree"]).resolve() for directory in
+                              [native["thread"].get("cwd", ""), *native["command_worktrees"]]) or
+                      git(claim["worktree"], "branch", "--show-current") != claim["branch"]):
+                    action = "reconcile_native_worktree"
+                elif (native["thread"].get("status", {}).get("type") == "active" and native["turn"] and
+                      native["turn"].get("status") == "inProgress"):
+                    action = "follow_native"
+                else:
+                    action = "collect_or_reconcile_native"
+                actions.append({"action": action, "claim": claim["id"], "thread_id": claim["native_thread_id"]})
+        for ticket in selected:
+            if any(item["ticket"] == ticket for item in claims):
+                continue
+            if ticket not in tickets:
+                actions.append({"action": "reconcile_missing_ticket", "ticket": ticket})
+                continue
+            submitted = [item for item in deliveries if item.get("ticket") == ticket]
+            if tickets[ticket]["status"] in tracker.TERMINAL:
+                if submitted:
+                    latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                    next_action = delivery_action(latest)
+                    if latest["id"] not in integrated or next_action["action"] != "reconcile_acceptance":
+                        actions.append({**next_action, "action": "reconcile_terminal_delivery", "ticket": ticket,
+                                        "next_action": next_action["action"]})
+                continue
+            if submitted:
+                latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                actions.append({**delivery_action(latest), "ticket": ticket})
+                continue
+            handed_back = [item for item in all_claims if item["ticket"] == ticket and
+                           item["status"] == "released" and item.get("result") == "delivered"]
+            if handed_back:
+                latest = max(handed_back, key=lambda item: item.get("ended_at", ""))
+                actions.append({"action": "reconcile_missing_delivery", "ticket": ticket,
+                                "claim": latest["id"]})
+                continue
+            reasons = tracker.reasons(store.root, ticket, tickets)
+            pause = store.read(db, "ticket-control", ticket)
+            if pause and pause.get("state") == "paused":
+                reasons.append("Ticket paused: " + pause["reason"])
+            if current.get("stopping"):
+                reasons.append("Coordinator stopping")
+            if reasons:
+                waiting.append({"ticket": ticket, "reasons": reasons})
+            else:
+                try:
+                    store.check_capacity(db, {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                except WorkflowError as error:
+                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
+                else:
+                    actions.append({"action": "dispatch", "ticket": ticket})
+        for operation in store.rows(db, "operation"):
+            if operation["status"] != "released":
+                actions.append({"action": "follow_operation", "operation": operation["id"]})
+        for device in store.rows(db, "device"):
+            if device.get("state") != "released":
+                actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
+    if not selected and not actions:
+        actions.append({"action": "register_authorized_instructions"})
+    return {"can_finish": not actions, "outcome": "action_required" if actions else
+            ("blocked" if waiting else "complete" if selected else "no_managed_instructions"),
+            "actions": actions, "waiting": waiting}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("sync", "bind", "observe", "plan"):
+        command = commands.add_parser(name)
+        command.add_argument("--owner", required=True)
+        command.add_argument("--generation", type=int, required=True)
+        if name != "bind":
+            command.add_argument("--thread-id", required=True)
+        if name == "bind":
+            command.add_argument("--claim", required=True)
+        if name in {"bind", "observe"}:
+            command.add_argument("--native", type=Path, required=True)
+        if name == "plan":
+            command.add_argument("--native", type=Path, action="append", default=[])
+            command.add_argument("--finish", action="store_true", help="Exit 3 while any action remains")
+    args = parser.parse_args(argv)
+    try:
+        store = Store(args.root)
+        if args.command == "sync":
+            value = sync(store, args.owner, args.generation, args.thread_id)
+        elif args.command == "bind":
+            value = bind(store, args.owner, args.generation, args.claim, args.native)
+        elif args.command == "observe":
+            value = observe(store, args.owner, args.generation, args.thread_id, args.native)
+        else:
+            value = plan(store, args.owner, args.generation, args.thread_id, args.native)
+        print(json.dumps(value, ensure_ascii=False, indent=2))
+        return 3 if args.command == "plan" and args.finish and not value["can_finish"] else 0
+    except (WorkflowError, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
