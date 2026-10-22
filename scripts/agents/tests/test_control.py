@@ -1,0 +1,372 @@
+"""Exercise durable control through real Git worktrees and the shared Store."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import control
+import run as coordinator
+from state import Store, WorkflowError, git
+
+
+class ControlTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "repo"
+        self.root.mkdir()
+        self.git("init", "-q")
+        self.git("config", "user.name", "Control Test")
+        self.git("config", "user.email", "control@example.invalid")
+        (self.root / ".gitignore").write_text(".agent-runtime/\n")
+        (self.root / "CONTEXT.md").write_text("# Context\n")
+        self.old_effort, self.effort = ".scratch/001-existing", ".scratch/002-new"
+        for effort in (self.old_effort, self.effort):
+            directory = self.root / effort
+            (directory / "issues").mkdir(parents=True)
+            (directory / "records").mkdir()
+            (directory / "spec.md").write_text("# Spec\nStatus: active\n")
+            for number in (1, 2):
+                (directory / "issues" / f"{number:02d}-work.md").write_text(
+                    "# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+        self.ticket = self.effort + "/issues/01-work.md"
+        self.git("add", ".")
+        self.git("commit", "-qm", "fixture")
+        self.baseline = git(self.root, "rev-parse", "HEAD")
+        self.worktree = Path(self.temp.name) / "worker"
+        self.git("worktree", "add", "-qb", "feature/control", str(self.worktree))
+        self.store = Store(self.root)
+        coordinator.initialize(self.store, "main", 3, efforts=[self.old_effort])
+        self.clock = "2026-10-22T06:00:00+00:00"
+        self.record = self.root / self.effort / "records" / "control.md"
+        self.payload = {"schema_version": 1, "id": "request-1", "action": "execute",
+                        "target_thread_id": "coordinator", "host_id": "local",
+                        "authorization": "User asked to implement this task", "tickets": [self.ticket]}
+        self.write_instruction()
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", str(self.root), *args], check=True,
+                       stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    def write_instruction(self, path=None, payload=None):
+        (path or self.record).write_text("# Decision\n\n```agent-control\n" +
+                                        json.dumps(payload or self.payload) + "\n```\n")
+
+    def sync(self):
+        return control.sync(self.store, "main", 1, "coordinator")
+
+    def plan(self, paths=(), at=None):
+        return control.plan(self.store, "main", 1, "coordinator", paths, at or self.clock)
+
+    def actions(self, paths=(), at=None):
+        return [item["action"] for item in self.plan(paths, at)["actions"]]
+
+    def package(self):
+        return {"ticket": self.ticket, "owner": "worker", "kind": "developer",
+                "baseline": self.baseline, "worktree": str(self.worktree), "branch": "feature/control",
+                "scopes": ["docs"], "context": ["CONTEXT.md"], "check_commands": [["python3", "--version"]],
+                "environment": {"offline": "true"}, "limits": ["No device evidence"], "next_step": "Implement"}
+
+    def claim(self):
+        return coordinator.claim(self.store, "main", 1, self.package())
+
+    def native(self, identifier="worker-native", cwd=None, status="inProgress", turn="turn-1", at=None, started=1):
+        path = Path(self.temp.name) / (identifier + ".json")
+        path.write_text(json.dumps({"observed_at": at or self.clock, "snapshot": {
+            "thread": {"id": identifier, "hostId": "local", "cwd": str(cwd or self.worktree),
+                       "status": {"type": "active" if status == "inProgress" else "idle"}},
+            "turns": [{"id": turn, "status": status, "startedAt": started,
+                       "error": {"message": "servers overloaded"} if status == "failed" else None}]}}))
+        return path
+
+    def test_pending_instruction_survives_restart_and_forbids_idle(self):
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(self.actions(), ["receive_instruction"])
+        self.store = Store(self.worktree)
+        self.assertEqual(self.actions(), ["receive_instruction"])
+        # The real CLI rejects an empty-frontier exit before admission.
+        result = subprocess.run([sys.executable, str(Path(coordinator.__file__)), "control", "--root",
+                                 str(self.worktree), "plan", "--owner", "main", "--generation", "1",
+                                 "--thread-id", "coordinator", "--finish"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stderr)
+
+    def test_sync_idempotent_atomic_and_exact_ticket_admission(self):
+        self.assertEqual(self.sync()[0]["receipt"], "received")
+        events = len(self.store.events())
+        self.assertEqual(self.sync()[0]["receipt"], "already-received")
+        self.assertEqual(len(self.store.events()), events)
+        self.assertEqual(self.actions(), ["dispatch"])
+        package = self.package()
+        package["ticket"] = self.effort + "/issues/02-work.md"
+        with self.assertRaisesRegex(WorkflowError, "not listed"):
+            coordinator.claim(self.store, "main", 1, package)
+        self.claim()
+        self.assertEqual(self.actions(), ["bind_or_reconcile_native"])
+
+    def test_changed_or_deleted_instruction_never_becomes_idle(self):
+        self.sync()
+        self.payload["authorization"] = "Different meaning"
+        self.write_instruction()
+        with self.assertRaisesRegex(WorkflowError, "reused"):
+            self.sync()
+        self.assertEqual(self.actions(), ["reconcile_changed_instruction"])
+        self.record.unlink()
+        self.assertEqual(self.actions(), ["reconcile_changed_instruction"])
+        with self.assertRaisesRegex(WorkflowError, "not listed"):
+            self.claim()
+
+    def test_conflicting_duplicate_rolls_back_every_admission(self):
+        extra = self.record.with_name("duplicate.md")
+        self.write_instruction(extra, {**self.payload, "tickets": [self.effort + "/issues/02-work.md"]})
+        with self.assertRaisesRegex(WorkflowError, "reused"):
+            self.sync()
+        self.assertEqual(self.store.list("instruction"), [])
+        self.assertEqual(self.store.get("control", "coordinator")["efforts"], [self.old_effort])
+
+    def test_stale_owner_cannot_receive_or_bind(self):
+        with self.assertRaisesRegex(WorkflowError, "stale"):
+            control.sync(self.store, "old", 1, "coordinator")
+        self.assertEqual(self.store.list("instruction"), [])
+
+    def test_finish_gate_remains_red_with_ready_work_after_sync(self):
+        self.sync()
+        result = subprocess.run([sys.executable, str(Path(coordinator.__file__)), "control", "--root",
+                                 str(self.root), "plan", "--owner", "main", "--generation", "1",
+                                 "--thread-id", "coordinator", "--finish"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["actions"][0]["action"], "dispatch")
+
+    def test_pause_is_explicit_wait_and_does_not_drop_instruction(self):
+        self.sync()
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "paused", "User pause")
+        self.assertTrue(self.plan()["can_finish"])
+        self.assertEqual(self.plan()["outcome"], "blocked")
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "resumed", "User resume")
+        self.assertEqual(self.actions(), ["dispatch"])
+
+    def test_running_requires_live_native_and_exact_worktree(self):
+        self.sync()
+        claim = self.claim()
+        wrong = self.native(cwd=self.root, at=control.now())
+        with self.assertRaisesRegex(WorkflowError, "claimed worktree"):
+            control.bind(self.store, "main", 1, claim["id"], wrong)
+        native = self.native(at=control.now())
+        control.bind(self.store, "main", 1, claim["id"], native)
+        self.assertEqual(self.actions(), ["refresh_native_evidence"])
+        self.assertEqual(self.actions([native], control.now()), ["follow_native"])
+        self.assertFalse(self.plan([native], control.now())["can_finish"])
+        idle = self.native(status="completed", at=control.now())
+        self.assertEqual(self.actions([idle], control.now()), ["collect_or_reconcile_native"])
+        self.assertEqual(self.store.get("claim", claim["id"])["status"], "active")
+
+    def test_stale_observation_and_detached_branch_cannot_prove_running(self):
+        self.sync()
+        claim = self.claim()
+        native = self.native(at=control.now())
+        control.bind(self.store, "main", 1, claim["id"], native)
+        with self.assertRaisesRegex(WorkflowError, "stale"):
+            self.plan([self.native()], "2026-10-22T06:06:00+00:00")
+        subprocess.run(["git", "-C", str(self.worktree), "checkout", "--detach", "-q"], check=True)
+        self.assertEqual(self.actions([self.native(at=control.now())], control.now()), ["reconcile_native_worktree"])
+
+    def test_unclaimed_native_cannot_be_reported_as_running(self):
+        self.sync()
+        self.assertIn("reconcile_unclaimed_native", self.actions([self.native()]))
+        self.assertEqual(self.store.list("claim"), [])
+
+    def test_shared_chat_cwd_needs_observed_command_in_claimed_worktree(self):
+        self.sync()
+        claim = self.claim()
+        path = self.native(cwd=self.root, at=control.now())
+        evidence = json.loads(path.read_text())
+        evidence["snapshot"]["turns"][0]["items"] = [
+            {"type": "commandExecution", "status": "completed", "cwd": str(self.worktree)}]
+        path.write_text(json.dumps(evidence))
+        control.bind(self.store, "main", 1, claim["id"], path)
+        self.assertEqual(self.actions([path], control.now()), ["follow_native"])
+
+    def test_released_delivery_is_reviewed_before_replacement_dispatch(self):
+        self.sync()
+        claim = self.claim()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": claim["id"], "revision": 1, "commit": self.baseline})
+        coordinator.release(self.store, "main", 1, claim["id"], claim["token"], "delivered", "stopped", True)
+        self.assertEqual(self.actions(), ["review_delivery"])
+        with self.store.transaction() as db:
+            self.store.put(db, "review", "reviewed", {"delivery_id": "fixed", "status": "accepted"})
+        self.assertEqual(self.actions(), ["integrate_delivery"])
+        with self.store.transaction() as db:
+            self.store.put(db, "integration", "combined", {"status": "integrated", "delivery_ids": ["fixed"]})
+        self.assertEqual(self.actions(), ["reconcile_acceptance"])
+
+    def test_delivered_release_without_registered_delivery_is_not_dispatched_again(self):
+        self.sync()
+        claim = self.claim()
+        # Historical state created before release admission was hardened.
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "status": "released", "result": "delivered"})
+        self.store = Store(self.worktree)
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"], [{"action": "reconcile_missing_delivery",
+            "ticket": self.ticket, "claim": claim["id"]}])
+        with self.assertRaisesRegex(WorkflowError, "missing delivery"):
+            self.claim()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "recovered", {"id": "recovered", "ticket": self.ticket,
+                "claim_id": claim["id"], "revision": 1, "commit": self.baseline})
+        self.assertEqual(self.actions(), ["review_delivery"])
+
+    def test_controlled_delivery_must_be_registered_before_release(self):
+        self.sync()
+        claim = self.claim()
+        with self.assertRaisesRegex(WorkflowError, "Register.*delivery"):
+            coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                                "delivered", "Worker stopped", True)
+        self.assertEqual(self.store.get("claim", claim["id"])["status"], "active")
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "registered", {"id": "registered", "claim_id": claim["id"],
+                "ticket": self.ticket, "commit": self.baseline, "revision": 1})
+        coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                            "delivered", "Worker stopped", True)
+        self.assertEqual(self.actions(), ["review_delivery"])
+
+    def test_real_recovery_moves_missing_delivery_through_recheck_to_integration(self):
+        import integration
+        self.sync()
+        claim = self.claim()
+        document = self.worktree / "docs" / "result.md"
+        document.parent.mkdir()
+        document.write_text("# Fixed delivery\n")
+        git(self.worktree, "add", "docs/result.md")
+        git(self.worktree, "commit", "-qm", "fixed result")
+        commit = git(self.worktree, "rev-parse", "HEAD")
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "status": "released", "result": "delivered",
+                "ended_at": control.now()})
+        self.assertEqual(self.actions(), ["reconcile_missing_delivery"])
+        metadata = {"checks": [{"argv": ["python3", "--version"], "exit_code": 0,
+                    "environment": {"offline": "true"}, "limitations": ["Host only"]}],
+                    "limitations": ["No hardware evidence"], "resource_changes": "none",
+                    "migration": "none", "rollback": "restore baseline"}
+        delivery = integration.reconcile_delivery(self.store, "main", 1, claim["id"], claim["token"],
+            commit, metadata, "Recover historical premature release", integration.digest(self.root / self.ticket))
+        self.assertEqual(self.actions(), ["review_delivery"])
+        with patch.object(integration, "now", return_value=self.clock):
+            failed = integration.check(self.store, "main", 1, "independent-checker",
+                [["python3", "--version"], ["python3", "-c", "raise SystemExit(7)"]],
+                ["Host only"], delivery_id=delivery["id"])
+        self.assertEqual(failed["status"], "failed")
+        self.assertEqual(self.actions(), ["resolve_failed_check"])
+        self.assertEqual(self.plan()["actions"][0]["attempt"], failed["id"])
+        with patch.object(integration, "now", return_value=self.clock):
+            attempt = integration.check(self.store, "main", 1, "independent-checker", [["python3", "--version"]],
+                                        ["Host only"], delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "passed", attempt)
+        self.assertEqual(self.actions(), ["accept_delivery"])
+        integration.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "Checked fixed result")
+        self.assertEqual(self.actions(), ["integrate_delivery"])
+        # A later failed recheck must remain visible even after an older acceptance.
+        with patch.object(integration, "now", return_value=self.clock):
+            integration.check(self.store, "main", 1, "independent-checker",
+                [["python3", "--version"], ["python3", "-c", "raise SystemExit(8)"]],
+                ["Host only"], delivery_id=delivery["id"])
+        self.assertEqual(self.actions(), ["resolve_failed_check"])
+
+    def test_terminal_ticket_does_not_hide_unaccepted_fixed_delivery(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        self.assertFalse(self.plan()["can_finish"])
+        self.assertEqual(self.actions(), ["reconcile_terminal_delivery"])
+        with self.store.transaction() as db:
+            self.store.put(db, "integration", "combined", {"status": "integrated", "delivery_ids": ["fixed"]})
+        self.assertTrue(self.plan()["can_finish"])
+        with self.store.transaction() as db:
+            self.store.put(db, "check", "new-failure", {"id": "new-failure", "delivery_id": "fixed",
+                "commit": self.baseline, "status": "failed", "results": [], "error": "recheck failed"})
+        self.assertFalse(self.plan()["can_finish"])
+        self.assertEqual(self.plan()["actions"][0]["next_action"], "resolve_failed_check")
+
+    def test_running_check_is_followed_instead_of_starting_another_review(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            operation = self.store.reserve_operation(db, "main", 1, {"workers": 1},
+                "Independent check of " + self.baseline)
+        self.assertEqual(self.actions(), ["follow_check", "follow_operation"])
+        self.assertEqual(self.plan()["actions"][0]["operations"], [operation["id"]])
+
+    def test_blocked_ticket_does_not_block_independent_authorized_ticket(self):
+        self.payload["tickets"].append(self.effort + "/issues/02-work.md")
+        self.write_instruction()
+        self.sync()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** Device absent.\n")
+        result = self.plan()
+        self.assertEqual(self.actions(), ["dispatch"])
+        self.assertEqual(result["waiting"][0]["ticket"], self.ticket)
+
+    def test_completion_recomputes_remaining_frontier(self):
+        self.payload["tickets"].append(self.effort + "/issues/02-work.md")
+        self.write_instruction()
+        self.sync()
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        self.assertEqual(self.actions(), ["dispatch"])
+        (self.root / self.effort / "issues/02-work.md").write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        self.assertTrue(self.plan()["can_finish"])
+        self.assertEqual(self.plan()["outcome"], "complete")
+
+    def test_dispatch_preserves_priority_and_persistent_wait_order(self):
+        second = self.effort + "/issues/02-work.md"
+        self.payload["tickets"].append(second)
+        self.write_instruction()
+        self.sync()
+        (self.root / second).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n**Priority:** 1\n")
+        self.assertEqual(self.plan()["actions"][0]["ticket"], second)
+        (self.root / second).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+        with self.store.transaction() as db:
+            self.store.put(db, "queue", second, {"ticket": second, "waiting_since": "2000-01-01T00:00:00Z"})
+        self.store = Store(self.worktree)
+        self.assertEqual(self.plan()["actions"][0]["ticket"], second)
+
+    def test_recovery_counts_native_turn_once_and_bounds_retries(self):
+        self.sync()
+        for index in range(1, 4):
+            native = self.native("coordinator", self.root, "failed", "failure-" + str(index), started=index)
+            state = control.observe(self.store, "main", 1, "coordinator", native, self.clock)
+            self.assertEqual(state["failures"], index)
+            self.assertEqual(control.observe(self.store, "main", 1, "coordinator", native, self.clock), state)
+        self.assertEqual(state["state"], "cooldown")
+        self.assertEqual(self.actions(), ["wait_retry"])
+        self.assertEqual(self.actions(at="2026-10-22T06:31:00+00:00"), ["resume_coordinator"])
+        # A real new wake can advance work instead of waiting for its own timer.
+        live = self.native("coordinator", self.root, turn="wake", started=4)
+        self.assertEqual(self.actions([live]), ["dispatch"])
+        done = self.native("coordinator", self.root, "completed", "success", started=5)
+        self.assertEqual(control.observe(self.store, "main", 1, "coordinator", done, self.clock)["failures"], 0)
+        self.assertEqual(self.actions(), ["dispatch"])
+
+    def test_new_wake_observes_preceding_failure_without_recording_active_turn_as_failed(self):
+        self.sync()
+        path = self.native("coordinator", self.root, turn="new-wake", started=2)
+        evidence = json.loads(path.read_text())
+        evidence["snapshot"]["turns"].append({"id": "preceding-failure", "status": "failed", "startedAt": 1})
+        path.write_text(json.dumps(evidence))
+        state = control.observe(self.store, "main", 1, "coordinator", path, self.clock)
+        self.assertEqual(state["last_turn_id"], "preceding-failure")
+        self.assertEqual(state["failures"], 1)
+        self.assertEqual(self.actions([path]), ["dispatch"])
+
+
+if __name__ == "__main__":
+    unittest.main()
