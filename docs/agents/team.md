@@ -1,0 +1,55 @@
+# Agent Team：项目启动配置
+
+`setup-agent-team` 首次配置、`start-agent-team` 日常启动与恢复均以本文件为项目入口。两个入口是用户可打开的长期普通项目聊天：Tech Lead 与 Orchestrator；专业执行职能按需使用原生子 Agent。
+
+当前使用 Tech Lead 与 Orchestrator 的原生自动唤醒模式。用户主要在 Tech Lead 确认任务与优先级；具备实际工具和用户授权时，Tech Lead 复用 Orchestrator 并转交启动／恢复指令，无需用户分别操作两个入口。活动回合内由 Orchestrator 使用 CLI 准入检查与原生 Agent 持续推进已授权工作；CLI 没有常驻 daemon 或独立 dispatch 进程。回合结束后的后台 heartbeat/loop 由既有 `espocket-loop` 负责再次唤醒，启用状态与实际定时触发证据分开验收。
+
+手动启动指本次回合由用户触发，不表示逐票手动派工。启动不要求填写票号或历史交接编号：从根入口发现本配置，核对既有授权、暂停状态及交付，持续调度已授权且就绪的工作；每次交付后重算可执行集合。无可执行工作时报告就绪或具体阻塞，未授权的就绪票不自动纳入。任务调度循环与回合结束后的后台唤醒分别处理。
+
+## 项目契约
+
+| 配置 | 权威位置 |
+|---|---|
+| 需求、任务、依赖和验收 | [Markdown tracker](issue-tracker.md)，原 Spec／ticket 持有状态 |
+| 领域与决策读取 | [Domain docs](domain.md)，从 CONTEXT 与相关 ADR 开始 |
+| 用户讨论、授权与指令交接 | [Tech Lead 协议](tech-lead.md) |
+| 唯一执行调度、资源与恢复 | [Orchestrator 协议](coordinator.md) |
+| 专业子 Agent 任务包与交付 | [执行者协议](executor.md) |
+| 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
+| 回合内调度、持久控制与后台唤醒 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md) 与 [持久控制接口](control.md)：回合内调度已接入，后台唤醒按 `espocket-loop` 配置恢复 |
+
+## 后端与写入责任
+
+保留仓库 `scripts/agents/run.py` 及主 checkout 的 `.agent-runtime/state.sqlite3`，同仓 linked worktree 共用这一后端；`.gitignore` 已忽略其运行数据。启动时读取实际 owner、generation、授权 Effort、预约和交付，按协调协议核对原生活动。这里的容量含义沿用项目 CLI；不要套用通用技能 helper 的容量字段。
+
+ESPocket 使用既有后端，不初始化通用技能附带的 `.agent-team/`。聊天绑定与编号回执沿 Tech Lead 协议及 039/09 的 records 交接；持久控制的收件、原生绑定、失败观察和退出 gate 见 [control.md](control.md)，其运行验收仍需真实 worker 证据。
+
+Tech Lead 记录用户决定、查询证据和交接明确指令；Orchestrator 单写活动原票、共享 Spec／索引与执行状态。新聊天接入先核对既有授权及旧交接编号；缺回执保持待确认。共享写入、模型／推理、Agent 名额、worktree、集成、构建和设备规则均从上述协议及实际配置读取。
+
+## 两端读取与能力核对
+
+两端共用根 `AGENTS.md` 及本配置，按用户要求不另设 `CLAUDE.md`。`.codex/agents/` 是 Codex 的角色配置；Claude 的专业子 Agent 通过实际可用工具领取同一职责与任务包。工作流正文共用，实际加载、原生工具、权限和会话 ID 分别核对。
+
+普通项目聊天可以由原生工具建立，不要求用户亲手创建。Tech Lead 优先复用当前已确认的本机 Orchestrator `01a153ef-5bce-7053-bb82-44315bc10c87`；只有不存在可复用入口、用户明确授权创建且宿主工具允许时，才创建新的普通项目聊天。绑定仍须核对实际项目、宿主、职责与执行权；新建聊天不自动接管现有 owner。发送启动／恢复指令沿用明确用户授权并核对目标回执；能力缺失时才提供人工步骤。
+
+每次启动核对当前项目、宿主、普通聊天身份、现有 owner／generation 和资源，复用已验证绑定。日期证据及本机候选会话引用见[本次配置记录](../../.scratch/039-parallel-delivery/records/2026-10-21-agent-team-project-setup.md)；复制仓库不复制有效绑定。单一工作授权在同一时刻只有一个执行权威，跨工具或换机先安全收敛旧执行，再按协调协议交接。
+
+活动回合按已授权 frontier 继续推进，回合结束时保存现场和下一步。跨会话消息不可用或没有回执时，Tech Lead 给出待转交原文，用户在既有 Orchestrator 聊天粘贴，沿用原编号。
+
+自动模式使用动态需求队列：启动时的票集合不是永久白名单。用户在 Tech Lead 明确要求新增功能、修复问题或实施已确认方案后，由 Tech Lead 补齐 Spec／ticket 与验收条件，按稳定编号转交同一 Orchestrator；Orchestrator 核对授权、依赖与现场后纳入队列并推进，无需用户逐票催办，也不必等待下一次定时器。纯讨论、备选设想和存在实质目标／成本／验收冲突的事项先完成必要决定；不把全部历史 ready 票自动解释为实施授权。自动唤醒无可执行变化时保持安静并继续定时核查，只有明确停止要求或具体运行故障才暂停并记录。授权与交接事实见[自动唤醒授权记录](../../.scratch/039-parallel-delivery/records/2026-10-22-automatic-wake-authorization.md)。
+
+## 日常入口
+
+在 Tech Lead 普通项目聊天发送：
+
+```text
+使用 start-agent-team，以 Tech Lead 身份启动当前项目。
+```
+
+如需直接检查或手动恢复，也可在 Orchestrator 普通项目聊天发送，无需填写票号：
+
+```text
+使用 start-agent-team，以 Orchestrator 身份启动或恢复当前项目。
+```
+
+首次接入尚未收件时，从[配置记录](../../.scratch/039-parallel-delivery/records/2026-10-21-agent-team-project-setup.md#首次接入与手动恢复)发现待交接内容，沿用原编号；仅在消息工具不可用而需要人工转交时，给出该记录中的接入提示词，不把它作为日常启动参数。切换宿主或恢复不扩大原授权，具体接入与自动化状态以原票及新证据为准。

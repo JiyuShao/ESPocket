@@ -1,7 +1,7 @@
 # 06 — Production 候选组合验证
 
-**Status:** needs-info
-**Blocked by:** [02 隔离交接](02-isolated-integration.md)；需要为首轮试运行选定真实业务交付、配置、profile 和数据前置条件。
+**Status:** resolved
+**Blocked by:** None.
 
 ## Scope
 
@@ -9,14 +9,14 @@
 
 ## Acceptance Criteria
 
-- [ ] 原业务票、固定交付、独立复验和精确组合均可追溯，组合 Host 检查实际通过。
-- [ ] 冻结配置、测试／profile、数据、迁移与回退条件，使用不存在的全新 workspace 运行 production 完整构建。
-- [ ] 核验 Build Candidate 的输入 fingerprint、manifest、产物 hash 与分区预算，失败保留独立 attempt。
-- [ ] 将候选引用交给 [05 统一验收试运行](05-unified-acceptance-pilot.md)，不将构建结果写成部署或物理通过。
+- [x] 原业务票、固定交付、独立复验和精确组合均可追溯，组合 Host 检查实际通过。
+- [x] 冻结配置、测试／profile、数据、迁移与回退条件，使用不存在的全新 workspace 运行 production 完整构建。
+- [x] 核验 Build Candidate 的输入 fingerprint、manifest、产物 hash 与分区预算，失败保留独立 attempt。
+- [x] 将候选引用交给 [05 统一验收试运行](05-unified-acceptance-pilot.md)，不将构建结果写成部署或物理通过。
 
 ## Resolution
 
-需要选定真实业务和候选输入；尚未执行 production 完整构建。离线替身只验证编排失败路径。
+首轮真实业务组合与 production 候选已固定：integration `27483b24767828234e7ebec9768dbbcdbce63763`，candidate `build-e5a7b5ab0b914dbba43d40b9d4564058`，batch `batch-79bcbe84de754070b2f862fe5feeca9b`。候选 manifest、输入 fingerprint、profile、资源预算与构建日志已保存，四条 production 构建验收条件满足；候选已交给 05，部署和物理责任仍由 05 持有。
 
 ## Comments
 

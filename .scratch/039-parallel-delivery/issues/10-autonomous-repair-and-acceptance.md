@@ -30,3 +30,10 @@
 ## Resolution
 
 尚未验收。当前实际失败、交付恢复及 v4 冻结实现见[诊断记录](../records/2026-10-22-delivery-recovery-diagnosis.md)。本票由 Orchestrator 接收后持有活动状态，完成全部条件前保持未完成。
+
+## 2026-10-22 09:32 UTC — 固定交付
+
+- 固定提交：`839c6b605766e91b998b8857c8049cf7ad515894`（`feature/039-10-autonomous-repair-v3`）。
+- Owner 单测：`python3 -B -m unittest discover -s scripts/agents/tests -p 'test_control.py'`，22 tests passed。
+- Delivery：`delivery-3569e446aa1e48e581c42262818760c0`；独立检查：`check-c15ea3e40f26477aabbad80e9dbe1375`；Review：`review-e70e9e26e2e5457eb10c668ba6fad891` accepted。
+- Claim `claim-197ededdb95f428abb6838747442fe58` 已释放为 `delivered`。未执行设备、origin、main 或 PR；该交付仍需后续本地集成门槛和 040/01 统一检查证据。
