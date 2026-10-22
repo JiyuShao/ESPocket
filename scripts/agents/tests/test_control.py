@@ -669,6 +669,86 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(result["actions"][0]["action"], "resolve_failed_check")
         self.assertEqual(result["actions"][0]["attempt"], "attempt-4")
 
+    def integrated_delivery(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            self.store.put(db, "integration", "combined", {"status": "integrated", "delivery_ids": ["fixed"]})
+
+    def test_integrated_acceptance_respects_external_wait_and_clearing_it_restores_action(self):
+        self.integrated_delivery()
+        (self.root / self.ticket).write_text(
+            "# Work\n**Status:** ready-for-agent\n**Blocked by:** Next native scheduled turn.\n")
+        for index in (1, 2, 3):
+            self.completed_turn(index)
+            result = self.plan()
+            self.assertTrue(result["can_finish"])
+            self.assertEqual(result["outcome"], "blocked")
+            self.assertEqual(result["progress"], "waiting")
+            self.assertEqual(result["waiting"][0]["delivery"], "fixed")
+            self.assertTrue(any("Next native scheduled turn" in reason for reason in result["waiting"][0]["reasons"]))
+        cli = subprocess.run([sys.executable, str(Path(coordinator.__file__)), "control", "--root",
+            str(self.root), "plan", "--owner", "main", "--generation", "1", "--thread-id", "coordinator", "--finish"],
+            capture_output=True, text=True)
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+        self.assertEqual(self.actions(), ["reconcile_acceptance"])
+        self.assertFalse(self.plan()["can_finish"])
+
+    def test_integrated_acceptance_respects_ticket_pause_and_coordinator_stop(self):
+        self.integrated_delivery()
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "paused", "Wait for external input")
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertIn("Ticket paused: Wait for external input", result["waiting"][0]["reasons"])
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "resumed", "Input received")
+        self.assertEqual(self.actions(), ["reconcile_acceptance"])
+        with self.store.transaction() as db:
+            current = self.store.read(db, "control", "coordinator")
+            self.store.put(db, "control", "coordinator", {**current, "stopping": True})
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertIn("Coordinator stopping", result["waiting"][0]["reasons"])
+
+    def test_integrated_external_wait_never_hides_failed_or_active_checks(self):
+        self.integrated_delivery()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
+        self.failed_check(1)
+        self.assertEqual(self.actions(), ["resolve_failed_check"])
+        self.assertFalse(self.plan()["can_finish"])
+        with self.store.transaction() as db:
+            self.store.reserve_operation(db, "main", 1, {"workers": 1}, "Independent check of " + self.baseline)
+        self.assertEqual(self.actions(), ["follow_check", "follow_operation"])
+        self.assertFalse(self.plan()["can_finish"])
+
+    def test_unintegrated_external_wait_never_hides_review_or_integration(self):
+        self.sync()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        self.assertEqual(self.actions(), ["review_delivery"])
+        with self.store.transaction() as db:
+            self.store.put(db, "review", "accepted", {"delivery_id": "fixed", "status": "accepted"})
+        self.assertEqual(self.actions(), ["integrate_delivery"])
+        self.assertFalse(self.plan()["can_finish"])
+
+    def test_integrated_external_wait_preserves_independent_ready_ticket_and_unknown_claim(self):
+        self.payload["tickets"].append(self.effort + "/issues/02-work.md")
+        self.write_instruction()
+        self.integrated_delivery()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
+        result = self.plan()
+        self.assertEqual(result["actions"], [{"action": "dispatch", "ticket": self.effort + "/issues/02-work.md"}])
+        self.assertEqual(result["waiting"][0]["ticket"], self.ticket)
+        # Occupancy must be reconciled independently even if its delivery is integrated.
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", "historical", {"id": "historical", "ticket": self.ticket,
+                "kind": "developer", "status": "unknown", "coordinator_generation": 1,
+                "resources": {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256}})
+        self.assertIn("reconcile_claim", self.actions())
+
 
 if __name__ == "__main__":
     unittest.main()

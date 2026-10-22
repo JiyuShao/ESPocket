@@ -433,6 +433,15 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 action = "review_delivery"
             return {"action": action, "delivery": identifier}
 
+        def waiting_reasons(ticket):
+            reasons = tracker.reasons(store.root, ticket, tickets)
+            pause = store.read(db, "ticket-control", ticket)
+            if pause and pause.get("state") == "paused":
+                reasons.append("Ticket paused: " + pause["reason"])
+            if current.get("stopping"):
+                reasons.append("Coordinator stopping")
+            return reasons
+
         bound = {item.get("native_thread_id") for item in claims}
         for identifier, native in natives.items():
             if identifier != thread_id and identifier not in bound:
@@ -477,7 +486,13 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 continue
             if submitted:
                 latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
-                actions.append({**delivery_action(latest), "ticket": ticket})
+                next_action = delivery_action(latest)
+                reasons = (waiting_reasons(ticket) if latest["id"] in integrated and
+                           next_action["action"] == "reconcile_acceptance" else [])
+                if reasons:
+                    waiting.append({"ticket": ticket, "delivery": latest["id"], "reasons": reasons})
+                else:
+                    actions.append({**next_action, "ticket": ticket})
                 continue
             handed_back = [item for item in all_claims if item["ticket"] == ticket and
                            item["status"] == "released" and item.get("result") == "delivered" and
@@ -488,12 +503,7 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 actions.append({"action": "reconcile_missing_delivery", "ticket": ticket,
                                 "claim": latest["id"]})
                 continue
-            reasons = tracker.reasons(store.root, ticket, tickets)
-            pause = store.read(db, "ticket-control", ticket)
-            if pause and pause.get("state") == "paused":
-                reasons.append("Ticket paused: " + pause["reason"])
-            if current.get("stopping"):
-                reasons.append("Coordinator stopping")
+            reasons = waiting_reasons(ticket)
             if reasons:
                 waiting.append({"ticket": ticket, "reasons": reasons})
             else:
