@@ -878,6 +878,86 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(result["waiting"][0]["delivery"], "fixed")
         self.assertEqual(len(self.store.list("check")), 4)
 
+    def unrelated_combination_commit(self):
+        tree = git(self.root, "rev-parse", self.baseline + "^{tree}")
+        return git(self.root, "commit-tree", tree, "-m", "unrelated integration lineage")
+
+    def test_nonancestor_successor_preserves_old_failure_as_explicit_lineage_reconciliation(self):
+        second = self.effort + "/issues/02-work.md"
+        self.payload["tickets"].append(second)
+        self.write_instruction()
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-failure")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        self.assertEqual(self.plan()["actions"][0]["attempt"], "old-failure")
+        orphan = self.unrelated_combination_commit()
+        self.combination("new-unrelated-lineage", commit=orphan, deliveries=["unrelated-input"])
+        self.store = Store(self.worktree)
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual([item["action"] for item in result["actions"]], ["reconcile_integration_lineage", "dispatch"])
+        action = result["actions"][0]
+        self.assertEqual(action["reason"], "nonancestor")
+        self.assertEqual(action["previous_integration"], "old-lineage")
+        self.assertEqual(action["integration"], "new-unrelated-lineage")
+        self.assertEqual(action["commit"], orphan)
+        self.assertEqual(action["prior_failed_attempt"], "old-failure")
+        self.assertEqual(action["prior_failed_commit"], self.baseline)
+        self.assertEqual(self.store.get("check", "old-failure")["status"], "failed")
+        # Even a pass for the unrelated current commit cannot establish the missing input lineage.
+        self.combined_check("unrelated-pass", commit=orphan, status="passed")
+        self.assertEqual(self.actions()[0], "reconcile_integration_lineage")
+
+    def test_nonancestor_successor_with_prior_pass_still_requires_lineage_reconciliation(self):
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-pass", status="passed")
+        self.combination("unrelated", commit=self.unrelated_combination_commit(), deliveries=["other-input"])
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        action = result["actions"][0]
+        self.assertEqual(action["action"], "reconcile_terminal_delivery")
+        self.assertEqual(action["next_action"], "reconcile_integration_lineage")
+        self.assertEqual(action["prior_attempt"], "old-pass")
+        self.assertEqual(action["prior_status"], "passed")
+        self.assertNotIn("prior_failed_attempt", action)
+
+    def test_missing_git_object_or_commit_metadata_preserves_unknown_lineage(self):
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-failure")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        self.combination("current-unknown", commit="f" * 40, deliveries=["other-input"])
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "reconcile_integration_lineage")
+        self.assertEqual(action["reason"], "unknown_ancestry")
+        self.assertNotEqual(action["ancestry_exit_code"], 0)
+        self.assertEqual(action["prior_failed_attempt"], "old-failure")
+        with self.store.transaction() as db:
+            current = self.store.read(db, "integration", "current-unknown")
+            current.pop("commit")
+            self.store.put(db, "integration", "current-unknown", current)
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "reconcile_integration_lineage")
+        self.assertEqual(action["reason"], "missing_commit_metadata")
+        self.assertEqual(action["previous_integration"], "old-lineage")
+        self.assertEqual(action["prior_failed_attempt"], "old-failure")
+
+    def test_unavailable_ancestry_query_preserves_explicit_unknown_state(self):
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-failure")
+        git(self.worktree, "commit", "--allow-empty", "-qm", "descendant combination")
+        self.combination("current", commit=git(self.worktree, "rev-parse", "HEAD"), deliveries=["other-input"])
+        with patch.object(control.subprocess, "run", side_effect=OSError("Ancestry query unavailable")):
+            result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "reconcile_integration_lineage")
+        self.assertEqual(result["actions"][0]["reason"], "unknown_ancestry")
+        self.assertEqual(result["actions"][0]["prior_failed_attempt"], "old-failure")
+
 
 if __name__ == "__main__":
     unittest.main()
