@@ -29,7 +29,7 @@ class OrbitTest(unittest.TestCase):
 #include "espocket/orbit_input.hpp"
 using namespace espocket::orbit;
 int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();assert(entry.longitude>0);
- motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
+ motion.advance(33,{Touch::Phase::Press,223,233});motion.advance(33,{Touch::Phase::Move,253,240});
  auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.tilt!=0 && drag.lean!=0);
  motion.advance(33,{Touch::Phase::Release});const auto released=motion.attitude();assert(released.moving);
  bool final=false;for(int i=0;i<600;++i)final=motion.advance(33,{});assert(!final && !motion.attitude().moving);

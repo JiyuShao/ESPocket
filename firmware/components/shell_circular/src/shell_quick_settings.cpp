@@ -66,11 +66,10 @@ std::expected<void, std::string> CircularShell::toggle_mute()
 void CircularShell::dispatch_quick_brightness()
 {
     const int value = quick_brightness_intent_.exchange(-1);
-    if (!quick_settings_open()) return;
     if (quick_status_dirty_.exchange(false)) {
-        refresh_wifi();
-        refresh_quick_controls();
+        refresh_status();
     }
+    if (!quick_settings_open()) return;
     if (value < 0 || (host_.display_on && !host_.display_on())) return;
     if (!host_.brightness_set) return;
     const auto result = host_.brightness_set(value);

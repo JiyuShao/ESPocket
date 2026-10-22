@@ -11,7 +11,9 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     env:
-      CXX: g++
+      CC: clang-18
+      CXX: clang++
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,6 +22,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Prepare C++23 host toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libc++-18-dev libc++abi-18-dev
+          mkdir -p "$RUNNER_TEMP/espocket-host-tools"
+          cat > "$RUNNER_TEMP/espocket-host-tools/clang++" <<'SH'
+          #!/usr/bin/env bash
+          exec /usr/bin/clang++-18 -stdlib=libc++ "$@"
+          SH
+          chmod +x "$RUNNER_TEMP/espocket-host-tools/clang++"
+          echo "$RUNNER_TEMP/espocket-host-tools" >> "$GITHUB_PATH"
+          printf '#include <expected>\nint main() { std::expected<int, int> value(1); return *value - 1; }\n' > "$RUNNER_TEMP/expected.cpp"
+          "$RUNNER_TEMP/espocket-host-tools/clang++" -std=c++23 -Wframe-larger-than=4096 -Werror=frame-larger-than "$RUNNER_TEMP/expected.cpp" -o "$RUNNER_TEMP/expected"
+          "$RUNNER_TEMP/expected"
       - name: Prepare locked host dependency
         run: |
           python3 -m pip install idf-component-manager==3.0.3

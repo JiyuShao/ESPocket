@@ -194,7 +194,7 @@ python3 scripts/firmware/prepare_host_dependencies.py
 python3 scripts/check.py
 ```
 
-准备命令使用官方 Component Manager 从 dependencies.lock 获取组件并验证 hash；已有组件 hash 不匹配时失败，不覆盖本地改动。它只物化 host tests 实际读取的组件（包括 Settings／Store、Core、GUI、HAL、Storage、HTTP、Display、Utils、Board Manager、PNG decoder、Boost 与 LVGL），逐个核对 lock 中的 hash；不改写版本锁，也不替代固件依赖解析。统一检查本身仍只读，不隐式下载依赖。CI 的 GNU 编译器由 `CXX=g++` 选择；本地默认使用 clang++。
+准备命令使用官方 Component Manager 物化 `dependencies.lock` 的 registry 组件、已有 audio／Store 精确补锁和 production patch 的锁定源码；已有目录 hash 不匹配时失败，不覆盖本地改动。旧上游 Settings 仅按现有 patch manifest 的精确身份提供历史回归与文档引用 fixture，不加入产品依赖。版本／hash 冲突拒绝，patch fixture 还逐文件核对 source inventory；不改写版本锁，也不替代固件依赖解析。固件 CI 在 Board Manager 生成后，显式以 `sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults` 重新配置，再次运行准备命令，补回初始配置可能清理的可选 production 源码。统一检查本身仍只读，不隐式下载依赖。Host CI 使用 Clang 18 与 libc++ 18，先实际探测 C++23 `std::expected` 和栈帧警告参数；临时 clang++ wrapper 同时覆盖 `CXX` 及硬编码 clang++ 的测试，本地默认使用 clang++。
 
 Runtime 异步确认故障最小设备回归使用 `--suite runtime-confirm`，与其他套件共用设备身份、镜像核对和失败报告规则。此套件通过不代表完整 App 契约验收；上游阻塞与诊断见[Runtime 异步 GUI 栈溢出](../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md)。
 

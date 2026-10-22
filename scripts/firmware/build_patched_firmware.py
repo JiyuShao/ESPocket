@@ -324,6 +324,15 @@ def registry_lock(path):
     return entries
 
 
+def merge_locked_dependencies(locked, extra):
+    """Accept repeated pinned identities, but never silently replace a version/hash."""
+    conflicts = sorted(name for name in locked.keys() & extra.keys()
+                       if locked[name] != extra[name])
+    if conflicts:
+        raise ValueError(f'Conflicting dependency constraints: {conflicts}')
+    return {**locked, **extra}
+
+
 def pin_registry_dependencies(text, locked):
     for name, identity in locked.items():
         # Existing direct dependencies retain their visibility. New constraints only pin versions.
@@ -340,9 +349,7 @@ def verify_registry_lock(original, generated, patch_set='production', root=ROOT)
     actual = registry_lock(generated)
     if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate'):
         extra = audio_dependencies(root)
-        if set(expected) & set(extra):
-            raise ValueError('Audio dependency constraints overlap production')
-        expected.update(extra)
+        expected = merge_locked_dependencies(expected, extra)
     for component, _ in patches_for(root, patch_set):
         expected.pop(component.replace('__', '/'), None)
     if (Path(root) / 'firmware/components/espocket_settings').is_dir():
@@ -436,9 +443,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     if (source / 'components/espocket_settings').is_dir():
         constraints.pop('espressif/brookesia_app_settings', None)
     audio_extra = audio_dependencies(root) if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate') else {}
-    if set(constraints) & set(audio_extra):
-        raise ValueError('Audio dependency constraints overlap production')
-    constraints.update(audio_extra)
+    constraints = merge_locked_dependencies(constraints, audio_extra)
     text = pin_registry_dependencies(main_manifest.read_text(), constraints)
     patch_inputs = []
     for component, version, registry, manifest, locked in manifests:
