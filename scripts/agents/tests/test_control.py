@@ -749,6 +749,135 @@ class ControlTests(unittest.TestCase):
                 "resources": {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256}})
         self.assertIn("reconcile_claim", self.actions())
 
+    def combined_check(self, identifier, commit=None, source=None, status="failed", target=None):
+        with self.store.transaction() as db:
+            item = {"id": identifier, "target_kind": "integration", "target_id": target or commit or self.baseline,
+                    "delivery_id": None, "commit": commit or self.baseline,
+                    "source_worktree": str(source or self.worktree), "created_at": self.clock,
+                    "status": status, "error": "Combined check failed" if status == "failed" else None,
+                    "results": []}
+            self.store.put(db, "check", identifier, item)
+            self.store.event(db, "check", item)
+
+    def combination(self, identifier="combined", commit=None, source=None, deliveries=None):
+        with self.store.transaction() as db:
+            item = {"id": identifier, "status": "integrated", "commit": commit or self.baseline,
+                    "worktree": str(source or self.worktree), "created_at": self.clock,
+                    "delivery_ids": ["fixed"] if deliveries is None else deliveries}
+            self.store.put(db, "integration", identifier, item)
+            self.store.event(db, "integration", item)
+
+    def test_combined_failure_blocks_explicit_wait_and_terminal_ticket_until_newer_pass(self):
+        self.integrated_delivery()
+        # Explicit integration IDs also associate legacy records without a recorded workspace.
+        self.combined_check("z-failure", target="combined")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Native timer.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "resolve_failed_check")
+        self.assertEqual(result["actions"][0]["integration"], "combined")
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "reconcile_terminal_delivery")
+        self.assertEqual(result["actions"][0]["next_action"], "resolve_failed_check")
+        # Equal timestamps: the ledger event, not lexical ID order, selects the retry.
+        self.combined_check("a-passing-retry", target="combined", status="passed")
+        self.assertTrue(self.plan()["can_finish"])
+        self.assertEqual(self.store.get("check", "z-failure")["status"], "failed")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Native timer.\n")
+        self.assertTrue(self.plan()["can_finish"])
+        self.combined_check("b-new-failure", target="combined")
+        self.assertEqual(self.plan()["actions"][0]["attempt"], "b-new-failure")
+
+    def test_superseded_combination_failure_does_not_block_current_combination(self):
+        self.integrated_delivery()
+        self.combination("z-old")
+        self.combined_check("old-failure")
+        git(self.worktree, "commit", "--allow-empty", "-qm", "next combination")
+        current = git(self.worktree, "rev-parse", "HEAD")
+        # The current combination adds another input but carries the earlier delivery by ancestry.
+        self.combination("a-current", commit=current, deliveries=["another-delivery"])
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "check_current_combination")
+        self.assertEqual(result["actions"][0]["commit"], current)
+        self.assertEqual(result["actions"][0]["prior_failed_attempt"], "old-failure")
+        self.assertEqual(result["actions"][0]["prior_failed_commit"], self.baseline)
+        self.combined_check("current-failure", commit=current)
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["integration"], "a-current")
+        self.assertEqual(result["actions"][0]["attempt"], "current-failure")
+        self.combined_check("current-pass", commit=current, status="passed")
+        self.assertTrue(self.plan()["can_finish"])
+
+    def test_unrelated_combined_source_target_or_commit_never_blocks_acceptance(self):
+        self.integrated_delivery()
+        self.combination()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        self.combined_check("wrong-source", source=self.root)
+        self.combined_check("wrong-target", target="other-integration")
+        self.combined_check("wrong-commit", commit="f" * 40, target="combined")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "check_current_combination")
+        self.assertNotIn("prior_failed_attempt", result["actions"][0])
+        self.combined_check("right-source-and-commit")
+        self.assertEqual(self.plan()["actions"][0]["attempt"], "right-source-and-commit")
+        self.combined_check("current-pass", status="passed")
+        self.combined_check("later-unrelated-failure", source=self.root)
+        self.assertTrue(self.plan()["can_finish"])
+
+    def test_active_current_combined_check_remains_waiting_without_false_stall(self):
+        self.integrated_delivery()
+        git(self.worktree, "commit", "--allow-empty", "-qm", "combined input")
+        current = git(self.worktree, "rev-parse", "HEAD")
+        self.combination(commit=current)
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        with self.store.transaction() as db:
+            self.store.reserve_operation(db, "main", 1, {"workers": 1}, "Independent check of " + current)
+        for index in range(1, 5):
+            self.completed_turn(index)
+            result = self.plan()
+            self.assertFalse(result["can_finish"])
+            self.assertEqual(result["progress"], "waiting")
+            self.assertEqual(result["actions"][0]["next_action"], "follow_check")
+        self.assertEqual(self.store.list("progress-repair"), [])
+
+    def test_combined_pass_never_hides_delivery_failure_and_independent_ticket_dispatch(self):
+        second = self.effort + "/issues/02-work.md"
+        self.payload["tickets"].append(second)
+        self.write_instruction()
+        self.integrated_delivery()
+        self.combination()
+        self.combined_check("combined-pass", status="passed")
+        self.failed_check(1)
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["resolve_failed_check", "dispatch"])
+        self.assertEqual(result["actions"][0]["attempt"], "attempt-1")
+        self.assertEqual(result["actions"][1]["ticket"], second)
+
+    def test_equivalent_combined_failures_stall_and_new_current_pass_clears_them(self):
+        self.integrated_delivery()
+        self.combination()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Native timer.\n")
+        for index in (1, 2, 3):
+            self.combined_check("failed-" + str(index))
+            self.completed_turn(index)
+            result = self.plan()
+        self.assertEqual(result["progress"], "stalled")
+        self.assertEqual(result["actions"][0]["action"], "repair_stalled_action")
+        self.assertEqual(result["actions"][0]["pending_action"]["attempt"], "failed-3")
+        self.combined_check("passed-retry", status="passed")
+        self.completed_turn(4)
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertEqual(result["waiting"][0]["delivery"], "fixed")
+        self.assertEqual(len(self.store.list("check")), 4)
+
 
 if __name__ == "__main__":
     unittest.main()
