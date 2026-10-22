@@ -292,3 +292,5 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 2026-10-21 首批离线/PR CI完成：27483b2通过独立复验、统一checks、全新production及候选核验，PR1的Host/Firmware在PR/push四作业全success。main未变；私有仓库当前套餐强制保护403与统一真机未验为剩余门槛，保留PR/原票并暂停本loop，未推进无关039迁移。[最终证据与下一步](records/2026-10-19-first-batch-execution.md#2026-10-21-最终ci全部通过与外部门槛暂停)。
 
 2026-10-21：[手动交接接入证据](records/2026-10-21-manual-handoff-acceptance.md)记录两端实际会话与原编号收件；本轮最终回执见 039/09。
+
+2026-10-22 文档引用闭包：当前 develop/release/main 目标的既有用户决定见[开发与发布决定](records/2026-10-20-development-release-loop-decisions.md)；引用该记录不表示039/07已获迁移实施授权或已完成远端迁移。
