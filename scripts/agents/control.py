@@ -212,20 +212,35 @@ def current_integrations(store, db):
         return str(Path(item["worktree"]).resolve()) if item.get("worktree") else "id:" + item["id"]
     for item in sorted(successful, key=lambda item: (item.get("created_at", ""), order.get(item["id"], 0))):
         latest[workspace(item)] = item
-    result, previous = {}, {}
+    result, previous, issues, proven = {}, {}, {}, set()
     for item in successful:
         current = latest[workspace(item)]
+        issue = None
         if item["id"] != current["id"]:
             if not item.get("commit") or not current.get("commit"):
-                continue
-            ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
-                                       item["commit"], current["commit"]], capture_output=True)
-            if ancestry.returncode != 0:
-                continue
-            previous.setdefault(current["id"], []).append(item)
+                issue = {"reason": "missing_commit_metadata"}
+            else:
+                try:
+                    ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
+                                               item["commit"], current["commit"]], capture_output=True)
+                except OSError as error:
+                    issue = {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
+                else:
+                    if ancestry.returncode:
+                        issue = {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
+                                 "ancestry_exit_code": ancestry.returncode,
+                                 "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+            if not issue:
+                previous.setdefault(current["id"], []).append(item)
         for delivery_id in item.get("delivery_ids", []):
             result.setdefault(delivery_id, {})[current["id"]] = current
-    return {key: [{**item, "previous_integrations": previous.get(item["id"], [])}
+            key = (delivery_id, current["id"])
+            if issue:
+                issues.setdefault(key, []).append({**issue, "integration": item})
+            else:
+                proven.add(key)
+    return {key: [{**item, "previous_integrations": previous.get(item["id"], []),
+                   "lineage_issues": [] if (key, item["id"]) in proven else issues.get((key, item["id"]), [])}
                   for item in value.values()] for key, value in result.items()}
 
 
@@ -315,6 +330,8 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
         claim_ids = {item["id"] for item in relevant_claims}
         delivery_ids = {item["id"] for item in relevant_deliveries}
         relevant_combinations = [combination for identifier in delivery_ids for combination in combinations.get(identifier, [])]
+        relevant_combinations += [issue["integration"] for combination in relevant_combinations
+                                  for issue in combination.get("lineage_issues", [])]
         checks = [item for item in evidence["check"] if not ticket or item.get("delivery_id") in delivery_ids or
                   any(combined_check_matches(item, combination) for combination in relevant_combinations)]
         latest_checks = {}
@@ -479,6 +496,31 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 return failed_check_action(identifier, latest)
             if identifier in integrated:
                 for combination in combinations.get(identifier, []):
+                    if combination.get("lineage_issues"):
+                        candidates = []
+                        for issue in combination["lineage_issues"]:
+                            prior = [item for item in checks if combined_check_matches(item, issue["integration"])]
+                            prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
+                                               check_order.get(item["id"], 0))) if prior else None
+                            candidates.append((issue, prior_latest))
+                        issue, prior_latest = max(candidates, key=lambda candidate: (
+                            bool(candidate[1] and candidate[1].get("status") != "passed"),
+                            (candidate[1] or {}).get("created_at", ""),
+                            check_order.get((candidate[1] or {}).get("id"), 0)))
+                        old = issue["integration"]
+                        context = ({"prior_attempt": prior_latest["id"], "prior_status": prior_latest.get("status")}
+                                   if prior_latest else {})
+                        if prior_latest and prior_latest.get("status") != "passed":
+                            context.update(prior_failed_attempt=prior_latest["id"],
+                                           prior_failed_commit=prior_latest.get("commit"),
+                                           prior_error=prior_latest.get("error"))
+                        return {"action": "reconcile_integration_lineage", "delivery": identifier,
+                                "integration": combination["id"], "commit": combination.get("commit"),
+                                "worktree": combination.get("worktree"), "previous_integration": old["id"],
+                                "previous_commit": old.get("commit"),
+                                "unresolved_integrations": [item["integration"]["id"] for item in combination["lineage_issues"]],
+                                **{key: value for key, value in issue.items() if key != "integration"}, **context,
+                                "next_step": "Reconcile the previous delivered input with the current workspace lineage before acceptance"}
                     active = [item["id"] for item in operations if combination.get("commit") and
                               item.get("description") == "Independent check of " + combination["commit"]]
                     if active:
