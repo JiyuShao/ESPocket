@@ -669,6 +669,295 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(result["actions"][0]["action"], "resolve_failed_check")
         self.assertEqual(result["actions"][0]["attempt"], "attempt-4")
 
+    def integrated_delivery(self):
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            self.store.put(db, "integration", "combined", {"status": "integrated", "delivery_ids": ["fixed"]})
+
+    def test_integrated_acceptance_respects_external_wait_and_clearing_it_restores_action(self):
+        self.integrated_delivery()
+        (self.root / self.ticket).write_text(
+            "# Work\n**Status:** ready-for-agent\n**Blocked by:** Next native scheduled turn.\n")
+        for index in (1, 2, 3):
+            self.completed_turn(index)
+            result = self.plan()
+            self.assertTrue(result["can_finish"])
+            self.assertEqual(result["outcome"], "blocked")
+            self.assertEqual(result["progress"], "waiting")
+            self.assertEqual(result["waiting"][0]["delivery"], "fixed")
+            self.assertTrue(any("Next native scheduled turn" in reason for reason in result["waiting"][0]["reasons"]))
+        cli = subprocess.run([sys.executable, str(Path(coordinator.__file__)), "control", "--root",
+            str(self.root), "plan", "--owner", "main", "--generation", "1", "--thread-id", "coordinator", "--finish"],
+            capture_output=True, text=True)
+        self.assertEqual(cli.returncode, 0, cli.stderr)
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+        self.assertEqual(self.actions(), ["reconcile_acceptance"])
+        self.assertFalse(self.plan()["can_finish"])
+
+    def test_integrated_acceptance_respects_ticket_pause_and_coordinator_stop(self):
+        self.integrated_delivery()
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "paused", "Wait for external input")
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertIn("Ticket paused: Wait for external input", result["waiting"][0]["reasons"])
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "resumed", "Input received")
+        self.assertEqual(self.actions(), ["reconcile_acceptance"])
+        with self.store.transaction() as db:
+            current = self.store.read(db, "control", "coordinator")
+            self.store.put(db, "control", "coordinator", {**current, "stopping": True})
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertIn("Coordinator stopping", result["waiting"][0]["reasons"])
+
+    def test_integrated_external_wait_never_hides_failed_or_active_checks(self):
+        self.integrated_delivery()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
+        self.failed_check(1)
+        self.assertEqual(self.actions(), ["resolve_failed_check"])
+        self.assertFalse(self.plan()["can_finish"])
+        with self.store.transaction() as db:
+            self.store.reserve_operation(db, "main", 1, {"workers": 1}, "Independent check of " + self.baseline)
+        self.assertEqual(self.actions(), ["follow_check", "follow_operation"])
+        self.assertFalse(self.plan()["can_finish"])
+
+    def test_unintegrated_external_wait_never_hides_review_or_integration(self):
+        self.sync()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+        self.assertEqual(self.actions(), ["review_delivery"])
+        with self.store.transaction() as db:
+            self.store.put(db, "review", "accepted", {"delivery_id": "fixed", "status": "accepted"})
+        self.assertEqual(self.actions(), ["integrate_delivery"])
+        self.assertFalse(self.plan()["can_finish"])
+
+    def test_integrated_external_wait_preserves_independent_ready_ticket_and_unknown_claim(self):
+        self.payload["tickets"].append(self.effort + "/issues/02-work.md")
+        self.write_instruction()
+        self.integrated_delivery()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
+        result = self.plan()
+        self.assertEqual(result["actions"], [{"action": "dispatch", "ticket": self.effort + "/issues/02-work.md"}])
+        self.assertEqual(result["waiting"][0]["ticket"], self.ticket)
+        # Occupancy must be reconciled independently even if its delivery is integrated.
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", "historical", {"id": "historical", "ticket": self.ticket,
+                "kind": "developer", "status": "unknown", "coordinator_generation": 1,
+                "resources": {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256}})
+        self.assertIn("reconcile_claim", self.actions())
+
+    def combined_check(self, identifier, commit=None, source=None, status="failed", target=None):
+        with self.store.transaction() as db:
+            item = {"id": identifier, "target_kind": "integration", "target_id": target or commit or self.baseline,
+                    "delivery_id": None, "commit": commit or self.baseline,
+                    "source_worktree": str(source or self.worktree), "created_at": self.clock,
+                    "status": status, "error": "Combined check failed" if status == "failed" else None,
+                    "results": []}
+            self.store.put(db, "check", identifier, item)
+            self.store.event(db, "check", item)
+
+    def combination(self, identifier="combined", commit=None, source=None, deliveries=None):
+        with self.store.transaction() as db:
+            item = {"id": identifier, "status": "integrated", "commit": commit or self.baseline,
+                    "worktree": str(source or self.worktree), "created_at": self.clock,
+                    "delivery_ids": ["fixed"] if deliveries is None else deliveries}
+            self.store.put(db, "integration", identifier, item)
+            self.store.event(db, "integration", item)
+
+    def test_combined_failure_blocks_explicit_wait_and_terminal_ticket_until_newer_pass(self):
+        self.integrated_delivery()
+        # Explicit integration IDs also associate legacy records without a recorded workspace.
+        self.combined_check("z-failure", target="combined")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Native timer.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "resolve_failed_check")
+        self.assertEqual(result["actions"][0]["integration"], "combined")
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "reconcile_terminal_delivery")
+        self.assertEqual(result["actions"][0]["next_action"], "resolve_failed_check")
+        # Equal timestamps: the ledger event, not lexical ID order, selects the retry.
+        self.combined_check("a-passing-retry", target="combined", status="passed")
+        self.assertTrue(self.plan()["can_finish"])
+        self.assertEqual(self.store.get("check", "z-failure")["status"], "failed")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Native timer.\n")
+        self.assertTrue(self.plan()["can_finish"])
+        self.combined_check("b-new-failure", target="combined")
+        self.assertEqual(self.plan()["actions"][0]["attempt"], "b-new-failure")
+
+    def test_superseded_combination_failure_does_not_block_current_combination(self):
+        self.integrated_delivery()
+        self.combination("z-old")
+        self.combined_check("old-failure")
+        git(self.worktree, "commit", "--allow-empty", "-qm", "next combination")
+        current = git(self.worktree, "rev-parse", "HEAD")
+        # The current combination adds another input but carries the earlier delivery by ancestry.
+        self.combination("a-current", commit=current, deliveries=["another-delivery"])
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "check_current_combination")
+        self.assertEqual(result["actions"][0]["commit"], current)
+        self.assertEqual(result["actions"][0]["prior_failed_attempt"], "old-failure")
+        self.assertEqual(result["actions"][0]["prior_failed_commit"], self.baseline)
+        self.combined_check("current-failure", commit=current)
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["integration"], "a-current")
+        self.assertEqual(result["actions"][0]["attempt"], "current-failure")
+        self.combined_check("current-pass", commit=current, status="passed")
+        self.assertTrue(self.plan()["can_finish"])
+
+    def test_unrelated_combined_source_target_or_commit_never_blocks_acceptance(self):
+        self.integrated_delivery()
+        self.combination()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        self.combined_check("wrong-source", source=self.root)
+        self.combined_check("wrong-target", target="other-integration")
+        self.combined_check("wrong-commit", commit="f" * 40, target="combined")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "check_current_combination")
+        self.assertNotIn("prior_failed_attempt", result["actions"][0])
+        self.combined_check("right-source-and-commit")
+        self.assertEqual(self.plan()["actions"][0]["attempt"], "right-source-and-commit")
+        self.combined_check("current-pass", status="passed")
+        self.combined_check("later-unrelated-failure", source=self.root)
+        self.assertTrue(self.plan()["can_finish"])
+
+    def test_active_current_combined_check_remains_waiting_without_false_stall(self):
+        self.integrated_delivery()
+        git(self.worktree, "commit", "--allow-empty", "-qm", "combined input")
+        current = git(self.worktree, "rev-parse", "HEAD")
+        self.combination(commit=current)
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        with self.store.transaction() as db:
+            self.store.reserve_operation(db, "main", 1, {"workers": 1}, "Independent check of " + current)
+        for index in range(1, 5):
+            self.completed_turn(index)
+            result = self.plan()
+            self.assertFalse(result["can_finish"])
+            self.assertEqual(result["progress"], "waiting")
+            self.assertEqual(result["actions"][0]["next_action"], "follow_check")
+        self.assertEqual(self.store.list("progress-repair"), [])
+
+    def test_combined_pass_never_hides_delivery_failure_and_independent_ticket_dispatch(self):
+        second = self.effort + "/issues/02-work.md"
+        self.payload["tickets"].append(second)
+        self.write_instruction()
+        self.integrated_delivery()
+        self.combination()
+        self.combined_check("combined-pass", status="passed")
+        self.failed_check(1)
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["resolve_failed_check", "dispatch"])
+        self.assertEqual(result["actions"][0]["attempt"], "attempt-1")
+        self.assertEqual(result["actions"][1]["ticket"], second)
+
+    def test_equivalent_combined_failures_stall_and_new_current_pass_clears_them(self):
+        self.integrated_delivery()
+        self.combination()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Native timer.\n")
+        for index in (1, 2, 3):
+            self.combined_check("failed-" + str(index))
+            self.completed_turn(index)
+            result = self.plan()
+        self.assertEqual(result["progress"], "stalled")
+        self.assertEqual(result["actions"][0]["action"], "repair_stalled_action")
+        self.assertEqual(result["actions"][0]["pending_action"]["attempt"], "failed-3")
+        self.combined_check("passed-retry", status="passed")
+        self.completed_turn(4)
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertEqual(result["waiting"][0]["delivery"], "fixed")
+        self.assertEqual(len(self.store.list("check")), 4)
+
+    def unrelated_combination_commit(self):
+        tree = git(self.root, "rev-parse", self.baseline + "^{tree}")
+        return git(self.root, "commit-tree", tree, "-m", "unrelated integration lineage")
+
+    def test_nonancestor_successor_preserves_old_failure_as_explicit_lineage_reconciliation(self):
+        second = self.effort + "/issues/02-work.md"
+        self.payload["tickets"].append(second)
+        self.write_instruction()
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-failure")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        self.assertEqual(self.plan()["actions"][0]["attempt"], "old-failure")
+        orphan = self.unrelated_combination_commit()
+        self.combination("new-unrelated-lineage", commit=orphan, deliveries=["unrelated-input"])
+        self.store = Store(self.worktree)
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual([item["action"] for item in result["actions"]], ["reconcile_integration_lineage", "dispatch"])
+        action = result["actions"][0]
+        self.assertEqual(action["reason"], "nonancestor")
+        self.assertEqual(action["previous_integration"], "old-lineage")
+        self.assertEqual(action["integration"], "new-unrelated-lineage")
+        self.assertEqual(action["commit"], orphan)
+        self.assertEqual(action["prior_failed_attempt"], "old-failure")
+        self.assertEqual(action["prior_failed_commit"], self.baseline)
+        self.assertEqual(self.store.get("check", "old-failure")["status"], "failed")
+        # Even a pass for the unrelated current commit cannot establish the missing input lineage.
+        self.combined_check("unrelated-pass", commit=orphan, status="passed")
+        self.assertEqual(self.actions()[0], "reconcile_integration_lineage")
+
+    def test_nonancestor_successor_with_prior_pass_still_requires_lineage_reconciliation(self):
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-pass", status="passed")
+        self.combination("unrelated", commit=self.unrelated_combination_commit(), deliveries=["other-input"])
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        action = result["actions"][0]
+        self.assertEqual(action["action"], "reconcile_terminal_delivery")
+        self.assertEqual(action["next_action"], "reconcile_integration_lineage")
+        self.assertEqual(action["prior_attempt"], "old-pass")
+        self.assertEqual(action["prior_status"], "passed")
+        self.assertNotIn("prior_failed_attempt", action)
+
+    def test_missing_git_object_or_commit_metadata_preserves_unknown_lineage(self):
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-failure")
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
+        self.combination("current-unknown", commit="f" * 40, deliveries=["other-input"])
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "reconcile_integration_lineage")
+        self.assertEqual(action["reason"], "unknown_ancestry")
+        self.assertNotEqual(action["ancestry_exit_code"], 0)
+        self.assertEqual(action["prior_failed_attempt"], "old-failure")
+        with self.store.transaction() as db:
+            current = self.store.read(db, "integration", "current-unknown")
+            current.pop("commit")
+            self.store.put(db, "integration", "current-unknown", current)
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "reconcile_integration_lineage")
+        self.assertEqual(action["reason"], "missing_commit_metadata")
+        self.assertEqual(action["previous_integration"], "old-lineage")
+        self.assertEqual(action["prior_failed_attempt"], "old-failure")
+
+    def test_unavailable_ancestry_query_preserves_explicit_unknown_state(self):
+        self.integrated_delivery()
+        self.combination("old-lineage")
+        self.combined_check("old-failure")
+        git(self.worktree, "commit", "--allow-empty", "-qm", "descendant combination")
+        self.combination("current", commit=git(self.worktree, "rev-parse", "HEAD"), deliveries=["other-input"])
+        with patch.object(control.subprocess, "run", side_effect=OSError("Ancestry query unavailable")):
+            result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(result["actions"][0]["action"], "reconcile_integration_lineage")
+        self.assertEqual(result["actions"][0]["reason"], "unknown_ancestry")
+        self.assertEqual(result["actions"][0]["prior_failed_attempt"], "old-failure")
+
 
 if __name__ == "__main__":
     unittest.main()

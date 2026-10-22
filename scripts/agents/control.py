@@ -200,6 +200,65 @@ def observe(store, owner, generation, thread_id, evidence_path, at=None):
     return result
 
 
+def current_integrations(store, db):
+    """Map delivered inputs to the current successful combination per worktree."""
+    order = {json.loads(row["payload"])["id"]: row["seq"] for row in
+             db.execute("SELECT seq, payload FROM events WHERE kind='integration' ORDER BY seq")}
+    records = [{**json.loads(row["payload"]), "id": row["id"]} for row in
+               db.execute("SELECT id, payload FROM objects WHERE kind='integration' ORDER BY id")]
+    successful = [item for item in records if item.get("status") == "integrated"]
+    latest = {}
+    def workspace(item):
+        return str(Path(item["worktree"]).resolve()) if item.get("worktree") else "id:" + item["id"]
+    for item in sorted(successful, key=lambda item: (item.get("created_at", ""), order.get(item["id"], 0))):
+        latest[workspace(item)] = item
+    result, previous, issues, proven = {}, {}, {}, set()
+    for item in successful:
+        current = latest[workspace(item)]
+        issue = None
+        if item["id"] != current["id"]:
+            if not item.get("commit") or not current.get("commit"):
+                issue = {"reason": "missing_commit_metadata"}
+            else:
+                try:
+                    ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
+                                               item["commit"], current["commit"]], capture_output=True)
+                except OSError as error:
+                    issue = {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
+                else:
+                    if ancestry.returncode:
+                        issue = {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
+                                 "ancestry_exit_code": ancestry.returncode,
+                                 "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+            if not issue:
+                previous.setdefault(current["id"], []).append(item)
+        for delivery_id in item.get("delivery_ids", []):
+            result.setdefault(delivery_id, {})[current["id"]] = current
+            key = (delivery_id, current["id"])
+            if issue:
+                issues.setdefault(key, []).append({**issue, "integration": item})
+            else:
+                proven.add(key)
+    return {key: [{**item, "previous_integrations": previous.get(item["id"], []),
+                   "lineage_issues": [] if (key, item["id"]) in proven else issues.get((key, item["id"]), [])}
+                  for item in value.values()] for key, value in result.items()}
+
+
+def combined_check_matches(check, combination):
+    """Require an exact integration target or combined commit/source association."""
+    if check.get("delivery_id") or check.get("target_kind") != "integration":
+        return False
+    commit, source = combination.get("commit"), combination.get("worktree")
+    if commit and check.get("commit") != commit:
+        return False
+    if source and check.get("source_worktree") and Path(source).resolve() != Path(check["source_worktree"]).resolve():
+        return False
+    return (check.get("target_id") == combination["id"] or
+            bool(commit and check.get("target_id") == commit) or
+            bool(not check.get("target_id") and commit and source and check.get("source_worktree") and
+                 Path(source).resolve() == Path(check["source_worktree"]).resolve()))
+
+
 def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     """Count unchanged executable work across completed turns, never planner calls.
 
@@ -216,6 +275,7 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     claims = store.rows(db, "claim")
     deliveries = store.rows(db, "delivery")
     evidence = {kind: store.rows(db, kind) for kind in ("check", "review", "integration")}
+    combinations = current_integrations(store, db)
     check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
                    db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
 
@@ -256,6 +316,8 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             results.append(fact)
         return json.loads(normalize(canonical_json({
             "delivery_id": item.get("delivery_id"), "commit": item.get("commit"),
+            "target_kind": item.get("target_kind"), "target_id": item.get("target_id"),
+            "source_worktree": item.get("source_worktree"),
             "status": item.get("status"), "error": item.get("error"),
             "commands": item.get("commands"), "results": results})))
 
@@ -267,10 +329,15 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
         relevant_deliveries = [item for item in deliveries if not ticket or item.get("ticket") == ticket]
         claim_ids = {item["id"] for item in relevant_claims}
         delivery_ids = {item["id"] for item in relevant_deliveries}
-        checks = [item for item in evidence["check"] if not ticket or item.get("delivery_id") in delivery_ids]
+        relevant_combinations = [combination for identifier in delivery_ids for combination in combinations.get(identifier, [])]
+        relevant_combinations += [issue["integration"] for combination in relevant_combinations
+                                  for issue in combination.get("lineage_issues", [])]
+        checks = [item for item in evidence["check"] if not ticket or item.get("delivery_id") in delivery_ids or
+                  any(combined_check_matches(item, combination) for combination in relevant_combinations)]
         latest_checks = {}
         for item in sorted(checks, key=lambda item: (item.get("created_at", ""), check_order.get(item["id"], 0))):
-            latest_checks[canonical_json([item.get("delivery_id"), item.get("commit")])] = check_fact(item)
+            latest_checks[canonical_json([item.get("delivery_id"), item.get("commit"),
+                                          item.get("source_worktree"), item.get("target_id")])] = check_fact(item)
         facts = {
             "claim": [{field: item.get(field) for field in
                        ("id", "ticket", "kind", "status", "result", "baseline", "native_thread_id")}
@@ -298,7 +365,7 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             classifications.append("waiting")
             continue
         identity = canonical_json({field: action[field] for field in
-            ("action", "ticket", "claim", "delivery", "attempt", "operation", "thread_id", "device", "id", "next_action")
+            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action")
             if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
         digest = fingerprint(action)
         old = previous.get("entries", {}).get(identity, {})
@@ -405,6 +472,15 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
                        db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
         operations = [item for item in store.rows(db, "operation") if item["status"] != "released"]
+        combinations = current_integrations(store, db)
+
+        def failed_check_action(identifier, attempt):
+            return {"action": "resolve_failed_check", "delivery": identifier, "attempt": attempt["id"],
+                    "error": attempt.get("error"), "failed_commands": [
+                        {key: result.get(key) for key in ("argv", "exit_code", "timed_out", "error", "log_path")}
+                        for result in attempt.get("results", []) if result.get("exit_code") != 0 or
+                        result.get("timed_out") or result.get("interrupted") or result.get("error")],
+                    "next_step": "Inspect the retained failure, repair its cause, then create a new check attempt"}
 
         def delivery_action(delivery):
             identifier = delivery["id"]
@@ -417,13 +493,56 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             latest = max(attempts, key=lambda item: (item.get("created_at", ""),
                          check_order.get(item["id"], 0))) if attempts else None
             if latest and latest.get("status") != "passed":
-                return {"action": "resolve_failed_check", "delivery": identifier, "attempt": latest["id"],
-                        "error": latest.get("error"), "failed_commands": [
-                            {key: result.get(key) for key in ("argv", "exit_code", "timed_out", "error", "log_path")}
-                            for result in latest.get("results", []) if result.get("exit_code") != 0 or
-                            result.get("timed_out") or result.get("interrupted") or result.get("error")],
-                        "next_step": "Inspect the retained failure, repair its cause, then create a new check attempt"}
+                return failed_check_action(identifier, latest)
             if identifier in integrated:
+                for combination in combinations.get(identifier, []):
+                    if combination.get("lineage_issues"):
+                        candidates = []
+                        for issue in combination["lineage_issues"]:
+                            prior = [item for item in checks if combined_check_matches(item, issue["integration"])]
+                            prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
+                                               check_order.get(item["id"], 0))) if prior else None
+                            candidates.append((issue, prior_latest))
+                        issue, prior_latest = max(candidates, key=lambda candidate: (
+                            bool(candidate[1] and candidate[1].get("status") != "passed"),
+                            (candidate[1] or {}).get("created_at", ""),
+                            check_order.get((candidate[1] or {}).get("id"), 0)))
+                        old = issue["integration"]
+                        context = ({"prior_attempt": prior_latest["id"], "prior_status": prior_latest.get("status")}
+                                   if prior_latest else {})
+                        if prior_latest and prior_latest.get("status") != "passed":
+                            context.update(prior_failed_attempt=prior_latest["id"],
+                                           prior_failed_commit=prior_latest.get("commit"),
+                                           prior_error=prior_latest.get("error"))
+                        return {"action": "reconcile_integration_lineage", "delivery": identifier,
+                                "integration": combination["id"], "commit": combination.get("commit"),
+                                "worktree": combination.get("worktree"), "previous_integration": old["id"],
+                                "previous_commit": old.get("commit"),
+                                "unresolved_integrations": [item["integration"]["id"] for item in combination["lineage_issues"]],
+                                **{key: value for key, value in issue.items() if key != "integration"}, **context,
+                                "next_step": "Reconcile the previous delivered input with the current workspace lineage before acceptance"}
+                    active = [item["id"] for item in operations if combination.get("commit") and
+                              item.get("description") == "Independent check of " + combination["commit"]]
+                    if active:
+                        return {"action": "follow_check", "delivery": identifier,
+                                "integration": combination["id"], "operations": active}
+                    attempts = [item for item in checks if combined_check_matches(item, combination)]
+                    combined_latest = max(attempts, key=lambda item: (item.get("created_at", ""),
+                                          check_order.get(item["id"], 0))) if attempts else None
+                    if combined_latest and combined_latest.get("status") != "passed":
+                        return {**failed_check_action(identifier, combined_latest), "integration": combination["id"]}
+                    if not combined_latest and combination.get("commit") and combination.get("worktree"):
+                        prior = [item for item in checks if any(combined_check_matches(item, old)
+                                 for old in combination.get("previous_integrations", []))]
+                        prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
+                                           check_order.get(item["id"], 0))) if prior else None
+                        context = ({"prior_failed_attempt": prior_latest["id"],
+                                    "prior_failed_commit": prior_latest.get("commit")}
+                                   if prior_latest and prior_latest.get("status") != "passed" else {})
+                        return {"action": "check_current_combination", "delivery": identifier,
+                                "integration": combination["id"], "commit": combination["commit"],
+                                "worktree": combination["worktree"], **context,
+                                "next_step": "Run an independent unified check of this exact current combination before acceptance"}
                 action = "reconcile_acceptance"
             elif identifier in reviewed:
                 action = "integrate_delivery"
@@ -432,6 +551,15 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             else:
                 action = "review_delivery"
             return {"action": action, "delivery": identifier}
+
+        def waiting_reasons(ticket):
+            reasons = tracker.reasons(store.root, ticket, tickets)
+            pause = store.read(db, "ticket-control", ticket)
+            if pause and pause.get("state") == "paused":
+                reasons.append("Ticket paused: " + pause["reason"])
+            if current.get("stopping"):
+                reasons.append("Coordinator stopping")
+            return reasons
 
         bound = {item.get("native_thread_id") for item in claims}
         for identifier, native in natives.items():
@@ -477,7 +605,13 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 continue
             if submitted:
                 latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
-                actions.append({**delivery_action(latest), "ticket": ticket})
+                next_action = delivery_action(latest)
+                reasons = (waiting_reasons(ticket) if latest["id"] in integrated and
+                           next_action["action"] == "reconcile_acceptance" else [])
+                if reasons:
+                    waiting.append({"ticket": ticket, "delivery": latest["id"], "reasons": reasons})
+                else:
+                    actions.append({**next_action, "ticket": ticket})
                 continue
             handed_back = [item for item in all_claims if item["ticket"] == ticket and
                            item["status"] == "released" and item.get("result") == "delivered" and
@@ -488,12 +622,7 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 actions.append({"action": "reconcile_missing_delivery", "ticket": ticket,
                                 "claim": latest["id"]})
                 continue
-            reasons = tracker.reasons(store.root, ticket, tickets)
-            pause = store.read(db, "ticket-control", ticket)
-            if pause and pause.get("state") == "paused":
-                reasons.append("Ticket paused: " + pause["reason"])
-            if current.get("stopping"):
-                reasons.append("Coordinator stopping")
+            reasons = waiting_reasons(ticket)
             if reasons:
                 waiting.append({"ticket": ticket, "reasons": reasons})
             else:
