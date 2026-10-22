@@ -19,6 +19,21 @@ def field(text, name):
     return match.group(1).strip() if match else ""
 
 
+def priority(text):
+    """Return a stable numeric dispatch priority; absent values sort last."""
+    value = field(text, "Priority") or field(text, "优先级")
+    if not value:
+        return 1000
+    match = re.search(r"-?\d+", value)
+    return int(match.group(0)) if match else 1000
+
+
+def sequence(ticket):
+    """Use the ticket's leading number, then its path as a stable tie-breaker."""
+    match = re.match(r"(?:.*/)?(\d+)[-_]", ticket)
+    return int(match.group(1)) if match else 10**9
+
+
 def inside(root, relative):
     path = (Path(root) / relative).resolve()
     if not path.is_relative_to(Path(root).resolve()):
@@ -48,6 +63,7 @@ def load(root):
         result[key] = {"ticket": key, "title": text.splitlines()[0].lstrip("# "),
                        "status": field(text, "Status"), "dependencies": dependencies,
                        "external_blockers": external, "blocker_text": blocker,
+                       "priority": priority(text), "sequence": sequence(key),
                        "ticket_sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                        "updated_at": path.stat().st_mtime}
     return result
