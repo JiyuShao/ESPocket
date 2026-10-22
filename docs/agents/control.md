@@ -36,6 +36,8 @@ Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation�
 
 交付规划区分 `review_delivery`（尚无检查）、`follow_check`（已有检查在运行）、`resolve_failed_check`（最新检查失败）、`accept_delivery`（检查通过，待独立审查）及后续集成。失败动作附 attempt、失败命令与原始日志路径；先处理具体失败原因，有新的修复证据后再创建 attempt，沿原协议限制无变化重试。秒级时间相同的检查按账本事件序号确定先后。原票处于完成状态但已登记交付尚未集成时，返回 `reconcile_terminal_delivery`；状态文字不能替代实际交付链。
 
+组合检查按实际 worktree、完整 commit 或明确 integration ID 关联；后继组合必须通过本身的统一检查。`check_current_combination` 要求检查当前固定输入，`follow_check` 表示已有检查运行中；旧失败保留在历史记录。`reconcile_integration_lineage` 表示同目录新旧组合没有已证明的祖先关系或缺少 Git/commit 证据，先核对旧交付与当前组合谱系，并保留返回的旧失败上下文。原票外部等待只适用于已集成且检查门槛齐备后的验收；其他独立票继续调度。
+
 独立快照包含版本化文件，ignored 依赖须在该快照准备。按 [Firmware 环境说明](../../firmware/README.md#ci-与独立环境准备)，把需要的依赖准备命令放入同一 `--commands` 文件并保留原必需检查，记录实际准备输出与锁定输入。仅在原 worktree 安装依赖不会物化新快照；准备失败或测试超时按实际原因处理，不免除原门槛。
 
 回合结束前运行 `control plan --finish`：
@@ -51,6 +53,8 @@ Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation�
 ## 5. 故障后恢复
 
 下次原生唤醒读取本聊天最近回合，保存同一 evidence envelope 后运行 `control observe`，记录最新已结束回合。当前正在执行的新回合与前一失败回合分别处理；重复观察同一 turn 不重复计数，旧回合不能覆盖新恢复状态。一次完整成功回合清除连续失败计数。
+
+进展按实际领取、交付、检查、审查、集成及故障恢复证据判断。原生回合成功但重复同一可执行动作、没有新执行证据时，保留空转故障及可操作修复步骤；活动长检查和具体外部等待分别处理。重复观察同一 turn 不增加计数，跨回合保留已有退避期限。
 
 连续失败先退避 60、120 秒，第三次及后续失败进入 30 分钟冷却，冷却后允许新探测。`plan` 给出 `wait_retry` 或 `resume_coordinator`，不自动释放领取。当前已经由真实新回合恢复时可以继续处理工作，不要求它唤醒自己。现有十分钟 heartbeat 是再次触发入口；`retry_at` 是允许重试的最早时间，不承诺宿主精确在那一秒执行。
 
