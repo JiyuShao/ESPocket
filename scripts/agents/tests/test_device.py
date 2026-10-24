@@ -443,7 +443,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
         self.assertEqual(self.recovery_restore()['state'], 'released')
 
-    def acceptance_request(self):
+    def acceptance_request(self, data_conditions=None):
         # Small archive fixture tests the gate; it does not run IDF or hardware.
         import integration
         directory = self.root / 'archive'
@@ -474,14 +474,17 @@ class DeviceTests(unittest.TestCase):
             'sha256': hashlib.sha256(frozen.read_bytes()).hexdigest(), 'bytes': frozen.stat().st_size}
         log = self.root / 'build.log'
         log.write_text('Offline fixture; no IDF execution claim.\n')
+        if data_conditions is None:
+            data_conditions = self.request['data_conditions']
         with self.store.transaction() as db:
             self.store.save_record(db, 'batch', 'batch-fixture', {'id': 'batch-fixture', 'status': 'frozen',
                 'commit': 'fixed-commit', 'configuration': [item(config, config)],
-                'profiles': [item(profile, profile_snapshot)], 'data': self.request['data_conditions']})
+                'profiles': [item(profile, profile_snapshot)], 'data': data_conditions})
             self.store.save_record(db, 'build', 'build-fixture', {'id': 'build-fixture', 'batch_id': 'batch-fixture',
                 'commit': 'fixed-commit', 'status': 'built_candidate', 'patch_set': 'production', 'candidate': candidate,
                 'results': [{'exit_code': 0, 'log_path': str(log), 'log_sha256': hashlib.sha256(log.read_bytes()).hexdigest()}]})
         return {**self.request, 'purpose': 'acceptance', 'batch': 'batch-fixture', 'build_id': 'build-fixture',
+                'data_conditions': data_conditions,
                 'candidate': {'path': str(directory / 'app.bin'), 'sha256': manifest['artifacts']['app.bin']['sha256']},
                 'expected_image': manifest['artifacts']['fixture.elf']['sha256'][:9]}
 
@@ -506,6 +509,124 @@ class DeviceTests(unittest.TestCase):
         for stage in ('test', 'manual'):
             with self.assertRaisesRegex(WorkflowError, 'Diagnostic'):
                 self.command(stage)
+
+    def test_diagnostic_recovery_promotes_with_real_backup_verify_and_migration(self):
+        frozen_data = {"device_preconditions": {"partition": "fixed"},
+                       "filesystem": {"mode": "migrate", "preserve": True},
+                       "rollback": {"identity": "full-flash"}}
+        acceptance = self.acceptance_request(frozen_data)
+        # Production frozen data is intentionally a domain record without the
+        # runner's runtime ``mode`` field.  Keep it unchanged and bind the
+        # operational migration decision to separate immutable evidence.
+        diagnostic = {**self.request, 'data_conditions': {'legacy_placeholder': True},
+                      'recovery_conditions': {'final_image': 'image-a'}}
+        lease = self.manager.acquire(diagnostic)
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'board-01')
+            lease['state'] = 'recovery'
+            self.store.put(db, 'device', 'board-01', lease)
+        image = self.root / 'full-flash.bin'
+        image.write_bytes(b'flash-image' * 128)
+        digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        common = {'device_id': 'board-01', 'lease_generation': lease['generation'],
+                  'coordinator_generation': 1, 'cleanup_ok': True,
+                  'bytes': image.stat().st_size, 'sha256': digest, 'path': str(image)}
+        backup = {**common, 'kind': 'backup'}
+        verify = {**common, 'kind': 'verify', 'digest_matched': True,
+                  'backup_sha256': digest, 'backup_bytes': image.stat().st_size}
+        backup['attempt_id'] = 'backup-attempt'; verify['attempt_id'] = 'verify-attempt'
+        with self.store.transaction() as db:
+            for item in (backup, verify):
+                self.store.save_record(db, 'device_attempt', item['attempt_id'],
+                    {**item, 'id': item['attempt_id'], 'stage': item['kind'], 'status': 'RECORDED', 'exit_code': 0, 'cleanup_ok': True, 'report': item})
+            current = self.store.read(db, 'device', 'board-01')
+            current['attempts'].extend(['backup-attempt', 'verify-attempt'])
+            self.store.put(db, 'device', 'board-01', current)
+        migration = self.root / 'migration-manifest.json'
+        migration.write_text('{"retained":231,"updated":5,"invalidated":6}\n')
+        runtime = {'mode': 'migrate', 'backup': digest, 'readback': digest,
+                   'rollback': digest,
+                   'migration_manifest': self.reference('migration-manifest.json')}
+        promoted = self.manager.transition_to_acceptance(
+            'board-01', lease['token'], lease['generation'],
+            {**acceptance, 'device_id': 'board-01', 'identity': diagnostic['identity'],
+             'port': diagnostic['port'], 'holder': diagnostic['holder'],
+             'data_conditions': frozen_data, 'partition': {'factory': '0x60000', 'littlefs': '0xe60000'},
+             'runtime_data_conditions': runtime}, backup=backup, verify=verify)
+        self.assertEqual(promoted['purpose'], 'acceptance')
+        self.assertEqual(promoted['generation'], lease['generation'])
+        self.assertEqual(promoted['runtime_data_conditions']['mode'], 'migrate')
+        self.assertEqual(promoted['data_conditions'], frozen_data)
+        with self.store.transaction() as db:
+            ordinary = self.manager._lease(db, 'board-01', lease['token'], lease['generation'])
+        self.assertEqual(ordinary['state'], 'held')
+        preflight = {'status': 'PASS', 'device_identity': diagnostic['identity'],
+                     'bootloader_identity': 'bootloader-fixed',
+                     'partition_table_sha256': 'partition-fixed', 'backup_sha256': digest,
+                     'readback_sha256': digest}
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            device.DeviceManager._report(current, 'preflight', preflight)
+            self.store.put(db, 'device', 'board-01', current)
+            self.assertTrue(current['preflight_ok'])
+            self.assertFalse(current['candidate_verified'])
+            with self.assertRaisesRegex(WorkflowError, 'Deployment hello'):
+                device.DeviceManager._report(current, 'deploy',
+                    {'status': 'PASS', 'device_identity': diagnostic['identity'],
+                     'hello_image': 'old-image', 'deployed_artifact_sha256': acceptance['candidate']['sha256'],
+                     'filesystem_action': 'migrate'})
+
+    def test_diagnostic_recovery_promotion_rejects_unverified_or_fresh_migration(self):
+        frozen_data = {'device_preconditions': {'partition': 'fixed'}, 'filesystem': {'mode': 'migrate'}}
+        acceptance = self.acceptance_request(frozen_data)
+        diagnostic = {**self.request, 'data_conditions': {'legacy_placeholder': True}}
+        lease = self.manager.acquire(diagnostic)
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            current['state'] = 'recovery'
+            self.store.put(db, 'device', 'board-01', current)
+        image = self.root / 'full-flash.bin'; image.write_bytes(b'backup')
+        digest = hashlib.sha256(image.read_bytes()).hexdigest()
+        common = {'device_id': 'board-01', 'lease_generation': lease['generation'], 'coordinator_generation': 1,
+                  'cleanup_ok': True, 'bytes': image.stat().st_size, 'sha256': digest, 'path': str(image)}
+        backup = {**common, 'kind': 'backup', 'attempt_id': 'backup-attempt'}
+        verify = {**common, 'kind': 'verify', 'attempt_id': 'verify-attempt'}
+        with self.store.transaction() as db:
+            for item in (backup, verify):
+                self.store.save_record(db, 'device_attempt', item['attempt_id'],
+                    {**item, 'id': item['attempt_id'], 'stage': item['kind'], 'status': 'RECORDED', 'exit_code': 0, 'cleanup_ok': True, 'report': item})
+            current = self.store.read(db, 'device', 'board-01')
+            current['attempts'].extend(['backup-attempt', 'verify-attempt'])
+            self.store.put(db, 'device', 'board-01', current)
+        with self.assertRaisesRegex(WorkflowError, 'digest'):
+            self.manager.transition_to_acceptance('board-01', lease['token'], lease['generation'],
+                {**acceptance, 'data_conditions': frozen_data, 'partition': {'factory': '0x60000'},
+                 'runtime_data_conditions': {'mode': 'migrate', 'backup': digest, 'readback': digest}},
+                backup=backup, verify=verify)
+
+    def test_promotion_rejects_tampered_attempt_report_file(self):
+        self.acquire()
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'board-01')
+            lease['state'] = 'recovery'
+            path = self.root / 'managed-report.json'
+            report = {'path': str(self.root / 'full.bin'), 'sha256': 'x', 'bytes': 1,
+                      'digest_matched': True, 'backup_sha256': 'x', 'backup_bytes': 1}
+            path.write_text(json.dumps(report))
+            attempt = {'id': 'verify-attempt', 'device_id': 'board-01', 'lease_generation': 1,
+                       'coordinator_generation': 1, 'stage': 'verify', 'status': 'RECORDED',
+                       'cleanup_ok': True, 'exit_code': 0, 'report_path': str(path),
+                       'report_sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'report': report}
+            self.store.save_record(db, 'device_attempt', 'verify-attempt', attempt)
+            lease['attempts'].append('verify-attempt')
+            self.store.put(db, 'device', 'board-01', lease)
+            path.write_text(json.dumps({**report, 'bytes': 2}))
+            with self.assertRaisesRegex(WorkflowError, 'changed'):
+                device._managed_read_only_evidence({**report, 'kind': 'verify', 'attempt_id': 'verify-attempt',
+                    'device_id': 'board-01', 'lease_generation': 1, 'coordinator_generation': 1,
+                    'cleanup_ok': True, 'bytes': 1, 'sha256': 'x', 'path': str(self.root / 'full.bin'),
+                    'digest_matched': True, 'backup_sha256': 'x', 'backup_bytes': 1},
+                    kind='verify', lease=lease, store=self.store, db=db)
 
     def test_offline_parser_and_direct_guarded_clis(self):
         root = SOURCE.parents[2]
