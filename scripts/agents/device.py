@@ -26,7 +26,7 @@ try:
 except ImportError:
     from state import Store, WorkflowError, new_id, now
 
-STAGES = ("preflight", "deploy", "monitor", "test", "screenshot", "manual", "restore")
+STAGES = ("preflight", "deploy", "monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
 FINAL_CHECKS = ("input_cleared", "screenshot_released", "settings_restored", "serial_closed", "cleanup_verified")
 RESOURCES = dict(workers=1, cpu=1, memory_mb=256, disk_mb=256)
 _CONNECTIONS = {}
@@ -54,6 +54,73 @@ def _reference(value):
     if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != value["sha256"]:
         raise WorkflowError(f"Input fingerprint changed or missing: {path}")
     return {"path": str(path), "sha256": value["sha256"]}
+
+
+def _managed_read_only_evidence(value, *, kind, lease, store, db):
+    """Validate an immutable, read-only device evidence declaration.
+
+    Recovery evidence is supplied by Device Lab, but the transition gate must
+    still bind it to this exact device reservation.  A declaration is useful
+    only when its file is present and fingerprinted; callers cannot satisfy the
+    gate with a hand-written PASS value or evidence from another lease.
+    """
+    if not isinstance(value, dict) or value.get("kind") != kind:
+        raise WorkflowError(f"Managed {kind} evidence is required")
+    for key in ("attempt_id", "device_id", "lease_generation", "coordinator_generation", "cleanup_ok",
+                "bytes", "sha256", "path"):
+        if key not in value:
+            raise WorkflowError(f"Managed {kind} evidence missing {key}")
+    if value["device_id"] != lease["device_id"] or value["lease_generation"] != lease["generation"]:
+        raise WorkflowError(f"Managed {kind} evidence belongs to another device lease")
+    if value["coordinator_generation"] != lease["coordinator_generation"] or value["cleanup_ok"] is not True:
+        raise WorkflowError(f"Managed {kind} evidence is not from this coordinator or was not cleaned up")
+    if not isinstance(value["bytes"], int) or value["bytes"] <= 0:
+        raise WorkflowError(f"Managed {kind} evidence must contain a non-empty read-only image")
+    path = Path(value["path"]).resolve()
+    if not path.is_file() or path.is_symlink() or path.stat().st_size != value["bytes"]:
+        raise WorkflowError(f"Managed {kind} evidence file is missing or changed")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != value["sha256"]:
+        raise WorkflowError(f"Managed {kind} evidence fingerprint changed")
+    attempt = store.read(db, "device_attempt", value["attempt_id"])
+    if not attempt or value["attempt_id"] not in lease.get("attempts", []) or attempt.get("id") != value["attempt_id"]:
+        raise WorkflowError(f"Managed {kind} evidence attempt is missing")
+    if (attempt.get("device_id") != lease["device_id"] or
+            attempt.get("lease_generation") != lease["generation"] or
+            attempt.get("coordinator_generation") != lease["coordinator_generation"] or
+            attempt.get("stage") != kind or
+            attempt.get("status") not in ("RECORDED", "PASS") or
+            attempt.get("cleanup_ok") is not True):
+        raise WorkflowError(f"Managed {kind} evidence attempt is not a successful cleaned-up attempt")
+    exit_code = attempt.get("exit_code", attempt.get("command_exit_code", attempt.get("returncode")))
+    if exit_code != 0:
+        raise WorkflowError(f"Managed {kind} evidence command did not exit successfully")
+    report_path = attempt.get("report_path")
+    recorded = attempt.get("report")
+    if report_path:
+        report_ref = Path(report_path)
+        report_file = report_ref.resolve()
+        if (report_ref.is_symlink() or not report_file.is_file() or not attempt.get("report_sha256") or
+                hashlib.sha256(report_file.read_bytes()).hexdigest() != attempt["report_sha256"]):
+            raise WorkflowError(f"Managed {kind} evidence attempt report changed or is missing")
+        try:
+            file_report = json.loads(report_file.read_text())
+        except (OSError, json.JSONDecodeError) as error:
+            raise WorkflowError(f"Managed {kind} evidence report is invalid") from error
+        if isinstance(recorded, dict) and file_report != recorded:
+            raise WorkflowError(f"Managed {kind} evidence report differs from immutable record")
+        recorded = file_report
+    if not isinstance(recorded, dict):
+        raise WorkflowError(f"Managed {kind} evidence attempt lacks immutable report")
+    for key in ("path", "sha256", "bytes"):
+        if recorded.get(key) != value[key]:
+            raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
+    if kind == "verify":
+        for key in ("digest_matched", "backup_sha256", "backup_bytes"):
+            if recorded.get(key) != value.get(key):
+                raise WorkflowError("Managed verify evidence differs from its immutable attempt report")
+    if kind == "verify" and value.get("digest_matched") is not True:
+        raise WorkflowError("Independent verify evidence must record a matching digest")
+    return {**value, "path": str(path)}
 
 
 def _process_stamp(pid):
@@ -212,12 +279,13 @@ class DeviceManager:
         request["candidate"] = _reference(request.get("candidate"))
         request["profile"] = _reference(request.get("profile"))
         conditions = request.get("data_conditions", {})
-        if conditions.get("mode") not in ("preserve", "migrate", "erase-approved"):
-            raise WorkflowError("Explicit preserve/migrate/erase-approved data mode required")
-        if not conditions.get("backup") or not conditions.get("rollback"):
-            raise WorkflowError("Backup and rollback inputs are required")
-        if conditions["mode"] == "erase-approved" and conditions.get("erase_authorized") is not True:
-            raise WorkflowError("Data erase requires explicit recorded authorization")
+        if request["purpose"] == "acceptance":
+            if conditions.get("mode") not in ("preserve", "migrate", "erase-approved"):
+                raise WorkflowError("Explicit preserve/migrate/erase-approved data mode required")
+            if not conditions.get("backup") or not conditions.get("rollback"):
+                raise WorkflowError("Backup and rollback inputs are required")
+            if conditions["mode"] == "erase-approved" and conditions.get("erase_authorized") is not True:
+                raise WorkflowError("Data erase requires explicit recorded authorization")
         _required(request["recovery_conditions"], "final_image")
         with self.store.transaction() as db:
             self._coordinator(db)
@@ -294,6 +362,19 @@ class DeviceManager:
         if report.get("device_identity") != lease["identity"]:
             raise WorkflowError("Hardware identity mismatch; recovery required")
         if stage == "preflight":
+            if lease.get("recovery_preflight"):
+                for key in ("bootloader_identity", "partition_table_sha256", "backup_sha256", "readback_sha256"):
+                    if not report.get(key):
+                        raise WorkflowError(f"Recovery preflight missing {key}")
+                backup = lease.get("backup_evidence") or {}
+                verify = lease.get("verify_evidence") or {}
+                if (report["backup_sha256"] != backup.get("sha256") or
+                        report["readback_sha256"] != verify.get("sha256")):
+                    raise WorkflowError("Recovery preflight does not match managed backup/verify")
+                lease["preflight_ok"], lease["candidate_verified"] = True, False
+                lease["partition_table_sha256"] = report["partition_table_sha256"]
+                lease["bootloader_identity"] = report["bootloader_identity"]
+                return
             for key in ("data_conditions_checked", "backup_ready", "rollback_ready", "external_port_free"):
                 if report.get(key) is not True:
                     raise WorkflowError(f"Preflight missing {key}")
@@ -309,7 +390,8 @@ class DeviceManager:
                 raise WorkflowError("Deployment hello/artifact fingerprint mismatch")
             if report.get("filesystem_action") not in ("preserve", "migrate", "erase-approved"):
                 raise WorkflowError("Deployment must record filesystem action; fresh LittleFS is not migration")
-            if report["filesystem_action"] != lease["data_conditions"]["mode"]:
+            conditions = lease.get("runtime_data_conditions") or lease["data_conditions"]
+            if report["filesystem_action"] != conditions.get("mode"):
                 raise WorkflowError("Deployment data conditions differ from approved mode")
             lease["candidate_verified"], lease["observed_image"] = True, report["hello_image"]
         elif stage == "restore":
@@ -319,6 +401,14 @@ class DeviceManager:
             if report.get("hello_image") != lease["recovery_conditions"]["final_image"]:
                 raise WorkflowError("Final restore image mismatch")
             lease["restore_ok"], lease["final_state"] = True, report
+        elif recovery and stage in ("backup", "verify"):
+            for key in ("partition_table_sha256", "backup_sha256", "backup_bytes", "readback_sha256"):
+                if key not in report:
+                    raise WorkflowError(f"Recovery {stage} report missing {key}")
+            if report.get("backup_bytes", 0) <= 0:
+                raise WorkflowError("Recovery backup must contain a non-empty image")
+            if stage == "verify" and report.get("digest_matched") is not True:
+                raise WorkflowError("Recovery verify report must record a matching digest")
         elif recovery and stage == "monitor":
             if not report.get("hello_image"):
                 raise WorkflowError("Recovery diagnostics require observed hello identity")
@@ -333,8 +423,8 @@ class DeviceManager:
         Recovery requires explicit old-executor reconciliation. A successful restore
         creates immutable evidence; recover() consumes that attempt before release.
         """
-        if recovery and stage not in ("restore", "monitor"):
-            raise WorkflowError("Recovery commands only allow restore or diagnostic monitor")
+        if recovery and stage not in ("restore", "monitor", "backup", "verify"):
+            raise WorkflowError("Recovery commands only allow restore, backup, verify, or diagnostic monitor")
         if (confirmed_stopped or stop_old) and not recovery:
             raise WorkflowError("Old-executor reconciliation options require --recovery")
         if timeout is not None and timeout <= 0:
@@ -463,6 +553,84 @@ class DeviceManager:
             self.store.event(db, "device-released", {"device_id": device_id, "generation": generation})
             return lease
 
+    def transition_to_acceptance(self, device_id, token, generation, request, *, backup, verify):
+        """Upgrade one diagnostic recovery lease into acceptance in place.
+
+        This is deliberately separate from ``recover``: recovery consumes a
+        restore attempt and releases the reservation, while this transition
+        retains the same token and lease generation for the production run.
+        It is valid only after managed, independent read-only backup/verify
+        evidence and an explicit old-process cleanup have been recorded.
+        """
+        try:
+            from . import integration
+        except ImportError:
+            import integration
+        with self._lock(device_id), self.store.transaction() as db:
+            self._coordinator(db)
+            lease = self._lease(db, device_id, token, generation, recovery=True)
+            if lease.get("purpose") != "diagnostic":
+                raise WorkflowError("Only a diagnostic lease can transition to acceptance")
+            if lease.get("command"):
+                raise WorkflowError("Recovery command is still active; reconcile it first")
+            if lease.get("coordinator_owner") != self.owner or lease.get("coordinator_generation") != self.coordinator_generation:
+                raise WorkflowError("Recovery lease belongs to another coordinator")
+            backup = _managed_read_only_evidence(backup, kind="backup", lease=lease, store=self.store, db=db)
+            verify = _managed_read_only_evidence(verify, kind="verify", lease=lease, store=self.store, db=db)
+            if verify.get("backup_sha256") != backup["sha256"]:
+                raise WorkflowError("Independent verify evidence does not match the backup")
+            if verify.get("backup_bytes") != backup["bytes"]:
+                raise WorkflowError("Independent verify evidence covers a different backup size")
+            if not isinstance(request, dict) or request.get("purpose") != "acceptance":
+                raise WorkflowError("An explicit acceptance request is required")
+            for key in ("device_id", "identity", "port", "holder", "batch", "build_id",
+                        "candidate", "profile", "expected_image", "data_conditions",
+                        "recovery_conditions", "partition"):
+                _required(request, key)
+            for key in ("device_id", "identity", "port", "holder"):
+                if request[key] != lease[key]:
+                    raise WorkflowError(f"Acceptance {key} differs from the diagnostic lease")
+            runtime_conditions = request.get("runtime_data_conditions")
+            if not isinstance(runtime_conditions, dict) or runtime_conditions.get("mode") not in ("preserve", "migrate", "erase-approved"):
+                raise WorkflowError("Runtime data conditions must explicitly preserve, migrate, or erase-approved")
+            if runtime_conditions.get("mode") == "erase-approved" and runtime_conditions.get("erase_authorized") is not True:
+                raise WorkflowError("Data erase requires explicit recorded authorization")
+            if runtime_conditions.get("backup") != backup["sha256"] or runtime_conditions.get("readback") != verify["sha256"]:
+                raise WorkflowError("Runtime data conditions must bind backup and independent readback evidence")
+            if runtime_conditions.get("mode") == "migrate":
+                migration = runtime_conditions.get("migration_manifest")
+                if not isinstance(migration, dict):
+                    raise WorkflowError("Migration requires an immutable migration manifest")
+                runtime_conditions = {**runtime_conditions, "migration_manifest": _reference(migration)}
+            if not request["recovery_conditions"].get("final_image"):
+                raise WorkflowError("Acceptance recovery conditions require the candidate final image")
+            request = {**request, "candidate": _reference(request["candidate"]),
+                       "profile": _reference(request["profile"])}
+            self._pipeline(db, request)
+            # The frozen batch is authoritative. Diagnostic leases may carry
+            # placeholders and are intentionally replaced only after the
+            # immutable production pipeline has accepted this exact batch.
+            frozen_batch = integration.immutable(self.store, db, "batch", request["batch"])
+            lease.update({"state": "held", "purpose": "acceptance", "build_id": request["build_id"],
+                          "batch": request["batch"], "candidate": request["candidate"],
+                          "profile": request["profile"], "expected_image": request["expected_image"],
+                          "partition": request["partition"], "data_conditions": frozen_batch["data"],
+                          "diagnostic_recovery_conditions": lease.get("recovery_conditions"),
+                          "recovery_conditions": request["recovery_conditions"],
+                          "backup_evidence": backup,
+                          "verify_evidence": verify, "transitioned_at": now(),
+                          "runtime_data_conditions": runtime_conditions,
+                          "updated_at": now(), "preflight_ok": False,
+                          "candidate_verified": False, "recovery_preflight": True, "restore_ok": False})
+            self.store.put(db, "device", device_id, lease)
+            self.store.event(db, "device-transitioned-to-acceptance", {
+                "device_id": device_id, "generation": generation,
+                "backup_sha256": backup["sha256"], "verify_sha256": verify["sha256"]})
+            return lease
+
+    # Short CLI/task-package spelling retained as an explicit alias.
+    promote_recovery = transition_to_acceptance
+
     def recover(self, device_id, report=None, *, attempt_id=None):
         """Consume an immutable managed recovery-restore attempt and release once.
 
@@ -530,7 +698,7 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
         manager = DeviceManager(store, lease["coordinator_owner"], lease["coordinator_generation"])
         command = lease.get("command") or {}
         recovery = command.get("recovery") is True
-        if recovery and (not recovery_allowed or command.get("stage") not in ("restore", "monitor")):
+        if recovery and (not recovery_allowed or command.get("stage") not in ("restore", "backup", "verify", "monitor")):
             raise WorkflowError("This serial entry point is not explicitly allowed during recovery")
         manager._lease(db, inventory, token, generation, recovery=recovery)
         if manager._coordinator(db).get("stopping") and not recovery:
@@ -610,6 +778,13 @@ def main(argv=None):
     recover.add_argument("--device-id", required=True)
     recover.add_argument("--attempt", required=True, help="Successful immutable attempt from run --recovery --stage restore")
     recover.add_argument("--report", type=Path, help="Optional exact copy of that managed restore report; cannot replace execution")
+    promote = sub.add_parser("promote", help="Upgrade a diagnostic recovery lease to acceptance after managed backup/verify")
+    promote.add_argument("--device-id", required=True)
+    promote.add_argument("--token", required=True)
+    promote.add_argument("--generation", type=int, required=True)
+    promote.add_argument("--request", type=Path, required=True)
+    promote.add_argument("--backup", type=Path, required=True)
+    promote.add_argument("--verify", type=Path, required=True)
     sub.add_parser("status")
     args = parser.parse_args(argv)
     try:
@@ -625,6 +800,11 @@ def main(argv=None):
         elif args.action == "recover":
             result = manager.recover(args.device_id, json.loads(args.report.read_text()) if args.report else None,
                                      attempt_id=args.attempt)
+        elif args.action == "promote":
+            result = manager.transition_to_acceptance(
+                args.device_id, args.token, args.generation,
+                json.loads(args.request.read_text()),
+                backup=json.loads(args.backup.read_text()), verify=json.loads(args.verify.read_text()))
         elif args.action == "release":
             result = manager.release(args.device_id, args.token, args.generation)
         else:
