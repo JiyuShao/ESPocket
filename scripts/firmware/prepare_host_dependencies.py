@@ -26,6 +26,7 @@ def main():
         'espressif/brookesia_app_store', 'espressif/brookesia_system_core',
         'espressif/brookesia_gui_interface', 'espressif/brookesia_gui_lvgl',
         'espressif/brookesia_hal_adaptor', 'espressif/brookesia_lib_utils',
+        'espressif/brookesia_hal_boards',
         'espressif/brookesia_service_display', 'espressif/brookesia_service_http',
         'espressif/brookesia_service_storage', 'espressif/esp_board_manager',
         'espressif/esp_lv_decoder', 'espressif/brookesia_agent_manager',
