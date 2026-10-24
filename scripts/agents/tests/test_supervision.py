@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from supervision import RecoveryTracker, classify, failure_fingerprint
+from supervision import RecoveryTracker, classify, failure_fingerprint, supervision_report
 
 class SupervisionTests(unittest.TestCase):
     def test_long_running_turn_is_activity(self):
@@ -28,12 +28,25 @@ class SupervisionTests(unittest.TestCase):
         tracker = RecoveryTracker()
         at = datetime(2026, 1, 1, tzinfo=timezone.utc)
         first = tracker.observe("f", "turn-1", "failed", at)
+        self.assertEqual((datetime.fromisoformat(first["retry_at"]) - at).total_seconds(), 600)
         again = tracker.observe("f", "turn-1", "failed", at)
         self.assertEqual(first["attempts"], again["attempts"])
-        tracker.observe("f", "turn-2", "failed", at)
+        second = tracker.observe("f", "turn-2", "failed", at)
+        self.assertEqual((datetime.fromisoformat(second["retry_at"]) - at).total_seconds(), 1200)
         third = tracker.observe("f", "turn-3", "failed", at)
         self.assertEqual(third["state"], "cooldown")
         self.assertEqual((datetime.fromisoformat(third["retry_at"]) - at).total_seconds(), 1800)
+
+    def test_supervision_report_requires_fresh_local_evidence(self):
+        at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        envelope = {"observed_at": at.isoformat(), "snapshot": {
+            "thread": {"id": "native", "hostId": "local"},
+            "turn": {"id": "turn", "status": "inProgress"}}}
+        report = supervision_report(envelope, at=at)
+        self.assertEqual(report["state"], "normal_activity")
+        self.assertTrue(report["read_only"])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            supervision_report(envelope, at=at.replace(minute=10))
 
     def test_handoff_is_stable_and_read_only(self):
         tracker = RecoveryTracker()

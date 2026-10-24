@@ -65,6 +65,39 @@ def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None
             "unknown_occupancy": occupied, "observed_turn": turn.get("id")}
 
 
+def validate_observation(envelope: Mapping[str, Any], at: datetime | None = None,
+                         max_age_seconds: int = 300) -> Mapping[str, Any]:
+    """Validate a fresh native evidence envelope without contacting the host."""
+    observed = envelope.get("observed_at")
+    snapshot = envelope.get("snapshot")
+    if not isinstance(observed, str) or not isinstance(snapshot, Mapping):
+        raise ValueError("observation requires observed_at and snapshot")
+    try:
+        timestamp = datetime.fromisoformat(observed.replace("Z", "+00:00"))
+    except ValueError as error:
+        raise ValueError("observation timestamp must be ISO-8601") from error
+    if timestamp.tzinfo is None:
+        raise ValueError("observation timestamp must include a timezone")
+    now = at or datetime.now(timezone.utc)
+    age = (now - timestamp.astimezone(timezone.utc)).total_seconds()
+    if age < -5 or age > max_age_seconds:
+        raise ValueError("observation is stale or from the future")
+    thread = snapshot.get("thread")
+    if not isinstance(thread, Mapping) or thread.get("hostId") != "local" or not thread.get("id"):
+        raise ValueError("observation must identify a local native thread")
+    return envelope
+
+
+def supervision_report(envelope: Mapping[str, Any], facts: Mapping[str, Any] | None = None,
+                       at: datetime | None = None) -> dict[str, Any]:
+    """Produce a serializable read-only report for a control/CLI adapter."""
+    validate_observation(envelope, at)
+    result = classify(envelope["snapshot"], facts)
+    result.update({"observed_at": envelope["observed_at"], "thread_id": envelope["snapshot"]["thread"]["id"],
+                   "read_only": True})
+    return result
+
+
 @dataclass
 class RecoveryTracker:
     """In-memory, replay-safe recovery bookkeeping for one supervisor process."""
@@ -85,7 +118,8 @@ class RecoveryTracker:
             return dict(entry)
         entry["attempts"] += 1
         attempt = entry["attempts"]
-        delay = 60 if attempt == 1 else 120 if attempt == 2 else 1800
+        # Project authorization uses ten, twenty and thirty minute recovery windows.
+        delay = 600 if attempt == 1 else 1200 if attempt == 2 else 1800
         entry.update(state="cooldown" if attempt >= 3 else "backoff",
                      retry_at=(now + timedelta(seconds=delay)).isoformat())
         return dict(entry)
