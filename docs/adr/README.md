@@ -38,3 +38,5 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 | [0023](0023-assistant-uses-dedicated-runtime-key.md) | accepted | 正常运行时 BOOT 复用为 AI 键，PWR 保留原职责；取消 Assistant 触摸保留区。 |
 | [0024](0024-fixed-ai-vocabulary.md) | accepted | Assistant 领域固定六个 System 核心概念和三个应用可见概念，其他术语降为契约属性或实现细节。 |
 | [0025](0025-layered-testing-and-evidence.md) | accepted | 采用六层测试模型、官方工具执行基础设施与 ESPocket 业务证据层，Product Candidate 和 Test Image 分离。 |
+
+| [0026](0026-development-integration-and-verified-release-promotion.md) | accepted | 开发集成、发布验收与已验内容主线晋升分离。 |
