@@ -162,11 +162,20 @@ def _state_key(thread_id: str, generation: int) -> str:
 
 
 def _memo_path(store: Any, thread_id: str, generation: int) -> Path:
-    root = Path(getattr(store, "root", store)).resolve()
-    directory = (root / ".agent-runtime" / "supervision").resolve()
+    candidate = store if isinstance(store, (str, Path)) else getattr(store, "root", None)
+    if candidate is None:
+        raise ValueError("store must provide an explicit project root")
+    root = Path(candidate).expanduser().absolute()
+    if root.is_symlink():
+        raise ValueError("project root symlink is not accepted")
+    runtime = root / ".agent-runtime"
+    directory = runtime / "supervision"
+    for component in (runtime, directory):
+        if component.exists() and component.is_symlink():
+            raise ValueError("supervision memo directory symlink is not accepted")
     directory.mkdir(parents=True, exist_ok=True)
-    path = (directory / (_state_key(thread_id, generation).replace(":", "-") + ".json")).resolve()
-    if path.parent != directory:
+    path = directory / (_state_key(thread_id, generation).replace(":", "-") + ".json")
+    if path.is_symlink() or path.parent != directory:
         raise ValueError("supervision memo escaped its directory")
     return path
 
@@ -180,10 +189,25 @@ def _load_memo(path: Path) -> dict[str, Any]:
         raise ValueError("supervision memo is unreadable or corrupt") from error
     if not isinstance(value, dict):
         raise ValueError("supervision memo must contain an object")
+    if value.get("thread_id") is not None and not isinstance(value["thread_id"], str):
+        raise ValueError("supervision memo thread_id must be a string")
+    if value.get("generation") is not None and (type(value["generation"]) is not int or value["generation"] < 1):
+        raise ValueError("supervision memo generation must be a positive integer")
+    if value.get("entries") is not None and not isinstance(value["entries"], dict):
+        raise ValueError("supervision memo entries must be an object")
+    if value.get("seen_turns") is not None and (
+        not isinstance(value["seen_turns"], list) or any(not isinstance(item, str) for item in value["seen_turns"])):
+        raise ValueError("supervision memo seen_turns must be a string list")
+    if value.get("handoffs") is not None and not isinstance(value["handoffs"], list):
+        raise ValueError("supervision memo handoffs must be a list")
+    if value.get("last_report") is not None and not isinstance(value["last_report"], dict):
+        raise ValueError("supervision memo last_report must be an object")
     return value
 
 
 def _save_memo(path: Path, payload: Mapping[str, Any]) -> None:
+    if path.is_symlink() or path.parent.is_symlink():
+        raise ValueError("supervision memo target symlink is not accepted")
     data = (_json(payload) + "\n").encode()
     fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
     try:
