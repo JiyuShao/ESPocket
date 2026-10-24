@@ -10,6 +10,10 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
+from pathlib import Path
+import re
+import tempfile
 from typing import Any, Mapping
 
 
@@ -38,10 +42,20 @@ def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None
     """Classify current evidence without treating elapsed time as failure."""
     facts = facts or {}
     turn = snapshot.get("turn") or {}
+    if not turn:
+        turns = [item for item in (snapshot.get("turns") or []) if isinstance(item, Mapping)]
+        if turns:
+            turn = max(turns, key=lambda item: item.get("startedAt") or item.get("started_at") or 0)
     actions = list(facts.get("actions") or [])
     waiting = list(facts.get("waiting") or [])
     occupied = list(facts.get("unknown_occupancy") or [])
-    if occupied:
+    if any(item.get("action") in {"resolve_failed_check", "repair_stalled_action", "resume_coordinator"}
+           for item in actions if isinstance(item, Mapping)):
+        state = "recovery_required"
+    elif any(item.get("action") in {"review_delivery", "reconcile_missing_delivery", "bind_or_reconcile_native"}
+             for item in actions if isinstance(item, Mapping)):
+        state = "delivery_or_binding_pending"
+    elif occupied:
         state = "unknown_occupancy"
     elif turn.get("status") in {"inProgress", "active"}:
         state = "normal_activity"
@@ -59,6 +73,8 @@ def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None
         state = "delivery_or_binding_pending"
     elif turn.get("status") in {"failed", "interrupted"}:
         state = "recovery_required"
+    elif not turn:
+        state = "unknown_observation"
     else:
         state = "healthy" if not actions else "pending"
     return {"state": state, "actions": actions, "waiting": waiting,
@@ -124,9 +140,93 @@ class RecoveryTracker:
                      retry_at=(now + timedelta(seconds=delay)).isoformat())
         return dict(entry)
 
+    def retry_allowed(self, fingerprint: str, now: datetime | None = None) -> bool:
+        entry = self.entries.get(fingerprint)
+        if not entry or not entry.get("retry_at"):
+            return True
+        now = now or datetime.now(timezone.utc)
+        return now >= datetime.fromisoformat(entry["retry_at"])
+
     def handoff(self, fingerprint: str, target: str, reason: str) -> dict[str, Any]:
         handoff_id = "supervision-" + hashlib.sha256(
-            _json({"fingerprint": fingerprint, "target": target, "reason": reason}).encode()
+            _json({"fingerprint": fingerprint, "target": target}).encode()
         ).hexdigest()[:24]
         return {"id": handoff_id, "fingerprint": fingerprint, "target": target,
                 "reason": reason, "status": "pending", "read_only": True}
+
+
+def _state_key(thread_id: str, generation: int) -> str:
+    if not isinstance(thread_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", thread_id) or generation < 1:
+        raise ValueError("thread_id and positive generation are required")
+    return f"{thread_id}:{generation}"
+
+
+def _memo_path(store: Any, thread_id: str, generation: int) -> Path:
+    root = Path(getattr(store, "root", store)).resolve()
+    directory = (root / ".agent-runtime" / "supervision").resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    path = (directory / (_state_key(thread_id, generation).replace(":", "-") + ".json")).resolve()
+    if path.parent != directory:
+        raise ValueError("supervision memo escaped its directory")
+    return path
+
+
+def _load_memo(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {}
+    try:
+        value = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("supervision memo is unreadable or corrupt") from error
+    if not isinstance(value, dict):
+        raise ValueError("supervision memo must contain an object")
+    return value
+
+
+def _save_memo(path: Path, payload: Mapping[str, Any]) -> None:
+    data = (_json(payload) + "\n").encode()
+    fd, temporary = tempfile.mkstemp(prefix=".tmp-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def durable_observe(store: Any, thread_id: str, generation: int, fingerprint: str,
+                    turn_id: str | None, status: str, report: Mapping[str, Any],
+                    now: datetime | None = None) -> dict[str, Any]:
+    """Persist a read-only memo outside the execution journal."""
+    at = now or datetime.now(timezone.utc)
+    path = _memo_path(store, thread_id, generation)
+    previous = _load_memo(path)
+    tracker = RecoveryTracker(entries=dict(previous.get("entries") or {}),
+                              seen_turns=set(previous.get("seen_turns") or []))
+    result = tracker.observe(fingerprint, turn_id, status, at)
+    payload = {"thread_id": thread_id, "generation": generation,
+               "entries": tracker.entries, "seen_turns": sorted(tracker.seen_turns),
+               "last_report": dict(report), "handoffs": list(previous.get("handoffs") or []),
+               "updated_at": at.isoformat()}
+    _save_memo(path, payload)
+    return {**result, "thread_id": thread_id, "generation": generation}
+
+
+def durable_handoff(store: Any, thread_id: str, generation: int,
+                    fingerprint: str, target: str, reason: str) -> dict[str, Any]:
+    """Record a stable handoff receipt without claiming it was delivered."""
+    path = _memo_path(store, thread_id, generation)
+    payload = _load_memo(path) or {"thread_id": thread_id, "generation": generation,
+                                   "entries": {}, "seen_turns": []}
+    receipt = RecoveryTracker().handoff(fingerprint, target, reason)
+    receipts = list(payload.get("handoffs") or [])
+    existing = next((item for item in receipts if item.get("id") == receipt["id"]), None)
+    if existing is None:
+        receipts.append(receipt)
+    payload["handoffs"] = receipts
+    payload["updated_at"] = datetime.now(timezone.utc).isoformat()
+    _save_memo(path, payload)
+    return existing or receipt

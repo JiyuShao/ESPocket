@@ -1,9 +1,15 @@
 import unittest
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from supervision import RecoveryTracker, classify, failure_fingerprint, supervision_report
+from supervision import (RecoveryTracker, classify, durable_handoff, durable_observe,
+                         failure_fingerprint, supervision_report)
+
+class FakeStore:
+    def __init__(self):
+        self.root = tempfile.mkdtemp(prefix="supervision-")
 
 class SupervisionTests(unittest.TestCase):
     def test_long_running_turn_is_activity(self):
@@ -52,6 +58,33 @@ class SupervisionTests(unittest.TestCase):
         tracker = RecoveryTracker()
         self.assertEqual(tracker.handoff("f", "orchestrator", "repair"), tracker.handoff("f", "orchestrator", "repair"))
         self.assertTrue(tracker.handoff("f", "orchestrator", "repair")["read_only"])
+
+    def test_durable_observation_survives_new_tracker_instance(self):
+        store = FakeStore()
+        at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        first = durable_observe(store, "tech-lead", 2, "f", "turn-1", "failed", {"state": "recovery_required"}, at)
+        second = durable_observe(store, "tech-lead", 2, "f", "turn-1", "failed", {"state": "recovery_required"}, at)
+        self.assertEqual(first["attempts"], second["attempts"])
+        third = durable_observe(store, "tech-lead", 2, "f", "turn-2", "failed", {"state": "recovery_required"}, at)
+        self.assertEqual(third["attempts"], 2)
+        self.assertEqual((Path(store.root) / ".agent-runtime" / "supervision" / "tech-lead-2.json").is_file(), True)
+
+    def test_durable_handoff_is_idempotent(self):
+        store = FakeStore()
+        first = durable_handoff(store, "tech-lead", 2, "f", "orchestrator", "repair")
+        second = durable_handoff(store, "tech-lead", 2, "f", "orchestrator", "repair")
+        self.assertEqual(first, second)
+        self.assertEqual(len(list((Path(store.root) / ".agent-runtime" / "supervision").glob("*.json"))), 1)
+
+    def test_corrupt_and_escaping_memos_are_rejected(self):
+        store = FakeStore()
+        path = Path(store.root) / ".agent-runtime" / "supervision" / "tech-lead-2.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("broken")
+        with self.assertRaisesRegex(ValueError, "corrupt"):
+            durable_observe(store, "tech-lead", 2, "f", "turn-1", "failed", {}, datetime(2026, 1, 1, tzinfo=timezone.utc))
+        with self.assertRaises(ValueError):
+            durable_observe(store, "../escape", 2, "f", "turn-1", "failed", {}, datetime(2026, 1, 1, tzinfo=timezone.utc))
 
 if __name__ == "__main__":
     unittest.main()
