@@ -21,19 +21,31 @@ def _is_espressif_tool(path: str | None) -> bool:
     if not path:
         return False
     resolved = os.path.realpath(path)
-    return "/.espressif/tools/" in resolved or "-esp-elf" in os.path.basename(resolved)
+    basename = os.path.basename(resolved).lower()
+    return (
+        "/.espressif/tools/" in resolved
+        or "-esp-elf" in basename
+        or basename.startswith(("xtensa-esp", "riscv32-esp", "esp32ulp-elf", "esp-clang"))
+    )
+
+
+def _resolve_command(value: str) -> str | None:
+    """Resolve a configured compiler name without trusting the active PATH."""
+    if os.path.isabs(value):
+        return value if os.access(value, os.X_OK) else None
+    return shutil.which(value)
 
 
 def _host_tool(name: str, candidates: tuple[str, ...]) -> str:
     configured = os.environ.get(name)
-    if configured and not _is_espressif_tool(configured):
-        return configured
+    if configured:
+        resolved = _resolve_command(configured)
+        if resolved and not _is_espressif_tool(resolved):
+            return resolved
     for candidate in candidates:
-        if os.path.isabs(candidate) and os.access(candidate, os.X_OK):
-            return candidate
-        found = shutil.which(candidate)
-        if found and not _is_espressif_tool(found):
-            return found
+        resolved = _resolve_command(candidate)
+        if resolved and not _is_espressif_tool(resolved):
+            return resolved
     raise RuntimeError(f"No host {name} compiler found; CXX/CC must not point at ESP-IDF target tools")
 
 
