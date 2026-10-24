@@ -1,0 +1,98 @@
+"""Read-only supervision primitives for the Tech Lead heartbeat.
+
+The supervisor consumes caller-provided snapshots and facts.  It never writes the
+execution journal, releases leases, or dispatches work.  The Orchestrator remains
+the only owner of those mutations.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+import hashlib
+import json
+from typing import Any, Mapping
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _stable(value: Any) -> Any:
+    """Remove identifiers and timing noise while retaining diagnostic identity."""
+    if isinstance(value, Mapping):
+        ignored = {"id", "turn_id", "started_at", "completed_at", "created_at", "updated_at",
+                   "observed_at", "retry_at", "record_path", "log_path", "evidence_path"}
+        return {str(k): _stable(v) for k, v in sorted(value.items()) if k not in ignored}
+    if isinstance(value, list):
+        return [_stable(item) for item in value]
+    return value
+
+
+def failure_fingerprint(action: Mapping[str, Any], facts: Mapping[str, Any] | None = None) -> str:
+    """Return a stable digest for one failure, independent of attempts and timing."""
+    payload = {"action": _stable(action), "facts": _stable(facts or {})}
+    return hashlib.sha256(_json(payload).encode()).hexdigest()
+
+
+def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Classify current evidence without treating elapsed time as failure."""
+    facts = facts or {}
+    turn = snapshot.get("turn") or {}
+    actions = list(facts.get("actions") or [])
+    waiting = list(facts.get("waiting") or [])
+    occupied = list(facts.get("unknown_occupancy") or [])
+    if occupied:
+        state = "unknown_occupancy"
+    elif turn.get("status") in {"inProgress", "active"}:
+        state = "normal_activity"
+    elif any(item.get("external") or item.get("human") or item.get("paused") for item in waiting
+             if isinstance(item, Mapping)):
+        state = "external_wait"
+    elif any(item.get("action") in {"follow_check", "follow_native", "follow_operation"}
+             for item in actions if isinstance(item, Mapping)):
+        state = "external_wait"
+    elif any(item.get("action") in {"resolve_failed_check", "repair_stalled_action", "resume_coordinator"}
+             for item in actions if isinstance(item, Mapping)):
+        state = "recovery_required"
+    elif any(item.get("action") in {"review_delivery", "reconcile_missing_delivery", "bind_or_reconcile_native"}
+             for item in actions if isinstance(item, Mapping)):
+        state = "delivery_or_binding_pending"
+    elif turn.get("status") in {"failed", "interrupted"}:
+        state = "recovery_required"
+    else:
+        state = "healthy" if not actions else "pending"
+    return {"state": state, "actions": actions, "waiting": waiting,
+            "unknown_occupancy": occupied, "observed_turn": turn.get("id")}
+
+
+@dataclass
+class RecoveryTracker:
+    """In-memory, replay-safe recovery bookkeeping for one supervisor process."""
+    entries: dict[str, dict[str, Any]] = field(default_factory=dict)
+    seen_turns: set[str] = field(default_factory=set)
+
+    def observe(self, fingerprint: str, turn_id: str | None, status: str,
+                now: datetime | None = None) -> dict[str, Any]:
+        now = now or datetime.now(timezone.utc)
+        if turn_id and turn_id in self.seen_turns:
+            return dict(self.entries.get(fingerprint, {"fingerprint": fingerprint, "attempts": 0,
+                                                          "state": "duplicate"}))
+        if turn_id:
+            self.seen_turns.add(turn_id)
+        entry = self.entries.setdefault(fingerprint, {"fingerprint": fingerprint, "attempts": 0})
+        if status in {"completed", "progress"}:
+            entry.update(state="recovered", retry_at=None)
+            return dict(entry)
+        entry["attempts"] += 1
+        attempt = entry["attempts"]
+        delay = 60 if attempt == 1 else 120 if attempt == 2 else 1800
+        entry.update(state="cooldown" if attempt >= 3 else "backoff",
+                     retry_at=(now + timedelta(seconds=delay)).isoformat())
+        return dict(entry)
+
+    def handoff(self, fingerprint: str, target: str, reason: str) -> dict[str, Any]:
+        handoff_id = "supervision-" + hashlib.sha256(
+            _json({"fingerprint": fingerprint, "target": target, "reason": reason}).encode()
+        ).hexdigest()[:24]
+        return {"id": handoff_id, "fingerprint": fingerprint, "target": target,
+                "reason": reason, "status": "pending", "read_only": True}
