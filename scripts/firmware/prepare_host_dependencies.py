@@ -16,8 +16,13 @@ ROOT = Path(__file__).resolve().parents[2]
 def main():
     solution = LockManager(ROOT / 'firmware/dependencies.lock').load()
     destination = ROOT / 'firmware/managed_components'
+    # Product Settings is implemented by ``firmware/components/espocket_settings``.
+    # It intentionally has no registry entry in dependencies.lock, so it must not
+    # be looked up or downloaded as a host dependency.  Keep this list limited to
+    # registry components that are actually locked; the product component is
+    # exercised by the host tests from the checkout itself.
     names = (
-        'espressif/brookesia_app_settings', 'espressif/esp-boost', 'lvgl/lvgl',
+        'espressif/esp-boost', 'lvgl/lvgl',
         'espressif/brookesia_app_store', 'espressif/brookesia_system_core',
         'espressif/brookesia_gui_interface', 'espressif/brookesia_gui_lvgl',
         'espressif/brookesia_hal_adaptor', 'espressif/brookesia_lib_utils',
