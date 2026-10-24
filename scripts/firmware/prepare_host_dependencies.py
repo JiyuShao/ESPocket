@@ -28,7 +28,13 @@ def main():
         'espressif/brookesia_hal_adaptor', 'espressif/brookesia_lib_utils',
         'espressif/brookesia_service_display', 'espressif/brookesia_service_http',
         'espressif/brookesia_service_storage', 'espressif/esp_board_manager',
-        'espressif/esp_lv_decoder',
+        'espressif/esp_lv_decoder', 'espressif/brookesia_agent_manager',
+        'espressif/brookesia_agent_xiaozhi', 'espressif/brookesia_emulation_nes',
+        'espressif/brookesia_hal_interface', 'espressif/brookesia_mcp_utils',
+        'espressif/brookesia_runtime_js', 'espressif/brookesia_runtime_manager',
+        'espressif/brookesia_service_audio', 'espressif/brookesia_service_helper',
+        'espressif/brookesia_service_manager', 'espressif/brookesia_service_wifi',
+        'espressif/esp_xiaozhi', 'espressif/mcp-c-sdk',
     )
     for name in names:
         component = next(item for item in solution.dependencies if item.name == name)
