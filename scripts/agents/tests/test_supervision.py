@@ -1,5 +1,6 @@
 import unittest
 import tempfile
+from types import SimpleNamespace
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
@@ -85,6 +86,21 @@ class SupervisionTests(unittest.TestCase):
             durable_observe(store, "tech-lead", 2, "f", "turn-1", "failed", {}, datetime(2026, 1, 1, tzinfo=timezone.utc))
         with self.assertRaises(ValueError):
             durable_observe(store, "../escape", 2, "f", "turn-1", "failed", {}, datetime(2026, 1, 1, tzinfo=timezone.utc))
+
+    def test_path_and_lightweight_root_calls_are_safe(self):
+        path_root = Path(tempfile.mkdtemp(prefix="supervision-path-"))
+        at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        durable_observe(path_root, "thread", 1, "f", "turn", "failed", {}, at)
+        durable_handoff(SimpleNamespace(root=str(path_root)), "thread", 1, "f", "orchestrator", "repair")
+        outside = Path(tempfile.mkdtemp(prefix="supervision-outside-"))
+        runtime = path_root / ".agent-runtime"
+        runtime.mkdir(exist_ok=True)
+        import shutil
+        shutil.rmtree(runtime / "supervision")
+        (runtime / "supervision").symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            durable_handoff(path_root, "other", 1, "f", "orchestrator", "repair")
+        self.assertEqual(list(outside.iterdir()), [])
 
 if __name__ == "__main__":
     unittest.main()
