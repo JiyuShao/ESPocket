@@ -367,6 +367,115 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.actions(), ["dispatch"])
         self.assertEqual(self.claim()["status"], "active")
 
+    def test_active_integration_claim_drives_current_combination_without_native_bind(self):
+        self.sync()
+        claim = self.claim()
+        delivery = {"id": "integration-input", "ticket": self.old_effort + "/issues/01-work.md",
+                    "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
+                    "created_at": self.clock}
+        integration_record = {"id": "integration-current", "claim_id": claim["id"],
+                              "status": "integrated", "commit": self.baseline,
+                              "worktree": str(self.worktree), "delivery_ids": [delivery["id"]],
+                              "created_at": self.clock}
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration",
+                           "resources": {"workers": 1, "integration": 1}})
+            self.store.put(db, "delivery", delivery["id"], delivery)
+            self.store.put(db, "integration", integration_record["id"], integration_record)
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "release_integration_claim")
+        self.assertEqual(result["actions"][0]["claim"], claim["id"])
+        self.assertEqual(result["actions"][0]["integration"], integration_record["id"])
+        self.assertNotIn("bind_or_reconcile_native", [item["action"] for item in result["actions"]])
+
+    def test_integration_claim_release_then_check_and_successor(self):
+        import integration
+        self.sync()
+        claim = self.claim()
+        script = self.worktree / "scripts" / "check.py"
+        script.parent.mkdir()
+        script.write_text("raise SystemExit(0)\n")
+        git(self.worktree, "add", "scripts/check.py")
+        git(self.worktree, "commit", "-qm", "combined check fixture")
+        current = git(self.worktree, "rev-parse", "HEAD")
+        delivery = {"id": "integration-input", "ticket": self.old_effort + "/issues/01-work.md",
+                    "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
+                    "created_at": self.clock}
+        integration_record = {"id": "integration-current", "claim_id": claim["id"],
+                              "status": "integrated", "commit": current,
+                              "worktree": str(self.worktree), "delivery_ids": [delivery["id"]],
+                              "created_at": self.clock}
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration",
+                           "resources": {"workers": 1, "integration": 1}})
+            self.store.put(db, "delivery", delivery["id"], delivery)
+            self.store.put(db, "integration", integration_record["id"], integration_record)
+        self.assertEqual(self.plan()["actions"][0]["action"], "release_integration_claim")
+        coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                            "delivered", "Integrated writer and descendants stopped; handoff to combined check", True)
+        check_action = self.plan()["actions"][0]
+        self.assertEqual(check_action["action"], "check_current_combination")
+        self.assertEqual(check_action["check_commands"][0][1],
+                         "scripts/firmware/prepare_host_dependencies.py")
+        self.assertEqual(check_action["check_commands"][1], ["python3", "scripts/check.py"])
+        with patch.object(integration, "now", return_value=self.clock):
+            attempt = integration.check(self.store, "main", 1, "independent-checker",
+                                        [["python3", "scripts/check.py"]], ["Host only"],
+                                        commit=current, worktree=self.worktree)
+        self.assertEqual(attempt["status"], "passed")
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "reconcile_acceptance")
+
+    def test_active_integration_claim_with_running_check_waits_before_release(self):
+        self.sync()
+        claim = self.claim()
+        delivery = {"id": "integration-input", "ticket": self.ticket,
+                    "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
+                    "created_at": self.clock}
+        integration_record = {"id": "integration-current", "claim_id": claim["id"],
+                              "status": "integrated", "commit": self.baseline,
+                              "worktree": str(self.worktree), "delivery_ids": [delivery["id"]],
+                              "created_at": self.clock}
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration",
+                           "resources": {"workers": 1, "integration": 1}})
+            self.store.put(db, "delivery", delivery["id"], delivery)
+            self.store.put(db, "integration", integration_record["id"], integration_record)
+            self.store.reserve_operation(db, "main", 1, {"workers": 1},
+                                        "Independent check of " + self.baseline)
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "follow_operation")
+        self.assertNotEqual(result["actions"][0]["action"], "release_integration_claim")
+
+    def test_active_integration_claim_keeps_failed_check_and_acceptance_successors(self):
+        self.sync()
+        claim = self.claim()
+        delivery = {"id": "integration-input", "ticket": self.ticket,
+                    "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
+                    "created_at": self.clock}
+        integration_record = {"id": "integration-current", "claim_id": claim["id"],
+                              "status": "integrated", "commit": self.baseline,
+                              "worktree": str(self.worktree), "delivery_ids": [delivery["id"]],
+                              "created_at": self.clock}
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration",
+                           "resources": {"workers": 1, "integration": 1}})
+            self.store.put(db, "delivery", delivery["id"], delivery)
+            self.store.put(db, "integration", integration_record["id"], integration_record)
+        self.combined_check("integration-failed", commit=self.baseline, source=self.worktree,
+                            target=integration_record["id"])
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "release_integration_claim")
+        coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                            "delivered", "Integrated writer and descendants stopped; handoff to failed-check resolution", True)
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "resolve_failed_check")
+        self.assertEqual(result["actions"][0]["integration"], integration_record["id"])
+        self.combined_check("integration-passed", commit=self.baseline, source=self.worktree,
+                            target=integration_record["id"], status="passed")
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "reconcile_acceptance")
+
     def test_delivered_release_without_registered_delivery_is_not_dispatched_again(self):
         self.sync()
         claim = self.claim()

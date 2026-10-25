@@ -584,6 +584,11 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                         return {"action": "check_current_combination", "delivery": identifier,
                                 "integration": combination["id"], "commit": combination["commit"],
                                 "worktree": combination["worktree"], **context,
+                                "check_commands": [
+                                    ["/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
+                                     "scripts/firmware/prepare_host_dependencies.py"],
+                                    ["python3", "scripts/check.py"],
+                                ],
                                 "next_step": "Run an independent unified check of this exact current combination before acceptance"}
                 action = "reconcile_acceptance"
             elif identifier in reviewed:
@@ -614,6 +619,55 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             elif claim_deliveries:
                 latest = max(claim_deliveries, key=lambda item: item.get("revision", 0))
                 actions.append({**delivery_action(latest), "claim": claim["id"]})
+            elif claim.get("kind") == "integration":
+                # Integration claims do not have a native worker to bind.  Once
+                # the integration has been recorded, keep driving its durable
+                # lifecycle through the same current-combination check and
+                # acceptance actions used for delivery claims.  Treating this
+                # claim as an unbound native worker strands the integration
+                # writer and repeatedly emits a non-executable bind action.
+                linked = [item for item in store.rows(db, "integration")
+                          if item.get("claim_id") == claim["id"] and
+                          item.get("status") == "integrated"]
+                linked.sort(key=lambda item: (item.get("created_at", ""), item.get("id", "")))
+                integration = linked[-1] if linked else None
+                delivery_ids = set(integration.get("delivery_ids", [])) if integration else set()
+                linked_deliveries = [item for item in deliveries if item.get("id") in delivery_ids]
+                linked_deliveries.sort(key=lambda item: (item.get("revision", 0),
+                                                         item.get("created_at", ""), item.get("id", "")))
+                if integration and linked_deliveries:
+                    active_for_combination = [item for item in operations
+                                              if integration.get("commit") and
+                                              item.get("description") == "Independent check of " + integration["commit"]]
+                    if not active_for_combination:
+                        # The writer's integrated record is durable and the
+                        # process audit has to be completed before the claim
+                        # can release its worker slot.  Emit this handoff
+                        # before planning the check so the claim cannot make
+                        # its own successor fail capacity admission.
+                        actions.append({"action": "release_integration_claim", "claim": claim["id"],
+                                        "integration": integration["id"],
+                                        "commit": integration.get("commit"),
+                                        "worktree": integration.get("worktree"),
+                                        "result": "delivered",
+                                        "check_commands": [
+                                            ["/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
+                                             "scripts/firmware/prepare_host_dependencies.py"],
+                                            ["python3", "scripts/check.py"],
+                                        ],
+                                        "next_step": "After confirming the integration writer and descendants stopped, run run.py release --confirmed-stopped; then run the fixed current-combination check"})
+                    else:
+                        actions.append({"action": "follow_operation", "claim": claim["id"],
+                                        "integration": integration["id"],
+                                        "operations": [item["id"] for item in active_for_combination],
+                                        "next_step": "Wait for the integration operation and its descendants to finish before releasing the claim"})
+                elif integration:
+                    actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
+                                    "integration": integration["id"],
+                                    "next_step": "Register or recover the integrated claim delivery before acceptance"})
+                else:
+                    actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
+                                    "next_step": "Reconcile the active integration claim with its integration record before release"})
             elif not claim.get("native_thread_id"):
                 actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
             else:
@@ -630,6 +684,30 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 else:
                     action = "collect_or_reconcile_native"
                 actions.append({"action": action, "claim": claim["id"], "thread_id": claim["native_thread_id"]})
+        # A released integration claim can belong to an older effort than the
+        # current instruction selection.  Its integrated record still owns a
+        # mandatory current-combination check (or its failure/acceptance
+        # successor), so do not let selection filtering strand that lifecycle
+        # immediately after the worker slot is released.
+        action_deliveries = {item.get("delivery") for item in actions if item.get("delivery")}
+        for integration in store.rows(db, "integration"):
+            if integration.get("status") != "integrated" or not integration.get("claim_id"):
+                continue
+            claim = store.read(db, "claim", integration["claim_id"])
+            if not claim or claim.get("kind") != "integration" or claim.get("status") != "released":
+                continue
+            for delivery_id in integration.get("delivery_ids", []):
+                if delivery_id in action_deliveries:
+                    continue
+                delivery = next((item for item in deliveries if item.get("id") == delivery_id), None)
+                if not delivery:
+                    actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
+                                    "integration": integration["id"], "delivery": delivery_id,
+                                    "next_step": "Recover the integrated claim delivery before its current-combination check"})
+                    continue
+                action = delivery_action(delivery)
+                actions.append({**action, "claim": claim["id"], "integration": integration["id"]})
+                action_deliveries.add(delivery_id)
         for ticket in selected:
             if any(item["ticket"] == ticket for item in claims):
                 continue

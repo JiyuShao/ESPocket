@@ -38,6 +38,8 @@ Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation�
 
 组合检查按实际 worktree、完整 commit 或明确 integration ID 关联；后继组合必须通过本身的统一检查。`check_current_combination` 要求检查当前固定输入，`follow_check` 表示已有检查运行中；旧失败保留在历史记录。`reconcile_integration_lineage` 表示同目录新旧组合没有已证明的祖先关系或缺少 Git/commit 证据，先核对旧交付与当前组合谱系，并保留返回的旧失败上下文。原票外部等待只适用于已集成且检查门槛齐备后的验收；其他独立票继续调度。
 
+集成 claim 已记录 `integrated` 且其 writer／descendants 经实际进程与锁审计确认停止时，planner 先返回明确的 `release_integration_claim` handoff，使用同一 token 经 `run.py release --result delivered --confirmed-stopped` 释放集成名额，再创建当前组合检查。组合检查的 commands 文件必须先用固定 ESP-IDF SDK Python 运行 `scripts/firmware/prepare_host_dependencies.py`，再运行完整的 `python3 scripts/check.py`；准备步骤和检查必须在同一个 clean snapshot 中执行，不能用主 checkout 的 ignored 依赖或旧绿色 attempt 替代。
+
 独立快照包含版本化文件，ignored 依赖须在该快照准备。按 [Firmware 环境说明](../../firmware/README.md#ci-与独立环境准备)，把需要的依赖准备命令放入同一 `--commands` 文件并保留原必需检查，记录实际准备输出与锁定输入。仅在原 worktree 安装依赖不会物化新快照；准备失败或测试超时按实际原因处理，不免除原门槛。
 
 回合结束前运行 `control plan --finish`：
