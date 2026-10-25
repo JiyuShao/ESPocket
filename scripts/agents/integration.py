@@ -252,8 +252,36 @@ def is_unified_check(argv):
             and argv[1] == "scripts/check.py" and argv[2:] in ([], ["--diagrams"]))
 
 
+def _copy_verified_tree(origin, target, expected, key):
+    """Copy one locked tree and verify source and destination identities."""
+    origin = Path(origin); target = Path(target)
+    def inventory(root):
+        entries = []
+        for path in sorted(root.rglob("*")):
+            if path.is_symlink():
+                raise WorkflowError(f"Symlink in ignored dependency: {path}")
+            if path.is_file():
+                entries.append([path.relative_to(root).as_posix(), digest(path), path.stat().st_size])
+        return entries
+    before = inventory(origin)
+    if before != expected.get("files"):
+        raise WorkflowError(f"Ignored dependency inventory/hash mismatch: {key}")
+    manifest = hashlib.sha256()
+    for name, file_hash, size in before:
+        manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
+    if manifest.hexdigest() != expected.get("manifest_sha256"):
+        raise WorkflowError(f"Ignored dependency manifest mismatch: {key}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=False)
+    after_source = inventory(origin)
+    after_target = inventory(target)
+    if after_source != before or after_target != before:
+        raise WorkflowError(f"Ignored dependency changed while copying: {key}")
+    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before)}
+
+
 def materialize_ignored_dependencies(source, snapshot):
-    """Copy locked generated inputs and reject symlink or inventory drift."""
+    """Copy versioned ignored inputs and verify both sides after the copy."""
     lock_path = Path(__file__).with_name("ignored-dependencies.lock.json")
     if not lock_path.is_file():
         raise WorkflowError("Ignored dependency lock is missing")
@@ -265,24 +293,9 @@ def materialize_ignored_dependencies(source, snapshot):
             raise WorkflowError(f"Ignored dependency lock entry missing: {key}")
         origin = Path(source) / relative
         target = Path(snapshot) / relative
-        if not origin.is_dir():
+        if not origin.is_dir() or origin.is_symlink():
             raise WorkflowError(f"Locked ignored dependency is missing: {key}")
-        actual_files = []
-        for path in sorted(origin.rglob("*")):
-            if path.is_symlink():
-                raise WorkflowError(f"Symlink in ignored dependency: {path}")
-            if path.is_file():
-                actual_files.append([path.relative_to(origin).as_posix(), digest(path), path.stat().st_size])
-        if actual_files != expected.get("files"):
-            raise WorkflowError(f"Ignored dependency inventory/hash mismatch: {key}")
-        manifest = hashlib.sha256()
-        for name, file_hash, size in actual_files:
-            manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
-        if manifest.hexdigest() != expected.get("manifest_sha256"):
-            raise WorkflowError(f"Ignored dependency manifest mismatch: {key}")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=False)
-        copied.append({"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(actual_files)})
+        copied.append(_copy_verified_tree(origin, target, expected, key))
     return copied
 
 
@@ -318,7 +331,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     identifier = new_id("check")
     directory = store.runtime_dir / "artifacts" / identifier
     snapshot = store.runtime_dir / "snapshots" / identifier
-    results, error = [], None
+    results, error, ignored_dependencies = [], None, []
     ignored_dependencies = []
     try:
         directory.mkdir(parents=True, exist_ok=False)
@@ -344,7 +357,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             "id": identifier, "created_at": now(), "checker": checker, "delivery_id": delivery_id,
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
-            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides),
+            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides), "ignored_dependencies": ignored_dependencies,
             "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
