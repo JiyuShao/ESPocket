@@ -324,7 +324,9 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         directory.mkdir(parents=True, exist_ok=False)
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
-        ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
+        ignored_dependencies = []
+        if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
+            ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
         for index, argv in enumerate(command_list):
             results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
