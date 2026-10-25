@@ -516,11 +516,16 @@ class ExecuteCleanupTests(unittest.TestCase):
             pid = 456
             returncode = None
 
+            def __init__(self):
+                self.wait_timeouts = []
+
             def wait(self, timeout=None):
+                self.wait_timeouts.append(timeout)
                 raise subprocess.TimeoutExpired(["stuck"], timeout)
 
         started = time.monotonic()
-        with mock.patch.object(flow.subprocess, "Popen", return_value=StuckChild()), \
+        child = StuckChild()
+        with mock.patch.object(flow.subprocess, "Popen", return_value=child), \
              mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
             result = self.run_execute(["stuck-command"], timeout=.001)
         self.assertLess(time.monotonic() - started, 1)
@@ -528,6 +533,8 @@ class ExecuteCleanupTests(unittest.TestCase):
         self.assertTrue(result["cleanup_unknown"])
         self.assertIn("final wait timeout", result["cleanup_error"])
         self.assertIsNone(result["exit_code"])
+        self.assertTrue(child.wait_timeouts)
+        self.assertTrue(all(timeout is not None and timeout > 0 for timeout in child.wait_timeouts))
 
 
 class IgnoredDependencyCopyTests(unittest.TestCase):
