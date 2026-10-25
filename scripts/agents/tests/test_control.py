@@ -53,8 +53,20 @@ class ControlTests(unittest.TestCase):
 
     def test_pr_record_accepts_in_progress_then_failed_ci_and_replans(self):
         self.pr_fixture(conclusion=None)
+        policy = {
+            'required_checks': ['validate'],
+            'required_suites': [
+                {'workflow': '.github/workflows/host-check.yml',
+                 'events': ['push', 'pull_request'], 'checks': ['validate']},
+                {'workflow': '.github/workflows/firmware-build.yml',
+                 'events': ['push', 'pull_request'], 'checks': ['build'],
+                 'paths': ['firmware/**']},
+            ],
+        }
+        (self.root / 'scripts/agents/pr-check-policy.json').write_text(json.dumps(policy))
         live_pr = json.loads(self.pr_evidence.read_text())['pull_request']
         live_pr['changed_files'] = 1
+        push_base = 'c' * 40
 
         class ObserveAPI:
             owner, repo = 'owner', 'repo'
@@ -66,20 +78,55 @@ class ControlTests(unittest.TestCase):
                 return self.responses.pop(0)
 
         def observed(status, conclusion):
-            run = {'id': 1, 'name': 'validate', 'head_sha': self.baseline,
-                   'status': status, 'conclusion': conclusion}
+            runs = []
+            for identifier, name, suite in (
+                    (1, 'validate', 1), (2, 'validate', 2),
+                    (3, 'build', 3), (4, 'build', 4)):
+                run_status = status if identifier == 1 else 'completed'
+                run_conclusion = conclusion if identifier == 1 else 'success'
+                runs.append({
+                    'id': identifier, 'name': name, 'head_sha': self.baseline,
+                    'status': run_status, 'conclusion': run_conclusion,
+                    'check_suite': {'id': suite}, 'app': {'id': 123, 'slug': 'github-actions'},
+                })
+            workflows = [
+                {'id': 11, 'head_sha': self.baseline,
+                 'path': '.github/workflows/host-check.yml', 'event': 'push',
+                 'check_suite_id': 1, 'status': 'completed', 'conclusion': 'success'},
+                {'id': 12, 'head_sha': self.baseline,
+                 'path': '.github/workflows/host-check.yml', 'event': 'pull_request',
+                 'check_suite_id': 2, 'pull_requests': [{'number': 6}],
+                 'status': 'completed', 'conclusion': 'success'},
+                {'id': 13, 'head_sha': self.baseline,
+                 'path': '.github/workflows/firmware-build.yml', 'event': 'push',
+                 'check_suite_id': 3, 'status': 'completed', 'conclusion': 'success'},
+                {'id': 14, 'head_sha': self.baseline,
+                 'path': '.github/workflows/firmware-build.yml', 'event': 'pull_request',
+                 'check_suite_id': 4, 'pull_requests': [{'number': 6}],
+                 'status': 'completed', 'conclusion': 'success'},
+            ]
+            compare = {
+                'status': 'ahead', 'ahead_by': 1, 'behind_by': 0,
+                'total_commits': 1, 'base_commit': {'sha': push_base},
+                'merge_base_commit': {'sha': push_base},
+                'commits': [{'sha': self.baseline}],
+                'files': [{'filename': 'firmware/main/app.cpp'}],
+            }
             return pr_checks.observe(ObserveAPI([
                 live_pr,
-                {'check_runs': [run], 'total_count': 1},
-                {'workflow_runs': [], 'total_count': 0},
+                {'check_runs': runs, 'total_count': len(runs)},
+                {'workflow_runs': workflows, 'total_count': len(workflows)},
                 [],
                 [{'filename': 'firmware/main/app.cpp'}],
                 live_pr,
-            ]), 6)
+                compare,
+            ]), 6, push_base)
 
         self.pr_evidence.write_text(json.dumps(observed('in_progress', None)))
         recorded = self.record_pr()
         self.assertEqual(recorded['state'], 'open')
+        self.assertEqual(recorded['observation']['push_base_sha'], push_base)
+        self.assertEqual(recorded['observation']['push_files'], ['firmware/main/app.cpp'])
         self.assertIn('follow_pr_ci', self.actions())
 
         self.pr_evidence.write_text(json.dumps(observed('completed', 'failure')))
