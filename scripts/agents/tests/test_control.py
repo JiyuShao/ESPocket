@@ -980,6 +980,34 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.actions(), ["follow_check", "follow_operation"])
         self.assertFalse(self.plan()["can_finish"])
 
+    def test_current_combination_success_supersedes_late_preintegration_failure(self):
+        """A late handoff failure must not reopen an already-passed combination."""
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            self.store.put(db, "integration", "combined", {"id": "combined", "status": "integrated",
+                "commit": self.baseline, "worktree": str(self.worktree), "delivery_ids": ["fixed"]})
+        self.failed_check(1, error="pre-integration failure")
+        self.combined_check("combined-pass", commit=self.baseline, source=self.worktree,
+                            status="passed", target="combined")
+        result = self.plan()
+        self.assertEqual(result["actions"], [{"action": "reconcile_acceptance", "delivery": "fixed",
+                                               "ticket": self.ticket}])
+
+    def test_current_combination_without_check_does_not_replay_delivery_failure(self):
+        """The repaired successor is the current-combination check, not the old failure."""
+        self.sync()
+        with self.store.transaction() as db:
+            self.store.put(db, "delivery", "fixed", {"id": "fixed", "ticket": self.ticket,
+                "claim_id": "historical", "revision": 1, "commit": self.baseline})
+            self.store.put(db, "integration", "combined", {"id": "combined", "status": "integrated",
+                "commit": self.baseline, "worktree": str(self.worktree), "delivery_ids": ["fixed"]})
+        self.failed_check(1, error="pre-integration failure")
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["action"], "check_current_combination")
+        self.assertNotIn("resolve_failed_check", [item["action"] for item in result["actions"]])
+
     def test_unintegrated_external_wait_never_hides_review_or_integration(self):
         self.sync()
         (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** External input.\n")
@@ -1104,7 +1132,7 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(result["actions"][0]["next_action"], "follow_check")
         self.assertEqual(self.store.list("progress-repair"), [])
 
-    def test_combined_pass_never_hides_delivery_failure_and_independent_ticket_dispatch(self):
+    def test_combined_pass_supersedes_delivery_failure_and_dispatches_independent_ticket(self):
         second = self.effort + "/issues/02-work.md"
         self.payload["tickets"].append(second)
         self.write_instruction()
@@ -1114,9 +1142,8 @@ class ControlTests(unittest.TestCase):
         self.failed_check(1)
         (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** External input.\n")
         result = self.plan()
-        self.assertEqual([item["action"] for item in result["actions"]], ["resolve_failed_check", "dispatch"])
-        self.assertEqual(result["actions"][0]["attempt"], "attempt-1")
-        self.assertEqual(result["actions"][1]["ticket"], second)
+        self.assertEqual([item["action"] for item in result["actions"]], ["dispatch"])
+        self.assertEqual(result["actions"][0]["ticket"], second)
 
     def test_equivalent_combined_failures_stall_and_new_current_pass_clears_them(self):
         self.integrated_delivery()

@@ -534,10 +534,19 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                         item.get("commit") == delivery["commit"]]
             latest = max(attempts, key=lambda item: (item.get("created_at", ""),
                          check_order.get(item["id"], 0))) if attempts else None
-            if latest and latest.get("status") != "passed":
+            # Once an integrated record has a concrete current combination,
+            # delivery-level checks belong to the pre-integration handoff.
+            # A later failed handoff check must not shadow the combination's
+            # own passed check and repeatedly reopen resolve_failed_check.
+            # Legacy integrations without commit/worktree evidence still use
+            # the historical delivery check until their lineage is repaired.
+            current_combinations = combinations.get(identifier, []) if identifier in integrated else []
+            has_current_combination = any(item.get("commit") and item.get("worktree")
+                                          for item in current_combinations)
+            if latest and latest.get("status") != "passed" and not has_current_combination:
                 return failed_check_action(identifier, latest)
             if identifier in integrated:
-                for combination in combinations.get(identifier, []):
+                for combination in current_combinations:
                     if combination.get("lineage_issues"):
                         candidates = []
                         for issue in combination["lineage_issues"]:
