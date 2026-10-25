@@ -17,7 +17,7 @@ def main():
     solution = LockManager(ROOT / 'firmware/dependencies.lock').load()
     destination = ROOT / 'firmware/managed_components'
     names = (
-        'espressif/brookesia_app_settings', 'espressif/esp-boost', 'lvgl/lvgl',
+        'espressif/esp-boost', 'lvgl/lvgl',
         'espressif/brookesia_app_store', 'espressif/brookesia_system_core',
         'espressif/brookesia_gui_interface', 'espressif/brookesia_gui_lvgl',
         'espressif/brookesia_hal_adaptor', 'espressif/brookesia_lib_utils',
