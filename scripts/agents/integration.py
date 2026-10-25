@@ -196,6 +196,7 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
     """Capture real results, retaining interrupted failures and killing descendants."""
     result = {"argv": argv, "started_at": now(), "log_path": str(log_path), "exit_code": None}
     child = None
+    cleanup_errors = []
     main_thread = threading.current_thread() is threading.main_thread()
     previous_handler = signal.getsignal(signal.SIGTERM)
 
@@ -209,16 +210,25 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             os.killpg(child.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"SIGTERM: {error}")
         try:
             child.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"wait: {error}")
         # The leader may have exited while a descendant ignored SIGTERM.
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        child.wait()
+        except BaseException as error:
+            cleanup_errors.append(f"SIGKILL: {error}")
+        try:
+            child.wait()
+        except BaseException as error:
+            cleanup_errors.append(f"final wait: {error}")
 
     with log_path.open("xb") as stream:
         if main_thread:
@@ -240,9 +250,17 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             result["error"] = str(error)
             stream.write(str(error).encode())
         finally:
-            stop_group()
-            if main_thread:
-                signal.signal(signal.SIGTERM, previous_handler)
+            try:
+                stop_group()
+            finally:
+                if main_thread:
+                    signal.signal(signal.SIGTERM, previous_handler)
+    if cleanup_errors:
+        # Cleanup failures are execution evidence of uncertain descendant
+        # ownership.  Preserve them separately from the command's result.
+        result["cleanup_error"] = "; ".join(cleanup_errors)
+        result["cleanup_unknown"] = True
+    # Always materialize terminal log metadata, even if cleanup was denied.
     result.update(ended_at=now(), log_sha256=digest(log_path), log_bytes=log_path.stat().st_size)
     return result
 
@@ -349,8 +367,11 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         clean_worktree(store, source, commit)
     except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
         error = str(failure)
-    passed = not error and len(results) == len(command_list) and all(
+    cleanup_unknown = any(item.get("cleanup_unknown") for item in results)
+    passed = not error and not cleanup_unknown and len(results) == len(command_list) and all(
         item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and not item.get("error") for item in results)
+    if cleanup_unknown and not error:
+        error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
@@ -361,9 +382,11 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
+        if not cleanup_unknown:
+            store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
         return record
 
 

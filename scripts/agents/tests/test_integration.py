@@ -430,6 +430,68 @@ class IntegrationTest(unittest.TestCase):
             flow.ancestor(self.root, second_commit, git(self.root, "rev-parse", "HEAD"))
 
 
+class ExecuteCleanupTests(unittest.TestCase):
+    """Cleanup errors must never replace command execution evidence."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+
+    def run_execute(self, argv, timeout=5):
+        return flow.execute(argv, self.directory, os.environ.copy(), self.directory / "command.log", timeout)
+
+    def test_nonzero_exit_and_cleanup_permission_error_keep_terminal_metadata(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute([sys.executable, "-c", "raise SystemExit(7)"])
+        self.assertEqual(result["exit_code"], 7)
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertTrue(result["cleanup_unknown"])
+        self.assertGreaterEqual(result["log_bytes"], 0)
+        self.assertEqual(result["log_sha256"], flow.digest(result["log_path"]))
+        self.assertTrue(result["ended_at"])
+
+    def test_success_and_cleanup_failure_remain_success_with_separate_error(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("denied")):
+            result = self.run_execute([sys.executable, "-c", "print('ok')"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("denied", result["cleanup_error"])
+        self.assertIn("ok", Path(result["log_path"]).read_text())
+        self.assertTrue(result["log_sha256"])
+
+    def test_timeout_cleanup_rejection_preserves_timeout_and_result(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute([sys.executable, "-c", "import time; time.sleep(.05)"], timeout=.001)
+        self.assertTrue(result["timed_out"])
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertIn("log_sha256", result)
+
+    def test_interrupt_cleanup_rejection_restores_signal_handler(self):
+        class Child:
+            pid = 123
+            returncode = -2
+
+            def __init__(self):
+                self.calls = 0
+
+            def wait(self, timeout=None):
+                self.calls += 1
+                if self.calls == 1:
+                    raise KeyboardInterrupt
+                return self.returncode
+
+        child = Child()
+        previous = flow.signal.getsignal(flow.signal.SIGTERM)
+        with mock.patch.object(flow.subprocess, "Popen", return_value=child), \
+             mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute(["fake-command"])
+        self.assertTrue(result["interrupted"])
+        self.assertEqual(result["exit_code"], -2)
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertIs(flow.signal.getsignal(flow.signal.SIGTERM), previous)
+        self.assertTrue(result["ended_at"])
+
+
 class IgnoredDependencyCopyTests(unittest.TestCase):
     def _fixture(self):
         root = Path(tempfile.mkdtemp())
