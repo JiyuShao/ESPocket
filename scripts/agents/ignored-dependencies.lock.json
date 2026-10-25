@@ -67,7 +67,7 @@
         112833
       ]
     ],
-    "manifest_sha256": "59a2d6b03c742f1e4cb441e002f3020aa4681d03c43bb2aafdb03601f4695bb7"
+    "manifest_sha256": "af99e9928fc47f639d6e8972eb2de9e9a2e0e299544f9c8090f13a7fc6433e78"
   },
   "firmware/managed_components": {
     "files": [
@@ -107237,6 +107237,6 @@
         11358
       ]
     ],
-    "manifest_sha256": "98d8515d86cd84f32e910a2a8c324c902009f43289c710352ec8d8f8182d65a5"
+    "manifest_sha256": "a5c6526a386cefc709aa299e8870707930694467e4a3b079a8a2447b72b21f09"
   }
 }
