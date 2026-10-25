@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import control
+import pr_checks
 import pr_delivery
 import run as coordinator
 from state import Store, WorkflowError, git
@@ -49,6 +50,41 @@ class ControlTests(unittest.TestCase):
         result = subprocess.run(args, capture_output=True, text=True)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn('inspect_failed_ci', [x['action'] for x in json.loads(result.stdout)['actions']])
+
+    def test_pr_record_accepts_in_progress_then_failed_ci_and_replans(self):
+        self.pr_fixture(conclusion=None)
+        live_pr = json.loads(self.pr_evidence.read_text())['pull_request']
+        live_pr['changed_files'] = 1
+
+        class ObserveAPI:
+            owner, repo = 'owner', 'repo'
+
+            def __init__(self, responses):
+                self.responses = list(responses)
+
+            def _request(self, method, path):
+                return self.responses.pop(0)
+
+        def observed(status, conclusion):
+            run = {'id': 1, 'name': 'validate', 'head_sha': self.baseline,
+                   'status': status, 'conclusion': conclusion}
+            return pr_checks.observe(ObserveAPI([
+                live_pr,
+                {'check_runs': [run], 'total_count': 1},
+                {'workflow_runs': [], 'total_count': 0},
+                [],
+                [{'filename': 'firmware/main/app.cpp'}],
+                live_pr,
+            ]), 6)
+
+        self.pr_evidence.write_text(json.dumps(observed('in_progress', None)))
+        recorded = self.record_pr()
+        self.assertEqual(recorded['state'], 'open')
+        self.assertIn('follow_pr_ci', self.actions())
+
+        self.pr_evidence.write_text(json.dumps(observed('completed', 'failure')))
+        self.record_pr()
+        self.assertIn('inspect_failed_ci', self.actions())
 
     def test_pr_record_cli_uses_existing_owner_fenced_journal(self):
         self.pr_fixture()

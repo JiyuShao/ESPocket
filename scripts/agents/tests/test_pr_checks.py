@@ -267,6 +267,20 @@ class PRChecksTests(unittest.TestCase):
             {"workflow": "firmware.yml", "event": "pull_request", "check": "build"}
         ])
 
+    def test_push_path_filter_rejects_missing_push_files_evidence(self):
+        self.policy = {
+            "required_checks": ["validate"],
+            "required_suites": [{
+                "workflow": "firmware.yml", "events": ["push"],
+                "checks": ["build"], "paths": ["firmware/**"]
+            }],
+        }
+        self.observation["files"] = ["firmware/main/app.cpp"]
+        self.observation["workflow_runs"] = []
+        self.observation.pop("push_files", None)
+        with self.assertRaisesRegex(ValueError, "push changed-file evidence"):
+            self.plan()
+
     def test_actions_failure_keeps_failed_step_and_checks_job_identity(self):
         run = self.check_run(1, "validate", "failure")
         run.update(app={"slug": "github-actions"},
