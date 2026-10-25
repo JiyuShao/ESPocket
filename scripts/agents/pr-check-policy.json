@@ -1,0 +1,13 @@
+{
+  "required_checks": ["validate"],
+  "conditional_checks": [
+    {
+      "name": "build",
+      "paths": [
+        "firmware/**",
+        ".github/workflows/firmware-build.yml",
+        "scripts/firmware/*patched*.py"
+      ]
+    }
+  ]
+}

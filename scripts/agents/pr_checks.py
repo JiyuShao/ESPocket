@@ -1,0 +1,281 @@
+#!/usr/bin/env python3
+"""Read PR CI evidence and return actions for the existing execution cycle.
+
+This adapter owns no queue, retries, journal, timer, dispatch or remote writes.
+Observe and plan are separate so the exact remote input can be retained.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+from fnmatch import fnmatchcase
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from github_api import GitHubAPI, GitHubAPIError
+
+SHA = re.compile(r"[0-9a-f]{40}", re.IGNORECASE)
+FAILURES = {"failure", "cancelled", "timed_out", "action_required", "startup_failure", "stale"}
+RUNNING = {"queued", "in_progress", "waiting", "pending", "requested"}
+
+
+def instant(value):
+    if not isinstance(value, str):
+        raise ValueError("evidence requires an ISO timestamp")
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if result.tzinfo is None:
+        raise ValueError("evidence timestamps require timezone")
+    return result
+
+
+def full_sha(value):
+    if not isinstance(value, str) or not SHA.fullmatch(value):
+        raise ValueError("full commit SHA required")
+    return value.lower()
+
+
+def pages(api, path):
+    rows = []
+    for page in range(1, 101):
+        value = api._request("GET", f"{path}?per_page=100&page={page}")
+        if not isinstance(value, list) or any(not isinstance(x, dict) for x in value):
+            raise ValueError("invalid GitHub list response")
+        rows.extend(value)
+        if len(value) < 100:
+            return rows
+    raise ValueError("GitHub pagination safety limit exceeded")
+
+
+def check_runs(api, prefix, head):
+    rows = []
+    for page in range(1, 101):
+        value = api._request("GET", f"{prefix}/commits/{head}/check-runs?filter=all&per_page=100&page={page}")
+        batch = value.get("check_runs") if isinstance(value, dict) else None
+        total = value.get("total_count") if isinstance(value, dict) else None
+        if not isinstance(batch, list) or type(total) is not int or total < 0 or any(
+                not isinstance(row, dict) for row in batch):
+            raise ValueError("invalid check-run response")
+        rows.extend(batch)
+        if len(batch) < 100 or len(rows) >= total:
+            if len(rows) != total or len({row.get("id") for row in rows}) != total:
+                raise ValueError("incomplete or changing check-run evidence; observe again")
+            return rows
+    raise ValueError("GitHub check-run pagination safety limit exceeded")
+
+
+def observe(api, number):
+    if type(number) is not int or number < 1:
+        raise ValueError("positive PR number required")
+    prefix = f"repos/{quote(api.owner)}/{quote(api.repo)}"
+    before = api._request("GET", f"{prefix}/pulls/{number}")
+    head = full_sha(before["head"]["sha"])
+    runs = check_runs(api, prefix, head)
+    statuses = pages(api, f"{prefix}/commits/{head}/statuses")
+    files = pages(api, f"{prefix}/pulls/{number}/files")
+    if len(files) != before.get("changed_files") or any(
+            not isinstance(x.get("filename"), str) for x in files):
+        raise ValueError("complete PR changed-file evidence required")
+    after = api._request("GET", f"{prefix}/pulls/{number}")
+    identity = lambda p: (p["head"]["sha"], p["base"]["sha"], p["state"], p["draft"])
+    if identity(before) != identity(after):
+        raise GitHubAPIError("version_drift", "PR changed while collecting CI evidence")
+    return {"schema_version": 1, "observed_at": datetime.now(timezone.utc).isoformat(),
+            "repository": f"{api.owner}/{api.repo}", "pull_request": after,
+            "checks_head_sha": head, "check_runs": runs, "statuses": statuses,
+            "files": [x["filename"] for x in files]}
+
+
+def _latest(rows, key):
+    selected = {}
+    for row in rows:
+        identifier = row.get("id")
+        if type(identifier) is not int or identifier < 1:
+            raise ValueError("CI evidence requires numeric run/status identity")
+        group = key(row)
+        if group not in selected or identifier > selected[group]["id"]:
+            selected[group] = row
+    return list(selected.values())
+
+
+def plan(observation, policy, *, expected_repository, expected_number, expected_head=None, at=None):
+    if not isinstance(observation, dict) or observation.get("schema_version") != 1:
+        raise ValueError("invalid PR observation schema")
+    if not isinstance(policy, dict):
+        raise ValueError("CI policy must be an object")
+    required = policy.get("required_checks")
+    if not isinstance(required, list) or not required or any(
+            not isinstance(x, str) or not x.strip() for x in required):
+        raise ValueError("explicit nonempty required_checks policy required")
+    required = list(required)
+    conditional = policy.get("conditional_checks", [])
+    if not isinstance(conditional, list):
+        raise ValueError("conditional_checks must be a list")
+    if conditional:
+        files = observation.get("files")
+        if not isinstance(files, list) or any(not isinstance(x, str) for x in files):
+            raise ValueError("changed-file evidence required for conditional checks")
+        for item in conditional:
+            if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"] or not isinstance(item.get("paths"), list) or not item["paths"] or any(
+                    not isinstance(x, str) or not x for x in item["paths"]):
+                raise ValueError("invalid conditional check policy")
+            if any(fnmatchcase(name, pattern) for name in files for pattern in item["paths"]):
+                required.append(item["name"])
+    accepted = policy.get("accepted_conclusions", {})
+    if not isinstance(accepted, dict) or any(
+            not isinstance(name, str) or not isinstance(values, list) or not values or
+            not set(values) <= {"success", "neutral", "skipped"}
+            for name, values in accepted.items()):
+        raise ValueError("only explicit success/neutral/skipped policies are supported")
+    now = instant(at) if at else datetime.now(timezone.utc)
+    age = (now - instant(observation.get("observed_at"))).total_seconds()
+    if not -30 <= age <= 300:
+        raise ValueError("fresh PR CI evidence required (five minutes)")
+    pr = observation.get("pull_request")
+    if not isinstance(pr, dict) or pr.get("number") != expected_number:
+        raise ValueError("PR identity mismatch")
+    repository = observation.get("repository")
+    if repository != expected_repository or pr.get("base", {}).get("repo", {}).get("full_name") != repository:
+        raise ValueError("repository identity mismatch")
+    head = full_sha(pr.get("head", {}).get("sha"))
+    full_sha(pr.get("base", {}).get("sha"))
+    if full_sha(observation.get("checks_head_sha")) != head:
+        raise ValueError("checks do not belong to current PR head")
+    if type(pr.get("draft")) is not bool or pr.get("state") not in {"open", "closed"}:
+        raise ValueError("invalid PR lifecycle evidence")
+    result = {"schema_version": 1, "read_only": True, "ci_only": True,
+              "repository": repository, "pr": expected_number, "head_sha": head,
+              "base_sha": pr["base"]["sha"], "observed_at": observation["observed_at"],
+              "ci_passed": False, "can_finish": False, "actions": [], "waiting": []}
+
+    def action(state, name, **details):
+        result["state"] = state
+        result["actions"] = [{"action": name, "pr": expected_number, "head_sha": head, **details}]
+        return result
+
+    if expected_head is not None and full_sha(expected_head) != head:
+        return action("head_changed", "refresh_pr_ci", previous_head=expected_head)
+    if pr["state"] != "open":
+        return action("closed", "reconcile_pr_state", merged=pr.get("merged", False))
+    rows, statuses = observation.get("check_runs"), observation.get("statuses")
+    if not isinstance(rows, list) or not isinstance(statuses, list) or any(
+            not isinstance(x, dict) for x in rows + statuses):
+        raise ValueError("invalid CI evidence lists")
+    # A green push suite cannot hide a red PR suite with the same job name.
+    # A rerun within one suite replaces only its own earlier attempt.
+    for row in rows:
+        if full_sha(row.get("head_sha")) != head:
+            raise ValueError("check run belongs to another commit")
+        if not isinstance(row.get("name"), str) or not row["name"]:
+            raise ValueError("check run requires name")
+    def group(row):
+        suite = row.get("check_suite") or {}
+        app = row.get("app") or {}
+        return (suite.get("id", row["id"]), app.get("id"), row["name"])
+    rows = _latest(rows, group)
+    if any(not isinstance(x.get("context"), str) or not x["context"] for x in statuses):
+        raise ValueError("commit status requires context")
+    statuses = _latest(statuses, lambda r: r["context"])
+    checks = [{"id": r["id"], "name": r["name"], "status": r.get("status"),
+               "conclusion": r.get("conclusion"), "url": r.get("details_url") or r.get("html_url"),
+               "source": "check_run"} for r in rows]
+    checks += [{"id": r["id"], "name": r["context"],
+                "status": "pending" if r.get("state") == "pending" else "completed",
+                "conclusion": {"error": "failure"}.get(r.get("state"), r.get("state")),
+                "url": r.get("target_url"), "source": "commit_status"} for r in statuses]
+    result["checks"] = checks
+    missing = sorted(set(required) - {r["name"] for r in checks})
+    failed = [r for r in checks if r["conclusion"] in FAILURES]
+    if failed:
+        identity = [repository, expected_number, head, sorted({r["name"] for r in failed})]
+        fingerprint = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+        return action("failed", "inspect_failed_ci", checks=failed, fault_id="pr-ci-" + fingerprint,
+                      next_step="Read retained failure evidence; repair in the existing owner/worktree and recheck the new fixed head")
+    if missing:
+        return action("missing", "reconcile_missing_ci", missing=missing)
+    unknown = [r for r in checks if r["status"] not in RUNNING | {"completed"} or
+               (r["status"] == "completed" and r["conclusion"] not in accepted.get(r["name"], ["success"]))]
+    if unknown:
+        return action("unknown", "reconcile_ci_evidence", checks=unknown)
+    pending = [r for r in checks if r["status"] in RUNNING]
+    if pending:
+        return action("pending", "follow_pr_ci", checks=pending)
+    result["ci_passed"] = True
+    if pr["draft"]:
+        return action("passed", "mark_pr_ready")
+    result.update(state="passed", can_finish=True,
+                  waiting=[{"reason": "await_user_merge", "pr": expected_number}])
+    return result
+
+
+def failure_evidence(api, check_id, expected_head):
+    if type(check_id) is not int or check_id < 1:
+        raise ValueError("positive check-run ID required")
+    head = full_sha(expected_head)
+    prefix = f"repos/{quote(api.owner)}/{quote(api.repo)}"
+    run = api._request("GET", f"{prefix}/check-runs/{check_id}")
+    if full_sha(run.get("head_sha")) != head:
+        raise GitHubAPIError("version_drift", "failure evidence belongs to another commit")
+    annotations = pages(api, f"{prefix}/check-runs/{check_id}/annotations")
+    result = {"read_only": True, "head_sha": head, "check_run": run, "annotations": annotations}
+    # Only GitHub Actions URLs identify an Actions job. Never fetch arbitrary
+    # details_url values supplied by another CI provider.
+    pattern = (r"https://github\.com/" + re.escape(f"{api.owner}/{api.repo}") +
+               r"/actions/runs/([0-9]+)/job/([0-9]+)")
+    match = re.fullmatch(pattern, run.get("details_url") or "")
+    if (run.get("app") or {}).get("slug") == "github-actions" and match:
+        job = api._request("GET", f"{prefix}/actions/jobs/{match[2]}")
+        if (full_sha(job.get("head_sha")) != head or job.get("id") != int(match[2]) or
+                job.get("run_id") != int(match[1]) or
+                job.get("check_run_url") != f"https://api.github.com/{prefix}/check-runs/{check_id}"):
+            raise GitHubAPIError("version_drift", "Actions job identity differs from failed check")
+        result["job"] = job
+    return result
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for command in ("observe", "failure-evidence"):
+        p = sub.add_parser(command)
+        p.add_argument("--owner", required=True)
+        p.add_argument("--repo", required=True)
+        if command == "observe":
+            p.add_argument("--pr", type=int, required=True)
+        else:
+            p.add_argument("--check-id", type=int, required=True)
+            p.add_argument("--expected-head", required=True)
+    p = sub.add_parser("plan")
+    p.add_argument("--observation", type=Path, required=True)
+    p.add_argument("--policy", type=Path, required=True)
+    p.add_argument("--repository", required=True)
+    p.add_argument("--pr", type=int, required=True)
+    p.add_argument("--expected-head")
+    p.add_argument("--at", help="offline replay only; never refreshes live evidence")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "plan":
+            result = plan(json.loads(args.observation.read_text()), json.loads(args.policy.read_text()),
+                          expected_repository=args.repository, expected_number=args.pr,
+                          expected_head=args.expected_head, at=args.at)
+            if args.at:
+                result["offline_replay"] = True
+            code = 3 if result["actions"] else 0
+        else:
+            api = GitHubAPI(args.owner, args.repo)
+            result = observe(api, args.pr) if args.command == "observe" else failure_evidence(
+                api, args.check_id, args.expected_head)
+            code = 0
+        print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+        return code
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, GitHubAPIError) as error:
+        print(json.dumps({"read_only": True, "state": "invalid_evidence", "error": str(error)}))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
