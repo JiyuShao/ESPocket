@@ -16,6 +16,13 @@ class FakeStore:
 
 
 class SupervisionTests(unittest.TestCase):
+    def test_pr_ci_wait_is_external_but_failure_requires_recovery(self):
+        snapshot = {"latestTurn": {"id": "done", "status": "completed"}}
+        waiting = {"actions": [{"action": "follow_pr_ci", "pr": 6}]}
+        self.assertEqual(classify(snapshot, waiting)["state"], "external_wait")
+        waiting["actions"].append({"action": "inspect_failed_ci", "pr": 5})
+        self.assertEqual(classify(snapshot, waiting)["state"], "recovery_required")
+
     def test_long_running_turn_is_activity(self):
         self.assertEqual(classify({"turn": {"id": "t", "status": "inProgress"}}, {"actions": []})["state"], "normal_activity")
 

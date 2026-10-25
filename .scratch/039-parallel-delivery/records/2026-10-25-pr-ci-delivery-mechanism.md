@@ -104,3 +104,13 @@ must use the final combined commit, then update the same PR and follow actual CI
 No current-host Stop invocation or end-to-end remote recovery is claimed here.
 
 The maintained CLI and evidence boundary are in [PR checks](../../../docs/agents/pr-checks.md).
+
+## Supervision continuation follow-up
+
+The new PR follow action was initially classified as pending by the existing
+supervisor. A real regression failed on that classification, then passed after
+follow_pr_ci was classified as an external CI wait and inspect_failed_ci as
+recovery_required. A failing PR still wins over unrelated CI waits; active native
+turns remain activity. All 26 supervision tests passed. The declared adapter and
+supervision files were activated in the main checkout after verifying exact prior
+supervision bytes; no owner CLI or execution journal writes occurred.

@@ -49,11 +49,11 @@ def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None
     actions = list(facts.get("actions") or [])
     waiting = list(facts.get("waiting") or [])
     occupied = list(facts.get("unknown_occupancy") or [])
-    has_recovery = any(item.get("action") in {"resolve_failed_check", "repair_stalled_action", "resume_coordinator"}
+    has_recovery = any(item.get("action") in {"resolve_failed_check", "inspect_failed_ci", "repair_stalled_action", "resume_coordinator"}
                        for item in actions if isinstance(item, Mapping))
     has_delivery = any(item.get("action") in {"review_delivery", "reconcile_missing_delivery", "bind_or_reconcile_native"}
                        for item in actions if isinstance(item, Mapping))
-    follow = {"follow_check", "follow_native", "follow_operation", "wait_retry"}
+    follow = {"follow_check", "follow_native", "follow_operation", "follow_pr_ci", "wait_retry"}
     actionable = any(item.get("action") not in follow for item in actions if isinstance(item, Mapping))
     if turn.get("status") in {"inProgress", "active"}:
         state = "normal_activity"
@@ -70,7 +70,7 @@ def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None
     elif any(item.get("external") or item.get("human") or item.get("paused") for item in waiting
              if isinstance(item, Mapping)):
         state = "external_wait"
-    elif any(item.get("action") in {"follow_check", "follow_native", "follow_operation"}
+    elif any(item.get("action") in {"follow_check", "follow_native", "follow_operation", "follow_pr_ci"}
              for item in actions if isinstance(item, Mapping)):
         state = "external_wait"
     elif turn.get("status") in {"failed", "interrupted"}:
