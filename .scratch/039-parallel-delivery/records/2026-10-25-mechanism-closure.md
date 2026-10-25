@@ -179,3 +179,12 @@ The [official hook contract](https://learn.chatgpt.com/docs/hooks) was fetched
 during diagnosis. It documents synchronous Stop decision:block continuation and
 separate project-layer and exact-definition trust. Both trusts are present here;
 current-session invocation remains unverified.
+
+## Final candidate closure
+
+- Combined candidate: `79ef625c6c6c4451a227bacad938e893b069f0e6` in `/private/tmp/espocket-mechanism-final`.
+- Fixed inputs: supervision `42b2f964f82ccaf8e877f46c8c55ff49d9a00aac`, Stop observability `e5f5eaaabf858eaffb20feb7180bdb2731d1ff08`, ready/binding control fixes from the `38e6214` line.
+- Complete startup closure explicitly includes `.codex/hooks.json`, `.codex/agent-team-stop.json`, `docs/agents/{team,tech-lead,execution-cycle,device-lab}.md`, `scripts/github_api.py`, ADR/testing references, and 039/040 evidence links. `git cat-file -e` passed for all mechanism entrypoints.
+- Validation on the fixed candidate: supervision 24/24, Stop 17/17, control 55/55, full Agent suite 160 passed with 15 permission skips, Python compilation and diff check passed, Markdown check passed with 597 files after materializing the existing generated `firmware/managed_components` inputs as untracked test dependencies.
+- First push used the candidate clone's local origin only. GitHub remote branch is absent; the exact GitHub push was blocked by automatic approval review as sensitive egress. No remote branch or PR was created and no merge was attempted.
+- Real host Stop/after-turn invocation remains unverified and is called out in the PR scope.
