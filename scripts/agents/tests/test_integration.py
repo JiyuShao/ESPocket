@@ -200,6 +200,26 @@ class IntegrationTest(unittest.TestCase):
         self.assertTrue(attempt["results"][1]["timed_out"])
         self.assertTrue(all(item["status"] == "released" for item in self.store.list("operation")))
 
+    def test_cleanup_unknown_fails_gate_and_retains_unknown_operation(self):
+        delivery = self.delivery()
+        real_execute = flow.execute
+
+        def uncertain(*args, **kwargs):
+            with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+                return real_execute(*args, **kwargs)
+
+        with mock.patch.object(flow, "execute", side_effect=uncertain):
+            attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
+                                 delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "failed")
+        self.assertTrue(attempt["cleanup_unknown"])
+        self.assertIn("operation remains reserved", attempt["error"])
+        operations = self.store.list("operation")
+        self.assertEqual(len(operations), 1)
+        self.assertEqual(operations[0]["status"], "unknown")
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "unsafe")
+
     def test_combined_check_not_inherited_from_branch(self):
         delivery, branch_check = self.accepted()
         with self.assertRaises(WorkflowError):
@@ -490,6 +510,24 @@ class ExecuteCleanupTests(unittest.TestCase):
         self.assertIn("EPERM", result["cleanup_error"])
         self.assertIs(flow.signal.getsignal(flow.signal.SIGTERM), previous)
         self.assertTrue(result["ended_at"])
+
+    def test_cleanup_rejection_with_unreaped_child_is_bounded_and_unknown(self):
+        class StuckChild:
+            pid = 456
+            returncode = None
+
+            def wait(self, timeout=None):
+                raise subprocess.TimeoutExpired(["stuck"], timeout)
+
+        started = time.monotonic()
+        with mock.patch.object(flow.subprocess, "Popen", return_value=StuckChild()), \
+             mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute(["stuck-command"], timeout=.001)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertTrue(result["timed_out"])
+        self.assertTrue(result["cleanup_unknown"])
+        self.assertIn("final wait timeout", result["cleanup_error"])
+        self.assertIsNone(result["exit_code"])
 
 
 class IgnoredDependencyCopyTests(unittest.TestCase):
