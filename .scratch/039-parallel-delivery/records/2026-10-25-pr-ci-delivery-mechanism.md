@@ -114,3 +114,14 @@ recovery_required. A failing PR still wins over unrelated CI waits; active nativ
 turns remain activity. All 26 supervision tests passed. The declared adapter and
 supervision files were activated in the main checkout after verifying exact prior
 supervision bytes; no owner CLI or execution journal writes occurred.
+
+## Workflow/event completeness follow-up
+
+The adapter now requests filter=all check runs and paginated workflow runs, and
+rejects incomplete/duplicate pagination. The project policy requires both push
+and pull_request suites for each applicable workflow, bound to GitHub Actions and
+the actual PR number. A green push, another app or another PR cannot satisfy a
+missing PR suite. Targeted tests: 19 passed. At 10:20:59 UTC the real PR6 a9d0
+snapshot contained both required host-check suites passed and both firmware-build
+suites still in progress. The actual CLI returned exit 3 / follow_pr_ci with the
+new event-aware policy, not a fixture-only result.

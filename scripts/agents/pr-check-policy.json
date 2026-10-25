@@ -1,8 +1,37 @@
 {
-  "required_checks": ["validate"],
+  "required_checks": [
+    "validate"
+  ],
   "conditional_checks": [
     {
       "name": "build",
+      "paths": [
+        "firmware/**",
+        ".github/workflows/firmware-build.yml",
+        "scripts/firmware/*patched*.py"
+      ]
+    }
+  ],
+  "required_suites": [
+    {
+      "workflow": ".github/workflows/host-check.yml",
+      "events": [
+        "push",
+        "pull_request"
+      ],
+      "checks": [
+        "validate"
+      ]
+    },
+    {
+      "workflow": ".github/workflows/firmware-build.yml",
+      "events": [
+        "push",
+        "pull_request"
+      ],
+      "checks": [
+        "build"
+      ],
       "paths": [
         "firmware/**",
         ".github/workflows/firmware-build.yml",

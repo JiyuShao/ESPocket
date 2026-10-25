@@ -153,7 +153,8 @@ class PRChecksTests(unittest.TestCase):
 
     def test_live_observation_paginates_and_detects_midflight_head_change(self):
         runs = {"check_runs": self.observation["check_runs"], "total_count": 2}
-        api = API([self.pr, runs, [], [{"filename": "firmware/main/app.cpp"}], self.pr])
+        workflows = {"total_count": 0, "workflow_runs": []}
+        api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], self.pr])
         snapshot = pr_checks.observe(api, 6)
         self.assertEqual(snapshot["checks_head_sha"], self.head)
         self.assertEqual(snapshot["files"], ["firmware/main/app.cpp"])
@@ -161,7 +162,7 @@ class PRChecksTests(unittest.TestCase):
         self.assertTrue(all(method in {"GET", "checks"} for method, path in api.calls))
         changed = copy.deepcopy(self.pr)
         changed["head"]["sha"] = "c" * 40
-        api = API([self.pr, runs, [], [{"filename": "firmware/main/app.cpp"}], changed])
+        api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], changed])
         with self.assertRaisesRegex(GitHubAPIError, "changed"):
             pr_checks.observe(api, 6)
         api = API([[{"id": i} for i in range(100)], [{"id": 100}]])
@@ -171,6 +172,25 @@ class PRChecksTests(unittest.TestCase):
         api = API([{"total_count": 2, "check_runs": [self.check_run(1, "validate")]}])
         with self.assertRaisesRegex(ValueError, "incomplete"):
             pr_checks.check_runs(api, "repos/owner/repo", self.head)
+
+    def test_missing_pr_event_cannot_be_hidden_by_green_push_or_another_app(self):
+        self.policy["required_suites"] = [{"workflow": "host.yml", "events": ["push", "pull_request"],
+                                          "checks": ["validate"]}]
+        self.observation["workflow_runs"] = [{"id": 1, "head_sha": self.head,
+             "path": "host.yml", "event": "push", "check_suite_id": 1}]
+        self.observation["check_runs"][0]["app"] = {"slug": "github-actions"}
+        result = self.plan()
+        self.assertEqual(result["actions"][0]["missing_suites"], [
+            {"workflow": "host.yml", "event": "pull_request", "check": "validate"}])
+        self.observation["workflow_runs"].append({"id": 2, "head_sha": self.head,
+             "path": "host.yml", "event": "pull_request", "check_suite_id": 3,
+             "pull_requests": [{"number": 6}]})
+        self.observation["check_runs"].append(self.check_run(3, "validate"))
+        self.assertEqual(self.plan()["state"], "missing")
+        self.observation["check_runs"][-1]["app"] = {"slug": "github-actions"}
+        self.assertTrue(self.plan()["ci_passed"])
+        self.observation["workflow_runs"][-1]["pull_requests"] = [{"number": 5}]
+        self.assertEqual(self.plan()["state"], "missing")
 
     def test_actions_failure_keeps_failed_step_and_checks_job_identity(self):
         run = self.check_run(1, "validate", "failure")

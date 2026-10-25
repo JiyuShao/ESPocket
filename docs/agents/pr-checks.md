@@ -25,6 +25,9 @@ statuses；读取途中 head/base/state/draft 变化或分页不完整时重取�
 `plan` 要求五分钟内证据及明确 required-check policy；`--expected-head` 用于固定候选
 身份，head 变化返回刷新动作。`--at` 仅供标记为 `offline_replay` 的离线复现。
 
+观察同时包含完整 workflow runs。policy 的 `required_suites` 绑定 workflow 文件、
+事件、GitHub Actions app 和 PR 编号，push 检查不能代替缺失的 PR suite。
+
 项目必需检查和路径适用条件由 `scripts/agents/pr-check-policy.json` 定义：
 `validate` 必需；触发 firmware workflow 的路径还要求 `build`。
 workflow 触发规则变化时同步修改 policy。缺失检查、空列表、默认 skipped/neutral

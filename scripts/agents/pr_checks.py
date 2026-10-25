@@ -68,6 +68,23 @@ def check_runs(api, prefix, head):
     raise ValueError("GitHub check-run pagination safety limit exceeded")
 
 
+def workflow_runs(api, prefix, head):
+    rows = []
+    for page in range(1, 101):
+        value = api._request("GET", f"{prefix}/actions/runs?head_sha={head}&per_page=100&page={page}")
+        batch = value.get("workflow_runs") if isinstance(value, dict) else None
+        total = value.get("total_count") if isinstance(value, dict) else None
+        if not isinstance(batch, list) or type(total) is not int or total < 0 or any(
+                not isinstance(row, dict) for row in batch):
+            raise ValueError("invalid workflow-run response")
+        rows.extend(batch)
+        if len(batch) < 100 or len(rows) >= total:
+            if len(rows) != total or len({row.get("id") for row in rows}) != total:
+                raise ValueError("incomplete or changing workflow-run evidence; observe again")
+            return rows
+    raise ValueError("GitHub workflow pagination safety limit exceeded")
+
+
 def observe(api, number):
     if type(number) is not int or number < 1:
         raise ValueError("positive PR number required")
@@ -75,6 +92,7 @@ def observe(api, number):
     before = api._request("GET", f"{prefix}/pulls/{number}")
     head = full_sha(before["head"]["sha"])
     runs = check_runs(api, prefix, head)
+    workflows = workflow_runs(api, prefix, head)
     statuses = pages(api, f"{prefix}/commits/{head}/statuses")
     files = pages(api, f"{prefix}/pulls/{number}/files")
     if len(files) != before.get("changed_files") or any(
@@ -87,7 +105,7 @@ def observe(api, number):
     return {"schema_version": 1, "observed_at": datetime.now(timezone.utc).isoformat(),
             "repository": f"{api.owner}/{api.repo}", "pull_request": after,
             "checks_head_sha": head, "check_runs": runs, "statuses": statuses,
-            "files": [x["filename"] for x in files]}
+            "files": [x["filename"] for x in files], "workflow_runs": workflows}
 
 
 def _latest(rows, key):
@@ -177,6 +195,38 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
         app = row.get("app") or {}
         return (suite.get("id", row["id"]), app.get("id"), row["name"])
     rows = _latest(rows, group)
+    required_suites = policy.get("required_suites", [])
+    if not isinstance(required_suites, list):
+        raise ValueError("required_suites must be a list")
+    missing_suites = []
+    if required_suites:
+        workflows = observation.get("workflow_runs")
+        files = observation.get("files")
+        if not isinstance(workflows, list) or not isinstance(files, list):
+            raise ValueError("workflow and changed-file evidence required for suite policy")
+        if any(not isinstance(w, dict) or full_sha(w.get("head_sha")) != head for w in workflows):
+            raise ValueError("workflow belongs to another commit")
+        for rule in required_suites:
+            if (not isinstance(rule, dict) or not isinstance(rule.get("workflow"), str) or
+                    not isinstance(rule.get("events"), list) or not rule["events"] or
+                    not set(rule["events"]) <= {"push", "pull_request", "merge_group", "workflow_dispatch"} or
+                    not isinstance(rule.get("checks"), list) or not rule["checks"] or
+                    any(not isinstance(n, str) or not n for n in rule["checks"]) or
+                    ("paths" in rule and (not isinstance(rule["paths"], list) or
+                      any(not isinstance(p, str) or not p for p in rule["paths"])) )):
+                raise ValueError("invalid required suite policy")
+            if "paths" in rule and not any(fnmatchcase(f, p) for f in files for p in rule["paths"]):
+                continue
+            for event in rule["events"]:
+                suites = {w.get("check_suite_id") for w in workflows
+                          if w.get("path") == rule["workflow"] and w.get("event") == event and
+                          type(w.get("check_suite_id")) is int and
+                          (event != "pull_request" or any(isinstance(p, dict) and
+                           p.get("number") == expected_number for p in w.get("pull_requests", [])))}
+                for name in rule["checks"]:
+                    if not any(r["name"] == name and (r.get("check_suite") or {}).get("id") in suites
+                               and (r.get("app") or {}).get("slug") == "github-actions" for r in rows):
+                        missing_suites.append({"workflow": rule["workflow"], "event": event, "check": name})
     if any(not isinstance(x.get("context"), str) or not x["context"] for x in statuses):
         raise ValueError("commit status requires context")
     statuses = _latest(statuses, lambda r: r["context"])
@@ -195,8 +245,8 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
         fingerprint = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
         return action("failed", "inspect_failed_ci", checks=failed, fault_id="pr-ci-" + fingerprint,
                       next_step="Read retained failure evidence; repair in the existing owner/worktree and recheck the new fixed head")
-    if missing:
-        return action("missing", "reconcile_missing_ci", missing=missing)
+    if missing or missing_suites:
+        return action("missing", "reconcile_missing_ci", missing=missing, missing_suites=missing_suites)
     unknown = [r for r in checks if r["status"] not in RUNNING | {"completed"} or
                (r["status"] == "completed" and r["conclusion"] not in accepted.get(r["name"], ["success"]))]
     if unknown:
