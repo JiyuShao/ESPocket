@@ -177,18 +177,23 @@ class PRChecksTests(unittest.TestCase):
         self.policy["required_suites"] = [{"workflow": "host.yml", "events": ["push", "pull_request"],
                                           "checks": ["validate"]}]
         self.observation["workflow_runs"] = [{"id": 1, "head_sha": self.head,
-             "path": "host.yml", "event": "push", "check_suite_id": 1}]
+             "path": "host.yml", "event": "push", "check_suite_id": 1,
+             "status": "completed", "conclusion": "success"}]
         self.observation["check_runs"][0]["app"] = {"slug": "github-actions"}
         result = self.plan()
         self.assertEqual(result["actions"][0]["missing_suites"], [
             {"workflow": "host.yml", "event": "pull_request", "check": "validate"}])
         self.observation["workflow_runs"].append({"id": 2, "head_sha": self.head,
              "path": "host.yml", "event": "pull_request", "check_suite_id": 3,
-             "pull_requests": [{"number": 6}]})
+             "pull_requests": [{"number": 6}], "status": "completed", "conclusion": "success"})
         self.observation["check_runs"].append(self.check_run(3, "validate"))
         self.assertEqual(self.plan()["state"], "missing")
         self.observation["check_runs"][-1]["app"] = {"slug": "github-actions"}
         self.assertTrue(self.plan()["ci_passed"])
+        self.observation["workflow_runs"][-1].update(status="in_progress", conclusion=None)
+        self.assertEqual(self.plan()["actions"][0]["action"], "follow_pr_ci")
+        self.observation["workflow_runs"][-1].update(status="completed", conclusion="failure")
+        self.assertEqual(self.plan()["actions"][0]["action"], "inspect_failed_ci")
         self.observation["workflow_runs"][-1]["pull_requests"] = [{"number": 5}]
         self.assertEqual(self.plan()["state"], "missing")
 

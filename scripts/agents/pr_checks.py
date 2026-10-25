@@ -199,6 +199,7 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
     if not isinstance(required_suites, list):
         raise ValueError("required_suites must be a list")
     missing_suites = []
+    required_workflows = {}
     if required_suites:
         workflows = observation.get("workflow_runs")
         files = observation.get("files")
@@ -218,11 +219,13 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
             if "paths" in rule and not any(fnmatchcase(f, p) for f in files for p in rule["paths"]):
                 continue
             for event in rule["events"]:
-                suites = {w.get("check_suite_id") for w in workflows
+                matches = [w for w in workflows
                           if w.get("path") == rule["workflow"] and w.get("event") == event and
                           type(w.get("check_suite_id")) is int and
                           (event != "pull_request" or any(isinstance(p, dict) and
-                           p.get("number") == expected_number for p in w.get("pull_requests", [])))}
+                           p.get("number") == expected_number for p in w.get("pull_requests", [])))]
+                suites = {w["check_suite_id"] for w in matches}
+                required_workflows.update({w["id"]: w for w in matches})
                 for name in rule["checks"]:
                     if not any(r["name"] == name and (r.get("check_suite") or {}).get("id") in suites
                                and (r.get("app") or {}).get("slug") == "github-actions" for r in rows):
@@ -237,6 +240,12 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
                 "status": "pending" if r.get("state") == "pending" else "completed",
                 "conclusion": {"error": "failure"}.get(r.get("state"), r.get("state")),
                 "url": r.get("target_url"), "source": "commit_status"} for r in statuses]
+    # A rerun can start between the job listing and the workflow listing.
+    # Its pending aggregate must invalidate the old successful job evidence.
+    checks += [{"id": w["id"], "name": f"{w['path']} ({w['event']})",
+                "status": w.get("status"), "conclusion": w.get("conclusion"),
+                "url": w.get("html_url"), "source": "workflow_run"}
+               for w in required_workflows.values()]
     result["checks"] = checks
     missing = sorted(set(required) - {r["name"] for r in checks})
     failed = [r for r in checks if r["conclusion"] in FAILURES]

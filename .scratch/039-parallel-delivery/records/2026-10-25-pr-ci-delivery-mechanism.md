@@ -167,3 +167,11 @@ are retained in task-local logs rather than counted as a red mechanism reproduct
 
 This is a candidate until fixed-input independent review, Owner activation, real
 PR registration and remote CI repair/check continuation have evidence.
+
+The e74b421 complete Agent combination passed: Ran 203, skipped 15 (188 executed
+passes), exit 0. Control-specific tests: 63 passed. A final observation-race guard
+also treats required workflow aggregate state as evidence: rerun in progress or
+workflow failure cannot inherit earlier green job rows collected before that
+rerun began. The 19 adapter tests cover both paths; its subsequent combined run
+is recorded separately. The raw old-control reproduction and original failing
+fixture logs remain separate from passing results.
