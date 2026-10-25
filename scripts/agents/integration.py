@@ -233,6 +233,7 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
     """Capture real results, retaining interrupted failures and killing descendants."""
     result = {"argv": argv, "started_at": now(), "log_path": str(log_path), "exit_code": None}
     child = None
+    cleanup_errors = []
     main_thread = threading.current_thread() is threading.main_thread()
     previous_handler = signal.getsignal(signal.SIGTERM)
 
@@ -246,16 +247,27 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             os.killpg(child.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"SIGTERM: {error}")
         try:
             child.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"wait: {error}")
         # The leader may have exited while a descendant ignored SIGTERM.
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        child.wait()
+        except BaseException as error:
+            cleanup_errors.append(f"SIGKILL: {error}")
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired as error:
+            cleanup_errors.append(f"final wait timeout: {error}")
+        except BaseException as error:
+            cleanup_errors.append(f"final wait: {error}")
 
     with log_path.open("xb") as stream:
         if main_thread:
@@ -277,9 +289,17 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             result["error"] = str(error)
             stream.write(str(error).encode())
         finally:
-            stop_group()
-            if main_thread:
-                signal.signal(signal.SIGTERM, previous_handler)
+            try:
+                stop_group()
+            finally:
+                if main_thread:
+                    signal.signal(signal.SIGTERM, previous_handler)
+    if cleanup_errors:
+        # Cleanup failures are execution evidence of uncertain descendant
+        # ownership.  Preserve them separately from the command's result.
+        result["cleanup_error"] = "; ".join(cleanup_errors)
+        result["cleanup_unknown"] = True
+    # Always materialize terminal log metadata, even if cleanup was denied.
     result.update(ended_at=now(), log_sha256=digest(log_path), log_bytes=log_path.stat().st_size)
     return result
 
