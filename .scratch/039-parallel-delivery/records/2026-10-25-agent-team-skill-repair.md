@@ -24,11 +24,11 @@
 +per-ticket handoff; otherwise require its existing authorization source. With no
  authorized executable work, report readiness or the actual blocker. Keep one-time
  binding/handoff repair instructions separate from the daily entry prompts.
- 
+
 @@ -65,6 +67,17 @@
  it necessary and the user's file conventions permit it. If no root entry exists,
  choose one supported by the target host. Preserve surrounding instructions.
- 
+
 +Configure an actionable execution SOP using existing documents rather than adding
 +another tracker. Map the backend's plan outcomes (or tracker/native observations when it has no
 +planner) to actual native/tool actions:
@@ -59,7 +59,7 @@
 +fixture is useful development evidence; it cannot stand in for a real active-turn
 +run or after-turn wake. Keep live verification inside the existing authorized
 +execution line and declare incomplete branches precisely.
- 
+
  For manual mode, the human triggers a run; native tools may still provision the entry
  and forward authorized instructions. Supply exact human steps only for capabilities
 --- a/setup-agent-team/references/project-contract.md
@@ -70,9 +70,9 @@
  Authorized effort and limits: <spec/ticket or human decision pointer>.
 +Execution authorization signal: <existing project rule; state whether a ready label
 +itself grants execution or which other authorization it requires>.
- 
+
  ## Chats and responsibilities
- 
+
 @@ -48,12 +50,37 @@
  handoff ID is required for routine startup. Orchestrator reconciles existing work and
  continues unpaused authorized ready tasks according to dependencies and priorities.
@@ -109,15 +109,15 @@
 +Retry/escalation: <existing fault identity, bounded retry/backoff and human boundary>.
 +The procedure must also cover pending PRs or other obligations absent from the
 +backend's plan. Reporting a plan or refreshing status does not execute its actions.
- 
+
  ## Local execution state
- 
+
 --- a/start-agent-team/SKILL.md
 +++ b/start-agent-team/SKILL.md
 @@ -58,38 +58,77 @@
  workflow or skill defects directly; reserve that scope against concurrent writers
  and verify the change. Product execution remains with the Orchestrator.
- 
+
 -**Orchestrator:** hold the current fenced ownership generation; admit authorized
 -ready tickets, reserve resources, dispatch native professional subagents, verify
 -deliveries, integrate serially, and update active tickets/shared execution state.
@@ -129,7 +129,7 @@
 +unpaused authorized work. Derive authorization from the project contract: a ready
 +label grants execution only if that contract defines it as the authorization signal.
 +Startup neither expands scope nor overrides a pause.
- 
+
 -With no ticket arguments, recover existing authorization and pending deliveries,
 -then continue unpaused authorized ready work in dependency/priority order. A supplied
 -ticket list selects scope subject to its authorization. Honor pauses and unresolved
@@ -137,13 +137,13 @@
 -report readiness or the specific blocker rather than require a ticket as an entry
 -condition. Tech Lead can start ready for discussion without a task.
 +## 4. Execute to a stopping condition
- 
+
 -## 4. Continue and recover
 +The unit of work is the authorized **task graph**, including delivery obligations.
 +Follow this cycle in manual and automatic modes. Read the project's execution SOP
 +for actual commands, resource limits, and delivery rules; use coordination.md for
 +native dispatch, fixed deliveries, fencing, and recovery details.
- 
+
 -During an active turn, keep processing ready work and completions until the authorized
 -frontier is complete, blocked on a real dependency, or explicitly paused. Recompute
 -ready work after each delivery or integration. Binding success, dispatching a worker,
@@ -207,7 +207,7 @@
 +available action. In manual mode, save the exact supported resume action when a run
 +must end. Native hooks can reinforce continuation when supported and trusted; they
 +do not replace this cycle, confer work authorization, or establish end-to-end proof.
- 
+
  If requested automatic wake is unavailable, report that capability's gap and the
 -manual fallback. In manual mode, wake is not enabled and does not block startup.
 -Starting a team alone does not enable a schedule or resume paused automation.
@@ -216,11 +216,11 @@
 +manual fallback. Starting a team alone does not enable a schedule or resume a paused
 +automation. Manual mode describes the trigger, not a requirement to switch chats:
 +Tech Lead can send authorized start/resume messages to the bound Orchestrator.
- 
+
  Switching harnesses requires authorized takeover after reconciling/stopping the old
  coordinator and its resources. Fence its generation before the new coordinator writes.
 @@ -99,6 +138,8 @@
- 
+
  Report bound roles, accepted instruction IDs and receipt states, work/evidence
  pointers, unresolved reservations, and the next action only when meaningful.
 +Keep unchanged/non-actionable automatic wakes quiet; notify on meaningful recovery,
@@ -238,12 +238,12 @@
 +ready tracker merely because startup has no arguments; apply the project's declared
 +authorization signal, including ready status itself where explicitly configured. Pending handoffs retain their
  original IDs and outcomes; first-time repair instructions are not daily arguments.
- 
+
  Treat tickets as a dependency graph. Admit the ready authorized frontier after
 @@ -105,11 +106,12 @@
  their native agents/processes are finished or have been safely stopped/reconciled.
  Ticket closure follows the project's tracker rules and evidence, not a worker's claim.
- 
+
 -Recompute the authorized frontier after completion, failure, or integration. Follow
 -running workers and release/reuse confirmed capacity through native tools before
 -claiming that work cannot advance. Continue this scheduling loop during the active
@@ -255,7 +255,7 @@
 +and the existing backend. A successful planner invocation does not mean its actions
 +ran. Check delivery obligations such as PR publication even when the planner does
 +not enumerate them. Recompute the frontier after every material outcome.
- 
+
  ## Recovery and handover
- 
+
 ```

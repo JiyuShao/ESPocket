@@ -115,7 +115,7 @@ The installed reference patch is retained here for portable review:
 @@ -182,6 +182,12 @@
  progress; retries retain identity and follow project backoff and budget limits.
  Respect active work and uncertain reservations when recovering.
- 
+
 +At the project's unsuccessful-recovery threshold, diagnose the mechanism boundary
 +and produce a fixed repair and regression result within declared ownership. Preserve
 +the original fault and backoff; repeating the same recovery message is not diagnosis.
@@ -128,7 +128,7 @@ The installed reference patch is retained here for portable review:
 --- a/setup-agent-team/references/project-contract.md
 +++ b/setup-agent-team/references/project-contract.md
 @@ -78,7 +78,10 @@
- 
+
  Delivery completion: <fixed revision, required checks/review, actual PR URL and
  state if PR delivery is selected, and the tracker closure rule>.
 -Retry/escalation: <existing fault identity, bounded retry/backoff and human boundary>.
@@ -138,7 +138,7 @@ The installed reference patch is retained here for portable review:
 +completed workers or newly started checks remain intermediate results.
  The procedure must also cover pending PRs or other obligations absent from the
  backend's plan. Reporting a plan or refreshing status does not execute its actions.
- 
+
 ```
 
 - `start-agent-team/references/coordination.md`: SHA-256 `0ce757833a8cad4470c54fa5b9d77f3ac3c8f1a87a553efa99027d8868c29488`.
