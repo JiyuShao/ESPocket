@@ -102,6 +102,8 @@ def compare_files(api, prefix, base, head):
             not isinstance(item, dict) or not isinstance(item.get("filename"), str)
             for item in files):
         raise ValueError("complete push changed-file evidence required")
+    if value["total_commits"] == 0 and files:
+        raise ValueError("identical compare interval must have no changed files")
     # GitHub's compare response caps the changed-file list; once the cap is
     # reached there is no proof that all paths were returned.
     if len(files) >= 300:
