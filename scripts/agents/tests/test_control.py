@@ -11,11 +11,123 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import control
+import pr_delivery
 import run as coordinator
 from state import Store, WorkflowError, git
 
 
 class ControlTests(unittest.TestCase):
+    def pr_fixture(self, draft=True, conclusion='failure'):
+        from datetime import datetime, timezone
+        self.clock = datetime.now(timezone.utc).isoformat()
+        (self.root / self.ticket).write_text('# Work\n**Status:** resolved\n**Blocked by:** None.\n')
+        control.sync(self.store, 'main', 1, 'coordinator')
+        directory = self.root / 'scripts/agents'
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / 'pr-check-policy.json').write_text(json.dumps({'required_checks': ['validate']}))
+        self.pr_evidence = self.root / '.agent-runtime/pr-observation.json'
+        observation = {'schema_version': 1, 'repository': 'owner/repo', 'observed_at': self.clock,
+            'pull_request': {'number': 6, 'state': 'open', 'draft': draft, 'head': {'sha': self.baseline},
+                             'base': {'sha': self.baseline, 'repo': {'full_name': 'owner/repo'}}},
+            'checks_head_sha': self.baseline, 'files': [], 'statuses': [],
+            'check_runs': [{'id': 1, 'name': 'validate', 'head_sha': self.baseline,
+                            'status': 'completed', 'conclusion': conclusion}]}
+        self.pr_evidence.write_text(json.dumps(observation))
+        return observation
+
+    def record_pr(self):
+        return pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
+                                          self.baseline, self.pr_evidence)
+
+    def test_failed_pr_gates_real_finish_cli_without_business_actions(self):
+        self.pr_fixture()
+        self.record_pr()
+        self.assertFalse(self.plan()['can_finish'])
+        self.assertIn('inspect_failed_ci', self.actions())
+        args = [sys.executable, '-B', control.__file__, '--root', str(self.root), 'plan',
+                '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator', '--finish']
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn('inspect_failed_ci', [x['action'] for x in json.loads(result.stdout)['actions']])
+
+    def test_pr_record_cli_uses_existing_owner_fenced_journal(self):
+        self.pr_fixture()
+        registration = [sys.executable, '-B', control.__file__, '--root', str(self.root), 'pr-record',
+                        '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator',
+                        '--repository', 'owner/repo', '--pr', '6', '--head', self.baseline,
+                        '--observation', str(self.pr_evidence)]
+        admitted = subprocess.run(registration, capture_output=True, text=True)
+        self.assertEqual(admitted.returncode, 0, admitted.stdout + admitted.stderr)
+        self.assertIn('inspect_failed_ci', self.actions())
+
+    def test_pr_gate_survives_store_restart_and_readonly_stop_preview(self):
+        self.pr_fixture()
+        self.record_pr()
+        self.store = Store(self.root)
+        import stop_hook
+        before = (self.root / '.agent-runtime/state.sqlite3').read_bytes()
+        result, _ = stop_hook.readonly_plan(self.root, {'owner': 'main', 'generation': 1,
+                    'session_id': 'coordinator'}, self.clock)
+        self.assertFalse(result['can_finish'])
+        self.assertIn('inspect_failed_ci', [x['action'] for x in result['actions']])
+        self.assertEqual(before, (self.root / '.agent-runtime/state.sqlite3').read_bytes())
+
+    def test_stale_ci_requires_refresh_and_green_draft_still_requires_ready(self):
+        self.pr_fixture(conclusion='success')
+        self.record_pr()
+        self.assertIn('mark_pr_ready', self.actions())
+        from datetime import datetime, timedelta
+        later = (datetime.fromisoformat(self.clock) + timedelta(minutes=6)).isoformat()
+        self.assertIn('refresh_pr_ci', self.actions(at=later))
+        observation = json.loads(self.pr_evidence.read_text())
+        observation['pull_request']['draft'] = False
+        self.pr_evidence.write_text(json.dumps(observation))
+        self.record_pr()
+        self.assertTrue(self.plan()['can_finish'])
+        self.assertTrue(any(x.get('reason') == 'await_user_merge' for x in self.plan()['waiting']))
+
+    def test_pr_record_fences_old_owner_and_rejects_changed_head(self):
+        self.pr_fixture()
+        with self.assertRaises(WorkflowError):
+            pr_delivery.record(self.store, 'wrong-owner', 1, 'coordinator', 'owner/repo', 6,
+                                       self.baseline, self.pr_evidence)
+        with self.assertRaises(WorkflowError):
+            pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
+                                       'b' * 40, self.pr_evidence)
+        with self.store.transaction() as db:
+            self.assertEqual(self.store.rows(db, 'pr-delivery'), [])
+
+    def test_integrated_batch_cannot_skip_pr_registration_and_ancestry(self):
+        self.pr_fixture(draft=False, conclusion='success')
+        policy = self.root / 'scripts/agents/pr-check-policy.json'
+        policy.write_text(json.dumps({'required_checks': ['validate'], 'require_integrated_publication': True}))
+        with self.store.transaction() as db:
+            self.store.put(db, 'delivery', 'input', {'id': 'input', 'ticket': self.old_effort + '/issues/01-work.md',
+                'commit': self.baseline, 'created_at': self.clock})
+            self.store.put(db, 'integration', 'fixed', {'id': 'fixed', 'status': 'integrated',
+                'commit': self.baseline, 'worktree': str(self.worktree), 'delivery_ids': ['input']})
+        self.assertIn('register_pr_delivery', self.actions())
+        pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
+                           self.baseline, self.pr_evidence, ['fixed'])
+        self.assertTrue(self.plan()['can_finish'])
+        with self.store.transaction() as db:
+            self.store.put(db, 'integration', 'unknown', {'id': 'unknown', 'status': 'integrated',
+                                                        'commit': 'f' * 40})
+        with self.assertRaises(WorkflowError):
+            pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
+                               self.baseline, self.pr_evidence, ['unknown'])
+
+    def test_pr_delivery_preserves_owner_cooldown_without_losing_pending_failure(self):
+        self.pr_fixture()
+        self.record_pr()
+        cooldown = {'can_finish': True, 'outcome': 'recovering', 'progress': 'unchanged',
+                    'actions': [{'action': 'wait_retry', 'retry_at': 'future'}], 'waiting': []}
+        with patch.object(control, '_work_plan', return_value=cooldown):
+            result = self.plan()
+        self.assertTrue(result['can_finish'])
+        self.assertEqual(result['actions'], cooldown['actions'])
+        self.assertEqual(result['waiting'][0]['pending_action']['action'], 'inspect_failed_ci')
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

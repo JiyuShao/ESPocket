@@ -59,6 +59,25 @@ python3 -B scripts/agents/pr_checks.py failure-evidence \
 GitHub Actions job 还核对 run/job/check/head 身份。annotations 和 steps 可能只显示
 “exit code 1”；这时仍需原始 job log，不能据此猜定根因。适配器不下载任意 details URL。
 
+## 既有控制接口接入
+
+创建或更新 PR 后，Owner 对真实 `observe` 输出调用
+`python3 scripts/agents/control.py pr-record --help` 中的登记命令。
+`--head` 必须是已核实的固定候选；`--integration` 可重复传入该 PR 实际包含的
+集成编号，命令通过 Git ancestry 校验。主 checkout 的既有 Store 保存 `pr-delivery`
+对象和原始证据事件；没有另建数据库或队列。只接受当前 Owner/generation，暂停停止时
+不写入；Tech Lead 不执行该写命令。
+
+每次 head 更新或证据过期重新观察、登记。同一 PR 的历史失败保留在原有 events；
+新 head 的证据替换当前记录，不能复用旧绿灯。登记 CI 失败本身会成功保存事实，
+下一次 `control plan --finish` 返回诊断动作和退出 3；不要将登记退出 0 当作交付通过。
+
+项目 policy 的 `require_integrated_publication` 让当前授权 Effort 的集成批次缺少
+PR 关联时返回 `register_pr_delivery`，避免忘记登记后成为空前沿。原有控制规划器
+在所有正常返回路径组合 PR 义务；Stop 只读投影和 Tech Lead 监督复用它。
+既有 Owner 恢复冷却保留，PR 动作带原证据延后，不重置退避。全局停止仍受尊重。
+远端确认已合并且 head 匹配的登记可收起该 PR 义务，但不将合并改写为 CI 或真机通过。
+
 ## 完成边界
 
 `plan` 退出 3 表示仍有动作，退出 2 表示证据／API 无效，退出 0 只表示此 PR 的 CI

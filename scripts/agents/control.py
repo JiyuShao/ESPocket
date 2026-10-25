@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+import pr_delivery
 
 BLOCK = re.compile(r"^```agent-control\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 MAX_OBSERVATION_AGE = 300
@@ -448,7 +449,7 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     return actions, waiting, state["classification"]
 
 
-def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
+def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
     sources = discover(store.root, thread_id)
     natives = {}
@@ -686,6 +687,26 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             "actions": actions, "waiting": waiting, "progress": progress}
 
 
+def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
+    result = _work_plan(store, owner, generation, thread_id, evidence_paths, at)
+    with store.transaction() as db:
+        current = store.check_coordinator(db, owner, generation)
+        if current.get("stopping"):
+            return result
+        eligible = {item["id"] for item in store.rows(db, "delivery") if any(
+            item.get("ticket", "").startswith(effort + "/issues/") for effort in current.get("efforts", []))}
+        combinations = {item["id"]: item for key, rows in current_integrations(store, db).items()
+                        if key in eligible for item in rows}
+        actions, waiting = pr_delivery.obligations(store, db, thread_id, combinations.values(), at)
+    if any(item.get("action") == "wait_retry" for item in result["actions"]):
+        return {**result, "waiting": result["waiting"] + waiting + [
+            {"reason": "pr_delivery_deferred_during_owner_cooldown", "pending_action": item}
+            for item in actions]}
+    return {**result, "can_finish": bool(result["can_finish"]) and not actions,
+            "outcome": "action_required" if actions else result["outcome"],
+            "actions": result["actions"] + actions, "waiting": result["waiting"] + waiting}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
@@ -703,10 +724,23 @@ def main(argv=None):
         if name == "plan":
             command.add_argument("--native", type=Path, action="append", default=[])
             command.add_argument("--finish", action="store_true", help="Exit 3 while any action remains")
+    command = commands.add_parser("pr-record", help="Record original current-head PR CI evidence in the existing journal")
+    command.add_argument("--owner", required=True)
+    command.add_argument("--generation", type=int, required=True)
+    command.add_argument("--thread-id", required=True)
+    command.add_argument("--repository", required=True)
+    command.add_argument("--pr", type=int, required=True)
+    command.add_argument("--head", required=True)
+    command.add_argument("--observation", type=Path, required=True)
+    command.add_argument("--integration", action="append", default=[])
     args = parser.parse_args(argv)
     try:
         store = Store(args.root)
-        if args.command == "sync":
+        if args.command == "pr-record":
+            validate_thread_id(store.root, args.thread_id)
+            value = pr_delivery.record(store, args.owner, args.generation, args.thread_id,
+                args.repository, args.pr, args.head, args.observation, args.integration)
+        elif args.command == "sync":
             value = sync(store, args.owner, args.generation, args.thread_id)
         elif args.command == "bind":
             value = bind(store, args.owner, args.generation, args.claim, args.native)

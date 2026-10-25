@@ -139,3 +139,31 @@ and backoff remain untouched.
 At fixed 166bdd3, the final Agent workflow run passed: Ran 194, skipped 15,
 179 executed passes. Later Stop changes have their own scoped test evidence;
 that earlier combination result is not transferred to a newer full combination.
+
+## Existing control integration candidate
+
+After multiple scope handoffs, Tech Lead inspected current claims read-only and
+found no active claim covering control. The Orchestrator was still performing 019
+integration and had no control edits in its clean b08 checkout. Tech Lead declared
+an isolated control integration candidate; actual main-control activation, journal
+writes, business integration and PR updates remain the sole Orchestrator's duty.
+
+The candidate adds a small pr_delivery module using existing Store objects/events,
+an owner-fenced pr-record command, and composition on all work-plan return paths.
+No network is called by plan or Stop. Selected project policy detects unregistered
+current integrations within authorized Efforts. Head/ancestry/freshness are checked;
+original failed observations survive retries. Existing Owner cooldown and global
+stop are preserved. A merged observation retires its delivery duty without claiming
+CI, product or physical acceptance.
+
+The exact overnight symptom was reproduced against pristine 6fc2604 control with
+new original PR records: no business action remained, a failed PR existed, and the
+old planner returned can_finish=true. The isolated regression failed on that exact
+assertion, rather than an import or syntax error. Corrected control tests exercise
+real pr-record and --finish CLI exits, restart, read-only Stop with unchanged DB,
+stale evidence, draft readiness, old Owner fencing, integration registration and
+ancestry, and recovery cooldown. Preliminary test-fixture errors were fixed and
+are retained in task-local logs rather than counted as a red mechanism reproduction.
+
+This is a candidate until fixed-input independent review, Owner activation, real
+PR registration and remote CI repair/check continuation have evidence.

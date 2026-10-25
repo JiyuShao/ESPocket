@@ -38,5 +38,6 @@
         "scripts/firmware/*patched*.py"
       ]
     }
-  ]
+  ],
+  "require_integrated_publication": true
 }
