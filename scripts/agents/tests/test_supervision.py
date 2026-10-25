@@ -91,6 +91,11 @@ class SupervisionTests(unittest.TestCase):
         self.assertEqual(result["state"], "normal_activity")
         self.assertEqual(result["observed_turn"], "live")
 
+    def test_native_failure_is_not_hidden_by_unrelated_external_wait(self):
+        result = classify({"latestTurn": {"id": "failed", "status": "failed"}}, {
+            "waiting": [{"external": True, "ticket": "device"}]})
+        self.assertEqual(result["state"], "recovery_required")
+
     def test_unrelated_external_wait_cannot_hide_dispatch(self):
         result = classify({"latestTurn": {"id": "ended", "status": "completed"}}, {
             "actions": [{"action": "dispatch", "ticket": "ready"}],

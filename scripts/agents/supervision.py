@@ -65,6 +65,8 @@ def classify(snapshot: Mapping[str, Any], facts: Mapping[str, Any] | None = None
         state = "unknown_occupancy"
     elif actionable:
         state = "pending"
+    elif turn.get("status") == "failed":
+        state = "recovery_required"
     elif any(item.get("external") or item.get("human") or item.get("paused") for item in waiting
              if isinstance(item, Mapping)):
         state = "external_wait"
