@@ -13,7 +13,8 @@ PR 创建后仍属于 [Orchestrator 执行循环](execution-cycle.md)的未完�
 
 ```bash
 python3 -B scripts/agents/pr_checks.py observe \
-  --owner JiyuShao --repo ESPocket-Private --pr 6 > /tmp/pr-observation.json
+  --owner JiyuShao --repo ESPocket-Private --pr 6 \
+  --push-base <previous-pushed-head-sha> > /tmp/pr-observation.json
 python3 -B scripts/agents/pr_checks.py plan \
   --observation /tmp/pr-observation.json \
   --policy scripts/agents/pr-check-policy.json \
