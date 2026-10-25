@@ -403,8 +403,12 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         clean_worktree(store, source, commit)
     except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
         error = str(failure)
-    passed = not error and len(results) == len(command_list) and all(
-        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and not item.get("error") for item in results)
+    cleanup_unknown = any(item.get("cleanup_unknown") for item in results)
+    passed = not error and not cleanup_unknown and len(results) == len(command_list) and all(
+        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and
+        not item.get("error") and not item.get("cleanup_error") for item in results)
+    if cleanup_unknown and not error:
+        error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
@@ -414,9 +418,16 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             "snapshot_worktree": str(snapshot), "environment": environment_info(overrides), "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
+        if cleanup_unknown:
+            operation.update(status="unknown", result={"check_id": identifier,
+                "status": "unknown", "reason": "Descendant termination was not confirmed"}, ended_at=now())
+            store.put(db, "operation", operation["id"], operation)
+            store.event(db, "operation-unknown", {"id": operation["id"], "check_id": identifier})
+        else:
+            store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
         return record
 
 
@@ -424,7 +435,8 @@ def verified_check(store, db, identifier, *, delivery=None, commit=None):
     attempt = immutable(store, db, "check", identifier)
     verify_logs(attempt)
     if attempt["status"] != "passed" or not attempt["results"] or any(
-        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or result.get("error") for result in attempt["results"]
+        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
+        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown") for result in attempt["results"]
     ):
         raise WorkflowError("A successful independently executed check attempt is required")
     if attempt.get("commands") != [result["argv"] for result in attempt["results"]]:
@@ -531,7 +543,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                     integration_fence(store, db, owner, generation, claim_id, token)
                     store.event(db, "integration-merge", {"id": identifier, "delivery_id": delivery["id"],
                                 "commit": final, "exit_code": result["exit_code"]})
-                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or result.get("error")):
+                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or
+                        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")):
                     status = "needs-owner-resolution"
                     break
                 clean_worktree(store, source, final, claim["branch"])
@@ -714,7 +727,8 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
     try:
         directory.mkdir(parents=True, exist_ok=False)
         result = execute(argv, source, {**os.environ, **(environment or {})}, directory / "build.log", timeout)
-        if result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted"):
+        if (result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
+                result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")):
             raise WorkflowError("Production build did not finish successfully")
         clean_worktree(store, source, batch["commit"])
         for category in ("configuration", "profiles"):
@@ -727,15 +741,23 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
         candidate, error = None, str(failure)
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
+        cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
         record = store.save_record(db, "build", identifier, {
             "id": identifier, "created_at": now(), "batch_id": batch_id, "commit": batch["commit"],
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",
             "environment": environment_info(environment or {}), "results": [result] if result else [], "candidate": candidate,
             "status": "built_candidate" if candidate else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "limitations": ["Build only; deployment, data migration and physical acceptance remain separate"],
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
+        if cleanup_unknown:
+            operation.update(status="unknown", result={"build_id": identifier,
+                "status": "unknown", "reason": "Descendant termination was not confirmed"}, ended_at=now())
+            store.put(db, "operation", operation["id"], operation)
+            store.event(db, "operation-unknown", {"id": operation["id"], "build_id": identifier})
+        else:
+            store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
         return record
 
 

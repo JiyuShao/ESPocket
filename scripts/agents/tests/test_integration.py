@@ -261,6 +261,26 @@ class IntegrationTest(unittest.TestCase):
         self.assertTrue(attempt["results"][1]["timed_out"])
         self.assertTrue(all(item["status"] == "released" for item in self.store.list("operation")))
 
+    def test_cleanup_unknown_fails_gate_and_retains_unknown_operation(self):
+        delivery = self.delivery()
+        real_execute = flow.execute
+
+        def uncertain(*args, **kwargs):
+            with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+                return real_execute(*args, **kwargs)
+
+        with mock.patch.object(flow, "execute", side_effect=uncertain):
+            attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
+                                 delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "failed")
+        self.assertTrue(attempt["cleanup_unknown"])
+        self.assertIn("operation remains reserved", attempt["error"])
+        operations = self.store.list("operation")
+        self.assertEqual(len(operations), 1)
+        self.assertEqual(operations[0]["status"], "unknown")
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "unsafe")
+
     def test_combined_check_not_inherited_from_branch(self):
         delivery, branch_check = self.accepted()
         with self.assertRaises(WorkflowError):
