@@ -97,6 +97,18 @@ class ControlTests(unittest.TestCase):
                                  "--thread-id", "coordinator", "--finish"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 3, result.stderr)
 
+    def test_cli_rejects_automation_slug_once_native_binding_exists(self):
+        native = self.root / ".agent-runtime" / "native-bound.json"
+        native.parent.mkdir(exist_ok=True)
+        native.write_text(json.dumps({"snapshot": {"thread": {"id": "01a153ef-5bce-7053-bb82-44315bc10c87"}}}))
+        with self.assertRaisesRegex(WorkflowError, "bound native chat ID"):
+            control.sync(self.store, "main", 1, "espocket-loop")
+        cli = subprocess.run([sys.executable, str(Path(control.__file__)), "--root",
+                              str(self.root), "sync", "--owner", "main", "--generation", "1",
+                              "--thread-id", "espocket-loop"], capture_output=True, text=True)
+        self.assertEqual(cli.returncode, 2)
+        self.assertIn("bound native chat ID", cli.stderr)
+
     def test_sync_idempotent_atomic_and_exact_ticket_admission(self):
         self.assertEqual(self.sync()[0]["receipt"], "received")
         events = len(self.store.events())

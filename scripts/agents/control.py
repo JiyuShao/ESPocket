@@ -21,6 +21,7 @@ import tracker
 
 BLOCK = re.compile(r"^```agent-control\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 MAX_OBSERVATION_AGE = 300
+NATIVE_THREAD_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
 
 
 def instant(value):
@@ -65,7 +66,25 @@ def discover(root, thread_id):
     return instructions
 
 
+def validate_thread_id(root, thread_id):
+    """Reject an automation slug when native chat bindings are available."""
+    if NATIVE_THREAD_ID.fullmatch(thread_id):
+        return
+    known = set()
+    for path in (root / ".agent-runtime").glob("native-*.json"):
+        try:
+            value = json.loads(path.read_text())
+            identifier = value.get("snapshot", {}).get("thread", {}).get("id")
+            if isinstance(identifier, str):
+                known.add(identifier)
+        except (OSError, ValueError, TypeError):
+            continue
+    if known:
+        raise WorkflowError("thread-id must be the bound native chat ID, not an automation identifier")
+
+
 def sync(store, owner, generation, thread_id):
+    validate_thread_id(store.root, thread_id)
     sources = discover(store.root, thread_id)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
@@ -179,6 +198,7 @@ def bind(store, owner, generation, claim_id, evidence_path):
 
 
 def observe(store, owner, generation, thread_id, evidence_path, at=None):
+    validate_thread_id(store.root, thread_id)
     """One failed native turn counts once; no leases are released by a timeout."""
     native = observation(evidence_path, at)
     if native["thread"]["id"] != thread_id or not native["finished_turn"]:
@@ -429,6 +449,7 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
 
 
 def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
+    validate_thread_id(store.root, thread_id)
     sources = discover(store.root, thread_id)
     natives = {}
     for path in evidence_paths:
