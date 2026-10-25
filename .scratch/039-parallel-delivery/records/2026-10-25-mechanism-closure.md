@@ -182,6 +182,8 @@ current-session invocation remains unverified.
 
 ## Final candidate closure
 
+Follow-up verification and draft PR delivery gate: [2026-10-25 mechanism draft PR navigation](2026-10-25-mechanism-draft-pr-navigation.md).
+
 - Combined candidate: `79ef625c6c6c4451a227bacad938e893b069f0e6` in `/private/tmp/espocket-mechanism-final`.
 - Fixed inputs: supervision `42b2f964f82ccaf8e877f46c8c55ff49d9a00aac`, Stop observability `e5f5eaaabf858eaffb20feb7180bdb2731d1ff08`, ready/binding control fixes from the `38e6214` line.
 - Complete startup closure explicitly includes `.codex/hooks.json`, `.codex/agent-team-stop.json`, `docs/agents/{team,tech-lead,execution-cycle,device-lab}.md`, `scripts/github_api.py`, ADR/testing references, and 039/040 evidence links. `git cat-file -e` passed for all mechanism entrypoints.
