@@ -17,6 +17,7 @@ import platform
 import re
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
 import threading
@@ -251,6 +252,24 @@ def is_unified_check(argv):
             and argv[1] == "scripts/check.py" and argv[2:] in ([], ["--diagrams"]))
 
 
+def materialize_ignored_dependencies(source, snapshot):
+    """Copy verified ESP-IDF generated inputs into a detached check snapshot.
+
+    Git intentionally excludes these directories, but host checks inspect their
+    pinned contents. The source worktree is the provenance boundary; absent
+    inputs remain absent and are reported by the check itself.
+    """
+    copied = []
+    for relative in (Path("firmware/managed_components"), Path("firmware/components/gen_bmgr_codes")):
+        origin = Path(source) / relative
+        target = Path(snapshot) / relative
+        if origin.is_dir():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=True)
+            copied.append(str(relative))
+    return copied
+
+
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
           worktree=None, commit=None, environment=None, timeout=900):
     """Execute checks on a new detached snapshot; attempts and failures are write-once."""
@@ -288,6 +307,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         directory.mkdir(parents=True, exist_ok=False)
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
+        ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
         for index, argv in enumerate(command_list):
             results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
@@ -306,6 +326,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
             "snapshot_worktree": str(snapshot), "environment": environment_info(overrides),
+            "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
             "deployed": False, "physical_validation": False,
