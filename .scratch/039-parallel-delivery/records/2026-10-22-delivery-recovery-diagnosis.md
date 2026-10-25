@@ -52,3 +52,20 @@ Tech Lead 独占本轮实现和隔离测试，不写生产账本或活动票。�
 - 新授权 `team-autonomous-repair-20261022-01` 已收件；039/10 已入 Spec index。当前 v4 控制文件冻结清单为 `.agent-runtime/control-mechanism-20261022/v4/manifest.json`（94 项回归：79 passed、15 environment skip）。
 - 尝试为 039/10 建立独立 claim 时发现固定实现还依赖同一批次已有的 `scripts/agents/run.py` 与 `scripts/agents/integration.py` 修改；初始 contract 以旧 `2642547` 为 baseline，独立 worktree 中控制测试因此无法通过，且该 worktree 不含当前主 checkout 的未跟踪控制/记录文件。该 claim 已以 failed/confirmed-stopped 释放，未保留文件、未修改主 checkout。
 - 当前可核验的是 v4 隔离回归与主 checkout Markdown 通过；尚未形成 039/10 的固定 commit/delivery/review。下一步需在包含 v4 依赖的干净集成基线重新领取并固定交付，不能把 manifest 或测试回归自称为 delivery。
+
+## 2026-10-22 09:32 UTC — 039/10 交付与 040/01 复验
+
+- 039/10 固定交付：commit `839c6b605766e91b998b8857c8049cf7ad515894`，delivery `delivery-3569e446aa1e48e581c42262818760c0`，独立 review `review-e70e9e26e2e5457eb10c668ba6fad891` accepted；22 项 control 回归测试通过。Claim `claim-197ededdb95f428abb6838747442fe58` 已按协议释放为 delivered。
+- 040/01 新 attempt `check-7f9cbb63494d4230980834c8de2939f6`：IDF 依赖物化脚本因使用默认 Python 缺少 `idf_component_tools`，Markdown 与统一检查均失败；不作为修复结论。
+- 040/01 新 attempt `check-99110167f2034a7d8803a199626041a8`：改用 `/Users/jiyu/.espressif/python_env/idf6.0_py3.14_env/bin/python`，依赖物化和 Markdown 通过；统一 `scripts/check.py` 在 64 项 Agent、全部组件／native/runtime 测试后进入 host suite，最终出现 `[Errno 1] Operation not permitted`，未通过。
+- 040/01 新 attempt `check-b2fb6d3920ba49379266dc098ce0c6ed`：将 `scripts/check.py` 单独作为新假设运行，依赖物化通过；统一入口在 host suite 后段 10 分钟超时（exit -15），没有完整通过证据。直接在同一准备快照运行 `firmware/test/host` 已独立通过 255 tests、2 skips，但不能替代统一入口门槛。
+- 当前限制：真机、远端、main、PR 均未操作；040/01 保持 needs-info，统一检查仍阻塞。下一步是定位统一 host suite 串行资源／权限超时后再次独立复验，禁止重复同一无新假设的失败。
+
+## 2026-10-22 10:30 UTC — 完整统一检查通过与流程缺口
+
+- 新 immutable attempt `check-9fec0b2b397f4a4f8a885f1b815da8d4`：先物化锁定 `managed_components`/`gen_bmgr_codes`，链接已验证的只读 `firmware/build`、`sdkconfig`、`sdkconfig.old`；逐组件 lock hash 校验通过；`scripts/check.py` exit 0（Agent workflow 94 tests/15 skips、host 255 tests/2 skips、其余组件/native/runtime 全部通过）；清理命令 exit 0，快照 clean。
+- 尝试将相同命令组登记到 040/01 delivery 时，受控审批流多次超时/断开；无沙箱调用则因 Git worktree 写权限失败。保留 `check-9fec...` 作为真实独立复验事实，不伪造 accepted review。
+- workflow conformance audit 已核对：当前无活动 developer/reviewer claim；039/10 固定 delivery/review 已完成，但没有新的 integration/batch/PR 证据；039/07 迁移仍未实施。环境复验与控制缺陷当前不可再拆成两个独立写入线：039/10 代码已固定且 claim 已释放，040/01 只有一项独立检查；因此本轮无安全的第二条开发线可派发，避免重复派工。
+- 下一步：在不重复完整检查的前提下，解决 review/delivery 登记和本地串行集成权限；完成后按 039/07 既有 PR 门槛核对远端规则。未操作设备、origin、main 或 PR。
+
+后续集成后准入缺陷、实际原生绑定与正确 delivery 关联检查接续见[进展判定修复接续](2026-10-22-progress-repair-continuation.md)。

@@ -36,7 +36,7 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 工作链为：用户通过 Matt 提需求／设计 → 澄清、研究与设计 → Spec、ticket、依赖及验收条件 → 分诊就绪 → Agent 并行开发／测试 → 集成证据 → 单真机统一验收 → 回填原票并按条件收尾。研究或设计本身也可以成为有明确产出与验收条件的 Agent 任务，不要求需求一进入就变成编码任务。
 
 - Matt 保持需求、设计、优先级、分诊、验收和状态的权威工作流。Agent 可在用户已授权范围内协助这些工作；协调者也可以由同一会话的主 Agent 承担，不要求新增常驻角色或另一套入口。
-- 执行者领取已达 `ready-for-agent` 且依赖、写入范围与资源条件满足的任务。需求不清或待决设计按现有 Matt 规则处理，不能靠执行者自行猜测后并行编码来绕过。
+- 在本项目内，`ready-for-agent` 表示用户已授权执行；执行者领取依赖、写入范围与资源条件满足的任务。需求不清或待决设计按现有 Matt 规则处理，不能靠执行者自行猜测后并行编码来绕过。
 - 执行中发现需要修改范围、设计或验收条件时，回到原 Spec／ticket 记录问题、影响和建议，按既有 Matt 规则处理；受影响任务暂停或重排，其他独立且已授权的工作可以继续。已授权范围内的常规实现选择不新增确认门槛。
 - Spec、ticket 与 records 仍分别承载范围／状态、可执行条件、有日期的证据。lease、worktree 和最近活动只表示执行事实；概览汇总这些来源，不建立第二套需求、设计或状态系统。
 - 结果回到原票，按验收条件和证据判断完成。Agent 的完成自述不替代验收；需要用户决定或物理操作时，沿用 Matt 的责任标记并展示具体待办。
@@ -124,7 +124,7 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 
 ### 就绪集合与任务状态
 
-当前调度使用就绪集合：`ready-for-agent`、blocker 全部解除、未被领取且写入范围不冲突的所有票。资源预算内同时领取；优先解除后续依赖的关键票并兼顾等待时长，条件相同时按 Sequence 排序。
+当前调度使用就绪集合：本项目内，`ready-for-agent`、blocker 全部解除、未被领取且写入范围不冲突的所有票。资源预算内同时领取；优先解除后续依赖的关键票并兼顾等待时长，条件相同时按 Sequence 排序。`ready-for-human`、`needs-info`、`needs-triage` 和 `wontfix` 不进入编码派工。
 
 `Status:` 继续使用既有 triage role 和终态，表示下一步责任，不新增 coding/testing 等状态。活动领取另用原子 lease，记录执行者、worktree、写入范围、代次与最近活动；失效后先确认旧执行者及子进程停止，再重新分配，不能只凭 TTL 到期重发。
 
@@ -233,10 +233,14 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 8. [持续 loop 调度、优先级与自动补位](issues/08-continuous-loop-scheduling.md)
 9. [Tech Lead 入口与 Orchestrator 交接](issues/09-tech-lead-orchestrator-handoff.md)
 10. [自动修复与真实接续验收](issues/10-autonomous-repair-and-acceptance.md)
+11. [Device Lab 长期聊天与设备验证接入](issues/11-device-lab-chat.md)
+12. [Tech Lead 独立监督与故障接续](issues/12-independent-tech-lead-supervision.md)
 
 01 固定共享契约；02、03、04 并行实施；06 持有真实 production 构建；05 汇合并独占设备试运行。当前结果见各票与 [实施记录](records/2026-10-19-agent-execution-rollout.md)。
 
 07 与 040/01 仍是完整范围的前置；2026-10-22 按用户分阶段授权完成 08 的可独立运行时子集并接入本机，随后用户授权恢复既有 `espocket-loop` 自动唤醒，采用动态需求队列；完整 08 AC 尚未完成。阶段授权见 [2026-10-22 授权记录](records/2026-10-22-continuous-dispatch-authorization.md)，自动唤醒授权与配置见 [自动唤醒授权记录](records/2026-10-22-automatic-wake-authorization.md)，执行与原生调度证据见 [2026-10-22 执行记录](records/2026-10-22-continuous-dispatch-execution.md)。039/06 已按原四条 production 构建条件关闭，05 继续持有设备与物理验收门槛。历史 Comments 保留当时的 main 政策，当前目标以 ADR-0026 和主 Agent 协议为准。
+
+039/07 的独立复验已通过，待合法 `develop` base SHA 可用后按 [PR 阻塞记录](records/2026-10-24-pr-blocker.md)推送并创建同批 PR。039/11 负责 Device Lab 配置接入与首个受管健康检查，实际聊天和接入事实见 [Device Lab 接入记录](records/2026-10-24-device-lab-setup.md)；正式业务验收仍由 05 与对应业务票持有。
 
 ## Further Notes
 
@@ -292,3 +296,39 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 2026-10-21 首批离线/PR CI完成：27483b2通过独立复验、统一checks、全新production及候选核验，PR1的Host/Firmware在PR/push四作业全success。main未变；私有仓库当前套餐强制保护403与统一真机未验为剩余门槛，保留PR/原票并暂停本loop，未推进无关039迁移。[最终证据与下一步](records/2026-10-19-first-batch-execution.md#2026-10-21-最终ci全部通过与外部门槛暂停)。
 
 2026-10-21：[手动交接接入证据](records/2026-10-21-manual-handoff-acceptance.md)记录两端实际会话与原编号收件；本轮最终回执见 039/09。
+
+
+## 2026-10-22 自动修复执行进展
+
+039/10已固定并独立审查修复代码，最终e162组合完整检查通过，主目录运行入口接通；040/01矩阵票完成独立交付链及自身验收。039/10仍等待本轮结束后的真实定时接续与固定离线批次冻结，原票保持未完成，自动化继续启用。证据和准确下一步见[日期记录](records/2026-10-22-progress-repair-continuation.md)。远端develop迁移、产品发布与设备层保持原票限制；当时的历史记录未将 ready 票自动纳入，但当前契约已由 2026-10-24 决定更新。
+
+
+2026-10-22 13:38 UTC：039/10最后的真实定时跨回合接续已完成，原票resolved，固定离线批次 `batch-446151f4b9254ddfa638f24c14897657`。触发与执行证据见[接续验收记录](records/2026-10-22-scheduled-resume-acceptance.md)；上一段待验状态为13:36历史。动态自动化继续启用；其他原票与远端/设备门槛保持独立。
+
+2026-10-24：[用户确认与实现记录](records/2026-10-24-ready-authorized-execution.md)：用户确认 `ready-for-agent` 即代表授权执行。本项目的 ready 票由 `control.plan` 自动纳入派工前沿，不再要求 Tech Lead 为每张 ready 票生成精确交接 JSON；包含 ready 票的新 Effort 由 `control sync` 自动登记。依赖、资源、暂停、唯一 Owner、人工／设备和远端门槛继续有效。
+
+2026-10-24：[自动 PR 交付记录](records/2026-10-24-automatic-pr-delivery.md)：适用检查与独立复验通过后自动推送精确批次分支并创建或更新 PR，默认由用户合并；PR URL 纳入批次交付条件，远端权限、合法 base、保护规则、CI 与设备验收继续分别记录。
+039/11 诊断设备结果与恢复阻塞记录：[首检结果索引](records/2026-10-24-device-039-11-preflight-result-index.md)、[恢复监控准备阻塞](records/2026-10-24-device-039-11-recovery-monitor-blocked.md)。
+
+039/11 离线协议复现报告：[2026-10-24 Device Lab offline protocol report](records/2026-10-24-device-039-11-offline-protocol-report.md)。
+
+039/12 已获用户授权实施独立 Tech Lead 监督。`espocket-loop` 显示名为 `Orchestrator`、周期 10 分钟；Tech Lead 独立 heartbeat 显示名为 `Tech Lead`、周期 30 分钟，均复用现有两个聊天和唯一控制账本。首次 after-turn 自动触发证据仍待验，ACTIVE 配置不替代真实跨回合验收。
+
+用户随后明确授权 Tech Lead 在发现机制问题时直接修复 `start-agent-team`（必要时 `setup-agent-team`）等通用机制；Tech Lead 仍不承担业务派工、执行账本或设备写入。Orchestrator 负责本项目控制代码、测试、项目协议、Spec 索引和 PR 描述；监督依据实际进展核查长任务与未知占用，不按 heartbeat 周期判死或重派。通用安装技能的实际修改由 Tech Lead 独占，项目 worker 不并发编辑该安装路径。
+
+039/11 刷机验证候选核验：[2026-10-24 production candidate record](records/2026-10-24-device-flash-validation-candidate.md)。
+
+039/11 备份阶段与候选核验：[2026-10-24 flash preparation and backup gate](records/2026-10-24-device-flash-preparation.md)。
+
+039/11 生产备份失败证据：[2026-10-24 device flash backup failure](records/2026-10-24-device-flash-backup-failure.md)。
+039/11 低速备份探针与后继完整备份：[2026-10-24 device flash backup probe](records/2026-10-24-device-flash-backup-probe.md)。
+
+## Recent execution records
+
+- [2026-10-25 039/07 fixed preparation retry](records/2026-10-25-03907-fixedprep-retry.md)
+- [2026-10-25 039/07 fixed delivery check](records/2026-10-25-03907-fixed-delivery-check.md)
+- [2026-10-25 device recovery reconcile](records/2026-10-25-device-recovery-reconcile.md)
+- [2026-10-25 039/07 esp-sr and Settings final recheck](records/2026-10-25-03907-espsr-settings-final.md)
+- [2026-10-25 Orchestrator cycle and remaining blockers](records/2026-10-25-03908-orchestrator-cycle.md)
+- [2026-10-25 Orchestrator cycle 03909](records/2026-10-25-03909-orchestrator-cycle.md)
+- [2026-10-25 Orchestrator cycle 03910](records/2026-10-25-03910-orchestrator-cycle.md)

@@ -4,7 +4,7 @@
 |---|---|---|
 | `needs-triage` | `needs-triage` | 需要 maintainer 决定如何处理。 |
 | `needs-info` | `needs-info` | 继续处理前需要补充信息。 |
-| `ready-for-agent` | `ready-for-agent` | Agent 可以根据 acceptance criteria 直接执行。 |
+| `ready-for-agent` | `ready-for-agent` | 用户已授权 Agent 执行；在本项目内，依赖、资源、暂停和唯一 Owner 条件满足后自动派工。 |
 | `ready-for-human` | `ready-for-human` | 下一步需要人或物理设备。 |
 | `wontfix` | `wontfix` | 仓库决定不继续处理。 |
 

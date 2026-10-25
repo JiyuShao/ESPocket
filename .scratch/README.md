@@ -44,9 +44,12 @@
 | 036 | [AI 系统能力与执行策略方案](036-assistant-system-capabilities/spec.md) | 用户要求梳理 AI 能力并形成架构方案 |
 | 037 | [中英文 README 与分类界面图集](037-bilingual-readme/spec.md) | 用户要求英文优先的中英文 README、完整第三方来源与主要功能分类截图 |
 | 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
+| 039 | [并行开发、可观测集成与单真机统一验收](039-parallel-delivery/spec.md) | 用户要求设计尽可能并行的开发测试机制，保持可观测并统一真机验证 |
+| 040 | [分层测试体系与证据规范](040-testing-strategy/spec.md) | 用户确认按官方工具分层，覆盖全项目与分层发布门禁 |
 
 ## 当前工作入口
 
+- develop/release/main 分支迁移与持续 loop 调度：[039/07](039-parallel-delivery/issues/07-development-release-promotion.md)、[039/08](039-parallel-delivery/issues/08-continuous-loop-scheduling.md)；无设备测试体系实施：[040](040-testing-strategy/spec.md)。
 - 系统导航源码与真机验收：[007](007-m7-navigation/spec.md)。
 - Navigator、Back、Native/Runtime 绑定及 Card 实现：[014](014-app-navigation-card-contract/spec.md)。
 - Native/Runtime 回收与共同交互验收：[008](008-m8-app-contract/spec.md)。
