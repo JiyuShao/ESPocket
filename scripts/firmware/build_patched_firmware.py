@@ -51,6 +51,30 @@ def patches_for(root, patch_set):
     )
 
 
+def generate_board_manager_config(firmware):
+    """Generate the ignored Board Manager sources in an isolated project.
+
+    ``components/gen_bmgr_codes`` is a tool output and therefore is not kept in
+    the checkout.  A clean candidate must materialize it from the pinned board
+    definitions before reconfigure; otherwise IDF can silently remove the
+    generated component and voice builds fail later when they read the audio
+    device configuration.  Use the component's generator directly instead of
+    relying on the IDF extension argument parser, which varies across IDF
+    releases.
+    """
+    generated = firmware / 'components/gen_bmgr_codes'
+    if generated.exists():
+        return
+    generator = firmware / 'managed_components/espressif__esp_board_manager/gen_bmgr_config_codes.py'
+    board = firmware / 'managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c'
+    if not generator.is_file() or not board.is_dir():
+        return
+    subprocess.run([
+        sys.executable, str(generator), '-b', str(board),
+        '--project-dir', str(firmware), '--skip-sdkconfig-check',
+    ], check=True, cwd=str(firmware))
+
+
 AUDIO_OPTIONS = {
     'CONFIG_SPIRAM_XIP_FROM_PSRAM': False,
     'CONFIG_SPIRAM_FETCH_INSTRUCTIONS': False,
@@ -404,6 +428,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         return set(names) & ignored
 
     shutil.copytree(source, firmware, ignore=ignore_generated)
+    generate_board_manager_config(firmware)
     # Configure-time resource verification reads this generator's exact bytes.
     # Keep it beside the isolated project and include it in frozen evidence.
     if (source / 'components/shell_circular/tools/verify_companions.py').is_file():
