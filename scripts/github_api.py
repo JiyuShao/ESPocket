@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+import errno
 import json
 import os
+import socket
 import sys
 from typing import Any, Callable, Mapping, Sequence
 from urllib.error import HTTPError, URLError
@@ -36,6 +38,49 @@ class GitHubAPIError(RuntimeError):
         super().__init__(message)
         self.category = category
         self.status = status
+
+
+def _network_failure_category(error: BaseException) -> str:
+    """Map a transport failure to a safe, actionable category.
+
+    ``URLError`` stores the original socket failure in ``reason``. Walk that
+    cause without exposing its text so callers can distinguish DNS, timeout,
+    permission and other transport failures while the exception chain remains
+    available for local auditing.
+    """
+    seen: set[int] = set()
+    pending: list[BaseException] = [error]
+    while pending:
+        current = pending.pop(0)
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        current_errno = getattr(current, "errno", None)
+        if isinstance(current, (TimeoutError, socket.timeout)) or current_errno == errno.ETIMEDOUT:
+            return "timeout"
+        if isinstance(current, socket.gaierror):
+            return "dns"
+        if isinstance(current, PermissionError) or current_errno in {
+            errno.EACCES,
+            errno.EPERM,
+        }:
+            return "permission"
+        reason = getattr(current, "reason", None)
+        if isinstance(reason, BaseException):
+            pending.append(reason)
+        cause = getattr(current, "__cause__", None)
+        if isinstance(cause, BaseException):
+            pending.append(cause)
+    return "transport"
+
+
+def _network_failure_message(category: str) -> str:
+    return {
+        "permission": "GitHub network permission denied",
+        "dns": "GitHub DNS lookup failed",
+        "timeout": "GitHub network request timed out",
+        "transport": "GitHub network transport failed",
+    }[category]
 
 
 @dataclass(frozen=True)
@@ -98,9 +143,13 @@ class GitHubAPI:
             }.get(exc.code, "http" if exc.code < 500 else "server")
             raise GitHubAPIError(category, f"GitHub HTTP {exc.code}", status=exc.code) from exc
         except URLError as exc:
-            raise GitHubAPIError("network", "GitHub network request failed") from exc
+            category = _network_failure_category(exc)
+            raise GitHubAPIError(category, _network_failure_message(category)) from exc
         except TimeoutError as exc:
-            raise GitHubAPIError("network", "GitHub network request timed out") from exc
+            raise GitHubAPIError("timeout", _network_failure_message("timeout")) from exc
+        except OSError as exc:
+            category = _network_failure_category(exc)
+            raise GitHubAPIError(category, _network_failure_message(category)) from exc
 
     def repository(self) -> Mapping[str, Any]:
         return self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}")

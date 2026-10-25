@@ -31,8 +31,11 @@ python3 scripts/github_api.py --owner JiyuShao --repo ESPocket-Private pr \
 ```
 
 The module has no merge or ruleset bypass operation. HTTP 401/403/404/409,
-429, server, network, invalid JSON and ref drift are reported as separate
-categories. Protection and ruleset endpoints may return HTTP 403 for private
+429, server, DNS, timeout, permission, transport, invalid JSON and ref drift
+are reported as separate categories. Network cause details remain in the
+exception chain for local auditing, while user-facing errors never include
+URLs, headers, tokens, proxy settings or complete exception text. Protection
+and ruleset endpoints may return HTTP 403 for private
 repositories on plans that do not provide those features; that is recorded as
 a package limitation and must not be worked around by changing visibility or
 repository settings. Listing and check-run reads fail closed if pagination

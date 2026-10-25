@@ -1,6 +1,8 @@
 import io
+import errno
 import json
 from pathlib import Path
+import socket
 import sys
 import unittest
 from urllib.error import HTTPError, URLError
@@ -44,7 +46,36 @@ class GitHubAPITests(unittest.TestCase):
         self.assertEqual((ctx.exception.category, ctx.exception.status), ("permission", 403))
         with self.assertRaises(GitHubAPIError) as ctx:
             GitHubAPI("o", "r", token="x", opener=FakeOpener(error=URLError("offline"))).repository()
-        self.assertEqual(ctx.exception.category, "network")
+        self.assertEqual(ctx.exception.category, "transport")
+
+    def test_network_failure_categories_preserve_safe_cause_audit(self):
+        fixtures = (
+            (URLError(socket.gaierror(8, "resolver detail")), "dns"),
+            (URLError(socket.timeout("socket detail")), "timeout"),
+            (URLError(PermissionError(errno.EPERM, "permission detail")), "permission"),
+            (URLError(OSError(errno.ECONNRESET, "transport detail")), "transport"),
+        )
+        for failure, category in fixtures:
+            with self.subTest(category=category):
+                with self.assertRaises(GitHubAPIError) as ctx:
+                    GitHubAPI("o", "r", token="x", opener=FakeOpener(error=failure)).repository()
+                self.assertEqual(ctx.exception.category, category)
+                self.assertIs(ctx.exception.__cause__, failure)
+                self.assertNotIn("detail", str(ctx.exception))
+
+    def test_direct_os_failures_are_classified(self):
+        for failure, category in (
+            (socket.gaierror(8, "resolver detail"), "dns"),
+            (TimeoutError("timeout detail"), "timeout"),
+            (OSError(errno.ETIMEDOUT, "timeout detail"), "timeout"),
+            (PermissionError(errno.EACCES, "permission detail"), "permission"),
+            (OSError(errno.ECONNRESET, "transport detail"), "transport"),
+        ):
+            with self.subTest(category=category):
+                with self.assertRaises(GitHubAPIError) as ctx:
+                    GitHubAPI("o", "r", token="x", opener=FakeOpener(error=failure)).repository()
+                self.assertEqual(ctx.exception.category, category)
+                self.assertNotIn("detail", str(ctx.exception))
 
     def test_check_runs_and_ref_parsing(self):
         opener = FakeOpener([
