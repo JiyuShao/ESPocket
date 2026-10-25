@@ -374,8 +374,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             if (source_claim and source_claim["status"] != "released"
                     and source_claim["coordinator_generation"] != generation):
                 raise WorkflowError("Reconcile the nonreleased claim from the earlier coordinator generation before recheck")
-            if checker == delivery["author"]:
-                raise WorkflowError("The delivery author cannot supply its independent recheck")
+            require_independent_identity(store, db, checker, delivery, "checker")
             worktree, commit = delivery["worktree"], delivery["commit"]
             if any(item not in command_list for item in delivery["required_commands"]):
                 raise WorkflowError("Independent check is missing a declared task-package command")
@@ -447,17 +446,75 @@ def verified_check(store, db, identifier, *, delivery=None, commit=None):
         raise WorkflowError("Executed attempt does not cover this fixed delivery's required checks and tree")
     if commit and attempt["commit"] != commit:
         raise WorkflowError("Check attempt belongs to a different commit")
-    if delivery and (attempt["delivery_id"] != delivery["id"] or attempt["checker"] == delivery["author"]):
+    if delivery and attempt["delivery_id"] != delivery["id"]:
         raise WorkflowError("Check attempt is not an independent recheck of this fixed delivery")
     return attempt
+
+
+def _native_identity(claim):
+    """Return a claim's verified native thread identity, if present."""
+    if not isinstance(claim, dict):
+        return None
+    identity = claim.get("native_thread_id")
+    evidence = claim.get("native_evidence")
+    thread = evidence.get("thread") if isinstance(evidence, dict) else None
+    if (not isinstance(identity, str) or not identity.strip() or
+            not isinstance(thread, dict) or thread.get("id") != identity or
+            thread.get("hostId") != "local"):
+        return None
+    evidence_path = evidence.get("evidence_path") if isinstance(evidence, dict) else None
+    evidence_sha256 = evidence.get("evidence_sha256") if isinstance(evidence, dict) else None
+    observed_at = evidence.get("observed_at") if isinstance(evidence, dict) else None
+    if (not isinstance(evidence_path, str) or not evidence_path.strip() or
+            not Path(evidence_path).is_absolute() or Path(evidence_path).is_symlink() or
+            not Path(evidence_path).is_file() or not isinstance(evidence_sha256, str) or
+            not SHA.fullmatch(evidence_sha256) or not isinstance(observed_at, str) or
+            not observed_at.strip()):
+        return None
+    try:
+        if digest(evidence_path) != evidence_sha256:
+            return None
+        raw = json.loads(Path(evidence_path).read_text())
+    except (OSError, UnicodeError, ValueError):
+        return None
+    raw_thread = ((raw.get("snapshot") or {}).get("thread")
+                  if isinstance(raw, dict) else None)
+    if (not isinstance(raw_thread, dict) or raw_thread.get("id") != identity or
+            raw_thread.get("hostId") != "local"):
+        return None
+    return identity
+
+
+def require_independent_identity(store, db, identity, delivery, role):
+    """Require a reviewer/checker ledger identity distinct from the author.
+
+    A free-form checker string is insufficient: an author could otherwise
+    rename itself and satisfy the independent gate.  The identity must point
+    to a released/active review or test claim with verified native evidence,
+    and its native thread must differ from the delivery author's thread.
+    """
+    if not isinstance(identity, str) or not identity.strip():
+        raise WorkflowError(f"{role.capitalize()} identity is required")
+    source_claim = store.read(db, "claim", delivery.get("claim_id"))
+    source_native = _native_identity(source_claim)
+    if not source_native:
+        raise WorkflowError("Delivery author lacks verified native execution identity")
+    candidates = [item for item in store.rows(db, "claim")
+                  if item.get("owner") == identity and item.get("kind") in {"review", "test"}
+                  and item.get("status") in {"active", "released"}]
+    identities = {_native_identity(item) for item in candidates}
+    identities.discard(None)
+    if source_native in identities:
+        raise WorkflowError(f"{role.capitalize()} uses the same native execution owner as the delivery author")
+    if not identities:
+        raise WorkflowError(f"{role.capitalize()} requires a verified native reviewer identity")
 
 
 def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         delivery = immutable(store, db, "delivery", delivery_id)
-        if not reviewer or reviewer == delivery["author"]:
-            raise WorkflowError("Review must identify a reviewer independent of the author")
+        require_independent_identity(store, db, reviewer, delivery, "reviewer")
         verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
         identifier = new_id("review")
         return store.save_record(db, "review", identifier, {
@@ -475,6 +532,7 @@ def accepted_delivery(store, db, identifier):
     review = reviews[-1]
     # The record key is returned as record_path; old versions are never overwritten.
     immutable(store, db, "review", Path(review["record_path"]).stem)
+    require_independent_identity(store, db, review.get("reviewer"), delivery, "reviewer")
     verified_check(store, db, review["check_id"], delivery=delivery, commit=delivery["commit"])
     return delivery
 
