@@ -253,20 +253,36 @@ def is_unified_check(argv):
 
 
 def materialize_ignored_dependencies(source, snapshot):
-    """Copy verified ESP-IDF generated inputs into a detached check snapshot.
-
-    Git intentionally excludes these directories, but host checks inspect their
-    pinned contents. The source worktree is the provenance boundary; absent
-    inputs remain absent and are reported by the check itself.
-    """
+    """Copy locked generated inputs and reject symlink or inventory drift."""
+    lock_path = Path(__file__).with_name("ignored-dependencies.lock.json")
+    if not lock_path.is_file():
+        raise WorkflowError("Ignored dependency lock is missing")
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
     copied = []
     for relative in (Path("firmware/managed_components"), Path("firmware/components/gen_bmgr_codes")):
+        key = relative.as_posix(); expected = lock.get(key)
+        if not isinstance(expected, dict):
+            raise WorkflowError(f"Ignored dependency lock entry missing: {key}")
         origin = Path(source) / relative
         target = Path(snapshot) / relative
-        if origin.is_dir():
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=True)
-            copied.append(str(relative))
+        if not origin.is_dir():
+            raise WorkflowError(f"Locked ignored dependency is missing: {key}")
+        actual_files = []
+        for path in sorted(origin.rglob("*")):
+            if path.is_symlink():
+                raise WorkflowError(f"Symlink in ignored dependency: {path}")
+            if path.is_file():
+                actual_files.append([path.relative_to(origin).as_posix(), digest(path), path.stat().st_size])
+        if actual_files != expected.get("files"):
+            raise WorkflowError(f"Ignored dependency inventory/hash mismatch: {key}")
+        manifest = hashlib.sha256()
+        for name, file_hash, size in actual_files:
+            manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
+        if manifest.hexdigest() != expected.get("manifest_sha256"):
+            raise WorkflowError(f"Ignored dependency manifest mismatch: {key}")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=False)
+        copied.append({"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(actual_files)})
     return copied
 
 
@@ -303,6 +319,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     directory = store.runtime_dir / "artifacts" / identifier
     snapshot = store.runtime_dir / "snapshots" / identifier
     results, error = [], None
+    ignored_dependencies = []
     try:
         directory.mkdir(parents=True, exist_ok=False)
         snapshot.parent.mkdir(parents=True, exist_ok=True)

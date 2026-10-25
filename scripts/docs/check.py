@@ -17,7 +17,7 @@ from urllib.parse import unquote
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKIP_PARTS = {".git", ".agent-runtime", "build", "managed_components", "node_modules", "dist"}
-IGNORED_LINK_PARTS = {"build", "managed_components", "gen_bmgr_codes", "littlefs"}
+IGNORED_LINK_PARTS = {"managed_components", "gen_bmgr_codes"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 TERM_RE = re.compile(r"^\*\*(.+?)\*\*[：:]$")
@@ -117,7 +117,7 @@ def check_links(files: list[Path]) -> list[str]:
                 # intentionally absent from clean source snapshots. A link to
                 # one documents a generated interface; its existence is
                 # validated by the firmware preparation/build gates instead.
-                if any(part in IGNORED_LINK_PARTS for part in target.relative_to(ROOT).parts):
+                if target.relative_to(ROOT).parts[:2] == ("firmware", "managed_components") or target.relative_to(ROOT).parts[:3] == ("firmware", "components", "gen_bmgr_codes"):
                     continue
                 errors.append(f"{source.relative_to(ROOT)}: missing target: {raw}")
                 continue
