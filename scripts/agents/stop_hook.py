@@ -133,8 +133,9 @@ def decide(plan, material, previous, binding, event, at):
             return effective(item.get('pending_action', {}))
         return item.get('next_action', item.get('action'))
     actions = [item for item in plan.get('actions', []) if effective(item) not in {
-        'wait_retry', 'follow_operation', 'follow_check', 'follow_native', 'reconcile_device'}]
-    identity = [{key: item[key] for key in ('action', 'ticket', 'claim', 'delivery', 'next_action') if key in item}
+        'wait_retry', 'follow_operation', 'follow_check', 'follow_native', 'follow_pr_ci', 'reconcile_device'}]
+    identity = [{key: item[key] for key in ('action', 'ticket', 'claim', 'delivery', 'next_action',
+                                          'pr', 'head_sha', 'fault_id') if key in item}
                 for item in actions]
     digest = hashlib.sha256(canonical_json([identity, material]).encode()).hexdigest()
     now = control.instant(at)

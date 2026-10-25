@@ -15,6 +15,23 @@ import stop_hook
 
 
 class StopHookTests(unittest.TestCase):
+    def test_pr_ci_wait_does_not_request_recursive_continuation(self):
+        result, memo = stop_hook.decide({'actions': [{'action': 'follow_pr_ci', 'pr': 6}],
+                                        'waiting': []}, 'fixed', {}, self.binding, self.event,
+                                       '2026-10-25T00:00:00+00:00')
+        self.assertEqual(result, {})
+        self.assertEqual(memo['status'], 'waiting')
+
+    def test_failed_pr_head_is_part_of_stop_evidence(self):
+        plan = {'actions': [{'action': 'inspect_failed_ci', 'pr': 6, 'head_sha': 'a' * 40,
+                             'fault_id': 'fixed-failure'}], 'waiting': []}
+        _, before = stop_hook.decide(plan, 'fixed', {}, self.binding, self.event,
+                                     '2026-10-25T00:00:00+00:00')
+        plan['actions'][0]['head_sha'] = 'b' * 40
+        _, after = stop_hook.decide(plan, 'fixed', before, self.binding, self.event,
+                                    '2026-10-25T00:00:01+00:00')
+        self.assertNotEqual(before['evidence_sha256'], after['evidence_sha256'])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

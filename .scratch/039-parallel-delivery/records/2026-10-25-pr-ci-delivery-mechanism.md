@@ -125,3 +125,17 @@ missing PR suite. Targeted tests: 19 passed. At 10:20:59 UTC the real PR6 a9d0
 snapshot contained both required host-check suites passed and both firmware-build
 suites still in progress. The actual CLI returned exit 3 / follow_pr_ci with the
 new event-aware policy, not a fixture-only result.
+
+## Stop continuation follow-up
+
+Two regression cases failed before repair: remote CI waiting requested recursive
+Stop continuation, and distinct PR heads shared one Stop evidence identity.
+The adapter now excludes follow_pr_ci from executable continuation and includes
+PR/head/fault identity in its bounded decision. All 19 Stop tests passed. The hook
+definition and exact trust are unchanged; this is isolated adapter correctness,
+not proof of current-host invocation. The supervision fault's cumulative attempts
+and backoff remain untouched.
+
+At fixed 166bdd3, the final Agent workflow run passed: Ran 194, skipped 15,
+179 executed passes. Later Stop changes have their own scoped test evidence;
+that earlier combination result is not transferred to a newer full combination.
