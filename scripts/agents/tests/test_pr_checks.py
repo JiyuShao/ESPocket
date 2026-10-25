@@ -165,6 +165,11 @@ class PRChecksTests(unittest.TestCase):
         api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], changed])
         with self.assertRaisesRegex(GitHubAPIError, "changed"):
             pr_checks.observe(api, 6)
+        compare = {"files": [{"filename": "docs/README.md"}]}
+        api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], self.pr, compare])
+        snapshot = pr_checks.observe(api, 6, "b" * 40)
+        self.assertEqual(snapshot["push_base_sha"], "b" * 40)
+        self.assertEqual(snapshot["push_files"], ["docs/README.md"])
         api = API([[{"id": i} for i in range(100)], [{"id": 100}]])
         self.assertEqual(len(pr_checks.pages(api, "path")), 101)
 
@@ -196,6 +201,27 @@ class PRChecksTests(unittest.TestCase):
         self.assertEqual(self.plan()["actions"][0]["action"], "inspect_failed_ci")
         self.observation["workflow_runs"][-1]["pull_requests"] = [{"number": 5}]
         self.assertEqual(self.plan()["state"], "missing")
+
+    def test_push_path_filter_uses_push_interval_files(self):
+        self.policy = {
+            "required_checks": ["validate"],
+            "required_suites": [{
+                "workflow": "firmware.yml", "events": ["push", "pull_request"],
+                "checks": ["build"], "paths": ["firmware/**"]
+            }],
+        }
+        self.observation["files"] = ["firmware/main/app.cpp"]
+        self.observation["push_files"] = ["docs/README.md"]
+        self.observation["workflow_runs"] = [{
+            "id": 10, "head_sha": self.head, "path": "firmware.yml", "event": "push",
+            "check_suite_id": 10, "status": "completed", "conclusion": "success"
+        }]
+        self.observation["check_runs"] = [self.check_run(1, "validate")]
+        result = self.plan()
+        self.assertEqual(result["state"], "missing")
+        self.assertEqual(result["actions"][0]["missing_suites"], [
+            {"workflow": "firmware.yml", "event": "pull_request", "check": "build"}
+        ])
 
     def test_actions_failure_keeps_failed_step_and_checks_job_identity(self):
         run = self.check_run(1, "validate", "failure")

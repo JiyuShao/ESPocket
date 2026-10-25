@@ -68,6 +68,17 @@ def check_runs(api, prefix, head):
     raise ValueError("GitHub check-run pagination safety limit exceeded")
 
 
+def compare_files(api, prefix, base, head):
+    """Return files in the exact push interval base..head."""
+    value = api._request("GET", f"{prefix}/compare/{quote(base)}...{quote(head)}")
+    files = value.get("files") if isinstance(value, dict) else None
+    if not isinstance(files, list) or any(
+            not isinstance(item, dict) or not isinstance(item.get("filename"), str)
+            for item in files):
+        raise ValueError("complete push changed-file evidence required")
+    return [item["filename"] for item in files]
+
+
 def workflow_runs(api, prefix, head):
     rows = []
     for page in range(1, 101):
@@ -85,7 +96,7 @@ def workflow_runs(api, prefix, head):
     raise ValueError("GitHub workflow pagination safety limit exceeded")
 
 
-def observe(api, number):
+def observe(api, number, push_base=None):
     if type(number) is not int or number < 1:
         raise ValueError("positive PR number required")
     prefix = f"repos/{quote(api.owner)}/{quote(api.repo)}"
@@ -102,10 +113,15 @@ def observe(api, number):
     identity = lambda p: (p["head"]["sha"], p["base"]["sha"], p["state"], p["draft"])
     if identity(before) != identity(after):
         raise GitHubAPIError("version_drift", "PR changed while collecting CI evidence")
-    return {"schema_version": 1, "observed_at": datetime.now(timezone.utc).isoformat(),
+    snapshot = {"schema_version": 1, "observed_at": datetime.now(timezone.utc).isoformat(),
             "repository": f"{api.owner}/{api.repo}", "pull_request": after,
             "checks_head_sha": head, "check_runs": runs, "statuses": statuses,
             "files": [x["filename"] for x in files], "workflow_runs": workflows}
+    if push_base is not None:
+        push_base = full_sha(push_base)
+        snapshot["push_base_sha"] = push_base
+        snapshot["push_files"] = compare_files(api, prefix, push_base, head)
+    return snapshot
 
 
 def _latest(rows, key):
@@ -216,9 +232,14 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
                     ("paths" in rule and (not isinstance(rule["paths"], list) or
                       any(not isinstance(p, str) or not p for p in rule["paths"])) )):
                 raise ValueError("invalid required suite policy")
-            if "paths" in rule and not any(fnmatchcase(f, p) for f in files for p in rule["paths"]):
-                continue
             for event in rule["events"]:
+                event_files = files
+                if event == "push" and "paths" in rule:
+                    event_files = observation.get("push_files")
+                    if not isinstance(event_files, list) or any(not isinstance(x, str) for x in event_files):
+                        raise ValueError("push changed-file evidence required for path-filtered suite policy")
+                if "paths" in rule and not any(fnmatchcase(f, p) for f in event_files for p in rule["paths"]):
+                    continue
                 matches = [w for w in workflows
                           if w.get("path") == rule["workflow"] and w.get("event") == event and
                           type(w.get("check_suite_id")) is int and
@@ -305,6 +326,7 @@ def main(argv=None):
         p.add_argument("--repo", required=True)
         if command == "observe":
             p.add_argument("--pr", type=int, required=True)
+            p.add_argument("--push-base", help="previous pushed head SHA for event-interval path evidence")
         else:
             p.add_argument("--check-id", type=int, required=True)
             p.add_argument("--expected-head", required=True)
@@ -326,7 +348,7 @@ def main(argv=None):
             code = 3 if result["actions"] else 0
         else:
             api = GitHubAPI(args.owner, args.repo)
-            result = observe(api, args.pr) if args.command == "observe" else failure_evidence(
+            result = observe(api, args.pr, args.push_base) if args.command == "observe" else failure_evidence(
                 api, args.check_id, args.expected_head)
             code = 0
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
