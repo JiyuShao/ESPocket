@@ -70,12 +70,36 @@ def check_runs(api, prefix, head):
 
 def compare_files(api, prefix, base, head):
     """Return files in the exact push interval base..head."""
-    value = api._request("GET", f"{prefix}/compare/{quote(base)}...{quote(head)}")
+    value = api._request("GET", f"{prefix}/compare/{quote(base)}...{quote(head)}?per_page=100&page=1")
+    if not isinstance(value, dict):
+        raise ValueError("complete push changed-file evidence required")
+    if value.get("status") not in {"ahead", "identical"}:
+        raise ValueError("push base must be an ancestor of the PR head")
+    for field in ("ahead_by", "behind_by", "total_commits"):
+        if type(value.get(field)) is not int or value[field] < 0:
+            raise ValueError("complete push ancestry evidence required")
+    if value["behind_by"] != 0 or value["ahead_by"] != value["total_commits"]:
+        raise ValueError("inconsistent push ancestry evidence")
+    base_commit = value.get("base_commit")
+    head_commit = value.get("head_commit")
+    if not isinstance(base_commit, dict) or full_sha(base_commit.get("sha")) != base:
+        raise ValueError("compare base SHA evidence mismatch")
+    if not isinstance(head_commit, dict) or full_sha(head_commit.get("sha")) != head:
+        raise ValueError("compare head SHA evidence mismatch")
+    commits = value.get("commits")
+    if not isinstance(commits, list) or len(commits) != value["total_commits"]:
+        raise ValueError("complete push commit evidence required")
+    if any(not isinstance(item, dict) or full_sha(item.get("sha")) == "" for item in commits):
+        raise ValueError("complete push commit evidence required")
     files = value.get("files") if isinstance(value, dict) else None
     if not isinstance(files, list) or any(
             not isinstance(item, dict) or not isinstance(item.get("filename"), str)
             for item in files):
         raise ValueError("complete push changed-file evidence required")
+    # GitHub's compare response caps the changed-file list; once the cap is
+    # reached there is no proof that all paths were returned.
+    if len(files) >= 300:
+        raise ValueError("GitHub compare file list may be truncated; observe again")
     return [item["filename"] for item in files]
 
 

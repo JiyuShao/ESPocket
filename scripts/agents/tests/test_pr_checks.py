@@ -165,13 +165,36 @@ class PRChecksTests(unittest.TestCase):
         api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], changed])
         with self.assertRaisesRegex(GitHubAPIError, "changed"):
             pr_checks.observe(api, 6)
-        compare = {"files": [{"filename": "docs/README.md"}]}
+        compare = {"status": "ahead", "ahead_by": 1, "behind_by": 0,
+                   "total_commits": 1, "base_commit": {"sha": "b" * 40},
+                   "head_commit": {"sha": self.head},
+                   "commits": [{"sha": self.head}],
+                   "files": [{"filename": "docs/README.md"}]}
         api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], self.pr, compare])
         snapshot = pr_checks.observe(api, 6, "b" * 40)
         self.assertEqual(snapshot["push_base_sha"], "b" * 40)
         self.assertEqual(snapshot["push_files"], ["docs/README.md"])
+        self.assertIn("per_page=100", api.calls[-1][1])
         api = API([[{"id": i} for i in range(100)], [{"id": 100}]])
         self.assertEqual(len(pr_checks.pages(api, "path")), 101)
+
+    def test_compare_rejects_non_ancestor_or_incomplete_file_proof(self):
+        base = "b" * 40
+        valid = {"status": "ahead", "ahead_by": 1, "behind_by": 0,
+                 "total_commits": 1, "base_commit": {"sha": base},
+                 "head_commit": {"sha": self.head},
+                 "commits": [{"sha": self.head}], "files": []}
+        for field, value in (("status", "diverged"), ("behind_by", 1),
+                             ("total_commits", 2), ("commits", [])):
+            candidate = copy.deepcopy(valid)
+            candidate[field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                pr_checks.compare_files(API([candidate]), "repos/owner/repo", base, self.head)
+
+        candidate = copy.deepcopy(valid)
+        candidate["files"] = [{"filename": str(i)} for i in range(300)]
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            pr_checks.compare_files(API([candidate]), "repos/owner/repo", base, self.head)
 
     def test_incomplete_check_page_cannot_produce_green(self):
         api = API([{"total_count": 2, "check_runs": [self.check_run(1, "validate")]}])
