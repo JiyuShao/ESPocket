@@ -110,6 +110,31 @@ class ControlTests(unittest.TestCase):
         self.claim()
         self.assertEqual(self.actions(), ["bind_or_reconcile_native"])
 
+    def test_ready_ticket_is_auto_admitted_without_instruction(self):
+        """The current ready-for-agent policy is durable user authorization."""
+        self.record.unlink()
+        self.ticket = self.old_effort + "/issues/01-work.md"
+        result = self.plan()
+        self.assertFalse(result["can_finish"])
+        self.assertEqual(
+            result["actions"],
+            [{"action": "dispatch", "ticket": self.old_effort + "/issues/01-work.md"},
+             {"action": "dispatch", "ticket": self.old_effort + "/issues/02-work.md"}],
+        )
+
+        rows = coordinator.ready(self.store)
+        row = next(item for item in rows if item["ticket"] == self.ticket)
+        self.assertTrue(row["ready"])
+
+    def test_idle_exit_is_clean_when_no_ready_ticket_or_instruction_exists(self):
+        self.record.unlink()
+        for path in (self.root / self.old_effort / "issues").glob("*.md"):
+            path.write_text(path.read_text().replace("ready-for-agent", "ready-for-human"))
+        result = self.plan()
+        self.assertTrue(result["can_finish"])
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(result["outcome"], "no_managed_instructions")
+
     def test_changed_or_deleted_instruction_never_becomes_idle(self):
         self.sync()
         self.payload["authorization"] = "Different meaning"

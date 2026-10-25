@@ -100,7 +100,16 @@ def sync(store, owner, generation, thread_id):
 
 
 def authorized_ticket(store, db, ticket):
-    """Newly admitted efforts grant the listed tickets, not every ready sibling."""
+    """Ready tickets are user-authorized; records add explicit handoff scope."""
+    tickets = tracker.load(store.root)
+    if tickets.get(ticket, {}).get("status") == "ready-for-agent":
+        effort = str(Path(ticket).parents[1])
+        receipts = [item for item in store.rows(db, "instruction")
+                    if effort in {str(Path(t).parents[1]) for t in item["instruction"]["tickets"]}]
+        if not receipts:
+            return True
+    # Newly admitted efforts still require the listed tickets for non-ready
+    # states, while existing admission retains its original contract.
     managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
     if str(Path(ticket).parents[1]) not in managed["efforts"]:
         return True  # Existing admission retains its original contract.
@@ -444,10 +453,21 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     "actions": actions, "waiting": waiting, "progress": progress}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
+        # A ready-for-agent ticket is an executable user authorization in its
+        # own right.  Explicit control records still take precedence for
+        # special handoffs, but their absence must not strand the ready queue
+        # behind the old register-authorized-instructions sentinel.
+        if not receipts:
+            requested.update(
+                ticket for ticket, item in tickets.items()
+                if item["status"] == "ready-for-agent"
+                and str(Path(ticket).parents[1]) in current["efforts"]
+            )
         def order(ticket):
             item = tickets.get(ticket, {})
-            received = min(receipt["received_at"] for receipt in receipts.values()
-                           if ticket in receipt["instruction"]["tickets"])
+            receipt_times = [receipt["received_at"] for receipt in receipts.values()
+                             if ticket in receipt["instruction"]["tickets"]]
+            received = min(receipt_times, default=queue.get(ticket, {}).get("waiting_since", now()))
             return (item.get("priority", 1000), queue.get(ticket, {}).get("waiting_since", received),
                     item.get("sequence", 10**9), ticket)
         selected = sorted(requested, key=order)
@@ -638,8 +658,6 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         for device in store.rows(db, "device"):
             if device.get("state") != "released":
                 actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
-        if not selected and not actions:
-            actions.append({"action": "register_authorized_instructions"})
         actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
     return {"can_finish": not actions, "outcome": "action_required" if actions else
             ("recovering" if progress == "stalled" else "blocked" if waiting else
