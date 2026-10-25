@@ -610,6 +610,25 @@ class ControlTests(unittest.TestCase):
         import integration
         self.sync()
         claim = self.claim()
+        def native_evidence(identity):
+            path = Path(self.temp.name) / (identity + ".native.json")
+            path.write_text(json.dumps({"observed_at": self.clock,
+                                        "snapshot": {"thread": {"id": identity, "hostId": "local"}}}))
+            return {"thread": {"id": identity, "hostId": "local"},
+                    "observed_at": self.clock, "evidence_path": str(path),
+                    "evidence_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        with self.store.transaction() as db:
+            source = self.store.read(db, "claim", claim["id"])
+            source.update(native_thread_id="native-developer",
+                          native_evidence=native_evidence("native-developer"))
+            self.store.put(db, "claim", claim["id"], source)
+            for identity in ("independent-checker", "reviewer"):
+                native = "native-" + identity
+                self.store.put(db, "claim", "identity-" + identity, {
+                    "id": "identity-" + identity, "owner": identity, "kind": "review",
+                    "ticket": self.ticket, "status": "released", "native_thread_id": native,
+                    "native_evidence": native_evidence(native),
+                })
         document = self.worktree / "docs" / "result.md"
         document.parent.mkdir()
         document.write_text("# Fixed delivery\n")
@@ -617,8 +636,9 @@ class ControlTests(unittest.TestCase):
         git(self.worktree, "commit", "-qm", "fixed result")
         commit = git(self.worktree, "rev-parse", "HEAD")
         with self.store.transaction() as db:
-            self.store.put(db, "claim", claim["id"], {**claim, "status": "released", "result": "delivered",
-                "ended_at": control.now()})
+            released = self.store.read(db, "claim", claim["id"])
+            released.update(status="released", result="delivered", ended_at=control.now())
+            self.store.put(db, "claim", claim["id"], released)
         self.assertEqual(self.actions(), ["reconcile_missing_delivery"])
         metadata = {"checks": [{"argv": ["python3", "--version"], "exit_code": 0,
                     "environment": {"offline": "true"}, "limitations": ["Host only"]}],

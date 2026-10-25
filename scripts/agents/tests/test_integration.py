@@ -44,6 +44,15 @@ class IntegrationTest(unittest.TestCase):
         git(self.worker, "commit", "-qm", "change value")
         self.commit = git(self.worker, "rev-parse", "HEAD")
         self.store = Store(self.root)
+        def native_evidence(identity):
+            path = self.directory / (identity + ".native.json")
+            path.write_text(json.dumps({"observed_at": "2026-10-22T06:00:00+00:00",
+                                        "snapshot": {"thread": {"id": identity, "hostId": "local"}}}))
+            return {"thread": {"id": identity, "hostId": "local"},
+                    "observed_at": "2026-10-22T06:00:00+00:00", "evidence_path": str(path),
+                    "evidence_sha256": flow.digest(path)}
+        self.native_claims = {identity: native_evidence("native-" + identity)
+                              for identity in ("developer", "checker", "reviewer")}
         self.argv = [sys.executable, "scripts/check.py"]
         self.claim = {
             "id": "claim-worker", "ticket": ".scratch/001/issues/01-work.md", "owner": "developer",
@@ -51,12 +60,21 @@ class IntegrationTest(unittest.TestCase):
             "baseline": self.baseline, "worktree": str(self.worker), "branch": "codex/worker",
             "scopes": ["code"], "resources": {"workers": 1}, "status": "active",
             "check_commands": [self.argv], "acceptance_ref": "01-work.md#acceptance-criteria",
+            "native_thread_id": "native-developer",
+            "native_evidence": self.native_claims["developer"],
         }
         with self.store.transaction() as db:
             self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 1})
             self.store.put(db, "control", "budget", {"workers": 8, "runtime_limit": 9, "cpu": 8,
                 "memory_mb": 8192, "disk_mb": 100000, "builds": 1, "integration": 1})
             self.store.put(db, "claim", self.claim["id"], self.claim)
+            for identity in ("checker", "reviewer"):
+                native = "native-" + identity
+                self.store.put(db, "claim", "identity-" + identity, {
+                    "id": "identity-" + identity, "owner": identity, "kind": "review",
+                    "status": "released", "native_thread_id": native,
+                    "native_evidence": self.native_claims[identity],
+                })
         self.metadata = {
             "checks": [{"argv": self.argv, "exit_code": 0, "environment": {"python": sys.version}, "limitations": ["Host only"]}],
             "limitations": ["Physical device not tested"], "resource_changes": "none",
@@ -220,6 +238,23 @@ class IntegrationTest(unittest.TestCase):
             flow.check(self.store, "main", 1, "developer", [self.argv], ["Host only"], delivery_id=delivery["id"])
         with self.assertRaises(WorkflowError):
             flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "developer", "self accept")
+
+    def test_checker_and_reviewer_aliases_cannot_reuse_author_native_identity(self):
+        delivery = self.delivery()
+        with self.store.transaction() as db:
+            for identity in ("checker-alias", "reviewer-alias"):
+                self.store.put(db, "claim", "identity-" + identity, {
+                    "id": "identity-" + identity, "owner": identity, "kind": "review",
+                    "status": "released", "native_thread_id": "native-developer",
+                    "native_evidence": self.native_claims["developer"],
+                })
+        with self.assertRaisesRegex(WorkflowError, "same native execution owner"):
+            flow.check(self.store, "main", 1, "checker-alias", [self.argv],
+                       ["Host only"], delivery_id=delivery["id"])
+        attempt = self.checked(delivery)
+        with self.assertRaisesRegex(WorkflowError, "same native execution owner"):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                        "reviewer-alias", "Alias must not satisfy independent review")
 
     def test_fake_pass_cannot_replace_required_command(self):
         delivery = self.delivery()
