@@ -167,7 +167,7 @@ class PRChecksTests(unittest.TestCase):
             pr_checks.observe(api, 6)
         compare = {"status": "ahead", "ahead_by": 1, "behind_by": 0,
                    "total_commits": 1, "base_commit": {"sha": "b" * 40},
-                   "head_commit": {"sha": self.head},
+                   "merge_base_commit": {"sha": "b" * 40},
                    "commits": [{"sha": self.head}],
                    "files": [{"filename": "docs/README.md"}]}
         api = API([self.pr, runs, workflows, [], [{"filename": "firmware/main/app.cpp"}], self.pr, compare])
@@ -182,7 +182,7 @@ class PRChecksTests(unittest.TestCase):
         base = "b" * 40
         valid = {"status": "ahead", "ahead_by": 1, "behind_by": 0,
                  "total_commits": 1, "base_commit": {"sha": base},
-                 "head_commit": {"sha": self.head},
+                 "merge_base_commit": {"sha": base},
                  "commits": [{"sha": self.head}], "files": []}
         for field, value in (("status", "diverged"), ("behind_by", 1),
                              ("total_commits", 2), ("commits", [])):
@@ -195,6 +195,27 @@ class PRChecksTests(unittest.TestCase):
         candidate["files"] = [{"filename": str(i)} for i in range(300)]
         with self.assertRaisesRegex(ValueError, "truncated"):
             pr_checks.compare_files(API([candidate]), "repos/owner/repo", base, self.head)
+
+    def test_compare_accepts_real_schema_and_validates_identical_interval(self):
+        import json
+        real_path = Path(".agent-runtime/supervision/20261025-1527-real-compare.json")
+        if real_path.exists():
+            real = json.loads(real_path.read_text())["response"]
+        else:
+            real = {"status": "ahead", "ahead_by": 1, "behind_by": 0,
+                    "total_commits": 1, "base_commit": {"sha": "b" * 40},
+                    "merge_base_commit": {"sha": "b" * 40},
+                    "commits": [{"sha": "a" * 40}], "files": [{"filename": "docs/README.md"}]}
+        files = pr_checks.compare_files(API([real]), "repos/owner/repo", real["base_commit"]["sha"], real["commits"][-1]["sha"])
+        self.assertEqual(len(files), len(real["files"]))
+        base = "b" * 40
+        identical = {"status": "identical", "ahead_by": 0, "behind_by": 0,
+                     "total_commits": 0, "base_commit": {"sha": base},
+                     "merge_base_commit": {"sha": base}, "commits": [], "files": []}
+        self.assertEqual(pr_checks.compare_files(API([identical]), "repos/owner/repo", base, base), [])
+        identical["files"] = [{"filename": "unexpected"}]
+        with self.assertRaises(ValueError):
+            pr_checks.compare_files(API([identical]), "repos/owner/repo", base, base)
 
     def test_incomplete_check_page_cannot_produce_green(self):
         api = API([{"total_count": 2, "check_runs": [self.check_run(1, "validate")]}])

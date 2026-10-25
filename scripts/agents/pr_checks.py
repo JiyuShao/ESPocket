@@ -81,16 +81,22 @@ def compare_files(api, prefix, base, head):
     if value["behind_by"] != 0 or value["ahead_by"] != value["total_commits"]:
         raise ValueError("inconsistent push ancestry evidence")
     base_commit = value.get("base_commit")
-    head_commit = value.get("head_commit")
+    merge_base_commit = value.get("merge_base_commit")
     if not isinstance(base_commit, dict) or full_sha(base_commit.get("sha")) != base:
         raise ValueError("compare base SHA evidence mismatch")
-    if not isinstance(head_commit, dict) or full_sha(head_commit.get("sha")) != head:
-        raise ValueError("compare head SHA evidence mismatch")
+    if not isinstance(merge_base_commit, dict) or full_sha(merge_base_commit.get("sha")) != base:
+        raise ValueError("compare merge-base SHA evidence mismatch")
     commits = value.get("commits")
     if not isinstance(commits, list) or len(commits) != value["total_commits"]:
         raise ValueError("complete push commit evidence required")
-    if any(not isinstance(item, dict) or full_sha(item.get("sha")) == "" for item in commits):
+    if any(not isinstance(item, dict) for item in commits):
         raise ValueError("complete push commit evidence required")
+    commit_shas = [full_sha(item.get("sha")) for item in commits]
+    if value["total_commits"] == 0:
+        if base != head or value.get("status") != "identical":
+            raise ValueError("empty compare interval must be identical")
+    elif commit_shas[-1] != head:
+        raise ValueError("compare head SHA evidence mismatch")
     files = value.get("files") if isinstance(value, dict) else None
     if not isinstance(files, list) or any(
             not isinstance(item, dict) or not isinstance(item.get("filename"), str)
