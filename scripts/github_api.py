@@ -161,6 +161,7 @@ class GitHubAPI:
         title: str,
         body: str,
         write: bool = False,
+        draft: bool = False,
     ) -> Mapping[str, Any]:
         """Find/reuse or create/update a PR after an immutable ref check.
 
@@ -210,12 +211,12 @@ class GitHubAPI:
             return self._request(
                 "PATCH",
                 f"repos/{quote(self.owner)}/{quote(self.repo)}/pulls/{number}",
-                {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "base": base},
+                {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "base": base, "draft": draft},
             )
         return self._request(
             "POST",
             f"repos/{quote(self.owner)}/{quote(self.repo)}/pulls",
-            {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "head": head, "base": base},
+            {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "head": head, "base": base, "draft": draft},
         )
 
 
@@ -237,6 +238,7 @@ def _parser() -> argparse.ArgumentParser:
         write.add_argument(f"--{arg}", required=True)
     write.add_argument("--body-file", required=True, help="file containing PR body")
     write.add_argument("--write", action="store_true", help="perform protected create/update; otherwise plan only")
+    write.add_argument("--draft", action="store_true", help="create/update the protected PR as a draft")
     return parser
 
 
@@ -260,7 +262,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = api.protected_pr(
                 base=args.base, head=args.head, base_sha=args.base_sha,
                 head_sha=args.head_sha, batch=args.batch, title=args.title,
-                body=body, write=args.write,
+                body=body, write=args.write, draft=args.draft,
             )
         print(json.dumps(result.__dict__ if isinstance(result, RefState) else result, indent=2, sort_keys=True))
         return 0

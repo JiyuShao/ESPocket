@@ -123,6 +123,21 @@ def check_links(files: list[Path]) -> list[str]:
     return errors
 
 
+def check_team_entry() -> list[str]:
+    """An installed team contract must be discoverable from root instructions."""
+    team = (ROOT / "docs/agents/team.md").resolve()
+    if not team.is_file():
+        return []
+    entry = ROOT / "AGENTS.md"
+    if entry.is_file():
+        text = strip_code_fences(entry.read_text(encoding="utf-8"))
+        for raw in LINK_RE.findall(text):
+            target, _ = split_destination(raw)
+            if target and not raw.startswith(EXTERNAL_SCHEMES) and (entry.parent / target).resolve() == team:
+                return []
+    return ["AGENTS.md: configured Agent Team requires a Markdown link to docs/agents/team.md"]
+
+
 def check_discoverability(files: list[Path]) -> list[str]:
     """Require every Markdown document except the repository entrypoint to have an inbound link."""
     inbound = {path.resolve(): 0 for path in files}
@@ -593,6 +608,7 @@ def main() -> int:
         errors = (
             check_links(files)
             + check_discoverability(files)
+            + check_team_entry()
             + check_context()
             + check_product_docs()
             + check_architecture_docs()
