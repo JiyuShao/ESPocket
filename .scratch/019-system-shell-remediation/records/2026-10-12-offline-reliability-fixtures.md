@@ -34,3 +34,5 @@ Core 正常 App stop 会先交付键盘取消，因此夹具允许这次 confirm
 ## 最终检查
 
 `python3 scripts/check.py` 最终通过，共 237 项，2 skip；日志 `/private/tmp/espocket-reliability-20261012-check-final.log`。该轮 host discovery 后追加的协调器自身行为用例另以 `test_reliability_fixture.py` 定向运行，4 项全部通过，包括正确停止取消与旧请求保留的相反结果。来源锁测试通过；最终 Markdown 检查 348 个文件通过。后续来源核查/host 断言/收尾文档没有改变 v4 注入入口，但不是回写既有冻结输入；候选身份以其归档 manifest 为准。
+
+2026-10-25 的独立 worktree 复核见[初始化失败清理重试记录](2026-10-25-init-cleanup-retry.md)；该记录保留依赖未物化的阻塞，不改变本次历史构建结论。
