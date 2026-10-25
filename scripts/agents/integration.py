@@ -226,7 +226,7 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
         except BaseException as error:
             cleanup_errors.append(f"SIGKILL: {error}")
         try:
-            child.wait()
+            child.wait(timeout=5)
         except subprocess.TimeoutExpired as error:
             cleanup_errors.append(f"final wait timeout: {error}")
         except BaseException as error:
