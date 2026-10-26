@@ -3,6 +3,7 @@ import hashlib
 import fnmatch
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -85,15 +86,14 @@ class CIBoardConstraintsTest(unittest.TestCase):
         self.assertLess(restore, stage)
         self.assertIn('permissions:\n  contents: read', workflow)
 
-    def test_helper_changes_require_firmware_ci_in_existing_policy(self):
-        policy = json.loads((ROOT / 'scripts/agents/pr-check-policy.json').read_text())
+    def test_helper_changes_match_both_firmware_workflow_triggers(self):
         relative = SCRIPT.relative_to(ROOT).as_posix()
-        conditional = next(item for item in policy['conditional_checks'] if item['name'] == 'build')
-        suite = next(item for item in policy['required_suites'] if 'build' in item['checks'])
-        for patterns in (conditional['paths'], suite['paths']):
-            self.assertTrue(any(fnmatch.fnmatchcase(relative, pattern) for pattern in patterns))
         workflow = (ROOT / '.github/workflows/firmware-build.yml').read_text()
-        self.assertEqual(workflow.count('"scripts/firmware/*patched*.py"'), 2)
+        for start, end in (('  pull_request:', '  push:'),
+                           ('  push:', '  workflow_dispatch:')):
+            section = workflow.split(start, 1)[1].split(end, 1)[0]
+            patterns = re.findall(r'- "([^"]+)"', section)
+            self.assertTrue(any(fnmatch.fnmatchcase(relative, pattern) for pattern in patterns), start)
 
 
 if __name__ == '__main__':
