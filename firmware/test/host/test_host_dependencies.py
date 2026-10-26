@@ -14,6 +14,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
+TEST_MODULE = '.'.join(Path(__file__).resolve().relative_to(ROOT).with_suffix('').parts)
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
 HAS_COMPONENT_MANAGER = importlib.util.find_spec('idf_component_tools') is not None
 if HAS_COMPONENT_MANAGER:
@@ -263,6 +264,36 @@ class HostDependenciesTest(unittest.TestCase):
                 self.assertIn(message, result.failures[0][1])
                 launch.assert_not_called()
 
+    def test_forwarded_sdk_entry_is_importable_for_direct_and_discovery_names(self):
+        real_run = subprocess.run
+        expected = 'firmware.test.host.test_host_dependencies'
+        count = sum(name.startswith('test_') for name in dir(HostDependenciesTest))
+        environment = {**os.environ, 'IDF_PYTHON_ENV_PATH': str(Path(sys.executable).parent.parent)}
+        environment.pop('ESPOCKET_HOST_DEPENDENCY_TEST_CHILD', None)
+        for entry_name in (expected, 'test_host_dependencies'):
+            forwarded = []
+
+            def resolve_suite(argv, **kwargs):
+                forwarded.append(argv[-1])
+                # Import and discover the forwarded module in a real fresh SDK
+                # process from ROOT, without recursively executing this test.
+                probe = ('import importlib,sys,unittest; '
+                         'module=importlib.import_module(sys.argv[1]); '
+                         'print(unittest.defaultTestLoader.loadTestsFromModule(module).countTestCases())')
+                return real_run([argv[0], '-B', '-c', probe, argv[-1]], **kwargs)
+
+            output, errors = io.StringIO(), io.StringIO()
+            with self.subTest(entry_name=entry_name), \
+                    patch.dict(os.environ, environment, clear=True), \
+                    patch.dict(globals(), HAS_COMPONENT_MANAGER=False, __name__=entry_name), \
+                    patch.object(subprocess, 'run', side_effect=resolve_suite), \
+                    contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
+                result = unittest.TextTestRunner(stream=errors).run(
+                    load_tests(unittest.TestLoader(), None, None))
+                self.assertTrue(result.wasSuccessful(), errors.getvalue())
+                self.assertEqual(forwarded, [expected])
+                self.assertEqual(output.getvalue().strip(), str(count))
+
 
 def load_tests(loader, tests, pattern):
     if HAS_COMPONENT_MANAGER:
@@ -278,7 +309,7 @@ def load_tests(loader, tests, pattern):
             raise AssertionError('Install idf-component-manager==3.0.3 or set IDF_PYTHON_ENV_PATH for real integrity tests')
         executable = Path(environment) / 'bin/python'
         child_environment = {**os.environ, 'ESPOCKET_HOST_DEPENDENCY_TEST_CHILD': '1'}
-        result = subprocess.run([str(executable), '-B', '-m', 'unittest', '-v', __name__],
+        result = subprocess.run([str(executable), '-B', '-m', 'unittest', '-v', TEST_MODULE],
             cwd=ROOT, env=child_environment, capture_output=True, text=True)
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)
