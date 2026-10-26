@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import uuid
 
 from state import Store, WorkflowError, canonical_json, git, new_id, now
 
@@ -463,7 +464,11 @@ def _native_identity(claim):
     identity = claim.get("native_thread_id")
     evidence = claim.get("native_evidence")
     thread = evidence.get("thread") if isinstance(evidence, dict) else None
-    if (not isinstance(identity, str) or not identity.strip() or
+    try:
+        native_uuid = uuid.UUID(identity) if isinstance(identity, str) else None
+    except (AttributeError, TypeError, ValueError):
+        native_uuid = None
+    if (native_uuid is None or str(native_uuid) != identity.lower() or
             not isinstance(thread, dict) or thread.get("id") != identity or
             thread.get("hostId") != "local"):
         return None

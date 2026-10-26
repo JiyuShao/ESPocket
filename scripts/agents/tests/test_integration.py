@@ -51,8 +51,13 @@ class IntegrationTest(unittest.TestCase):
             return {"thread": {"id": identity, "hostId": "local"},
                     "observed_at": "2026-10-22T06:00:00+00:00", "evidence_path": str(path),
                     "evidence_sha256": flow.digest(path)}
-        self.native_claims = {identity: native_evidence("native-" + identity)
-                              for identity in ("developer", "checker", "reviewer")}
+        self.native_ids = {
+            "developer": "00000000-0000-4000-8000-000000000001",
+            "checker": "00000000-0000-4000-8000-000000000002",
+            "reviewer": "00000000-0000-4000-8000-000000000003",
+        }
+        self.native_claims = {identity: native_evidence(self.native_ids[identity])
+                              for identity in self.native_ids}
         self.argv = [sys.executable, "scripts/check.py"]
         self.claim = {
             "id": "claim-worker", "ticket": ".scratch/001/issues/01-work.md", "owner": "developer",
@@ -60,7 +65,7 @@ class IntegrationTest(unittest.TestCase):
             "baseline": self.baseline, "worktree": str(self.worker), "branch": "codex/worker",
             "scopes": ["code"], "resources": {"workers": 1}, "status": "active",
             "check_commands": [self.argv], "acceptance_ref": "01-work.md#acceptance-criteria",
-            "native_thread_id": "native-developer",
+            "native_thread_id": self.native_ids["developer"],
             "native_evidence": self.native_claims["developer"],
         }
         with self.store.transaction() as db:
@@ -69,7 +74,7 @@ class IntegrationTest(unittest.TestCase):
                 "memory_mb": 8192, "disk_mb": 100000, "builds": 1, "integration": 1})
             self.store.put(db, "claim", self.claim["id"], self.claim)
             for identity in ("checker", "reviewer"):
-                native = "native-" + identity
+                native = self.native_ids[identity]
                 self.store.put(db, "claim", "identity-" + identity, {
                     "id": "identity-" + identity, "owner": identity, "kind": "review",
                     "status": "released", "native_thread_id": native,
@@ -245,7 +250,7 @@ class IntegrationTest(unittest.TestCase):
             for identity in ("checker-alias", "reviewer-alias"):
                 self.store.put(db, "claim", "identity-" + identity, {
                     "id": "identity-" + identity, "owner": identity, "kind": "review",
-                    "status": "released", "native_thread_id": "native-developer",
+                    "status": "released", "native_thread_id": self.native_ids["developer"],
                     "native_evidence": self.native_claims["developer"],
                 })
         with self.assertRaisesRegex(WorkflowError, "same native execution owner"):

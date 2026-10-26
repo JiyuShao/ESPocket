@@ -610,6 +610,11 @@ class ControlTests(unittest.TestCase):
         import integration
         self.sync()
         claim = self.claim()
+        native_ids = {
+            "developer": "00000000-0000-4000-8000-000000000010",
+            "independent-checker": "00000000-0000-4000-8000-000000000011",
+            "reviewer": "00000000-0000-4000-8000-000000000012",
+        }
         def native_evidence(identity):
             path = Path(self.temp.name) / (identity + ".native.json")
             path.write_text(json.dumps({"observed_at": self.clock,
@@ -619,11 +624,11 @@ class ControlTests(unittest.TestCase):
                     "evidence_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
         with self.store.transaction() as db:
             source = self.store.read(db, "claim", claim["id"])
-            source.update(native_thread_id="native-developer",
-                          native_evidence=native_evidence("native-developer"))
+            source.update(native_thread_id=native_ids["developer"],
+                          native_evidence=native_evidence(native_ids["developer"]))
             self.store.put(db, "claim", claim["id"], source)
             for identity in ("independent-checker", "reviewer"):
-                native = "native-" + identity
+                native = native_ids[identity]
                 self.store.put(db, "claim", "identity-" + identity, {
                     "id": "identity-" + identity, "owner": identity, "kind": "review",
                     "ticket": self.ticket, "status": "released", "native_thread_id": native,
