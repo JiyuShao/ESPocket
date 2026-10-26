@@ -16,7 +16,8 @@ int main(){
     bool input=true;std::string status;uint64_t dialog=0;MessageDialogOptions shown;MessageDialogResultHandler choose;
     AssistantRuntime runtime(brightness,{
         .show=[&](auto options,auto handler)->std::expected<uint64_t,std::string>{shown=std::move(options);choose=std::move(handler);return ++dialog;},
-        .hide=[&](uint64_t){choose={};},.input_available=[&]{return input;},.status=[&](auto text){status=text;}});
+        .hide=[&](uint64_t){choose={};},.input_available=[&]{return input;},.status=[&](auto text){status=text;},
+        .register_provider={},.retire_provider={},.prepare_capability={}});
     assert(runtime.start());
     auto dispatch=[&](const char *op){return runtime.dispatch(boost::json::serialize(boost::json::object{{"operation",op}}));};
     auto snapshot=[&]{return boost::json::parse(dispatch("snapshot").value()).as_object();};
@@ -92,6 +93,7 @@ int main(){
     AssistantRuntime tools(brightness,{
         .show=[&](auto options,auto handler)->std::expected<uint64_t,std::string>{shown=std::move(options);choose=std::move(handler);return ++dialog;},
         .hide=[&](uint64_t){choose={};},.input_available=[&]{return input;},.status=[&](auto text){status=text;},
+        .register_provider={},.retire_provider={},
         .prepare_capability=[&](const CapabilityRequest &request)->std::expected<AssistantOwnerWork,std::string>{
             if(request.operation==AssistantOperation::VolumeSet) return AssistantOwnerWork{
                 .submit=[&]()->AssistantOwnerWork::Result{++owner_submissions;tool_entered.release();release_tool.acquire();return AssistantOwnerResult{AssistantOutcome::Succeeded,AudioFacts{30,true},{}};},
