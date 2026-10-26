@@ -581,6 +581,10 @@ class DeviceManager:
                 raise WorkflowError("Independent verify evidence does not match the backup")
             if verify.get("backup_bytes") != backup["bytes"]:
                 raise WorkflowError("Independent verify evidence covers a different backup size")
+            if verify["bytes"] != backup["bytes"]:
+                raise WorkflowError("Independent readback covers a different backup size")
+            if verify["sha256"] != backup["sha256"]:
+                raise WorkflowError("Independent readback fingerprint does not match the backup")
             if not isinstance(request, dict) or request.get("purpose") != "acceptance":
                 raise WorkflowError("An explicit acceptance request is required")
             for key in ("device_id", "identity", "port", "holder", "batch", "build_id",
