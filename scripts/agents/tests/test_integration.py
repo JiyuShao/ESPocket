@@ -287,6 +287,59 @@ class IntegrationTest(unittest.TestCase):
                              "reviewer", "Fresh independently bound checker")
         self.assertEqual(review["status"], "accepted")
 
+    def test_later_alias_binding_cannot_validate_a_legacy_check(self):
+        delivery = self.delivery()
+        passed = self.checked(delivery)
+        record = {key: value for key, value in passed.items()
+                  if key not in {"record_path", "record_sha256", "id", "checker_provenance"}}
+        record.update(id="legacy-late-binding", checker="late-checker")
+        with self.store.transaction() as db:
+            self.store.save_record(db, "check", record["id"], record)
+            # This identity did not exist when the immutable attempt was executed.
+            self.store.put(db, "claim", "identity-late-checker", {
+                "id": "identity-late-checker", "owner": "late-checker", "kind": "review",
+                "status": "released", "native_thread_id": self.native_ids["checker"],
+                "native_evidence": self.native_claims["checker"],
+            })
+        with self.assertRaisesRegex(WorkflowError, "checker provenance"):
+            flow.accept(self.store, "main", 1, delivery["id"], record["id"],
+                        "reviewer", "A later binding cannot identify the historical executor")
+
+    def test_later_alias_binding_cannot_relabel_an_executed_check(self):
+        delivery = self.delivery()
+        passed = self.checked(delivery)
+        record = {key: value for key, value in passed.items()
+                  if key not in {"record_path", "record_sha256", "id"}}
+        record.update(id="relabeled-check", checker="late-checker")
+        with self.store.transaction() as db:
+            self.store.save_record(db, "check", record["id"], record)
+            self.store.put(db, "claim", "identity-late-checker", {
+                "id": "identity-late-checker", "owner": "late-checker", "kind": "review",
+                "status": "released", "native_thread_id": self.native_ids["checker"],
+                "native_evidence": self.native_claims["checker"],
+            })
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], record["id"],
+                        "reviewer", "A current alias cannot replace the execution claim")
+
+    def test_checker_rebinding_during_execution_cannot_rewrite_provenance(self):
+        delivery = self.delivery()
+        execute = flow.execute
+        def rebind_after_execution(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            with self.store.transaction() as db:
+                claim = self.store.read(db, "claim", "identity-checker")
+                claim.update(native_thread_id=self.native_ids["reviewer"],
+                             native_evidence=self.native_claims["reviewer"])
+                self.store.put(db, "claim", claim["id"], claim)
+            return result
+        with mock.patch.object(flow, "execute", side_effect=rebind_after_execution):
+            attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        with self.assertRaisesRegex(WorkflowError, "checker provenance"):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                        "reviewer", "A new native binding cannot identify the old executor")
+
     def test_fake_pass_cannot_replace_required_command(self):
         delivery = self.delivery()
         with self.assertRaisesRegex(WorkflowError, "task-package"):
