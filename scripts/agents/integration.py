@@ -433,6 +433,11 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
 def verified_check(store, db, identifier, *, delivery=None, commit=None):
     attempt = immutable(store, db, "check", identifier)
     verify_logs(attempt)
+    if delivery:
+        # Revalidate the immutable checker identity at every acceptance boundary.
+        # A passed attempt recorded before native identity binding must not become
+        # acceptable merely because a later reviewer is independently bound.
+        require_independent_identity(store, db, attempt.get("checker"), delivery, "checker")
     if attempt["status"] != "passed" or not attempt["results"] or any(
         result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
         result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown") for result in attempt["results"]

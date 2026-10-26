@@ -256,6 +256,32 @@ class IntegrationTest(unittest.TestCase):
             flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
                         "reviewer-alias", "Alias must not satisfy independent review")
 
+    def test_old_alias_attempts_are_rejected_but_new_independent_pass_is_accepted(self):
+        delivery = self.delivery()
+        passed = self.checked(delivery)
+        with self.store.transaction() as db:
+            for identifier, status, error in (
+                    ("legacy-alias-pass", "passed", None),
+                    ("legacy-alias-fail", "failed", "old alias failure")):
+                record = {key: value for key, value in passed.items()
+                          if key not in {"record_path", "record_sha256", "id"}}
+                record.update(id=identifier, checker="unbound-author-alias", status=status, error=error)
+                self.store.save_record(db, "check", identifier, record)
+            self.store.put(db, "claim", "identity-unbound-author-alias", {
+                "id": "identity-unbound-author-alias", "owner": "unbound-author-alias",
+                "kind": "review", "status": "released",
+            })
+        for identifier in ("legacy-alias-pass", "legacy-alias-fail"):
+            with self.subTest(identifier=identifier), self.assertRaisesRegex(
+                    WorkflowError, "verified native reviewer identity"):
+                flow.accept(self.store, "main", 1, delivery["id"], identifier,
+                            "reviewer", "Old checker identity is not admissible")
+
+        fresh = self.checked(delivery)
+        review = flow.accept(self.store, "main", 1, delivery["id"], fresh["id"],
+                             "reviewer", "Fresh independently bound checker")
+        self.assertEqual(review["status"], "accepted")
+
     def test_fake_pass_cannot_replace_required_command(self):
         delivery = self.delivery()
         with self.assertRaisesRegex(WorkflowError, "task-package"):
