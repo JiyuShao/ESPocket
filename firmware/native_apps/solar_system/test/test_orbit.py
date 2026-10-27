@@ -34,7 +34,7 @@ class OrbitTest(unittest.TestCase):
 #include "espocket/orbit_input.hpp"
 using namespace espocket::orbit;
 int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();assert(entry.longitude>0);
- motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
+ motion.advance(33,{Touch::Phase::Press,233,200});motion.advance(33,{Touch::Phase::Move,253,207});
  auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.tilt!=0 && drag.lean!=0);
  motion.advance(33,{Touch::Phase::Release});const auto released=motion.attitude();assert(released.moving);
  bool final=false;for(int i=0;i<600;++i)final=motion.advance(33,{});assert(!final && !motion.attitude().moving);
@@ -59,6 +59,21 @@ int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.a
  assert(input.read(true,false,17,{{0,0,1}},true).touch.phase==Touch::Phase::Cancel);
 }
 ''')
+
+    def test_center_radial_drag_has_near_zero_lean(self):
+        run(r'''
+#include <cassert>
+#include <cmath>
+#include "espocket/orbit_renderer.hpp"
+using namespace espocket::orbit;
+int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();
+ motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
+ const auto radial=motion.attitude();
+ assert(radial.longitude!=entry.longitude && radial.tilt!=0 && radial.moving);
+ // A center-to-edge vector has no tangential component; tolerate float rounding.
+ assert(std::fabs(radial.lean)<1e-6f);
+}
+''',sources=('orbit_motion.cpp',))
 
     def test_renderer_bounds_each_kind_orientation_and_cancel(self):
         run(r'''
