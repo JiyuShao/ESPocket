@@ -6,11 +6,13 @@ on:
       - "firmware/**"
       - ".github/workflows/firmware-build.yml"
       - "scripts/firmware/*patched*.py"
+      - "scripts/firmware/prepare_host_dependencies.py"
   push:
     paths:
       - "firmware/**"
       - ".github/workflows/firmware-build.yml"
       - "scripts/firmware/*patched*.py"
+      - "scripts/firmware/prepare_host_dependencies.py"
   workflow_dispatch:
 
 permissions:
@@ -19,20 +21,113 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      PYTHONDONTWRITEBYTECODE: "1"
     container: espressif/idf:v6.0.1
     defaults:
       run:
         shell: bash
     steps:
+      - name: Prepare hosted runner build capacity
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          diag="$RUNNER_TEMP/espocket-ci-diagnostics"
+          mkdir -p "$diag"
+          {
+            test "$RUNNER_ENVIRONMENT" = "github-hosted"
+            test "$RUNNER_OS" = "Linux"
+            test "$(realpath /__t)" = "/__t"
+            mountpoint -q /__t
+            # Job-container mount: host /opt/hostedtoolcache. IDF is under /opt/esp.
+            df -h /__w /tmp /__t
+            du -sh /__t
+            find /__t -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+            df -h /__w /tmp /__t
+            du -sh /__t
+            # Allow build outputs, source copies, compiler/cache temporaries and archive.
+            for target_path in /__w /tmp; do
+              available_kib=$(df -Pk "$target_path" | awk 'NR == 2 {print $4}')
+              if (( available_kib < 8 * 1024 * 1024 )); then
+                echo "::error::Need at least 8 GiB free on $target_path; found $available_kib KiB"
+                exit 1
+              fi
+            done
+          } 2>&1 | tee "$diag/disk-preparation.txt"
       - uses: actions/checkout@v4
       - name: Configure board and build firmware
         run: |
           source /opt/esp/idf/export.sh
+          diag="$RUNNER_TEMP/espocket-ci-diagnostics"
+          mkdir -p "$diag"
+          # 3.0.2 leaks missing Kconfig keys from dependency candidates not selected.
+          python3 -m pip install "idf-component-manager==3.0.3"
+          python3 -m pip check
+          python3 "$IDF_PATH/tools/idf_tools.py" check-python-dependencies
+          python3 - <<'PYVERSIONS'
+          import importlib.metadata, json, os, platform, sys
+          from pathlib import Path
+          versions = {'python': sys.version, 'executable': sys.executable, 'platform': platform.platform(), 'packages': {}}
+          for name in ('idf-component-manager', 'esp-idf-kconfig', 'kconfiglib'):
+              try:
+                  versions['packages'][name] = importlib.metadata.version(name)
+              except importlib.metadata.PackageNotFoundError:
+                  versions['packages'][name] = None
+          text = json.dumps(versions, indent=2)
+          (Path(os.environ['RUNNER_TEMP']) / 'espocket-ci-diagnostics/versions.json').write_text(text + '\n')
+          print(text)
+          PYVERSIONS
+          idf.py --version | tee "$diag/idf-version.txt"
+          # Board discovery must not upgrade the product or supplemental pins.
+          python3 scripts/firmware/prepare_patched_board_constraints.py > "$diag/board-constraints.json"
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware reconfigure
           board_path="$GITHUB_WORKSPACE/firmware/managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c"
           idf.py -C firmware gen-bmgr-config -b "$board_path"
-          python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig
+          # Materialize both product and generated board defaults before production staging.
+          idf.py -C firmware -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults" reconfigure
+          # HAL CMake patches media_lib_sal during configuration; that tree is
+          # no longer pristine. Prepare separately and retain strict hashes.
+          locked_inputs="$RUNNER_TEMP/espocket-locked-inputs"
+          python3 scripts/firmware/prepare_host_dependencies.py --destination "$locked_inputs"
+          python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig --managed-components "$locked_inputs"
+      - name: Preserve Kconfig diagnosis whitelist
+        if: always()
+        run: |
+          python3 - <<'PYCOLLECT'
+          import os, shutil
+          from pathlib import Path
+          root = Path(os.environ['GITHUB_WORKSPACE'])
+          temp = Path(os.environ['RUNNER_TEMP'])
+          output = temp / 'espocket-ci-diagnostics'
+          output.mkdir(exist_ok=True)
+          for label, firmware in (('clean', root / 'firmware'), ('staged', temp / 'espocket-patched-build/firmware')):
+              names = ('sdkconfig', 'sdkconfig.defaults', 'components/gen_bmgr_codes/board_manager.defaults',
+                       'build/CMakeCache.txt', 'build/config/sdkconfig.json', 'build/config/sdkconfig.cmake',
+                       'build/config/sdkconfig.h', 'build/config/kconfig_menus.json',
+                       'build/CMakeFiles/CMakeConfigureLog.yaml', 'build/CMakeFiles/CMakeOutput.log', 'build/CMakeFiles/CMakeError.log')
+              sources = [firmware / name for name in names]
+              logs = firmware / 'build/log'
+              if logs.is_dir():
+                  sources += list(logs.glob('idf_py_stdout_output_*')) + list(logs.glob('idf_py_stderr_output_*'))
+              for source in sources:
+                  if source.is_file() and not source.is_symlink() and source.resolve().is_relative_to(firmware.resolve()):
+                      destination = output / label / source.relative_to(firmware)
+                      destination.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copyfile(source, destination)
+          for name in ('sdkconfig.original', 'sdkconfig.prepared'):
+              source = temp / 'espocket-patched-build/inputs' / name
+              if source.is_file() and not source.is_symlink():
+                  shutil.copyfile(source, output / name)
+          PYCOLLECT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: espocket-kconfig-diagnostics
+          path: ${{ runner.temp }}/espocket-ci-diagnostics
+          if-no-files-found: ignore
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: espocket-firmware

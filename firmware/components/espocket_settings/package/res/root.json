@@ -75,10 +75,11 @@
                                 "navIconColumn": "36dp",
                                 "navValueColumn": "64dp",
                                 "chevronWidth": "18dp",
-                                "navMenuGap": "12dp"
+                                "navMenuGap": "12dp",
+                                "headerHeight": "64dp"
                             },
                             "font": {
-                                "title": "22sp"
+                                "title": "20sp"
                             }
                         }
                     }
