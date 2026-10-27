@@ -79,6 +79,8 @@ jobs:
           print(text)
           PYVERSIONS
           idf.py --version | tee "$diag/idf-version.txt"
+          # Board discovery must not upgrade the product or supplemental pins.
+          python3 scripts/firmware/prepare_patched_board_constraints.py > "$diag/board-constraints.json"
           idf.py -C firmware set-target esp32s3
           idf.py -C firmware reconfigure
           board_path="$GITHUB_WORKSPACE/firmware/managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c"
