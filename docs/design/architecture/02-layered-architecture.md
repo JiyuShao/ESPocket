@@ -45,7 +45,7 @@ Exposure Decision：每层只开放自己拥有的产品语义；Framework 与 H
 - [ESPocket System CMakeLists.txt](../../../firmware/components/espocket_system/CMakeLists.txt)
 - [CircularShell CMakeLists.txt](../../../firmware/components/shell_circular/CMakeLists.txt)
 - [idf_component.yml](../../../firmware/main/idf_component.yml)
-- [Board Manager generated interface](../../../firmware/README.md#源码与生成目录)
+- [Board Manager 生成接口与配置步骤](../../../firmware/README.md#首次构建或重新生成配置)（`firmware/components/gen_bmgr_codes` 由配置生成）
 
 ## 非目标
 
