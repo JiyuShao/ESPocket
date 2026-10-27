@@ -102,7 +102,9 @@ int main(){using namespace espocket::orbit;Motion production;
   production.advance(33,touch);original::tick+=33;original::step(nullptr);auto pose=production.attitude();
   assert(std::fabs(pose.longitude-original::s_lon)<1e-5f);assert(std::fabs(pose.tilt-original::s_tilt)<1e-5f);assert(std::fabs(pose.lean-original::s_lean)<1e-5f);
  };
- for(auto touch:touches)compare(touch);for(int i=0;i<600;++i)compare({});assert(!production.advance(33,{}));
+ for(auto touch:touches){compare(touch);}
+ for(int i=0;i<600;++i){compare({});}
+ assert(!production.advance(33,{}));
 }
 ''',flags=('-Wno-unused-parameter',))
 
