@@ -10,7 +10,7 @@ std::string status;std::atomic<int>registered=0,owner_publications=0;
 std::binary_semaphore owner_entered(0),release_owner(0),publication_entered(0),release_publication(0);
 std::atomic_bool block_publication=false;
 esp_brookesia::system::core::MessageDialogResultHandler choose;
-AssistantRuntime runtime(brightness,{.show=[&](auto,auto handler)->std::expected<uint64_t,std::string>{choose=std::move(handler);return 1;},.hide=[](auto){},.input_available=[]{return true;},.status=[&](auto s){status=s;},.register_provider=[&](auto)->std::expected<void,std::string>{assert(fake::active);++registered;return {};},.prepare_capability=[&](const CapabilityRequest&)->std::expected<AssistantOwnerWork,std::string>{
+AssistantRuntime runtime(brightness,{.show=[&](auto,auto handler)->std::expected<uint64_t,std::string>{choose=std::move(handler);return 1;},.hide=[](auto){},.input_available=[]{return true;},.status=[&](auto s){status=s;},.register_provider=[&](auto)->std::expected<void,std::string>{assert(fake::active);++registered;return {};},.retire_provider={},.prepare_capability=[&](const CapabilityRequest&)->std::expected<AssistantOwnerWork,std::string>{
 return AssistantOwnerWork{.submit=[&]()->AssistantOwnerWork::Result{owner_entered.release();release_owner.acquire();return AssistantOwnerResult{};},.complete=[&](auto result){if(block_publication){publication_entered.release();release_publication.acquire();}++owner_publications;return result;}};}});
 assert(runtime.start());auto dispatch=[&](const char*op){return runtime.dispatch(boost::json::serialize(boost::json::object{{"operation",op}}));};
 wait_for([&]{return dispatch("attach").has_value();});
