@@ -143,7 +143,8 @@ int main(){
   auto work=system.prepare_assistant_capability(*request);assert(work);
   AssistantOwnerWork::Result result=AssistantOwnerResult{};
   if(work->submit)result=std::async(std::launch::async,work->submit).get();
-  if(work->complete)result=work->complete(std::move(result));assert(result);
+  if(work->complete){result=work->complete(std::move(result));}
+  assert(result);
   auto encoded=boost::json::parse(encode_assistant_result(request->operation,*result));assert(encoded.at("operation")==op);
   for(const auto &[name,count]:fake::bindings)assert(count==0); // Per-call lease released on every path.
   return *result;

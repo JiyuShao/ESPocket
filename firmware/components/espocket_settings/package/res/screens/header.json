@@ -124,9 +124,12 @@
                         "mode": "flow",
                         "gridColumn": 1,
                         "gridRow": 0,
-                        "alignSelf": "center",
+                        "alignSelf": "stretch",
                         "width": "match",
                         "height": "wrap"
+                    },
+                    "commonProps": {
+                        "clickable": false
                     }
                 },
                 {
