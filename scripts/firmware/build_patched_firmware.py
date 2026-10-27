@@ -390,7 +390,7 @@ def patch_manifest(root, component, version, patch_set):
     return root / 'firmware/patches' / component / version / filename
 
 
-def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_height=40, display_single_buffer=False, reliability_fixture=None):
+def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_height=40, display_single_buffer=False, reliability_fixture=None, managed_components=None):
     if reliability_fixture:
         if patch_set != 'production' or reliability_fixture not in RELIABILITY_MODES:
             raise ValueError('Reliability fixture requires the production patch set and a known mode')
@@ -408,9 +408,20 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         raise ValueError('Workspace must be new; preserve previous build evidence')
     if workspace == root or root in workspace.parents or workspace in root.parents:
         raise ValueError('Workspace must be outside the source checkout')
+    registry_root = (Path(managed_components).resolve() if managed_components is not None
+                     else source / 'managed_components')
+    registry_input = None
+    if managed_components is not None:
+        if registry_root == (source / 'managed_components').resolve():
+            raise ValueError('Explicit pristine inputs must be separate from the configured tree')
+        if registry_root == workspace or registry_root in workspace.parents or workspace in registry_root.parents:
+            raise ValueError('Pristine inputs and build workspace must be separate')
+        if not registry_root.is_dir():
+            raise ValueError('Pristine managed component input directory is missing')
+        registry_input = {'source': str(registry_root), 'source_files': inventory(registry_root)}
     manifests = []
     for component, version in patches_for(root, patch_set):
-        registry = source / 'managed_components' / component
+        registry = registry_root / component
         manifest = patch_manifest(root, component, version, patch_set)
         locked = json.loads(manifest.read_text())
         if locked['component'] != component or locked['upstream_version'] != version:
@@ -425,9 +436,15 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         ignored = {'node_modules', '__pycache__'}
         if Path(directory) == source:
             ignored |= {'build', 'sdkconfig', 'sdkconfig.old', 'littlefs'}
+            if managed_components is not None:
+                ignored.add('managed_components')
         return set(names) & ignored
 
     shutil.copytree(source, firmware, ignore=ignore_generated)
+    if managed_components is not None:
+        shutil.copytree(registry_root, firmware / 'managed_components')
+        if inventory(firmware / 'managed_components') != registry_input['source_files']:
+            raise ValueError('Pristine managed component input changed while copying')
     generate_board_manager_config(firmware)
     # Configure-time resource verification reads this generator's exact bytes.
     # Keep it beside the isolated project and include it in frozen evidence.
@@ -519,6 +536,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
                                       if line.startswith('CONFIG_BROOKESIA_GUI_LVGL_DISPLAY_SOURCE_BUFFER_HEIGHT=')), None),
         'display_single_buffer': display_single_buffer,
         'patches': patch_inputs,
+        'registry_input': registry_input,
         'sdkconfig_input_sha256': digest(sdkconfig), 'async_stack_bytes': 16384,
         'original_registry_lock_sha256': digest(source / 'dependencies.lock'),
         'firmware_project': str(firmware),
@@ -666,6 +684,8 @@ def main():
     parser.add_argument('--workspace', required=True, type=Path)
     parser.add_argument('--sdkconfig', required=True, type=Path,
                         help='existing board-configured sdkconfig; copied with documented patch-set settings')
+    parser.add_argument('--managed-components', type=Path,
+                        help='pristine locked inputs prepared separately from IDF configuration')
     parser.add_argument('--prepare-only', action='store_true')
     parser.add_argument('--reliability-fixture', choices=RELIABILITY_MODES,
                         help='test only: inject a selected probe before freezing isolated inputs; never deploy as ordinary firmware')
@@ -675,7 +695,7 @@ def main():
     parser.add_argument('--display-single-buffer', action='store_true', help='explicit single-buffer trial; otherwise preserve board buffering')
     args = parser.parse_args()
     try:
-        firmware = stage(ROOT, args.workspace, args.sdkconfig.resolve(), args.patch_set, display_buffer_height=args.display_buffer_height, display_single_buffer=args.display_single_buffer, reliability_fixture=args.reliability_fixture)
+        firmware = stage(ROOT, args.workspace, args.sdkconfig.resolve(), args.patch_set, display_buffer_height=args.display_buffer_height, display_single_buffer=args.display_single_buffer, reliability_fixture=args.reliability_fixture, managed_components=args.managed_components)
         print(f'Prepared firmware: {firmware}', flush=True)
         if not args.prepare_only:
             subprocess.run(['idf.py', '-C', str(firmware), 'reconfigure'], check=True)
