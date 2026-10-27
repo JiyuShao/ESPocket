@@ -4,7 +4,7 @@
 
 ## 状态与采样
 
-状态呈现输入必须同时包含 Owner 提供的 value、读取是否成功、可用性及接收时间；Battery absence 是有效设备事实，读失败是 unavailable，不是 absence。Wi-Fi Connecting/Disconnecting 与 Idle/Inited 区分，失败需具体 event/error，不能仅凭 Started 猜连接失败。SNTP 的 IsTimeSynced 不是跨重启 RTC 可信声明；离线持续走时若被接受，validity 必须由 SNTP/时间 Owner 提供，不在 Shell 内以首次 bool 构造永久有效时间。
+当前界面只投影 Owner 的有效值或未知结果。Wi-Fi Idle/Inited → Off、Started/Disconnecting → On、Connecting → Connecting、Connected → Connected，读取失败与未识别值 → Unavailable；不凭 Started 猜连接失败。Battery 有有效 percentage 才显示百分比，其余显示 `?`，不保留旧值；absence 与读取失败的实际原因留在 Owner／诊断中，不扩展界面状态。时间沿现有 SNTP/时间 Owner 的有效性结论显示，失败或无效为 `--:--`；断网不另行清空有效时间，也不在 Shell 新增离线保时或跨 stop 缓存。IsTimeSynced 不是跨重启 RTC 可信声明。现有 Surface 与 Quick Settings 足够承载本范围，不另建 peek 或数据年龄详情。
 
 先订阅、再首次读；首次读与并发 event 的顺序用采样/request generation 核对。每个 Owner 至多一个在途刷新，事件合并为最新有限呈现输入，定时器只在显示需要时刷新。调用失败可再读，不自动发起 Wi-Fi 重连或改时区。停止后旧 callback 不准触达 GUI。相关实现/验收由 [06](../../.scratch/019-system-shell-remediation/issues/06-design-status-validity-and-presentation.md) 持有。
 

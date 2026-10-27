@@ -1,8 +1,8 @@
 # 03 — 修复 Settings 长文本与标题布局
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
-**Blocked by:** None
+**Blocked by:** 新 production 候选的统一设备安排与视觉／触摸验收，回链 [02](02-unified-build-device-acceptance.md)。
 
 ## Problem
 
@@ -14,7 +14,7 @@
 
 ## Acceptance Criteria
 
-- [ ] 检查共享页面标题和设备信息行的资源／布局约束，明确适合圆屏的换行、宽度或省略策略。
+- [x] 检查共享页面标题和设备信息行的资源／布局约束，明确适合圆屏的换行、宽度或省略策略。
 - [ ] 长板卡名、设备名与 Display & brightness 标题均不覆盖其他内容，返回按钮保持独立可点击区域。
 - [ ] 验证名称编辑及取消保留原值，其他 Settings 页面与 Back／Home／Quick Settings 无回归。
 - [ ] 通过所需 host/resource checks；完整构建与设备帧验证回链 02，不能使用旧镜像帧宣称修复通过。
@@ -26,3 +26,5 @@
 ## Comments
 
 本票只持有布局修复；[02 统一验收](02-unified-build-device-acceptance.md)继续持有候选与统一设备验收，不重复分配同一验收条件。
+
+2026-10-19：布局交付固定为 `5aa9e821b7c68ffcf1eaa25376e6dfd1a882e064`，Owner 编辑失败／取消与资源负控、实际 LVGL 几何通过；独立统一检查通过。长值完整保留、标题与 Back 几何分离已有离线证据，真实设备帧、触摸和跨页面导航仍待 02 统一验收，不关闭本票。[本批证据与真机清单](../records/2026-10-19-first-batch-offline.md)。

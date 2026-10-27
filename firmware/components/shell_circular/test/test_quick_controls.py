@@ -60,12 +60,13 @@ public:
  esp_brookesia::service::ServiceBinding quick_audio_binding_;
  esp_brookesia::service::EventRegistry::SignalConnection quick_mute_connection_;
  std::atomic_int quick_brightness_intent_{-1};std::atomic_bool quick_status_dirty_{false};
- bool open=false;std::map<std::string,std::string> texts;
+ bool open=false;unsigned status_refreshes=0;std::map<std::string,std::string> texts;
  struct {std::function<bool()> display_on=[] {return true;};std::function<std::expected<double,std::string>(double)> brightness_set=[](double v){++brightness_writes;return v;};} host_;
  CircularShell(){callback_state_->owner=this;}
  bool quick_settings_open()const{return open;}
  uint32_t theme_color(std::string_view name)const{return name=="primary.fill"?0xffffff:0x111111;}
  void set_status_text(std::string_view path,std::string text){texts[std::string(path)]=text;}
+ void refresh_status(){++status_refreshes;refresh_wifi();refresh_quick_controls();}
  void refresh_wifi(){}void refresh_brightness(){}void report_user_activity(){}
  void refresh_quick_controls();void close_quick_controls();void dispatch_quick_brightness();
  std::expected<void,std::string> toggle_mute();
@@ -95,6 +96,10 @@ int main(){
  s.quick_brightness_intent_=50;s.close_quick_controls();s.close_quick_controls();
  assert(releases==1 && !mute_event && s.quick_brightness_intent_==-1);
  fail_bind=true;s.refresh_quick_controls();assert(!s.toggle_mute());
+ // Status notifications must drain on Watch Face too, with the panel closed.
+ s.open=false;s.quick_status_dirty_=true;auto refreshes=s.status_refreshes;
+ s.dispatch_quick_brightness();assert(s.status_refreshes==refreshes+1 && !s.quick_status_dirty_);
+ s.dispatch_quick_brightness();assert(s.status_refreshes==refreshes+1);
 }
 '''
         with tempfile.TemporaryDirectory(prefix='espocket-quick-controls-') as directory:
