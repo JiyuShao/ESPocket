@@ -84,6 +84,7 @@ int main()
     const std::string path="/watch_face/dial_host/dial_pokemon_companions/";
     assert(context.g.bindings.at(path+"date:text")=="Date unavailable");
     assert(context.g.bindings.at(path+"unknown_time:hidden")=="false");
+    assert(context.g.bindings.at(path+"battery:text")=="?");
     assert(context.g.bindings.at(path+"sprite:zoom")=="768");
     assert(context.g.bindings.at(path+"sprite:frame")=="pet_0");
     ShellGestureEvent press{.start_y=233,.stop_y=233,.time_ms=1000,.start_x=233,.stop_x=233};
@@ -99,6 +100,7 @@ int main()
     shell.watch_face_time_synced_=true; shell.watch_face_battery_=80;
     shell.poll_watch_face();
     assert(context.g.bindings.at(path+"unknown_time:hidden")=="true");
+    assert(context.g.bindings.at(path+"battery:text")=="80%");
     shell.interact_companion(GestureIntent::CompanionFeed);
     assert(shell.companion_.pose(now).day==1);
     shell.render_companion(path.substr(0,path.size()-1),false,now+300'000);

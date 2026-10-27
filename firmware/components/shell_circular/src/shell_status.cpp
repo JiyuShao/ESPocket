@@ -38,25 +38,11 @@ void CircularShell::start_status()
                 if (callback_state->owner == nullptr) {
                     return;
                 }
-                auto item = items.find("State");
-                if (item == items.end() || !std::holds_alternative<boost::json::object>(item->second)) {
-                    callback_state->owner->watch_face_battery_.store(-1);
-                    callback_state->owner->set_status_text(BATTERY_CARD_PATH, "Battery: ?");
-                    callback_state->owner->set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
-                    return;
-                }
-                DeviceHelper::PowerBatteryState state;
-                if (!BROOKESIA_DESCRIBE_FROM_JSON(std::get<boost::json::object>(item->second), state) ||
-                        !state.is_present || !state.percentage.has_value()) {
-                    callback_state->owner->watch_face_battery_.store(-1);
-                    callback_state->owner->set_status_text(BATTERY_CARD_PATH, "Battery: ?");
-                    callback_state->owner->set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
-                    return;
-                }
-                callback_state->owner->watch_face_battery_.store(*state.percentage);
-                const auto text = "Battery: " + std::to_string(*state.percentage) + "%";
-                callback_state->owner->set_status_text(BATTERY_CARD_PATH, text);
-                callback_state->owner->set_status_text(QUICK_BATTERY_PATH, text);
+                // Service callbacks never call GUI or synchronously re-enter a
+                // Service while holding CallbackState::mutex. The Shell task
+                // samples the Owner again, coalescing concurrent notifications.
+                (void)items;
+                callback_state->owner->quick_status_dirty_.store(true);
             }
                                   );
         }
@@ -70,7 +56,7 @@ void CircularShell::start_status()
             [state = callback_state_](const std::string &, const std::string &) {
                 std::lock_guard lock(state->mutex);
                 if (state->owner != nullptr) {
-                    state->owner->refresh_clock();
+                    state->owner->quick_status_dirty_.store(true);
                 }
             }
                                      );
@@ -79,7 +65,7 @@ void CircularShell::start_status()
             [state = callback_state_](const std::string &, const std::string &) {
                 std::lock_guard lock(state->mutex);
                 if (state->owner != nullptr) {
-                    state->owner->refresh_clock();
+                    state->owner->quick_status_dirty_.store(true);
                 }
             }
                                         );
@@ -160,10 +146,15 @@ void CircularShell::refresh_wifi()
         set_quick_toggle("wifi_action", std::nullopt, "Unavailable");
         return;
     }
-    const bool enabled = *state == "Started" || *state == "Connecting" ||
-                         *state == "Connected" || *state == "Disconnecting";
-    set_quick_toggle("wifi_action", enabled, *state == "Connected" ? "Connected" :
-        *state == "Connecting" ? "Connecting" : enabled ? "On" : "Off");
+    if (*state == "Idle" || *state == "Inited") {
+        set_quick_toggle("wifi_action", false, "Off");
+    } else if (*state == "Started" || *state == "Disconnecting") {
+        set_quick_toggle("wifi_action", true, "On");
+    } else if (*state == "Connecting" || *state == "Connected") {
+        set_quick_toggle("wifi_action", true, *state);
+    } else {
+        set_quick_toggle("wifi_action", std::nullopt, "Unavailable");
+    }
 }
 
 void CircularShell::refresh_battery()
@@ -177,9 +168,16 @@ void CircularShell::refresh_battery()
     auto value = DeviceHelper::call_function_sync<boost::json::object>(
                      DeviceHelper::FunctionId::GetPowerBatteryState
                  );
+    // The Owner schema uses an integer percentage. Its uint8 decoder also
+    // accepts doubles and truncates them, so validate the raw value first.
+    const auto percentage = value ? value->if_contains("percentage") : nullptr;
+    const bool percentage_valid = percentage && (
+        (percentage->is_int64() && percentage->as_int64() >= 0 && percentage->as_int64() <= 100) ||
+        (percentage->is_uint64() && percentage->as_uint64() <= 100)
+    );
     DeviceHelper::PowerBatteryState state;
-    if (!value || !BROOKESIA_DESCRIBE_FROM_JSON(*value, state) || !state.is_present ||
-            !state.percentage.has_value()) {
+    if (!percentage_valid || !BROOKESIA_DESCRIBE_FROM_JSON(*value, state) || !state.is_present ||
+            !state.percentage.has_value() || *state.percentage > 100) {
         watch_face_battery_.store(-1);
         set_status_text(BATTERY_CARD_PATH, "Battery: ?");
         set_status_text(QUICK_BATTERY_PATH, "Battery: ?");
