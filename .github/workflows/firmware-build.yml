@@ -87,9 +87,11 @@ jobs:
           idf.py -C firmware gen-bmgr-config -b "$board_path"
           # Materialize both product and generated board defaults before production staging.
           idf.py -C firmware -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults" reconfigure
-          # Board configuration may prune optional production sources; restore exact locked inputs.
-          python3 scripts/firmware/prepare_host_dependencies.py
-          python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig
+          # HAL CMake patches media_lib_sal during configuration; that tree is
+          # no longer pristine. Prepare separately and retain strict hashes.
+          locked_inputs="$RUNNER_TEMP/espocket-locked-inputs"
+          python3 scripts/firmware/prepare_host_dependencies.py --destination "$locked_inputs"
+          python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig --managed-components "$locked_inputs"
       - name: Preserve Kconfig diagnosis whitelist
         if: always()
         run: |
