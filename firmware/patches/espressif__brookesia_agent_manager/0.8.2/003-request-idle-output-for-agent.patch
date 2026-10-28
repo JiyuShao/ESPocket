@@ -1,0 +1,10 @@
+--- a/src/base.cpp
++++ b/src/base.cpp
+@@ -840,6 +840,7 @@
+     playback_operation_config.output_name = AGENT_AUDIO_OUTPUT_NAME;
+     playback_operation_config.request_output = true;
+     playback_operation_config.activate_source = true;
++    playback_operation_config.only_if_idle = true;
+     playback_operation_config.stream = to_dataflow_audio_stream_config(get_audio_config().decoder);
+     playback_operation_config.open_stream = true;
+     auto operation_result = service::ServiceManager::get_instance().get_dataflow_registry().open_audio_playback_operation(

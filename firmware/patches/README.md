@@ -6,6 +6,18 @@ GUI Interface 0.8.2 的[预加载资源归属补丁](espressif__brookesia_gui_in
 
 ## 当前清单
 
+MCP Utils 0.8.0 的[工具 Context 捕获补丁](espressif__brookesia_mcp_utils/0.8.0/001-capture-custom-tool-invocation-context.patch)让已复制的 handler 持有当次不可变 Custom Tool，不再通过 `this+name` 查找重注册后的新 Context。真实工具 lambda 的 ASan/UBSan 回归在原实现 RED、候选 GREEN；Provider 仍自行退休 registration lease，SDK 补丁不构成调用授权或网络重传去重。系统工具及真实云端门槛见 [009/08](../../.scratch/009-ai-native-foundation/issues/08-connect-a-voice-provider.md)。
+
+Display 0.8.2 的[提交前取消检查补丁](espressif__brookesia_service_display/0.8.2/004-guard-backlight-request-before-hal-write.patch)在已有输出 draw mutex 与 Display 状态 mutex 内检查可信 request revision，再修改实际背光。普通 PWR 仍走同一 Owner 锁；新 PWR 先退休旧请求，已 claim 的旧写则在后续 PWR 写前完成。生产方法 RED/GREEN 回归覆盖等候输出 IO 时旧请求退休，另保留帧/背光 IO 串行化测试；不宣传 Storage 事件发布顺序已整体重构。联合真机门槛见 [009/09](../../.scratch/009-ai-native-foundation/issues/09-connect-accepted-system-capabilities.md)。
+
+ESP Boost 0.6.0 的[可监听唤醒描述符补丁](espressif__esp-boost/0.6.0/002-use-selectable-esp-eventfd.patch)用 ESP-IDF 原生 eventfd 替换无法进入 Asio fd_set 的虚拟 pipe。沿用有界 worker 等待，不改成无限等待；注册结果仅尝试一次，避免锁定版 IDF 注册失败保留内存后被反复重试。描述符耗尽即使 errno 未设置也返回有效错误，不回退无效 pipe；实际 ESP 选择头、生产实现与 host select 回归覆盖并发首次构建、唤醒、清空、关闭及失败。IDF 首次注册的分配失败路径仍属上游限制，设备网络、Timer 和 stop 验收由 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)持有。
+
+Audio 0.8.2 的[Decoder 控制依赖补丁](espressif__brookesia_service_audio/0.8.2/002-bind-playback-controls-for-decoder.patch)让 Decoder 输出活动期通过 ServiceManager 现有依赖绑定持有 AudioPlayback 控制 Owner。持久静音和音量在首次获取 Decoder HAL 前恢复；不复制设置、不永久持有音频接口。该修复与 HAL 013 的 codec open 强制恢复 PA 目标互补。真实 Decoder 构造及 Manager bind／unbind／ServiceBinding 的主机回归覆盖依赖失败、重试、引用共持有和关闭顺序；静音图标不等于物理输出验收，真机首帧与反复打开门槛由同一工作票持有。
+
+Audio 0.8.2 的[共享输出预约补丁](espressif__brookesia_service_audio/0.8.2/003-reserve-shared-output-at-owner.patch)在真实 AudioPlayback Owner 内统一 URL Playback 与 Decoder 的原子准入。锁定 HAL 的默认 Playback 与 Decoder 实例 0／输出 0 共用 `AudioProcessorCore`；URL 延迟、排队、暂停及中断等待均保留预约，Decoder 的准确 source 释放、注销、启动失败和 Service 停止解除对应预约，迟到释放不撤销新 source。仅映射这条已核实的默认物理路由；非默认实例／输出保留独立预约，任意自定义 HAL 物理映射不在本补丁保证范围内。HAL 或调度失败按真实剩余播放状态释放或保留；不会把仍在播放的失败 Stop 当成空闲。
+
+Service Manager 0.8.2 的[原生准入参数补丁](espressif__brookesia_service_manager/0.8.2/001-native-nonpreemptive-playback-policy.patch)为类型化 `AudioPlaybackOperationConfig` 增加 `only_if_idle`，默认 `false` 保留显式 Decoder source 切换；不扩展普通 App JSON SDK。Agent Manager 的[非抢占输出补丁](espressif__brookesia_agent_manager/0.8.2/003-request-idle-output-for-agent.patch)将会话输出请求设为 `true`，首次空闲启动无需等待旧 Idle 事件，忙碌失败由真实 Owner 回滚新 source 及绑定。生产 Registry／Provider／Decoder 与 URL Playback 方法的 host 回归覆盖竞争、回滚和关闭；物理静音及设备联合验收由 [036/02](../../.scratch/036-assistant-system-capabilities/issues/02-design-invocation-contract.md)与 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)持有。
+
 Agent Manager 0.8.2 的[会话阶段录音初始化补丁](espressif__brookesia_agent_manager/0.8.2/001-defer-capture-until-conversation.patch)将 capture DataFlow 的获取从服务启动移到会话启动。账号激活可以在 playback-only 产品上运行；实际会话仍要求真实录音接口，不伪造输入或吞掉缺少接口的错误。默认 production 精确选择该补丁；验收由 [005/13](../../.scratch/005-m5-application-ecosystem/issues/13-xiaozhi-and-launcher-performance.md)持有。
 
 同一 Owner 的[音频队列所有权补丁](espressif__brookesia_agent_manager/0.8.2/002-own-queued-agent-audio-packets.patch)通过官方 DataFlow `write_copy` 将 Opus 包交给现有有界 Decoder 队列。旧同步借用路径把 200 ms 消费延迟误判为流故障并重置 Decoder；复制后调用者可安全归还输入，实际消费仍由 Audio Owner 管理。保留原队列容量和 20 ms 入队超时，满队列、关闭和写入失败继续报告，不增加另一套音频队列。真实 ingress 方法回归覆盖延迟消费、输入复用、Home 清理、准入失败及半双工条件；完整播放与退出门槛由 [005/15](../../.scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md)持有。
@@ -119,6 +131,11 @@ NES [006 内存访问补丁](espressif__brookesia_emulation_nes/0.8.2/006-place-
 
 Lib Utils [004 线程默认配置补丁](espressif__brookesia_lib_utils/0.8.2/004-initialise-pthread-defaults.patch)从 ESP pthread 默认值初始化全部字段，避免未初始化 `inherit_cfg` 改变后代线程配置。真实 `ThreadConfig::apply` 在确定性未初始化内存填充下复现并验证，移除门槛记录在 manifest。HAL 012 另外保证提交失败后不抑制下一次 GUI 完成；超时后真实在途传输仍保持抑制与缓冲生命周期。
 
-产品保留 Lib Utils 002 的有界 `run_one_for` 等待；System Core 空闲等待 10 ms，Display 5 ms，NES 保留 1 ms。无工作时降低唤醒频率，忙时仍每次仅调度一个 callback 并让出。无限等待候选未通过设备状态／网络验收，已撤回；设备性能必须绑定对应候选测量。
+产品的 Lib Utils 002 保留有界等待兼容基线，生产另以 [005 idle 等待补丁](espressif__brookesia_lib_utils/0.8.2/005-block-idle-until-selectable-work.patch)在真实可监听的 ESP Boost eventfd 上执行 `run_one`，每个 callback 后仍保留一毫秒公平窗口。原虚拟 pipe 上的无限等待候选曾失败并撤回；修复唤醒源后的 v41 已通过启动、Wi-Fi、IP、交互及三轮取消／重开，但 Mario 性能仍未达门槛。二者不得混用结论，运行与设备门槛见 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)。
 
 HAL [013 功放恢复补丁](espressif__brookesia_hal_adaptor/0.8.4/013-restore-pa-state-after-codec-open.patch)修复 codec enable 外部改变 PA GPIO 后缓存仍显示关闭的问题。每次 codec open 强制恢复目标状态，恢复失败关闭 codec；真实 open／close 方法回归覆盖静音重开、正常播放、失败重试与无 PA 控制设备。
+
+NES 的 [007 PCM 合包](espressif__brookesia_emulation_nes/0.8.2/007-batch-queued-pcm-without-waiting.patch)最多合并四个已排队源帧，保留 borrowed release，分别计数源帧／字节／写入；[008 feed 清理](espressif__brookesia_emulation_nes/0.8.2/008-quiesce-audio-feed-before-release.patch)串行真实 flush 与 stop，不将取消的任务 handle 当作 callback join。[009 完整回调退役](espressif__brookesia_emulation_nes/0.8.2/009-drain-retired-frame-and-audio-callbacks.patch)由每次运行的 epoch 覆盖整段 frame/audio callback，控制事务退役并实际等待旧回调后才恢复／卸载，拒绝 callback 内同步生命周期控制；Runtime 保护完整模拟／转换，Display 超时只诊断，借用帧仍等实际 HAL release。ServiceBase 的 stop/deinit 仍要求外部 Owner 调度，HAL 永不 release 时 stop 不会被伪报完成。实际生产函数与 ASan 回归覆盖旧版 PCM、视频 UAF、跨 stop/reload 的状态／调度污染、迟到 callback 和并行 flush；对应上游具备同等安全语义、主机与真机门槛均通过后移除。性能、声学及实机可玩性仍由 [028/12](../../.scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md)验收。
+
+
+LVGL 9.5.0 的 [pinned cache 生命周期](lvgl__lvgl/9.5.0/003-preserve-pinned-image-cache-lifetimes.patch)与 [compact indexed map 缓存](lvgl__lvgl/9.5.0/004-cache-compact-indexed-maps.patch)沿既有图像缓存 Owner 修复：退休 entry 后等待最后一个 descriptor 释放，平面压缩索引图缓存 compact map 并为每次 open 重建独立行状态；参数不同不混用。GUI LVGL 的 [representation 预算](espressif__brookesia_gui_lvgl/0.8.5/011-account-compact-bin-cache-representation.patch)仅对实际 partial BIN 使用索引体积，不扩大产品预算。真实 LVGL／Policy／PNG open-close host 回归与故障注入见 [cache Owner 测试](../test/host/test_image_cache_owner.py)；测试边界、失败证据和真机 A/B 状态由 [009/09](../../.scratch/009-ai-native-foundation/issues/09-connect-accepted-system-capabilities.md)持有。锁定上游提供等价行为并通过相同像素、参数、pin/drop/resize/OOM 回归后移除。

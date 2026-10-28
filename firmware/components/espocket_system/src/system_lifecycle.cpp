@@ -13,12 +13,14 @@ std::expected<void, std::string> System::on_app_uninstalled(
     const esp_brookesia::system::core::AppInfo &app
 )
 {
+    if (pending_assistant_settings_page_ && pending_assistant_settings_page_->app_id == app.app_id)
+        pending_assistant_settings_page_.reset();
     reset_resume_apps_.erase(app.app_id);
     launcher_admissions_.erase(app.app_id);
     launcher_generation_.fetch_add(1, std::memory_order_release);
     if (cards_ && cards_->uninstall_app(app.manifest.id) && !card_samples_active_) {
         if (auto saved = card_store_->save_current(); !saved) {
-            ESP_LOGE(TAG, "Card uninstall persistence failed: %s", saved.error().c_str());
+            ESP_LOGE(TAG, "Card uninstall repair admission failed: %s", saved.error().c_str());
         }
     }
     card_factories_.erase(app.app_id);
@@ -76,7 +78,7 @@ std::expected<void, std::string> System::on_app_replacement_committed(
 {
     if (cards_ && !card_samples_active_) {
         if (auto saved = card_store_->save_current(); !saved) {
-            return std::unexpected("Card update persistence failed: " + saved.error());
+            return std::unexpected("Card update repair admission failed: " + saved.error());
         }
     }
     replaced_card_state_.reset();
@@ -134,6 +136,13 @@ std::expected<void, std::string> System::on_app_started(
         ++foreground_generation_;
     } while (foreground_generation_ == 0);
     foreground_token_->store(foreground_generation_, std::memory_order_release);
+    if (pending_assistant_settings_page_ && pending_assistant_settings_page_->app_id == app.app_id) {
+        const auto pending = std::exchange(pending_assistant_settings_page_, std::nullopt);
+        if (settings_adapter_ && assistant_ && assistant_->session_id() == pending->session) {
+            if (auto opened = settings_adapter_->open_page(pending->page_id); !opened)
+                ESP_LOGW(TAG, "Assistant Settings navigation failed: %s", opened.error().c_str());
+        }
+    }
     if (pending_card_ && pending_card_->app_id == app.manifest.id) {
         const auto target = cards_->target_page(*pending_card_);
         auto navigator = navigator_for(app.app_id);
@@ -160,6 +169,8 @@ void System::on_app_start_failed(
     std::string_view reason
 )
 {
+    if (pending_assistant_settings_page_ && pending_assistant_settings_page_->app_id == app.app_id)
+        pending_assistant_settings_page_.reset();
     if (auto runtime = runtime_adapter_for(app.app_id)) {
         runtime->stop();
     } else if (auto navigator = navigator_for(app.app_id)) {
@@ -179,6 +190,8 @@ void System::on_app_start_failed(
 
 void System::on_app_stopped(const esp_brookesia::system::core::AppInfo &app)
 {
+    if (pending_assistant_settings_page_ && pending_assistant_settings_page_->app_id == app.app_id)
+        pending_assistant_settings_page_.reset();
     if (pending_card_ && pending_card_->app_id == app.manifest.id) pending_card_.reset();
     end_runtime_render_probe();
     if (auto runtime = runtime_adapter_for(app.app_id)) {
@@ -195,6 +208,8 @@ void System::on_app_stop_failed(
     std::string_view reason
 )
 {
+    if (pending_assistant_settings_page_ && pending_assistant_settings_page_->app_id == app.app_id)
+        pending_assistant_settings_page_.reset();
     if (auto runtime = runtime_adapter_for(app.app_id)) {
         runtime->stop();
     } else if (auto navigator = navigator_for(app.app_id)) {

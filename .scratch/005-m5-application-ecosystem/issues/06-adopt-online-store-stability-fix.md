@@ -28,3 +28,5 @@
 2026-10-04：普通候选 5bb555ca5 已通过实际 online Refresh、Home 和重进，cached/online 证据分开记录；另修复合成 release 被 App launch 重新取消的输入边界，原失败 attempt 保留。见[候选构建与结果](../records/2026-10-04-store-icon-admission.md#候选构建与真实在线结果)。活动请求取消、完整 shutdown/offline 等门槛仍独立核查，未关闭本票。
 
 2026-10-04 全链路自动验收：`da8537b55` 的真实 Store Local Cancel 保持未安装，Continue 最终提交 Flappy，但安装期间 `SvcMgrSec0` 连续 Storage 查询使 IDLE0 触发 task watchdog；没有重启也不能计作无 watchdog 通过。新增锁定 Lib utils 0.8.2 dispatch 公平性候选，真实 worker block 主机回归旧版失败、候选通过；当前设备复验仍待完成，见[Launcher 与 lifecycle 记录](../records/2026-10-04-launcher-and-lifecycle-acceptance.md)。不移除 watchdog、不降低监控门槛。
+
+2026-10-19：v52-On 再次捕获 cached metadata 同步读取阻塞 App Owner，snapshot 原 2 秒 deadline 耗尽后返回 `invalid_state`。本批 008 补丁复用 Storage async／OwnerCompletion，保持 entry／cache 路径顺序、停止与代际保护；真实生产代码 host RED/GREEN、ASan／UBSan 和独立 exact replay 审查通过。v53-On 已完成输入冻结、完整构建及独立产物 identity 核对；统一检查有失败待诊断，尚未烧录或取得本批设备结果，本票与设备门槛保持开放。详见[本批证据与边界](../records/2026-10-19-store-owner-metadata.md)。该记录和本链接为 v53 source 冻结后追加的 docs-only 差异。

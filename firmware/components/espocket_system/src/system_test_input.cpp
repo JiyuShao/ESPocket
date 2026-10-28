@@ -10,21 +10,20 @@ std::expected<void, std::string> System::start_test_touch(std::vector<TouchInput
     }
     auto result = test_touch_input_->start(std::move(steps), static_cast<int32_t>(display_width_),
                                           static_cast<int32_t>(display_height_),
-                                          static_cast<uint64_t>(esp_timer_get_time() / 1000));
-    if (result) {
-        test_touch_foreground_token_ = foreground_token_->load(std::memory_order_acquire);
-        cancel_test_touch_.store(false, std::memory_order_release);
-    }
+                                          static_cast<uint64_t>(esp_timer_get_time() / 1000),
+                                          {foreground_token_->load(std::memory_order_acquire),
+                                           test_touch_cancellation_epoch_.load(std::memory_order_acquire)});
     return result;
 }
 
 std::expected<void, std::string> System::tick_test_touch()
 {
     if (!test_touch_input_ || !test_touch_input_->active()) { return {}; }
+    const auto context = test_touch_input_->context();
     if (stopping_.load(std::memory_order_acquire) || !developer_mode_->enabled() ||
             !display_on_.load(std::memory_order_acquire) ||
-            cancel_test_touch_.exchange(false, std::memory_order_acq_rel) ||
-            (foreground_token_->load(std::memory_order_acquire) != test_touch_foreground_token_ &&
+            test_touch_cancellation_epoch_.load(std::memory_order_acquire) != context.cancellation_epoch ||
+            (foreground_token_->load(std::memory_order_acquire) != context.foreground_token &&
              !test_touch_input_->release_delivered())) {
         return test_touch_input_->cancel();
     }

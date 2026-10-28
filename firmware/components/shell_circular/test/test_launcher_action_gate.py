@@ -29,7 +29,7 @@ namespace esp_brookesia::system::core { struct AppContext {}; }
 namespace espocket {
 enum class ShellSurface { WatchFace, Launcher, QuickSettings };
 struct Gesture { std::atomic<int> launcher_pull_distance{0}, launcher_return_threshold{100}; std::atomic<bool> modal_active{false}; };
-struct Host { std::function<bool()> app_visible; struct { std::function<bool()> enabled; std::function<std::expected<void,std::string>(bool)> set_enabled; } developer_mode; };
+struct Host { std::function<void()> assistant_open; std::function<bool()> app_visible; struct { std::function<bool()> enabled; std::function<std::expected<void,std::string>(bool)> set_enabled; } developer_mode; };
 class CircularShell {
 public:
  Host host_; ShellSurface surface=ShellSurface::Launcher;
@@ -38,6 +38,8 @@ public:
  size_t launcher_page_=0;std::vector<int> launcher_entries_{1,2,3};
  std::expected<void,std::string> show_launcher_page(size_t requested) {launcher_page_=launcher_page(launcher_entries_.size(),requested).index;return {};}
  bool quick_settings_open() const {return surface==ShellSurface::QuickSettings;}
+ bool assistant_input_available() const { return true; }
+ std::expected<void,std::string> dismiss_quick_settings() { surface=ShellSurface::WatchFace; return {}; }
  ShellSurface current_surface() { return surface; }
  std::expected<void,std::string> on_action(esp_brookesia::system::core::AppContext &, std::string_view);
  std::expected<void,std::string> open_app(std::string_view id,std::string_view) { opened.emplace_back(id); visible=true; return {}; }

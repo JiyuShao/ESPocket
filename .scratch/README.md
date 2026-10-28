@@ -44,6 +44,8 @@
 | 036 | [AI 系统能力与执行策略方案](036-assistant-system-capabilities/spec.md) | 用户要求梳理 AI 能力并形成架构方案 |
 | 037 | [中英文 README 与分类界面图集](037-bilingual-readme/spec.md) | 用户要求英文优先的中英文 README、完整第三方来源与主要功能分类截图 |
 | 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
+| 039 | [并行开发、可观测集成与单真机统一验收](039-parallel-delivery/spec.md) | 用户要求设计尽可能并行的开发测试机制，保持可观测并统一真机验证 |
+| 040 | [分层测试体系与证据规范](040-testing-strategy/spec.md) | 用户确认按官方工具分层，覆盖全项目与分层发布门禁 |
 
 ## 当前工作入口
 
@@ -62,4 +64,4 @@
 - 001–008 的目录保留历史名称中的 m1–m8，以保持路径及来源可追溯；这些编号不再定义阶段或状态。
 - Spec 定义范围、整体状态和完成条件；ticket 定义执行内容、依赖和验收。records 保存有日期的历史事实，不决定当前状态。
 - 新 Effort 通过 `scripts/tracker/new-effort.py` 分配 Sequence。已完成与 wontfix 的工作继续保留。
-- 在一个 Effort 内，选择编号最小、依赖已全部解决且为 `ready-for-agent` 或 `ready-for-human` 的 ticket。跨 Effort 依赖优先于编号；外部 blocker 未解除时不能自动推进。
+- 在用户已授权的 Effort 中，依赖已解决且为 `ready-for-agent` 的票组成就绪集合；按 [主 Agent 协议](../docs/agents/coordinator.md)核对范围、Owner 与预算后并行领取。`ready-for-human` 是人工／设备待办。跨 Effort 依赖优先于编号；外部 blocker 未解除时保持等待。

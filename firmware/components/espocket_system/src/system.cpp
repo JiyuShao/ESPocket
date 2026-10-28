@@ -33,6 +33,7 @@ uint32_t normalize_screen_timeout(uint32_t seconds)
     });
 }
 
+
 } // namespace
 
 System::System()
@@ -279,6 +280,9 @@ std::expected<void, std::string> System::on_init()
             if (test_power_input_ && test_power_input_->busy()) return std::unexpected("busy");
             return capture_display_screenshot();
         }
+#if CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+        , [this] { return request_assistant_acceptance(); }
+#endif
     );
 
     auto hello = std::make_shared<HelloApp>();
@@ -492,6 +496,7 @@ std::expected<void, std::string> System::on_init()
         .launcher_generation = [this] { return launcher_generation_.load(std::memory_order_acquire); },
         .keyboard_valid = [this](auto app, auto request) { return has_app_keyboard_request(app, request); },
         .message_dialog_valid = [this](auto app, auto request) { return has_message_dialog_request(app, request); },
+        .assistant_open = [this] { open_assistant(); },
         }
     );
     auto result = install_app(shell_);
@@ -513,7 +518,12 @@ std::expected<void, std::string> System::on_start()
     card_samples_active_ = false;
     bool cards_restored = true;
     if (card_store_) {
+        (void)card_store_->tick();
         if (auto restored = card_store_->restore(); !restored) {
+            // A previous Owner drain must finish before reading the same key.
+            // Report pending so callers can retry start; never block Core here.
+            if (restored.error() == "card_storage_draining" || restored.error() == "card_storage_busy")
+                return std::unexpected(restored.error());
             cards_restored = false;
             ESP_LOGW(TAG, "Card configuration not restored: %s", restored.error().c_str());
         }
@@ -560,6 +570,9 @@ std::expected<void, std::string> System::on_start()
     display_on_.store(true, std::memory_order_release);
     foreground_restoration_.reset();
     quick_settings_cover_ = false;
+    if (auto assistant = init_assistant(); !assistant) {
+        ESP_LOGW(TAG, "Assistant unavailable: %s", assistant.error().c_str());
+    }
     if (test_adapter_) {
         auto started = test_adapter_->start();
         if (!started) {
@@ -573,6 +586,7 @@ std::expected<void, std::string> System::on_start()
 void System::on_stop()
 {
     stopping_.store(true, std::memory_order_release);
+    stop_assistant();
     if (test_snapshots_) { test_snapshots_->close(); }
     stop_runtime_navigation();
     pause_card();
@@ -585,6 +599,7 @@ void System::on_stop()
         power_key_monitor_->stop();
     }
 
+    // stop() joined the USB input worker above; Core now owns any final cleanup retry.
     if (test_touch_input_) (void)test_touch_input_->cancel();
     if (test_power_input_) test_power_input_->cancel_pending();
     using namespace esp_brookesia::system::core;
@@ -607,6 +622,7 @@ void System::on_stop()
 void System::on_deinit()
 {
     shutdown_runtime_render_probe();
+    stop_assistant();
     if (brightness_) brightness_->invalidate();
     brightness_.reset();
     stop_runtime_navigation();
@@ -621,6 +637,7 @@ void System::on_deinit()
     launcher_generation_.fetch_add(1, std::memory_order_release);
     shell_.reset();
     settings_adapter_.reset();
+    if (card_store_) card_drain_ = std::make_shared<CardStoreDrain>(card_store_->close());
     card_store_.reset();
     cards_.reset();
     settings_id_ = esp_brookesia::system::core::INVALID_APP_ID;

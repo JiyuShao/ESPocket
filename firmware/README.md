@@ -140,6 +140,8 @@ USB 客户端只负责线缆协议、响应匹配和快照校验；执行器负�
 
 ## USB 合成输入回归
 
+单主机上的部署、监控、测试、截图与人工阶段由 [Agent 设备入口](../docs/agents/coordinator.md#交接批次和设备)统一预约。先取得稳定设备清单 ID 的 lease，完成候选／数据预检，再以 `scripts/agents/run.py device ... run --stage test --report <new-report.json> -- <原测试命令>` 执行。直接打开串口的受管脚本会拒绝缺少当前预约的调用。下文的测试 CLI 参数仍有效，作为受管命令的 payload 使用；离线 `--self-test` 与日志验证仍可独立运行。
+
 启用设备开发者模式并刷入具有 touch/PWR/snapshot/release capability 的固件后，使用 [run_device_tests.py](../scripts/firmware/run_device_tests.py) 执行单次自动路径。它不自动刷写、重启或开启模式；需要 `pyserial`，可使用 ESP-IDF Python 环境。必须显式指定设备清单 ID 和期望镜像 identity。CLI、466px profile 与报告格式见 [交互测试协议](../docs/development/interaction-test-protocol.md)。输出仅证明 `synthetic-input`，不能满足 GPIO、触摸硬件或视觉条件。
 
 ## Card 样例测试镜像
@@ -291,6 +293,9 @@ python3 scripts/firmware/prepare_software_aec_candidate.py \
 Chat 0.1.3 的普通界面与动态导航绑定使用产品语义颜色，并声明 `package.keep_screen_on: true`。该声明经原 Core 包信任路径验证，仅对当前前台 Running 生效；System 不再按 Chat identity 特判。更新 BPK 必须重建精确 immutable allowlist，并从最新设备备份保留更新，不能只刷 App 镜像。
 
 GUI LVGL 的 ImageDecodePolicy 持有 decoder/cache 内部实现；System 通过公共 header 配置缓存预算和 64 KiB workspace，并读取聚合统计。接口在真实 GUI thread guard 下使用；完整 decoder 集合通过检查才安装，重复配置拒绝，释放不覆盖较新的 callback。原 System decoder 回归已移至 GUI Owner 接口的 host tests。
+
+压缩索引图的平面绘制以实际 `palette + stride × height` 的 compact map 计入同一缓存，仍逐行生成 ARGB；完整变换、`use_indexed`、预乘及第三方 decoder 不套用该估算。同一来源的参数不兼容时退休旧 entry 后重开；已打开者各自持有行状态，缓存命中不复用旧 descriptor。`drop` 或立即 `resize` 从查询集合移除 entry，仍被打开者引用的 map 延迟到最后一次 close 才释放。这段短暂存活不属于新增常驻缓存，仍计入场景峰值。预算不含该临时开销，不能把 512 KiB 当作整条绘制链路的总内存上限。 Host 验证范围见 [cache Owner 测试边界](test/host/support/image_cache/README.md)。
+
 
 产品启动改为 Core 请求与分阶段推进：每次 System Owner tick 在 PWR 后处理一个阶段，GUI 准备以 future 非阻塞等待，成功／失败通过原 hooks 处理。同步阶段内的长 callback 与 GUI parse 仍需独立耗时治理；当前不宣称 250ms 已满足。候选未部署，视觉、性能与启动响应由 [023](../.scratch/023-owner-seam-remediation/spec.md) 验收。
 

@@ -1,0 +1,704 @@
+#!/usr/bin/env python3
+"""Fixed deliveries, independently executed checks and immutable build batches.
+
+The journal records execution facts. These commands never close a Matt ticket,
+waive its acceptance conditions, deploy an image or assert physical acceptance.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import platform
+import re
+import shlex
+import signal
+import subprocess
+import sys
+import threading
+
+from state import Store, WorkflowError, canonical_json, git, new_id, now
+
+
+CHECK_RESOURCES = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 1024}
+SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
+
+
+def digest(path):
+    result = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(chunk)
+    return result.hexdigest()
+
+
+def required(value, name):
+    if not value:
+        raise WorkflowError(f"Missing {name}")
+    return value
+
+
+def texts(value, name):
+    if not isinstance(value, list) or not value or any(not isinstance(item, str) or not item.strip() for item in value):
+        raise WorkflowError(f"{name} must be a nonempty list of text")
+    return value
+
+
+def commands(value):
+    if not isinstance(value, list) or not value:
+        raise WorkflowError("At least one executable check command is required")
+    normalized = []
+    for item in value:
+        argv = shlex.split(item) if isinstance(item, str) else item
+        texts(argv, "command argv")
+        normalized.append(argv)
+    return normalized
+
+
+def path_name(value):
+    path = PurePosixPath(value)
+    if not value or path.is_absolute() or ".." in path.parts or str(path) != value or value == ".":
+        raise WorkflowError(f"Unsafe relative path: {value}")
+    return path
+
+
+def commit_id(worktree, commit):
+    if not isinstance(commit, str) or not SHA.fullmatch(commit):
+        raise WorkflowError("Use a complete immutable commit ID")
+    if git(worktree, "rev-parse", commit + "^{commit}") != commit:
+        raise WorkflowError("Commit identity does not match")
+    return commit
+
+
+def clean_worktree(store, worktree, commit=None, branch=None):
+    worktree = Path(worktree).resolve()
+    if Path(git(worktree, "rev-parse", "--show-toplevel")).resolve() != worktree:
+        raise WorkflowError("Expected the root of a real Git worktree")
+    if Path(git(worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")).resolve() != Path(
+        git(store.root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    ).resolve():
+        raise WorkflowError("Worktree belongs to another repository")
+    head = git(worktree, "rev-parse", "HEAD")
+    if commit and head != commit_id(worktree, commit):
+        raise WorkflowError("Worktree input commit drift")
+    if branch and git(worktree, "symbolic-ref", "--short", "HEAD") != branch:
+        raise WorkflowError("Worktree branch differs from its claim")
+    if git(worktree, "status", "--porcelain=v1", "--untracked-files=all"):
+        raise WorkflowError("Worktree must be clean, including untracked files")
+    return worktree, head
+
+
+def ancestor(worktree, older, newer):
+    result = subprocess.run(["git", "-C", str(worktree), "merge-base", "--is-ancestor", older, newer],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        raise WorkflowError(f"Required ancestry is missing: {older} -> {newer}")
+
+
+def changed_files(worktree, baseline, commit):
+    raw = subprocess.check_output(["git", "-C", str(worktree), "diff", "--no-renames", "--name-only", "-z", baseline, commit])
+    return sorted(part.decode("utf-8") for part in raw.split(b"\0") if part)
+
+
+def within_scope(files, scopes):
+    if not scopes:
+        raise WorkflowError("Claim has no write scope")
+    normalized = ["." if scope == "." else str(path_name(scope.rstrip("/"))) for scope in scopes]
+    for name in files:
+        path_name(name)
+        if "." not in normalized and not any(name == scope or name.startswith(scope + "/") for scope in normalized):
+            raise WorkflowError(f"Actual diff escapes claimed scope: {name}")
+
+
+def active_claim(store, db, owner, generation, claim_id, token):
+    store.check_coordinator(db, owner, generation)
+    claim = required(store.read(db, "claim", claim_id), "claim")
+    if claim["status"] != "active" or claim["coordinator_generation"] != generation or claim["token"] != token:
+        raise WorkflowError("Claim is inactive, fenced or has a stale token")
+    if claim.get("ticket_sha256"):
+        ticket = store.root / path_name(claim["ticket"])
+        if (not ticket.is_file() or ticket.is_symlink() or not ticket.resolve().is_relative_to(store.root)
+                or digest(ticket) != claim["ticket_sha256"]):
+            raise WorkflowError("Authoritative ticket changed since the claim; reconcile scope and acceptance first")
+    return claim
+
+
+def immutable(store, db, kind, identifier):
+    record = required(store.read(db, kind, identifier), f"{kind} {identifier}")
+    path = Path(record["record_path"])
+    if not path.is_file() or path.is_symlink() or digest(path) != record["record_sha256"]:
+        raise WorkflowError(f"Immutable {kind} record was changed or removed")
+    saved = json.loads(path.read_text())
+    if saved != {key: value for key, value in record.items() if key not in ("record_path", "record_sha256")}:
+        raise WorkflowError(f"Indexed {kind} disagrees with immutable bytes")
+    return record
+
+
+def verify_logs(attempt):
+    for result in attempt.get("results", []):
+        path = Path(result["log_path"])
+        if not path.is_file() or path.is_symlink() or digest(path) != result["log_sha256"]:
+            raise WorkflowError("Executed command log changed or disappeared")
+
+
+def deliver(store, owner, generation, claim_id, token, commit, metadata):
+    """Owner handoff is provenance, not an executable acceptance gate."""
+    with store.transaction() as db:
+        claim = active_claim(store, db, owner, generation, claim_id, token)
+        source, _ = clean_worktree(store, claim["worktree"], commit, claim["branch"])
+        baseline = commit_id(source, claim["baseline"])
+        ancestor(source, baseline, commit)
+        files = changed_files(source, baseline, commit)
+        if not files:
+            raise WorkflowError("A code delivery must contain an actual diff")
+        within_scope(files, claim["scopes"])
+        checks = required(metadata.get("checks"), "Owner check evidence")
+        if not isinstance(checks, list):
+            raise WorkflowError("Owner checks must be a list")
+        for check in checks:
+            commands([check.get("argv")])
+            if type(check.get("exit_code")) is not int:
+                raise WorkflowError("Owner check needs an actual exit code")
+            if not isinstance(check.get("environment"), dict) or not check["environment"]:
+                raise WorkflowError("Owner check environment is required")
+            texts(check.get("limitations"), "Owner check limitations")
+        declared = commands(claim.get("check_commands"))
+        if any(command not in [item["argv"] for item in checks] for command in declared):
+            raise WorkflowError("Owner evidence is missing a task-package check")
+        texts(metadata.get("limitations"), "handoff limitations")
+        for field in ("resource_changes", "migration", "rollback"):
+            required(metadata.get(field), field)
+        identifier = new_id("delivery")
+        revision = 1 + sum(item.get("claim_id") == claim_id for item in store.rows(db, "delivery"))
+        return store.save_record(db, "delivery", identifier, {
+            "id": identifier, "revision": revision, "created_at": now(), "claim_id": claim_id,
+            "claim_generation": claim["generation"], "author": claim["owner"],
+            "ticket": claim["ticket"], "ticket_sha256": claim.get("ticket_sha256"), "acceptance_ref": required(claim.get("acceptance_ref"), "acceptance reference"),
+            "baseline": baseline, "commit": commit, "tree": git(source, "rev-parse", commit + "^{tree}"),
+            "worktree": str(source), "branch": claim["branch"], "files": files,
+            "required_commands": declared, "metadata": metadata, "status": "submitted",
+            "deployed": False, "physical_validation": False,
+        })
+
+
+def environment_info(overrides):
+    selected = {name: os.environ[name] for name in ("PATH", "CXX", "IDF_PATH", "NODE_PATH") if name in os.environ}
+    selected.update(overrides)
+    return {"overrides_and_tool_paths": selected, "python": sys.version, "platform": platform.platform()}
+
+
+def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
+    """Capture real results, retaining interrupted failures and killing descendants."""
+    result = {"argv": argv, "started_at": now(), "log_path": str(log_path), "exit_code": None}
+    child = None
+    main_thread = threading.current_thread() is threading.main_thread()
+    previous_handler = signal.getsignal(signal.SIGTERM)
+
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt
+
+    def stop_group():
+        if child is None:
+            return
+        try:
+            os.killpg(child.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        # The leader may have exited while a descendant ignored SIGTERM.
+        try:
+            os.killpg(child.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        child.wait()
+
+    with log_path.open("xb") as stream:
+        if main_thread:
+            signal.signal(signal.SIGTERM, interrupted)
+        try:
+            child = subprocess.Popen(argv, cwd=cwd, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                                     start_new_session=True, pass_fds=pass_fds)
+            try:
+                result["exit_code"] = child.wait(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                result["timed_out"] = True
+                stop_group()
+                result["exit_code"] = child.returncode
+            except KeyboardInterrupt:
+                result["interrupted"] = True
+                stop_group()
+                result["exit_code"] = child.returncode
+        except OSError as error:
+            result["error"] = str(error)
+            stream.write(str(error).encode())
+        finally:
+            stop_group()
+            if main_thread:
+                signal.signal(signal.SIGTERM, previous_handler)
+    result.update(ended_at=now(), log_sha256=digest(log_path), log_bytes=log_path.stat().st_size)
+    return result
+
+
+def is_unified_check(argv):
+    return (len(argv) >= 2 and re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(argv[0]).name) is not None
+            and argv[1] == "scripts/check.py" and argv[2:] in ([], ["--diagrams"]))
+
+
+def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
+          worktree=None, commit=None, environment=None, timeout=900):
+    """Execute checks on a new detached snapshot; attempts and failures are write-once."""
+    command_list = commands(command_list)
+    texts(limitations, "check limitations")
+    required(checker, "checker identity")
+    if timeout <= 0:
+        raise WorkflowError("Timeout must be positive")
+    overrides = {"PYTHONDONTWRITEBYTECODE": "1", **(environment or {})}
+    if any(not isinstance(key, str) or not isinstance(value, str) for key, value in overrides.items()):
+        raise WorkflowError("Environment overrides must map text names to text values")
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        if delivery_id:
+            delivery = immutable(store, db, "delivery", delivery_id)
+            source_claim = store.read(db, "claim", delivery["claim_id"])
+            if (source_claim and source_claim["status"] != "released"
+                    and source_claim["coordinator_generation"] != generation):
+                raise WorkflowError("Reconcile the nonreleased claim from the earlier coordinator generation before recheck")
+            if checker == delivery["author"]:
+                raise WorkflowError("The delivery author cannot supply its independent recheck")
+            worktree, commit = delivery["worktree"], delivery["commit"]
+            if any(item not in command_list for item in delivery["required_commands"]):
+                raise WorkflowError("Independent check is missing a declared task-package command")
+        elif not any(is_unified_check(item) for item in command_list):
+            raise WorkflowError("Combined integration checks must execute scripts/check.py")
+        source, commit = clean_worktree(store, required(worktree, "source worktree"), required(commit, "commit"))
+        tree = git(source, "rev-parse", commit + "^{tree}")
+        operation = store.reserve_operation(db, owner, generation, CHECK_RESOURCES, "Independent check of " + commit)
+    identifier = new_id("check")
+    directory = store.runtime_dir / "artifacts" / identifier
+    snapshot = store.runtime_dir / "snapshots" / identifier
+    results, error = [], None
+    try:
+        directory.mkdir(parents=True, exist_ok=False)
+        snapshot.parent.mkdir(parents=True, exist_ok=True)
+        git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
+        actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
+        for index, argv in enumerate(command_list):
+            results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
+            if results[-1].get("interrupted"):
+                break
+        clean_worktree(store, snapshot, commit)
+        clean_worktree(store, source, commit)
+    except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
+        error = str(failure)
+    passed = not error and len(results) == len(command_list) and all(
+        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and not item.get("error") for item in results)
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        record = store.save_record(db, "check", identifier, {
+            "id": identifier, "created_at": now(), "checker": checker, "delivery_id": delivery_id,
+            "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
+            "tree": tree, "source_worktree": str(source),
+            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides),
+            "commands": command_list, "results": results, "limitations": limitations,
+            "status": "passed" if passed else "failed", "error": error,
+            "deployed": False, "physical_validation": False,
+        })
+        store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
+        return record
+
+
+def verified_check(store, db, identifier, *, delivery=None, commit=None):
+    attempt = immutable(store, db, "check", identifier)
+    verify_logs(attempt)
+    if attempt["status"] != "passed" or not attempt["results"] or any(
+        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or result.get("error") for result in attempt["results"]
+    ):
+        raise WorkflowError("A successful independently executed check attempt is required")
+    if attempt.get("commands") != [result["argv"] for result in attempt["results"]]:
+        raise WorkflowError("Executed command results do not cover the declared check commands")
+    if delivery and (attempt["target_kind"] != "delivery" or any(
+        command not in attempt["commands"] for command in delivery["required_commands"]
+    ) or attempt["tree"] != delivery["tree"]):
+        raise WorkflowError("Executed attempt does not cover this fixed delivery's required checks and tree")
+    if commit and attempt["commit"] != commit:
+        raise WorkflowError("Check attempt belongs to a different commit")
+    if delivery and (attempt["delivery_id"] != delivery["id"] or attempt["checker"] == delivery["author"]):
+        raise WorkflowError("Check attempt is not an independent recheck of this fixed delivery")
+    return attempt
+
+
+def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        delivery = immutable(store, db, "delivery", delivery_id)
+        if not reviewer or reviewer == delivery["author"]:
+            raise WorkflowError("Review must identify a reviewer independent of the author")
+        verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
+        identifier = new_id("review")
+        return store.save_record(db, "review", identifier, {
+            "id": identifier, "created_at": now(), "delivery_id": delivery_id,
+            "check_id": attempt_id, "reviewer": reviewer, "status": "accepted",
+            "notes": required(notes, "review rationale"), "physical_validation": False,
+        })
+
+
+def accepted_delivery(store, db, identifier):
+    delivery = immutable(store, db, "delivery", identifier)
+    reviews = [item for item in store.rows(db, "review") if item["delivery_id"] == identifier and item["status"] == "accepted"]
+    if not reviews:
+        raise WorkflowError("Delivery has no accepted independent review: " + identifier)
+    review = reviews[-1]
+    # The record key is returned as record_path; old versions are never overwritten.
+    immutable(store, db, "review", Path(review["record_path"]).stem)
+    verified_check(store, db, review["check_id"], delivery=delivery, commit=delivery["commit"])
+    return delivery
+
+
+@contextlib.contextmanager
+def integration_writer(store):
+    """One process owns Git writes; never hold SQLite while a Git child runs."""
+    with (store.runtime_dir / "integration-writer.lock").open("a+b") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise WorkflowError("Another integration process holds the repository writer lock") from error
+        try:
+            yield stream
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def integration_fence(store, db, owner, generation, claim_id, token):
+    claim = active_claim(store, db, owner, generation, claim_id, token)
+    if claim["kind"] != "integration" or claim["resources"].get("integration", 0) < 1:
+        raise WorkflowError("An active integration claim with a reserved integration resource is required")
+    if store.check_coordinator(db, owner, generation).get("stopping"):
+        raise WorkflowError("Coordinator requested stop; no further integration writes")
+    return claim
+
+
+def integrate(store, owner, generation, claim_id, token, delivery_ids):
+    """Serialize Git writes while allowing device fencing, status and heartbeats."""
+    texts(delivery_ids, "delivery IDs")
+    identifier = new_id("integration")
+    with integration_writer(store) as writer:
+        # The durable integration claim already reserves worker/writer capacity.
+        # Its file lock lasts through Git execution; DB transactions stay short.
+        with store.transaction() as db:
+            claim = integration_fence(store, db, owner, generation, claim_id, token)
+            source, initial = clean_worktree(store, claim["worktree"], branch=claim["branch"])
+            deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
+            for delivery in deliveries:
+                ancestor(source, delivery["baseline"], initial)
+                within_scope(delivery["files"], claim["scopes"])
+            store.event(db, "integration-start", {"id": identifier, "claim_id": claim_id,
+                        "commit": initial, "delivery_ids": delivery_ids})
+        directory = store.runtime_dir / "artifacts" / identifier
+        directory.mkdir(parents=True, exist_ok=False)
+        inputs = {"id": identifier, "claim_id": claim_id, "coordinator_owner": owner,
+                  "coordinator_generation": generation, "worktree": str(source),
+                  "initial_commit": initial, "delivery_ids": delivery_ids, "started_at": now()}
+        with (directory / "inputs.json").open("x") as stream:
+            stream.write(canonical_json(inputs) + "\n")
+        results, error, final = [], None, initial
+        status = "integrated"
+        try:
+            for index, delivery in enumerate(deliveries):
+                with store.transaction() as db:
+                    integration_fence(store, db, owner, generation, claim_id, token)
+                clean_worktree(store, source, final, claim["branch"])
+                argv = ["git", "merge", "--no-ff", "--no-edit", delivery["commit"]]
+                result = execute(argv, source, os.environ.copy(), directory / f"merge-{index + 1}.log", 120,
+                                 pass_fds=(writer.fileno(),))
+                result["delivery_id"] = delivery["id"]
+                results.append(result)
+                final = git(source, "rev-parse", "HEAD")
+                # Check the fence after every child and before admitting the next.
+                with store.transaction() as db:
+                    integration_fence(store, db, owner, generation, claim_id, token)
+                    store.event(db, "integration-merge", {"id": identifier, "delivery_id": delivery["id"],
+                                "commit": final, "exit_code": result["exit_code"]})
+                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or result.get("error")):
+                    status = "needs-owner-resolution"
+                    break
+                clean_worktree(store, source, final, claim["branch"])
+                ancestor(source, delivery["commit"], final)
+            if len(results) != len(deliveries):
+                status = "needs-owner-resolution"
+        except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
+            status, error = "needs-owner-resolution", str(failure)
+        payload = {**inputs, "created_at": now(), "commit": final, "results": results,
+                   "status": status, "error": error,
+                   "next_step": "Run combined checks before freezing" if status == "integrated" else
+                       "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
+        try:
+            with store.transaction() as db:
+                store.check_coordinator(db, owner, generation)
+                if status == "integrated":
+                    integration_fence(store, db, owner, generation, claim_id, token)
+                    clean_worktree(store, source, final, claim["branch"])
+                return store.save_record(db, "integration", identifier, payload)
+        except WorkflowError as failure:
+            # A fenced executor may retain its own bytes, but cannot append to
+            # or release the successor's shared journal or claim. Reconcile it.
+            payload.update(status="fenced", error=str(failure), journaled=False,
+                           next_step="Current coordinator must reconcile this retained local integration attempt")
+            path = directory / "fenced-result.json"
+            with path.open("x") as stream:
+                stream.write(canonical_json(payload) + "\n")
+            return {**payload, "record_path": str(path), "record_sha256": digest(path)}
+
+
+def file_input(path, source, directory, index):
+    path = Path(path)
+    original = (source / path).absolute() if not path.is_absolute() else path.absolute()
+    if not original.is_file() or original.is_symlink():
+        raise WorkflowError("Missing or unsafe frozen input: " + str(original))
+    content = original.read_bytes()
+    target = directory / f"input-{index}"
+    with target.open("xb") as stream:
+        stream.write(content)
+    return {"path": str(original.resolve()), "snapshot_path": str(target), "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+
+
+def verify_file_input(item):
+    for name in ("path", "snapshot_path"):
+        path = Path(item[name])
+        if not path.is_file() or path.is_symlink() or digest(path) != item["sha256"] or path.stat().st_size != item["bytes"]:
+            raise WorkflowError("Frozen configuration/profile input drift: " + str(path))
+
+
+def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id, metadata):
+    texts(delivery_ids, "delivery IDs")
+    if len(set(delivery_ids)) != len(delivery_ids):
+        raise WorkflowError("Batch delivery IDs must be unique")
+    texts(metadata.get("configuration"), "configuration file paths")
+    texts(metadata.get("profiles"), "test/profile file paths")
+    texts(metadata.get("prerequisites"), "prerequisites")
+    texts(metadata.get("limitations"), "batch limitations")
+    if not isinstance(metadata.get("data"), dict) or not metadata["data"]:
+        raise WorkflowError("Explicit data conditions are required")
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        source, commit = clean_worktree(store, worktree, commit)
+        deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
+        for delivery in deliveries:
+            ancestor(source, delivery["commit"], commit)
+        attempt = verified_check(store, db, attempt_id, commit=commit)
+        if attempt["target_kind"] != "integration" or not any(is_unified_check(item) for item in attempt["commands"]):
+            raise WorkflowError("Batch requires actual combined scripts/check.py execution")
+        operation = store.reserve_operation(db, owner, generation, {"integration": 1}, "Freeze integration batch " + commit)
+        identifier = new_id("batch")
+        directory = store.runtime_dir / "artifacts" / identifier
+        directory.mkdir(parents=True, exist_ok=False)
+        try:
+            inputs = {}
+            index = 0
+            for category in ("configuration", "profiles"):
+                inputs[category] = []
+                for name in metadata[category]:
+                    inputs[category].append(file_input(name, source, directory, index))
+                    index += 1
+            for items in inputs.values():
+                for item in items:
+                    verify_file_input(item)
+            clean_worktree(store, source, commit)
+            record = store.save_record(db, "batch", identifier, {
+                "id": identifier, "created_at": now(), "commit": commit,
+                "tree": git(source, "rev-parse", commit + "^{tree}"), "worktree": str(source),
+                "delivery_ids": delivery_ids, "check_id": attempt_id,
+                "ticket_map": {item["id"]: {"ticket": item["ticket"], "acceptance_ref": item["acceptance_ref"]} for item in deliveries},
+                **inputs, "data": metadata["data"], "prerequisites": metadata["prerequisites"],
+                "limitations": metadata["limitations"], "status": "frozen",
+                "deployed": False, "physical_validation": False,
+            })
+            store.finish_operation(db, operation["id"], {"batch_id": identifier})
+            return record
+        except BaseException:
+            # Transaction rollback retains unindexed bytes for investigation.
+            raise
+
+
+def candidate_manifest(directory):
+    """Validate the existing builder's archive; never manufacture a candidate."""
+    directory = Path(directory)
+    if directory.is_symlink():
+        raise WorkflowError("Build Candidate directory cannot be a symlink")
+    directory = directory.resolve()
+    manifest_path = directory / "manifest.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise WorkflowError("Builder did not produce a safe candidate manifest")
+    manifest = json.loads(manifest_path.read_text())
+    if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("status") != "built_candidate" or
+        manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
+        manifest.get("reliability_fixture") is not None):
+        raise WorkflowError("Expected an undeployed production Build Candidate")
+    artifacts = required(manifest.get("artifacts"), "candidate artifacts")
+    for name in ("configuration/sdkconfig", "configuration/dependencies.lock", "flasher_args.json",
+                 "flash_args", "project_description.json", "inputs/input-snapshot.json", "inputs/sdkconfig.original"):
+        required(artifacts.get(name), "candidate artifact " + name)
+    for name, identity in artifacts.items():
+        path_name(name)
+        path = directory / name
+        if (not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory) or
+            type(identity.get("bytes")) is not int or path.stat().st_size != identity.get("bytes") or digest(path) != identity.get("sha256")):
+            raise WorkflowError("Candidate artifact identity mismatch: " + name)
+    flash = required(manifest.get("flash_files"), "flash image map")
+    if not isinstance(flash, dict):
+        raise WorkflowError("Flash image map must be an object")
+    for offset, name in flash.items():
+        try:
+            address = int(offset, 0)
+        except (ValueError, TypeError):
+            raise WorkflowError("Invalid flash image offset") from None
+        if address < 0 or name not in artifacts or path_name(name).suffix != ".bin":
+            raise WorkflowError("Invalid flash image artifact")
+    if json.loads((directory / "flasher_args.json").read_text()).get("flash_files") != flash:
+        raise WorkflowError("Flash image map disagrees with archived flasher arguments")
+    project = json.loads((directory / "project_description.json").read_text()).get("project_name")
+    if not isinstance(project, str) or str(path_name(project + ".elf")) not in artifacts:
+        raise WorkflowError("Build Candidate lacks its exact project ELF")
+    snapshot = json.loads((directory / "inputs/input-snapshot.json").read_text())
+    fingerprint = snapshot.pop("input_fingerprint", None)
+    actual = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    if fingerprint != actual or manifest.get("input_fingerprint") != actual:
+        raise WorkflowError("Build Candidate input fingerprint mismatch")
+    return {"directory": str(directory), "manifest_path": str(manifest_path),
+            "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
+            "artifacts": artifacts, "flash_files": flash}
+
+
+def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None):
+    if timeout <= 0:
+        raise WorkflowError("Timeout must be positive")
+    workspace = Path(workspace).absolute()
+    sdkconfig = Path(sdkconfig).resolve()
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        batch = immutable(store, db, "batch", batch_id)
+        source, _ = clean_worktree(store, batch["worktree"], batch["commit"])
+        verified_check(store, db, batch["check_id"], commit=batch["commit"])
+        for delivery_id in batch["delivery_ids"]:
+            accepted_delivery(store, db, delivery_id)
+        for category in ("configuration", "profiles"):
+            for item in batch[category]:
+                verify_file_input(item)
+        configuration = [item for item in batch["configuration"] if Path(item["path"]) == sdkconfig]
+        if not configuration:
+            raise WorkflowError("sdkconfig must be one of the batch's exact frozen configuration inputs")
+        if workspace.exists() or workspace.is_symlink():
+            raise WorkflowError("Full builds require a nonexistent new workspace")
+        workspace = workspace.resolve()
+        for root in (source, store.root):
+            if workspace == root or root in workspace.parents or workspace in root.parents:
+                raise WorkflowError("Build workspace must be outside source checkouts")
+        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "builds": 1}, "Production build of " + batch_id)
+    identifier = new_id("build")
+    directory = store.runtime_dir / "artifacts" / identifier
+    argv = [sys.executable, str(source / "scripts/firmware/build_patched_firmware.py"),
+            "--workspace", str(workspace), "--sdkconfig", configuration[0]["snapshot_path"], "--patch-set", "production"]
+    candidate, error, result = None, None, None
+    try:
+        directory.mkdir(parents=True, exist_ok=False)
+        result = execute(argv, source, {**os.environ, **(environment or {})}, directory / "build.log", timeout)
+        if result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted"):
+            raise WorkflowError("Production build did not finish successfully")
+        clean_worktree(store, source, batch["commit"])
+        for category in ("configuration", "profiles"):
+            for item in batch[category]:
+                verify_file_input(item)
+        candidate = candidate_manifest(workspace / "candidate")
+        if candidate["artifacts"]["inputs/sdkconfig.original"]["sha256"] != configuration[0]["sha256"]:
+            raise WorkflowError("Builder archived a different original sdkconfig than the frozen batch")
+    except (WorkflowError, OSError, ValueError, subprocess.SubprocessError) as failure:
+        candidate, error = None, str(failure)
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        record = store.save_record(db, "build", identifier, {
+            "id": identifier, "created_at": now(), "batch_id": batch_id, "commit": batch["commit"],
+            "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",
+            "environment": environment_info(environment or {}), "results": [result] if result else [], "candidate": candidate,
+            "status": "built_candidate" if candidate else "failed", "error": error,
+            "limitations": ["Build only; deployment, data migration and physical acceptance remain separate"],
+            "deployed": False, "physical_validation": False,
+        })
+        store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
+        return record
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--owner", required=True)
+    parser.add_argument("--generation", required=True, type=int)
+    sub = parser.add_subparsers(dest="action", required=True)
+    p = sub.add_parser("deliver")
+    p.add_argument("--claim", required=True)
+    p.add_argument("--token", required=True)
+    p.add_argument("--commit", required=True)
+    p.add_argument("--metadata", type=Path, required=True)
+    p = sub.add_parser("check")
+    p.add_argument("--delivery")
+    p.add_argument("--worktree", type=Path)
+    p.add_argument("--commit")
+    p.add_argument("--checker", required=True)
+    p.add_argument("--commands", type=Path, required=True, help="JSON array of argv arrays; never interpreted by a shell")
+    p.add_argument("--environment", type=Path)
+    p.add_argument("--limitation", action="append", required=True)
+    p.add_argument("--timeout", type=float, default=900)
+    p = sub.add_parser("accept")
+    p.add_argument("--delivery", required=True)
+    p.add_argument("--attempt", required=True)
+    p.add_argument("--reviewer", required=True)
+    p.add_argument("--notes", required=True)
+    p = sub.add_parser("integrate")
+    p.add_argument("--claim", required=True)
+    p.add_argument("--token", required=True)
+    p.add_argument("--delivery", action="append", required=True)
+    p = sub.add_parser("freeze")
+    p.add_argument("--worktree", required=True, type=Path)
+    p.add_argument("--commit", required=True)
+    p.add_argument("--delivery", action="append", required=True)
+    p.add_argument("--attempt", required=True)
+    p.add_argument("--metadata", type=Path, required=True)
+    p = sub.add_parser("build")
+    p.add_argument("--batch", required=True)
+    p.add_argument("--workspace", type=Path, required=True)
+    p.add_argument("--sdkconfig", type=Path, required=True)
+    p.add_argument("--environment", type=Path)
+    p.add_argument("--timeout", type=float, default=7200)
+    args = parser.parse_args(argv)
+    try:
+        store = Store(args.root)
+        shared = (store, args.owner, args.generation)
+        load = lambda path: json.loads(path.read_text())
+        if args.action == "deliver":
+            record = deliver(*shared, args.claim, args.token, args.commit, load(args.metadata))
+        elif args.action == "check":
+            record = check(*shared, args.checker, load(args.commands), args.limitation,
+                           delivery_id=args.delivery, worktree=args.worktree, commit=args.commit,
+                           environment=load(args.environment) if args.environment else None, timeout=args.timeout)
+        elif args.action == "accept":
+            record = accept(*shared, args.delivery, args.attempt, args.reviewer, args.notes)
+        elif args.action == "integrate":
+            record = integrate(*shared, args.claim, args.token, args.delivery)
+        elif args.action == "freeze":
+            record = freeze(*shared, args.worktree, args.commit, args.delivery, args.attempt, load(args.metadata))
+        else:
+            record = build(*shared, args.batch, args.workspace, args.sdkconfig, timeout=args.timeout,
+                           environment=load(args.environment) if args.environment else None)
+        print(json.dumps(record, ensure_ascii=False, indent=2))
+        return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced") else 0
+    except (WorkflowError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"Integration admission failed: {error}\n")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

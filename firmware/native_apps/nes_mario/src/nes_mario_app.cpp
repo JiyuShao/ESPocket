@@ -92,6 +92,11 @@ std::expected<void, std::string> NesMarioApp::on_start(core::AppContext &context
     });
     if (!has_rom) return std::unexpected(has_rom.error());
     if (!*has_rom) return {};
+    // The GUI remains behind the NES display source and is shown during
+    // Quick Settings restoration. Retire the missing-content instruction.
+    if (auto cleared = context.gui().set_text("/root/hint", ""); !cleared) {
+        return std::unexpected(cleared.error());
+    }
 
     auto timer = context.timer().start_periodic("nes.mario.tick", TICK_MS);
     if (!timer) return std::unexpected(timer.error());
@@ -120,9 +125,9 @@ std::expected<void, std::string> NesMarioApp::start_emulator()
         .save_path = SAVE_PATH,
         .display_output_name = output_name_,
         .display_source_name = SOURCE_NAME,
-        // Keep 256x224 native pixels centered in the circular-safe viewport.
-        // Native mode avoids scaled conversion and reduces panel traffic.
-        .video_area = NesHelper::VideoArea{.x = 59, .y = 81, .width = 348, .height = 304},
+        // Preserve the complete 8:7 picture inside the circular screen. The GUI
+        // provides a separate title, control hint and Start target around it.
+        .video_area = NesHelper::VideoArea{.x = 105, .y = 96, .width = 256, .height = 224},
         .video_mode = Nes::VideoMode::Native,
         .audio_mode = Nes::AudioMode::Auto,
         .auto_activate_display = false,

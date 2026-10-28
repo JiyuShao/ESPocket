@@ -1,0 +1,192 @@
+
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <deque>
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+#include <boost/json.hpp>
+#include <boost/json/src.hpp>
+#include "espocket/owner_snapshot_queue.hpp"
+uint64_t now_us=0;unsigned storage_reads=0;std::string index_url;std::function<void()> owner_tick;
+uint64_t esp_timer_get_time(){return now_us;}
+void vTaskDelay(unsigned ms){now_us+=ms*1000;if(owner_tick){auto tick=std::move(owner_tick);owner_tick={};tick();}}
+#define pdMS_TO_TICKS(x) (x)
+#define ESP_LOGW(...) ((void)0)
+#define BROOKESIA_LOGI(...) ((void)0)
+#define BROOKESIA_LOGW(...) ((void)0)
+namespace esp_brookesia::system::core {struct AppContext{};using TimerId=uint64_t;constexpr TimerId INVALID_TIMER_ID=0;}
+namespace esp_brookesia::app::app_store {
+namespace service {using FunctionResult=std::string;struct ServiceBase{using FunctionResultHandler=std::function<void(FunctionResult&&)>;};}
+
+struct StorageHelper {
+ enum class FunctionId {FSReadText};
+ struct Read{std::string path;service::ServiceBase::FunctionResultHandler callback;};
+ static inline std::deque<Read>pending;
+ static inline std::map<std::string,std::string>files;
+ static inline std::set<std::string>rejected;
+ static inline std::vector<std::string>submitted;
+ static std::string metadata(std::string path){
+  auto name=std::filesystem::path(path).parent_path().filename().string();
+  return boost::json::serialize(boost::json::object{{"package_name",name},{"version","1"},{"size_download",123}});
+ }
+ static std::expected<std::string,std::string>fs_read_text(std::string path){++storage_reads;now_us+=300000;return metadata(path);}
+ static bool call_function_async(FunctionId,std::string path,service::ServiceBase::FunctionResultHandler h){
+  submitted.push_back(path);if(rejected.contains(path))return false;
+  pending.push_back({std::move(path),std::move(h)});return true;
+ }
+ static void complete(){assert(!pending.empty());auto read=std::move(pending.front());pending.pop_front();now_us+=300000;
+  auto it=files.find(read.path);read.callback(it==files.end()?metadata(read.path):std::string(it->second));}
+ template<class T>static std::expected<T,std::string>process_function_result(service::FunctionResult&r){if(r=="READ_ERROR")return std::unexpected("read_failed");return r;}
+ static void reset(){pending.clear();files.clear();rejected.clear();submitted.clear();storage_reads=0;now_us=0;}
+};
+
+struct HttpHelper{enum class FunctionId{CancelRequest};static bool call_function_async(FunctionId,double){return true;}};
+std::string get_string_field(const boost::json::object&o,std::string_view k){auto*p=o.if_contains(k);return p&&p->is_string()?std::string(p->as_string()):std::string{};}
+std::optional<uint64_t>get_size_field(const boost::json::object&o,std::string_view k){auto*p=o.if_contains(k);return p&&p->is_int64()?std::optional<uint64_t>(p->as_int64()):std::nullopt;}
+std::vector<std::string>get_string_array_field(const boost::json::object&,std::string_view){return {};}
+std::map<std::string,std::string>parse_localized_map(const boost::json::value&){return {};}
+std::string resolve_relative_url(std::string_view,std::string_view value){return std::string(value);}
+std::string make_metadata_url(std::string_view,std::string_view name,std::string_view){return std::string(name);}
+std::string configured_index_url(){return index_url;}
+@@OWNER_MAILBOX@@
+
+@@READ_TEXT@@
+
+
+struct AppStoreApp {
+@@STORE_ENTRY@@
+
+
+ enum class IndexLoadMode{CacheOnly,RemoteRefresh};enum class StartupLoadPhase{None,LoadingCache};enum class NetworkCheckPurpose{StartupCache};
+ system::core::AppContext context;system::core::AppContext*context_=&context;
+ uint64_t async_generation_=1;bool startup_cache_load_in_progress_=true;
+ StartupLoadPhase startup_load_phase_=StartupLoadPhase::LoadingCache;
+ size_t startup_cache_cursor_=1;std::string startup_cache_last_error_,status_text_;std::vector<std::filesystem::path>startup_cache_candidates_{"index.json"};
+ std::vector<StoreEntry>entries_;std::set<int>terminal_download_request_ids_;
+ std::shared_ptr<OwnerCompletion>owner_completions_=std::make_shared<OwnerCompletion>();
+ int populates=0,scans=0,networks=0,remote_success=0,remote_failure=0,icons=0,fallbacks=0;
+ bool fail_populate=false;std::vector<std::string>events;
+ std::vector<std::filesystem::path> index_metadata_candidates_;
+ uint64_t index_metadata_generation_=0;
+ size_t index_metadata_entry_cursor_=0,index_metadata_path_cursor_=0;
+ IndexLoadMode index_metadata_mode_=IndexLoadMode::CacheOnly;
+ bool index_metadata_load_in_progress_=false;
+ std::vector<std::string>cache_roots{ "" };
+ void cancel_cached_index_metadata();void submit_next_cached_index_metadata(uint64_t);void finish_cached_index_metadata(uint64_t);
+ void cancel_startup_load(system::core::AppContext&);void cancel_remote_refresh();
+ enum class PendingRefreshResultType{None};
+ PendingRefreshResultType pending_refresh_result_type_=PendingRefreshResultType::None;
+ std::optional<int>pending_refresh_result_response_;
+ bool refresh_in_progress_=false,http_available_=false,time_sync_waiting_=false;
+ uint64_t refresh_request_id_=0,refresh_request_timeout_timer_id_=0,refresh_result_timer_id_=0,time_sync_timeout_timer_id_=0,time_sync_success_close_timer_id_=0;
+ void stop_refresh_request_watchdog(auto&){}void stop_refresh_result_timer(auto&){}void stop_time_sync_timers(auto&){}
+ void cancel_refresh_icon_update(auto&){}void reset_refresh_icon_state(){}
+ void stop_startup_load_timer(auto&){}
+ void finish_remote_refresh_with_error(auto&,std::string){++remote_failure;events.push_back("remote_error");}
+ void finish_remote_refresh_success(auto&){++remote_success;events.push_back("remote_success");}
+ void start_visible_icon_update(auto&){++icons;events.push_back("icons");}
+ std::vector<std::filesystem::path>cache_file_candidates(system::core::AppContext&,std::filesystem::path path){std::vector<std::filesystem::path>out;for(auto&r:cache_roots)out.push_back(std::filesystem::path(r)/path);return out;}
+ std::filesystem::path metadata_cache_relative_path(const StoreEntry&e){return std::filesystem::path(e.package_name)/"metadata.json";}
+ void clear_entry_views(auto&){}void unregister_icons(auto&){}void apply_installed_state(){}
+ std::string tr(std::string_view text){return std::string(text);}
+ std::expected<void,std::string>populate_entries(auto&){++populates;events.push_back("populate");if(fail_populate)return std::unexpected("present_failed");return {};}
+ void start_local_package_scan(auto&,bool){++scans;events.push_back("scan");}bool submit_network_check(auto&,NetworkCheckPurpose){++networks;events.push_back("network");return true;}
+ void submit_next_cached_index_load(uint64_t){++fallbacks;}
+ std::expected<void,std::string>parse_index_json(system::core::AppContext&,std::string_view,std::string_view,IndexLoadMode);
+ std::expected<void,std::string>apply_metadata_json_to_entry(StoreEntry&,std::string_view,bool,bool,bool)const;
+ void apply_cached_metadata(system::core::AppContext&,StoreEntry&);
+ void handle_cached_index_load_result(uint64_t,std::filesystem::path,service::FunctionResult&&);
+};
+@@PARSE_INDEX@@
+@@APPLY_METADATA@@
+
+@@APPLY_CACHED@@
+
+@@HANDLE_CACHED@@
+
+@@METADATA_ASYNC@@
+@@CANCEL_STARTUP@@
+@@CANCEL_REMOTE@@
+
+
+}
+namespace espocket {
+struct System {std::unique_ptr<OwnerSnapshotQueue>test_snapshots_;
+ std::expected<void,std::string>tick_test_touch(){return {};}
+ std::expected<TestSnapshot,std::string>await_snapshot(){
+
+@@SNAPSHOT_WAIT@@
+}
+};
+}
+using namespace esp_brookesia::app::app_store;
+std::string make_index(int count=9,std::string prefix="app",std::string version="1"){
+ boost::json::array apps;for(int i=0;i<count;++i)apps.emplace_back(boost::json::object{{"package_name",prefix+std::to_string(i)},{"latest_version",version}});
+ return boost::json::serialize(boost::json::object{{"apps",apps}});
+}
+void drive(AppStoreApp&store){unsigned bound=100;while(!StorageHelper::pending.empty()){assert(StorageHelper::pending.size()==1);assert(bound-->0);StorageHelper::complete();assert(store.owner_completions_->drain_one());}}
+void reset(){StorageHelper::reset();index_url.clear();}
+void snapshot_regression(){using namespace espocket;reset();AppStoreApp store;System system;
+ system.test_snapshots_=std::make_unique<OwnerSnapshotQueue>([&]()->OwnerSnapshotQueue::Result{TestSnapshot s;s.page_id="store.root";return s;});
+ auto json=make_index();auto done=store.owner_completions_->defer<std::string>([&](std::string&&r){store.handle_cached_index_load_result(1,"index.json",std::move(r));});done(std::move(json));
+ owner_tick=[&]{assert(store.owner_completions_->drain_one());system.test_snapshots_->drain();};
+ DeveloperMode mode([]()->std::expected<bool,std::string>{return true;},[](bool)->std::expected<void,std::string>{return {};});assert(mode.restore());
+ std::string reader_error;TestProtocol protocol(mode,"candidate",[&]()->OwnerSnapshotQueue::Result{auto r=system.await_snapshot();if(!r)reader_error=r.error();return r;});
+ auto reply=protocol.dispatch(TestProtocol::VERSION,"snapshot");
+ std::fprintf(stderr,"sync_reads=%u owner_callback_us=%llu reader_error=%s protocol_error=%s entries=%zu populates=%d\n",storage_reads,(unsigned long long)now_us,reader_error.c_str(),reply.error_code.c_str(),store.entries_.size(),store.populates);
+ assert(reply.ok&&"cached Store completion must leave serialized Owner available within unchanged snapshot deadline");
+ assert(storage_reads==0&&store.populates==0&&store.scans==0&&StorageHelper::pending.size()==1);
+ drive(store);assert(store.populates==1&&store.scans==1&&!store.startup_cache_load_in_progress_);
+ assert(store.events==std::vector<std::string>({"populate","scan"}));
+ for(unsigned i=0;i<9;++i){assert(store.entries_[i].package_name=="app"+std::to_string(i));assert(store.entries_[i].download_size==123);}
+}
+void lifecycle_and_failure_cases(){
+ reset();AppStoreApp remote;index_url="https://example.invalid/index.json";
+ assert(remote.parse_index_json(remote.context,make_index(2),index_url,AppStoreApp::IndexLoadMode::RemoteRefresh));
+ // A duplicate manual refresh cancels startup state, not an active remote chain.
+ remote.cancel_startup_load(remote.context);assert(remote.index_metadata_load_in_progress_);StorageHelper::complete();assert(remote.entries_[0].download_size==0&&remote.populates==0);assert(remote.owner_completions_->drain_one());drive(remote);
+ assert(remote.events==std::vector<std::string>({"populate","remote_success","icons"}));assert(remote.scans==0);
+ reset();AppStoreApp cancelledremote;cancelledremote.refresh_in_progress_=true;
+ assert(cancelledremote.parse_index_json(cancelledremote.context,make_index(1),"",AppStoreApp::IndexLoadMode::RemoteRefresh));
+ cancelledremote.cancel_remote_refresh();StorageHelper::complete();assert(cancelledremote.owner_completions_->drain_one());assert(cancelledremote.populates==0&&cancelledremote.remote_success==0&&!cancelledremote.refresh_in_progress_);
+ reset();AppStoreApp keptcache;assert(keptcache.parse_index_json(keptcache.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));keptcache.cancel_remote_refresh();assert(keptcache.index_metadata_load_in_progress_);drive(keptcache);assert(keptcache.scans==1);
+ reset();AppStoreApp fallback;fallback.cache_roots={"a","b"};
+ StorageHelper::files["a/app0/metadata.json"]="{bad";
+ StorageHelper::files["a/app1/metadata.json"]="{\"package_name\":\"wrong\",\"version\":\"1\",\"size_download\":999}";
+ StorageHelper::files["b/app1/metadata.json"]="{\"package_name\":\"app1\",\"version\":\"2\",\"size_download\":999}";
+ StorageHelper::rejected.insert("a/app2/metadata.json");StorageHelper::rejected.insert("b/app2/metadata.json");
+ StorageHelper::files["a/app3/metadata.json"]="READ_ERROR";
+ assert(fallback.parse_index_json(fallback.context,make_index(4),"",AppStoreApp::IndexLoadMode::CacheOnly));drive(fallback);
+ assert(fallback.entries_[0].download_size==123&&fallback.entries_[1].download_size==0&&fallback.entries_[2].download_size==0&&fallback.entries_[3].download_size==123);
+ assert(StorageHelper::submitted.size()==8&&fallback.populates==1&&fallback.scans==1);
+ reset();AppStoreApp startup;index_url="https://example.invalid";assert(startup.parse_index_json(startup.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));drive(startup);
+ assert(startup.events==std::vector<std::string>({"populate","scan","network"}));
+ reset();AppStoreApp empty;assert(empty.parse_index_json(empty.context,make_index(0),"",AppStoreApp::IndexLoadMode::CacheOnly));assert(empty.populates==1&&empty.scans==1&&StorageHelper::pending.empty());
+ reset();AppStoreApp nocache;nocache.cache_roots.clear();assert(nocache.parse_index_json(nocache.context,make_index(2),"",AppStoreApp::IndexLoadMode::CacheOnly));assert(nocache.scans==1&&StorageHelper::pending.empty());
+ assert(!empty.parse_index_json(empty.context,"{bad","",AppStoreApp::IndexLoadMode::CacheOnly));assert(empty.populates==1);
+ reset();AppStoreApp failed;failed.fail_populate=true;assert(failed.parse_index_json(failed.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));drive(failed);assert(failed.fallbacks==1&&failed.scans==0&&failed.startup_cache_load_in_progress_);
+ reset();AppStoreApp failedremote;failedremote.fail_populate=true;assert(failedremote.parse_index_json(failedremote.context,make_index(1),"",AppStoreApp::IndexLoadMode::RemoteRefresh));drive(failedremote);assert(failedremote.remote_failure==1&&failedremote.remote_success==0&&failedremote.icons==0);
+ reset();AppStoreApp replaced;assert(replaced.parse_index_json(replaced.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));auto old=std::move(StorageHelper::pending.front());StorageHelper::pending.pop_front();
+ assert(replaced.parse_index_json(replaced.context,make_index(1,"new"),"",AppStoreApp::IndexLoadMode::CacheOnly));old.callback(StorageHelper::metadata(old.path));assert(replaced.owner_completions_->drain_one());assert(replaced.entries_[0].package_name=="new0"&&replaced.entries_[0].download_size==0&&replaced.populates==0);drive(replaced);assert(replaced.entries_[0].download_size==123&&replaced.populates==1);
+ reset();AppStoreApp same;assert(same.parse_index_json(same.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));auto sameold=std::move(StorageHelper::pending.front());StorageHelper::pending.pop_front();
+ assert(same.parse_index_json(same.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));sameold.callback(StorageHelper::metadata(sameold.path));assert(same.owner_completions_->drain_one());assert(same.entries_[0].download_size==0&&same.populates==0);drive(same);assert(same.populates==1);
+ reset();AppStoreApp queuedcancel;assert(queuedcancel.parse_index_json(queuedcancel.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));StorageHelper::complete();queuedcancel.cancel_startup_load(queuedcancel.context);assert(queuedcancel.owner_completions_->drain_one());assert(queuedcancel.populates==0&&queuedcancel.scans==0&&queuedcancel.entries_[0].download_size==0);
+ reset();AppStoreApp cancelled;assert(cancelled.parse_index_json(cancelled.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));cancelled.cancel_startup_load(cancelled.context);StorageHelper::complete();assert(cancelled.owner_completions_->drain_one());assert(cancelled.populates==0&&cancelled.scans==0&&cancelled.entries_[0].download_size==0);
+ reset();AppStoreApp stopped;assert(stopped.parse_index_json(stopped.context,make_index(1),"",AppStoreApp::IndexLoadMode::CacheOnly));auto late=std::move(StorageHelper::pending.front());StorageHelper::pending.pop_front();
+ // Same production stop ordering: invalidate instance, close mailbox, cancel startup.
+ stopped.owner_completions_->close();++stopped.async_generation_;stopped.cancel_startup_load(stopped.context);stopped.context_=nullptr;late.callback(StorageHelper::metadata(late.path));assert(!stopped.owner_completions_->drain_one());
+ stopped.context_=&stopped.context;stopped.owner_completions_=std::make_shared<OwnerCompletion>();assert(stopped.parse_index_json(stopped.context,make_index(1,"restart"),"",AppStoreApp::IndexLoadMode::CacheOnly));drive(stopped);assert(stopped.entries_[0].package_name=="restart0"&&stopped.populates==1);
+ assert(storage_reads==0);
+}
+int main(){snapshot_regression();lifecycle_and_failure_cases();std::puts("Store metadata snapshot, ordering, identity, failures and late-callback cases PASS");}

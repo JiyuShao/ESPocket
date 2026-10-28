@@ -1,0 +1,30 @@
+--- a/src/image_decoding.cpp
++++ b/src/image_decoding.cpp
+@@ -4,6 +4,7 @@
+ #include <cstring>
+ #include "lvgl.h"
+ #include "src/draw/lv_image_decoder_private.h"
++#include "src/libs/bin_decoder/lv_bin_decoder.h"
+ #include "src/misc/cache/instance/lv_image_cache.h"
+ #ifdef ESP_PLATFORM
+ #include "esp_heap_caps.h"
+@@ -45,10 +46,17 @@
+     const bool png = is_png(dsc);
+     // The locked decoders' normal output fits within ARGB8888. Oversized images
+     // remain renderable without occupying the bounded shared cache.
+-    const auto decoded_bytes = static_cast<uint64_t>(lv_draw_buf_width_to_stride(dsc->header.w, LV_COLOR_FORMAT_ARGB8888)) * dsc->header.h;
++    const bool compact = !LV_BIN_DECODER_RAM_LOAD && found->open == lv_bin_decoder_open &&
++        (dsc->header.flags & LV_IMAGE_FLAGS_COMPRESSED) &&
++        LV_COLOR_FORMAT_IS_INDEXED(dsc->header.cf) && !dsc->args.require_full &&
++        !dsc->args.use_indexed && !dsc->args.premultiply;
++    const uint64_t decoded_bytes = compact ?
++        static_cast<uint64_t>(dsc->header.stride) * dsc->header.h +
++            LV_COLOR_INDEXED_PALETTE_SIZE(dsc->header.cf) * sizeof(lv_color32_t) :
++        static_cast<uint64_t>(lv_draw_buf_width_to_stride(dsc->header.w, LV_COLOR_FORMAT_ARGB8888)) * dsc->header.h;
+     if (policy.cache_bytes && decoded_bytes > policy.cache_bytes) dsc->args.no_cache = true;
+ #ifdef ESP_PLATFORM
+-    if (png && policy.cache_bytes &&
++    if ((png || compact) && policy.cache_bytes &&
+         (heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM) < decoded_bytes ||
+          heap_caps_get_free_size(MALLOC_CAP_SPIRAM) < decoded_bytes + policy.workspace_bytes)) {
+         lv_image_cache_drop(nullptr);

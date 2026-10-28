@@ -1,6 +1,40 @@
 # 系统能力调用契约
 
-本文是基于既有 `espocket_semantics` 的目标契约提案，不表示新增类型、调用链或 Provider 已实施。产品范围见 [AI Native](../design/product/02-ai-native.md)，所有权见 [AI Native 架构](../design/architecture/07-ai-native.md)。本契约面向系统装配、能力 Owner 与 Provider Adapter，独立于模型供应商及 MCP 等传输协议。
+本文定义基于既有 `espocket_semantics` 的系统能力契约。产品范围见 [AI Native](../design/product/02-ai-native.md)，所有权见 [AI Native 架构](../design/architecture/07-ai-native.md)。本契约面向系统装配、能力 Owner 与 Provider Adapter，独立于模型供应商及 MCP 等传输协议。目标规则与当前锁定接入的具体限制分别说明；实现、构建和验收状态由 [009](../../.scratch/009-ai-native-foundation/spec.md) 的票与记录持有。
+
+## 当前锁定接入
+
+`AssistantRuntime` 是产品会话装配，复用既有 AgentManager 与单个 Assistant worker；它不持有第二个云端 Conversation。Chat 只绑定同一会话的呈现。`attach`/`detach` 不开麦，`start`/`resume` 才申请语音，`pause`/息屏暂停语音，`end` 撤销未提交工作。打开控制先暂停，关闭控制不自动恢复收音。未核实的实体 AI 键接线保持禁用。
+
+System 装配以下 28 个明确操作，不按 Service 方法或 Settings 页面批量导出：
+
+| 范围 | 稳定操作名 |
+|---|---|
+| 设备 | `device.snapshot`、`device.name.set`、`system.restart` |
+| 屏幕 | `display.brightness.get/set`、`display.wake/sleep`、`display.timeout.set` |
+| 声音 | `audio.snapshot`、`audio.volume.set`、`audio.mute.set`、`audio.stop` |
+| 时间与偏好 | `time.zone.get/set`、`preferences.get`、`preferences.theme.set/language.set` |
+| 导航 | `apps.list`、`navigation.snapshot`、`app.launch`、`navigation.home/back`、`settings.open_page` |
+| 个性化 | `watchfaces.list`、`watchface.select`、`cards.get/set` |
+| 调用观察 | `invocation.result` |
+
+这里的 `get/set` 写法表示两个独立操作名。输入声明由 `assistant_capability.hpp/.cpp` 集中维护；Provider 原始参数只解析一次为 `CapabilityRequest` 和封闭的强类型 variant。Owner 工作与结果保持类型化，JSON 只用于协议呈现和既有 Service 自身要求的传输。所有写操作要求绑定具体参数、实际 Core Dialog ID 的本机确认，期限 30 秒；本接入没有可靠的远端用户目标证明，因此不启用普通设置免确认，也不从模型文本建立 Grant。
+
+范围约束以真实 Owner 为准：亮度 10–100%，超时为 0/15/30/60/120/300 秒，主题为 `dark/light`，语言来自实际 GUI 支持列表，时区为 Settings 支持的六个稳定值。App 必须可见且获准；Back 绑定真实 Running Instance 与原页面，导航受理后必须观察到达才报告成功。主题/语言分别返回当前与已保存值，并明确重启需求。`audio.stop` **仅请求 URL/file AudioPlayback 停止**，成功事实是该 Owner 的请求已确认；结果明确 `scope=url_file_playback` 和 `decoder_affected=false`，不代表停止 Mario 或 Agent 的 Decoder。播放静音/音量仍经实际 AudioPlayback 控制 Owner。
+
+语音启动通过真实 Audio Owner 的 `only_if_idle` 准入；既有 URL 播放、延迟任务、暂停队列或 Decoder 占用时拒绝，不先 Stop 原播放，也不以一次 Idle 快照充当预约。自动暂停/恢复原播放尚不由此承诺。硬件打断、防回音与声学效果另行验收。
+
+XiaoZhi 接入复用锁定 MCP SDK 的 Custom Tool callback：每个 `Custom.ESPocket.<operation>` 接收一个严格 JSON 对象字符串 `arguments`。该 SDK 映射不是新建完整 MCP server，也不表示已接通 OpenAI function calling。可信 Session 与 Provider registration lease 由装配建立，不能从参数自报。Stop/Stopped/Activate 退休旧 registration；旧 callback 捕获原工具 Context，不能借重新注册的新 Context。lease 一直传到真实 Owner claim，claim 与 revoke 线性排序；确认通过后、尚未提交的排队工作仍可取消。已 claim 的副作用继续由原 Owner 完成并发布真实状态，不复活旧会话授权。
+
+读取也返回有界 Invocation ID，随后用 `invocation.result` 查询；`Queued`、`WaitingConfirmation`、`Running` 和 `Accepted` 都不是成功。Core tick 主动推进 Accepted 观察；到达未被观察到时终结为 Uncertain。最多保留 8 个调用，未终态不能被缓存淘汰；Provider 队列最多 8 个，Assistant 命令队列 4 个。枚举 App 最多 64、表盘最多 32，条目字节另有限制；统一输出在构造前限制字符串 8 KiB/条目 128，最终 JSON 上限 16 KiB，超限明确返回未核实状态，不静默截断。
+
+锁定 SDK 不提供可用于这条路径的可信稳定网络 tool-call 去重身份。每次新远端写调用都需要新本机确认，不宣称网络重传 exactly-once，不自动重试写入；同一内部 Invocation 的结果查询不再次执行。传输超时保留“不自动重试”的明确结果。
+
+所有 Service/Storage 等待在既有单个 Assistant worker，栈预算为 PSRAM 8 KiB；Core 只做有限导航、GUI 与结果发布。普通 `end` 不等待 Service。System 完整 stop/deinit 需要等该 worker 退出后再销毁 Owner，可能等待既有 Service timeout；它不构成普通会话关闭或 PWR 路径的同步等待承诺。Card 与 Watch Face 持久化沿各自真实 Owner 的有界序列执行，Session End 不撤销已提交存储，Watch Face 序列在旧 Shell 的保存回调仍存活时跨 Shell 重建复用。保存失败或可能部分写入时报告 Uncertain，不宣称旧值一定完好。
+
+Device、AudioPlayback、SNTP 的每次 worker 调用都持有真实 ServiceBinding，包含失败路径在内按作用域释放；注册存在不等于 Service 正在运行。必要的 Service 生命周期启动只建立获准查询依赖，不触发扫描、连接、播放或收音，不常驻持有音频硬件来掩盖停止窗口。
+
+默认关闭的 `CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST` 只在 Developer Mode 暴露固定 `acceptance.assistant` 验收命令。它运行固定的静音 Owner 用例，经真实 Core Dialog 与既有触摸输入适配确认，不接受任意 operation/args，也不作为 AI 能力注册。普通产品候选关闭该选项。该测试不启动麦克风或 Agent，不能替代真实云端 MCP、语音、声学与实体键验收。
 
 ## 固定术语
 

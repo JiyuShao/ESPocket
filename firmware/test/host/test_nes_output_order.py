@@ -10,7 +10,9 @@ def exercise(component):
     text=(component/'src/private/nes_impl.hpp').read_text()
     selection=text[text.index('        output_name_ = output_it->output.name;'):text.index('        auto area_result = resolve_render_area();')]
     palette=text[text.index('        std::memcpy(palette_.data(), built_palette.get(), palette_bytes);'):text.index('        for (size_t i = 0; i < nes_vidbufs_.size(); ++i)')]
-    start=text.index('    void convert_frame_to(');end=text.index('\n    std::mutex runtime_mutex_',start)
+    start=text.index('    void convert_frame_to(');end=text.index('{',start)+1;depth=1
+    while depth:
+        depth+=(text[end]=='{')-(text[end]=='}');end+=1
     code=r'''
 #include <array>
 #include <bit>

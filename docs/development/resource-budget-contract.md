@@ -30,7 +30,7 @@
 |---|---|
 | 显示与网络常驻内存 | System [DisplaySource 装配](../../firmware/components/espocket_system/src/system_display.cpp)使用 8 行双内部缓冲，466px RGB565 下每块 7,456 bytes；[初始化回归](../../firmware/components/espocket_system/test/test_display_initialization_cleanup.py)限制单块不超过 8 KiB，为 BLE 与 codec DMA 同时运行保留余量。仍须实测整机内存与驱动启动。 |
 | 语音、网络、TLS 和指令搬运 | [产品构建入口](../../scripts/firmware/build_patched_firmware.py)中的配置及 reconfigure 后校验持有 WiFi RX／TX、音频栈、TLS 分配位置与关闭 PSRAM 指令搬运等组合。具体值和选择依据见 [Firmware README](../../firmware/README.md)。 |
-| 图像解码与缓存 | GUI Owner 的 [ImageDecodePolicy](../../firmware/patches/espressif__brookesia_gui_lvgl/0.8.5/008-own-image-decoding-policy.patch)检查 PSRAM free／largest 与临时 workspace；产品缓存默认和范围见 [Firmware README](../../firmware/README.md#runtime-绘制诊断与解码缓存)。清缓存仍失败时须报告真实错误。 |
+| 图像解码与缓存 | GUI Owner 的 [ImageDecodePolicy](../../firmware/patches/espressif__brookesia_gui_lvgl/0.8.5/008-own-image-decoding-policy.patch)检查 PSRAM free／largest 与临时 workspace；产品缓存默认和范围见 [Firmware README](../../firmware/README.md#runtime-绘制诊断与解码缓存)。压缩索引平面绘制的 compact map 与普通 decoded 图共用同一预算；drop／resize 退休但尚有引用的 map 延迟释放，仍计入实际峰值。清缓存仍失败时须报告真实错误。 |
 | Flash 布局与已有数据 | [32 MiB 分区表](../../firmware/partitions_32m.csv)持有各区边界；[构建入口](../../scripts/firmware/build_patched_firmware.py)校验产品配置并禁止挂载失败自动格式化。已有设备替换 LittleFS 前按 [Firmware README](../../firmware/README.md)执行备份与保留迁移。 |
 | 下载与安装空间 | [Store 缓存预算](../../firmware/patches/espressif__brookesia_app_store/0.8.2/007-bound-download-package-cache.patch)只回收自有缓存；[Core 安装预算](../../firmware/patches/espressif__brookesia_system_core/0.8.4/023-install-budget-and-app-presentation.patch)计入安装峰值并保留 256 KiB 开销。容量未知或不足时拒绝；原版本与用户数据保留。 |
 

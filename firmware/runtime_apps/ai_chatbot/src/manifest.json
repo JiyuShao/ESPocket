@@ -5,7 +5,7 @@
       "en": "AI Chatbot",
       "zh_CN": "AI \u804a\u5929\u673a\u5668\u4eba"
     },
-    "version": "0.1.6",
+    "version": "0.1.7",
     "visible": true,
     "systems": [
       "espocket"

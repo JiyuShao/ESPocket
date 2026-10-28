@@ -159,8 +159,24 @@
     {
       "file": "006-place-memory-accessors-in-iram.patch",
       "sha256": "3af1e96ae72cdcee77fcf984467405b4cbc7198a3976dc634356cf36a37c6c25"
+    },
+    {
+      "file": "007-batch-queued-pcm-without-waiting.patch",
+      "sha256": "4df9d5f40b79e3e24fec1003806d7d326b983ec3a4d00124d7a7740b6ee61a8c"
+    },
+    {
+      "file": "008-quiesce-audio-feed-before-release.patch",
+      "sha256": "cb09b5f97324cf7a861eee925b1036b9a429c2150c1d5ee6cc94d79225f2e349"
+    },
+    {
+      "file": "009-drain-retired-frame-and-audio-callbacks.patch",
+      "sha256": "18c7e40cb5ca1b51c018033644e78faac491c031c4c197d62866a4c39700bf2d"
+    },
+    {
+      "file": "010-fixture-only-phase-diagnostics.patch",
+      "sha256": "c773f06aca20276bfad5fd70505d81a74f7d114ded563550d7d608a15e306679"
     }
   ],
   "issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
-  "remove_when": "Upstream respects VisualOutputInfo.byte_order and passes Native/Swap16/explicit endian pixel regressions. Also require ESP Kconfig n to select internal stacks while retaining portable defaults and explicit overrides. Preserve the optional ESP CPU IRAM placement and its CPU instruction regression. Also preserve cadence without a fresh full-period idle delay after severe frame overruns. Keep panel completion counters distinct from producer draws in performance evidence. The opt-in IRAM CPU mode includes its high-frequency memory accessors without changing handler/mirror/page semantics, and equivalent placement and device performance regressions pass."
+  "remove_when": "Upstream respects VisualOutputInfo.byte_order and passes Native/Swap16/explicit endian pixel regressions. Also require ESP Kconfig n to select internal stacks while retaining portable defaults and explicit overrides. Preserve the optional ESP CPU IRAM placement and its CPU instruction regression. Also preserve cadence without a fresh full-period idle delay after severe frame overruns. Keep panel completion counters distinct from producer draws in performance evidence. The opt-in IRAM CPU mode includes its high-frequency memory accessors without changing handler/mirror/page semantics, and equivalent placement and device performance regressions pass. PCM feeds batch at most four already queued source frames without waiting, preserve borrowed-buffer ownership through release, count source frames/bytes/write calls distinctly, and pass actual Runtime partial/drain/late-release/failure and device audio regressions. Stop and concurrent flushes serialize the actual PCM feed callback, not merely the canceled scheduler handle, and ASan proves no borrowed buffer is freed before HAL release. NES lifecycle transactions retire and drain complete scheduled callbacks before unloading or restarting, reject reentrant Owner controls, and preserve conversion and HAL borrowed video buffers through actual release; race/ASan regressions pass. The CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST-only phase probe can be removed once bounded phase means and wall-gap diagnosis are no longer required; ordinary builds must compile out all probe types, fields, sampling and logging. Diagnostic wall gaps include pacing/preemption/bookkeeping, Buffer present includes conversion, and audio flush includes HAL waiting; these are not additive CPU ownership measurements."
 }

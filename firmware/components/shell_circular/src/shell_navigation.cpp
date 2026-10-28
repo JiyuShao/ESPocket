@@ -273,7 +273,8 @@ std::expected<void, std::string> CircularShell::inject_synthetic_touch(
     auto injected = pressed ? display.inject_touch(touch_output_name_, x, y) :
                     display.inject_touch(touch_output_name_, std::vector<DisplayService::TouchPoint>{});
     if (!injected) { return std::unexpected("internal"); }
-    return handle_gesture(synthetic_touch_tracker_.sample(x, y, pressed, first));
+    auto result = handle_gesture(synthetic_touch_tracker_.sample(x, y, pressed, first));
+    return result;
 }
 
 std::expected<void, std::string> CircularShell::finish_synthetic_touch(bool cancelled)

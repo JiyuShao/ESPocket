@@ -30,18 +30,25 @@ class AudioIdleSelectionTest(unittest.TestCase):
 #include <string_view>
 #define BROOKESIA_LOG_TRACE_GUARD_WITH_THIS()
 enum class AudioSourceState{Requested,Granted};
+struct AudioDecoder;
+// Cross-transport ownership is exercised by test_audio_output_reservation.py.
+struct AudioPlayback{
+ static AudioPlayback&get_instance(){static AudioPlayback v;return v;}
+ std::expected<void,std::string>claim_decoder_output(int,uint32_t,const AudioDecoder*,uint32_t,bool){return {};}
+};
 struct AudioDecoder{
  struct Stream{bool opened=true;};struct Source{struct Info{int id;std::string name;}info;
   std::set<std::string>requested_outputs{"speaker"};std::map<std::string,Stream>streams{{"speaker",{}}};};
- struct Output{struct{std::string name="speaker";}info;int active_source_id=1;}output;
+ struct Output{struct{uint32_t id=0;std::string name="speaker";}info;int active_source_id=1;}output;
  Source chat{{1,"chat"}},effect{{2,"effect"}};std::mutex decoder_state_mutex_;
- int events=0,stops=0,clears=0,starts=0;
+ int id_=0,events=0,stops=0,clears=0,starts=0;
  Output*find_output_locked(std::string_view name){return name=="speaker"?&output:nullptr;}
  Source*find_source_by_name_locked(std::string_view name){return name=="chat"?&chat:name=="effect"?&effect:nullptr;}
  Source*find_source_by_id_locked(int id){return id==1?&chat:id==2?&effect:nullptr;}
  void emit_source_state_changed(auto,auto,auto){++events;}void emit_active_source_changed(auto,auto){++events;}
  void stop_hal_decoder_locked(){++stops;}void clear_all_queues_locked(){++clears;}
- void ensure_hal_decoder_for_active_stream_locked(Source&,auto){++starts;}
+ bool ensure_hal_decoder_for_active_stream_locked(Source&,auto){++starts;return true;}
+ void release_active_output_locked(Output&o){o.active_source_id=0;}
  std::expected<void,std::string>set_active_source(std::string_view,std::string_view,bool only_if_idle=false);
 };
 ''' + method + r'''
