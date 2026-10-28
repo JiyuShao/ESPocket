@@ -79,12 +79,15 @@ jobs:
           print(text)
           PYVERSIONS
           idf.py --version | tee "$diag/idf-version.txt"
-          idf.py -C firmware set-target esp32s3
-          idf.py -C firmware reconfigure
-          board_path="$GITHUB_WORKSPACE/firmware/managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c"
-          idf.py -C firmware gen-bmgr-config -b "$board_path"
-          # Materialize both product and generated board defaults before production staging.
-          idf.py -C firmware -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults" reconfigure
+          # Pin before the first configure; verify resolver identities and restore exact
+          # original manifest/lock bytes before production staging snapshots its inputs.
+          python3 - <<'PYBOARD'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, 'scripts/firmware')
+          from build_patched_firmware import configure_ci_board
+          configure_ci_board(Path.cwd(), Path(os.environ['RUNNER_TEMP']) / 'espocket-ci-diagnostics/bootstrap')
+          PYBOARD
           # Board configuration may prune optional production sources; restore exact locked inputs.
           python3 scripts/firmware/prepare_host_dependencies.py
           python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig

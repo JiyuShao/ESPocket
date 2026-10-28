@@ -348,6 +348,54 @@ def pin_registry_dependencies(text, locked):
     return text
 
 
+def configure_ci_board(root, diagnostics, *, run=subprocess.run):
+    """Bootstrap board defaults with exact pins, then restore verified source inputs.
+
+    IDF may re-solve the lock on the first set-target. Keep original bytes and
+    generated evidence separately; a failed bootstrap must never reach staging.
+    """
+    firmware = Path(root).resolve() / 'firmware'
+    manifest = firmware / 'main/idf_component.yml'
+    lock = firmware / 'dependencies.lock'
+    original_manifest, original_lock = manifest.read_bytes(), lock.read_bytes()
+    original = registry_lock(lock)
+    constraints = merge_locked_dependencies(original, audio_dependencies(root))
+    pinned = pin_registry_dependencies(original_manifest.decode(), constraints).encode()
+    diagnostics = Path(diagnostics)
+    diagnostics.mkdir(parents=True, exist_ok=True)
+    (diagnostics / 'main.original.yml').write_bytes(original_manifest)
+    (diagnostics / 'main.bootstrap.yml').write_bytes(pinned)
+    (diagnostics / 'dependencies.original.lock').write_bytes(original_lock)
+    manifest.write_bytes(pinned)
+    board = firmware / 'managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c'
+    commands = [
+        ['set-target', 'esp32s3'],
+        ['reconfigure'],
+        ['gen-bmgr-config', '-b', str(board)],
+        ['-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults', 'reconfigure'],
+    ]
+    required = set(original)
+    if (firmware / 'components/espocket_settings').is_dir():
+        required.discard('espressif/brookesia_app_settings')
+    try:
+        for command in commands:
+            run(['idf.py', '-C', str(firmware), *command], check=True)
+            actual = registry_lock(lock)
+            changed = {name for name, identity in actual.items()
+                       if constraints.get(name) != identity}
+            changed.update(required - actual.keys())
+            if changed:
+                raise ValueError(f'Unexpected bootstrap registry dependency drift: {sorted(changed)}')
+            if manifest.read_bytes() != pinned:
+                raise ValueError('Bootstrap manifest changed unexpectedly; preserve evidence')
+    finally:
+        # Preserve even failed resolver output; do not conceal failure by restoring it.
+        if lock.is_file():
+            (diagnostics / 'dependencies.bootstrap.lock').write_bytes(lock.read_bytes())
+    manifest.write_bytes(original_manifest)
+    lock.write_bytes(original_lock)
+
+
 def verify_registry_lock(original, generated, patch_set='production', root=ROOT):
     expected = registry_lock(original)
     actual = registry_lock(generated)
