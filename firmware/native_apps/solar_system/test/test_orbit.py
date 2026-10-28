@@ -35,7 +35,11 @@ class OrbitTest(unittest.TestCase):
 using namespace espocket::orbit;
 int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();assert(entry.longitude>0);
  motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
- auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.tilt!=0 && drag.lean!=0);
+ // Center-to-point motion is radial: its lean cross product is zero, apart
+ // from rounding when a compiler fuses multiplication and addition.
+ auto radial=motion.attitude();assert(radial.longitude!=entry.longitude && radial.tilt!=0 && std::fabs(radial.lean)<1e-6f);
+ motion.advance(33,{Touch::Phase::Move,246,260}); // Add a tangential component.
+ auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.longitude!=radial.longitude && drag.tilt!=0 && drag.tilt!=radial.tilt && drag.lean>0.01f);
  motion.advance(33,{Touch::Phase::Release});const auto released=motion.attitude();assert(released.moving);
  bool final=false;for(int i=0;i<600;++i)final=motion.advance(33,{});assert(!final && !motion.attitude().moving);
  motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
@@ -59,6 +63,25 @@ int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.a
  assert(input.read(true,false,17,{{0,0,1}},true).touch.phase==Touch::Phase::Cancel);
 }
 ''')
+
+    def test_radial_drag_has_no_lean_and_tangential_drag_has_signed_lean(self):
+        run(r'''
+#include <cassert>
+#include <cmath>
+#include "espocket/orbit_renderer.hpp"
+using namespace espocket::orbit;
+int main(){
+ for(int sign:{-1,1}){
+  Motion motion;motion.advance(33,{Touch::Phase::Press,center,center});
+  motion.advance(33,{Touch::Phase::Move,center+20,center});
+  assert(std::fabs(motion.attitude().lean)<1e-6f);
+  motion.advance(33,{Touch::Phase::Move,center+20,center+sign*20});
+  const float expected=sign*400.0f/(2.0f*radius*radius)*3.1415927f;
+  assert(sign*motion.attitude().lean>0.01f);
+  assert(std::fabs(motion.attitude().lean-expected)<1e-6f);
+ }
+}
+''', sources=('orbit_motion.cpp',))
 
     def test_renderer_bounds_each_kind_orientation_and_cancel(self):
         run(r'''
