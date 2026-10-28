@@ -109,8 +109,8 @@ def validate_contract(store, contract):
         raise WorkflowError("Task worktree belongs to another repository")
     baseline = git(worktree, "rev-parse", "HEAD")
     branch = git(worktree, "branch", "--show-current")
-    if contract["baseline"] != baseline or not branch.startswith("codex/") or branch != contract["branch"]:
-        raise WorkflowError("Worktree must match exact baseline and codex/ branch in package")
+    if contract["baseline"] != baseline or not (branch.startswith("codex/") or branch.startswith("feature/")) or branch != contract["branch"]:
+        raise WorkflowError("Worktree must match exact baseline and codex/ or feature/ branch in package")
     if git(worktree, "status", "--porcelain"):
         raise WorkflowError("New task worktree must start clean")
     if not contract["scopes"] or not isinstance(contract["scopes"], list):
@@ -150,8 +150,23 @@ def claim(store, owner, generation, contract):
             raise WorkflowError("New admission stopped")
         if not any(package["ticket"].startswith(effort + "/issues/") for effort in coordinator["efforts"]):
             raise WorkflowError("Ticket is outside the user-authorized effort scope")
+        from control import authorized_ticket
+        if not authorized_ticket(store, db, package["ticket"]):
+            raise WorkflowError("Ticket is not listed in a received control instruction")
+        registered = {item["claim_id"] for item in store.rows(db, "delivery")}
+        integration_claims = {item["id"] for item in store.rows(db, "claim") if item["kind"] == "integration"}
+        registered.update(item["claim_id"] for item in store.rows(db, "integration")
+                          if item.get("status") == "integrated" and item.get("claim_id") in integration_claims)
+        if any(item["ticket"] == package["ticket"] and item["status"] == "released" and
+               item["kind"] not in {"review", "test"} and
+               item.get("result") == "delivered" and item["id"] not in registered
+               for item in store.rows(db, "claim")):
+            raise WorkflowError("Reconcile the delivered claim's missing delivery before claiming again")
         tickets = tracker.load(store.root)
         waiting = tracker.reasons(store.root, package["ticket"], tickets)
+        control = store.read(db, "ticket-control", package["ticket"])
+        if control and control.get("state") == "paused":
+            waiting.append("Ticket paused: " + control.get("reason", "pause requested"))
         if waiting:
             raise WorkflowError("; ".join(waiting))
         for other in active(store, db):
@@ -175,6 +190,24 @@ def claim(store, owner, generation, contract):
         return item
 
 
+def set_ticket_state(store, owner, generation, ticket, state, reason):
+    """Pause/resume admission for one ticket while preserving active leases."""
+    path = tracker.inside(store.root, ticket)
+    if path.parent.name != "issues" or not path.is_file():
+        raise WorkflowError("Ticket must link an original Matt ticket")
+    if state not in {"paused", "resumed"} or not reason.strip():
+        raise WorkflowError("Ticket pause/resume requires a reason")
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        key = path.relative_to(store.root).as_posix()
+        payload = {"ticket": key, "state": "paused" if state == "paused" else "active",
+                   "reason": reason, "updated_at": now(), "owner": owner,
+                   "coordinator_generation": generation}
+        store.put(db, "ticket-control", key, payload)
+        store.event(db, "ticket-" + state, payload)
+        return payload
+
+
 def heartbeat(store, claim_id, token, next_step):
     with store.transaction() as db:
         item = store.read(db, "claim", claim_id)
@@ -188,7 +221,11 @@ def heartbeat(store, claim_id, token, next_step):
         elif coordinator["stopping"]:
             item.update(status="suspended", next_step="Stop requested: safely clean up and hand back")
         else:
-            item["next_step"] = next_step
+            ticket_control = store.read(db, "ticket-control", item["ticket"])
+            if ticket_control and ticket_control.get("state") == "paused":
+                item["next_step"] = "Ticket paused: " + ticket_control.get("reason", "pause requested")
+            else:
+                item["next_step"] = next_step
         item["updated_at"] = now()
         store.put(db, "claim", claim_id, item)
         store.event(db, "heartbeat", {"id": claim_id, "status": item["status"], "next_step": item["next_step"]})
@@ -205,6 +242,11 @@ def release(store, owner, generation, claim_id, token, result, reason, confirmed
             raise WorkflowError("Confirm executor and descendants stopped; record the handoff/cleanup reason")
         if item["token"] != token:
             raise WorkflowError("Wrong task lease token")
+        controlled = any(item["ticket"] in receipt["instruction"]["tickets"]
+                         for receipt in store.rows(db, "instruction"))
+        if (result == "delivered" and item["kind"] in {"developer", "research"} and controlled and
+                not any(delivery["claim_id"] == claim_id for delivery in store.rows(db, "delivery"))):
+            raise WorkflowError("Register the fixed delivery with integration deliver before releasing as delivered")
         item.update(status="released", result=result, reason=reason, ended_at=now(), updated_at=now())
         store.put(db, "claim", claim_id, item)
         store.event(db, "release", {"id": claim_id, "result": result, "reason": reason})
@@ -237,12 +279,32 @@ def ready(store):
     current = store.get("control", "coordinator")
     claims = store.list("claim")
     output = []
+    with store.transaction() as db:
+        queue = {item["ticket"]: item for item in store.rows(db, "queue")}
+        for key, ticket in tickets.items():
+            current_priority = ticket.get("priority", 1000)
+            if key not in queue:
+                queue[key] = {"ticket": key, "waiting_since": now(),
+                              "priority": current_priority,
+                              "sequence": ticket.get("sequence", 10**9)}
+                store.put(db, "queue", key, queue[key])
+            elif queue[key].get("priority", 1000) != current_priority:
+                queue[key]["priority"] = current_priority
+                store.put(db, "queue", key, queue[key])
+        controls = {item["ticket"]: item for item in store.rows(db, "ticket-control")}
     for key, ticket in tickets.items():
         if current and not any(key.startswith(effort + "/issues/") for effort in current["efforts"]):
             continue
         if ticket["status"] in tracker.TERMINAL:
             continue
         waiting = tracker.reasons(store.root, key, tickets)
+        from control import authorized_ticket
+        with store.transaction() as db:
+            if not authorized_ticket(store, db, key):
+                waiting.append("Ticket is not listed in a received control instruction")
+        control = controls.get(key)
+        if control and control.get("state") == "paused":
+            waiting.append("Ticket paused: " + control.get("reason", "pause requested"))
         waiting.extend("Claimed by " + item["owner"] for item in claims
                        if item["ticket"] == key and item["status"] != "released")
         if not waiting:
@@ -253,8 +315,12 @@ def ready(store):
                     store.check_capacity(db, DEFAULT_RESOURCES)
             except WorkflowError as error:
                 waiting.append(str(error))
-        output.append({**ticket, "ready": not waiting, "waiting": waiting})
-    return output
+        item = queue[key]
+        output.append({**ticket, "ready": not waiting, "waiting": waiting,
+                       "waiting_since": item["waiting_since"],
+                       "selection_reason": ("; ".join(waiting) if waiting else
+                                            f"priority={item['priority']}; waiting_since={item['waiting_since']}; sequence={item['sequence']}")})
+    return sorted(output, key=lambda item: (item.get("priority", 99), item.get("waiting_since", ""), item.get("sequence", 0), item["ticket"]))
 
 
 def finish_generic_operation(store, db, operation_id, reason):
@@ -278,12 +344,15 @@ def parser():
     commands.add_parser("status")
     overview = commands.add_parser("overview")
     overview.add_argument("--output", type=Path)
-    for command in ("claim", "release", "budget", "stop", "reserve-operation", "finish-operation", "authorize-effort"):
+    for command in ("claim", "release", "budget", "stop", "pause", "resume", "reserve-operation", "finish-operation", "authorize-effort"):
         child = commands.add_parser(command)
         child.add_argument("--owner", required=True)
         child.add_argument("--generation", type=int, required=True)
         if command == "claim":
             child.add_argument("--contract", type=Path, required=True)
+        elif command in {"pause", "resume"}:
+            child.add_argument("--ticket", required=True)
+            child.add_argument("--reason", required=True)
         else:
             child.add_argument("--reason", required=True)
         if command == "release":
@@ -313,7 +382,7 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    if argv and argv[0] in {"integration", "device"}:
+    if argv and argv[0] in {"integration", "device", "control"}:
         import importlib
         return importlib.import_module(argv[0]).main(argv[1:])
     args = parser().parse_args(argv)
@@ -331,6 +400,9 @@ def main(argv=None):
                             args.result, args.reason, args.confirmed_stopped)
         elif args.command == "takeover":
             value = takeover(store, args.owner, args.previous_generation, args.reason, args.confirmed_stopped)
+        elif args.command in {"pause", "resume"}:
+            value = set_ticket_state(store, args.owner, args.generation, args.ticket,
+                                     "paused" if args.command == "pause" else "resumed", args.reason)
         elif args.command == "budget":
             value = configure_budget(store, args.owner, args.generation, json.loads(args.resources), args.reason)
         elif args.command == "authorize-effort":

@@ -227,6 +227,7 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 4. [设备独占入口与恢复](issues/04-device-ownership.md)
 5. [统一验收试运行](issues/05-unified-acceptance-pilot.md)
 6. [Production 候选组合验证](issues/06-production-candidate-validation.md)
+7. [开发集成、发布验收与主线晋升迁移](issues/07-development-release-promotion.md)
 
 01 固定共享契约；02、03、04 并行实施；06 持有真实 production 构建；05 汇合并独占设备试运行。当前结果见各票与 [实施记录](records/2026-10-19-agent-execution-rollout.md)。
 

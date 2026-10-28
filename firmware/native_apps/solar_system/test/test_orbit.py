@@ -40,6 +40,16 @@ int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.a
  auto radial=motion.attitude();assert(radial.longitude!=entry.longitude && radial.tilt!=0 && std::fabs(radial.lean)<1e-6f);
  motion.advance(33,{Touch::Phase::Move,246,260}); // Add a tangential component.
  auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.longitude!=radial.longitude && drag.tilt!=0 && drag.tilt!=radial.tilt && drag.lean>0.01f);
+ // Incoming non-radial and alternate-origin examples remain independent.
+ Motion angled;assert(angled.advance(33,{}));const auto angled_entry=angled.attitude();
+ angled.advance(33,{Touch::Phase::Press,233,200});angled.advance(33,{Touch::Phase::Move,253,207});
+ auto angled_drag=angled.attitude();assert(angled_drag.longitude!=angled_entry.longitude && angled_drag.tilt!=0 && angled_drag.lean!=0);
+ Motion radial_sample;assert(radial_sample.advance(33,{}));
+ radial_sample.advance(33,{Touch::Phase::Press,233,233});radial_sample.advance(33,{Touch::Phase::Move,253,240});
+ assert(std::abs(radial_sample.attitude().lean)<1e-6f);
+ Motion alternate;assert(alternate.advance(33,{}));
+ alternate.advance(33,{Touch::Phase::Press,223,233});alternate.advance(33,{Touch::Phase::Move,253,240});
+ assert(alternate.attitude().tilt!=0 && alternate.attitude().lean!=0);
  motion.advance(33,{Touch::Phase::Release});const auto released=motion.attitude();assert(released.moving);
  bool final=false;for(int i=0;i<600;++i)final=motion.advance(33,{});assert(!final && !motion.attitude().moving);
  motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});

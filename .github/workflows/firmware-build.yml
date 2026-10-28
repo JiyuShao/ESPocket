@@ -88,9 +88,11 @@ jobs:
           from build_patched_firmware import configure_ci_board
           configure_ci_board(Path.cwd(), Path(os.environ['RUNNER_TEMP']) / 'espocket-ci-diagnostics/bootstrap')
           PYBOARD
-          # Board configuration may prune optional production sources; restore exact locked inputs.
-          python3 scripts/firmware/prepare_host_dependencies.py
-          python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig
+          # HAL configuration may mutate live media_lib_sal; retain strict hashes
+          # by staging from independently prepared pristine locked inputs.
+          locked_inputs="$RUNNER_TEMP/espocket-locked-inputs"
+          python3 scripts/firmware/prepare_host_dependencies.py --destination "$locked_inputs"
+          python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig --managed-components "$locked_inputs"
       - name: Preserve Kconfig diagnosis whitelist
         if: always()
         run: |

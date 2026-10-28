@@ -197,7 +197,7 @@ int main()
     faces = {{"rich", "Rich", "watch_rich", rich_layers}};
     assert(shell.on_start(context));
     shell.watch_face_time_synced_ = true;
-    shell.watch_face_battery_ = 100; // Isolate time-layer failures.
+    shell.watch_face_battery_ = 100; // This scenario isolates time-layer submission failures.
     context.g.source_slots = 8;
     shell.poll_watch_face();
     assert(context.g.texts.at("/watch_face/diagnostic").find("update failed") == std::string::npos);
@@ -286,9 +286,15 @@ int main()
     assert(context.g.texts.at("/watch_face/selection").empty());
     assert(context.g.texts.at("/watch_face/selection_hint").empty());
     Storage::fail_write = true;
+    // Preference admission is asynchronous; a failed callback cannot publish
+    // the staged face and remains uncertain rather than a synchronous reject.
     assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(Storage::pending_saves.size() == 1);
+    assert(shell.watch_face_selection_.current()->id == "status");
     Storage::complete_next_save();
+    assert(Storage::pending_saves.empty());
     shell.poll_watch_face();
+    assert(shell.watch_face_selection_.current()->id == "status");
     assert(context.g.texts.at("/watch_face/diagnostic") == "Selection save not verified");
     context.g.fail_bindings = true;
     shell.watch_face_battery_ = 80;
