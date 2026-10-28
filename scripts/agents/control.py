@@ -114,6 +114,17 @@ def sync(store, owner, generation, thread_id):
             store.put(db, "instruction", identifier, payload)
             store.event(db, "instruction-received", payload)
             received.append({"id": identifier, "receipt": "received"})
+        # Ready is project-wide authorization; receipts remain special handoffs.
+        ready_efforts = {str(Path(ticket).parents[1]) for ticket, item in tracker.load(store.root).items()
+                         if item["status"] == "ready-for-agent"}
+        for effort in ready_efforts:
+            if not (store.root / effort / "spec.md").is_file():
+                raise WorkflowError("Ready effort needs its original Spec: " + effort)
+        discovered = ready_efforts - set(current["efforts"])
+        managed["efforts"] = sorted(set(managed["efforts"]) | ready_efforts)
+        if discovered:
+            current["efforts"] = sorted(set(current["efforts"]) | discovered)
+            store.event(db, "ready-efforts-discovered", {"efforts": sorted(discovered)})
         store.put(db, "control", "coordinator", current)
         store.put(db, "control", "managed-efforts", managed)
     return received
@@ -121,13 +132,16 @@ def sync(store, owner, generation, thread_id):
 
 def authorized_ticket(store, db, ticket):
     """Ready tickets are user-authorized; records add explicit handoff scope."""
+    # An acknowledged instruction cannot silently change or disappear. Fence
+    # its own tickets while reconciling it, without denying ready siblings.
+    for receipt in store.rows(db, "instruction"):
+        if ticket in receipt["instruction"]["tickets"]:
+            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
+            if receipt["id"] not in sources or sources[receipt["id"]]["digest"] != receipt["digest"]:
+                return False
     tickets = tracker.load(store.root)
     if tickets.get(ticket, {}).get("status") == "ready-for-agent":
-        effort = str(Path(ticket).parents[1])
-        receipts = [item for item in store.rows(db, "instruction")
-                    if effort in {str(Path(t).parents[1]) for t in item["instruction"]["tickets"]}]
-        if not receipts:
-            return True
+        return True
     # Newly admitted efforts still require the listed tickets for non-ready
     # states, while existing admission retains its original contract.
     managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
@@ -475,16 +489,12 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     "actions": actions, "waiting": waiting, "progress": progress}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
-        # A ready-for-agent ticket is an executable user authorization in its
-        # own right.  Explicit control records still take precedence for
-        # special handoffs, but their absence must not strand the ready queue
-        # behind the old register-authorized-instructions sentinel.
-        if not receipts:
-            requested.update(
-                ticket for ticket, item in tickets.items()
-                if item["status"] == "ready-for-agent"
-                and str(Path(ticket).parents[1]) in current["efforts"]
-            )
+        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent"}
+        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets} - set(current["efforts"]))
+        if missing_efforts and not current.get("stopping"):
+            actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
+        requested.update(ticket for ticket in ready_tickets
+                         if str(Path(ticket).parents[1]) in current["efforts"])
         def order(ticket):
             item = tickets.get(ticket, {})
             receipt_times = [receipt["received_at"] for receipt in receipts.values()
@@ -629,12 +639,12 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 latest = max(claim_deliveries, key=lambda item: item.get("revision", 0))
                 actions.append({**delivery_action(latest), "claim": claim["id"]})
             elif claim.get("kind") == "integration":
-                # Integration claims do not have a native worker to bind.  Once
-                # the integration has been recorded, keep driving its durable
-                # lifecycle through the same current-combination check and
-                # acceptance actions used for delivery claims.  Treating this
-                # claim as an unbound native worker strands the integration
-                # writer and repeatedly emits a non-executable bind action.
+                # The integration writer is a native executor under the same
+                # binding fence; its durable successor can release the slot
+                # only after recording a combination and auditing stop state.
+                if not claim.get("native_thread_id"):
+                    actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
+                    continue
                 linked = [item for item in store.rows(db, "integration")
                           if item.get("claim_id") == claim["id"] and
                           item.get("status") == "integrated"]
@@ -699,7 +709,9 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         # successor), so do not let selection filtering strand that lifecycle
         # immediately after the worker slot is released.
         action_deliveries = {item.get("delivery") for item in actions if item.get("delivery")}
-        for integration in store.rows(db, "integration"):
+        integration_records = {row["id"]: {**json.loads(row["payload"]), "id": row["id"]} for row in
+                               db.execute("SELECT id, payload FROM objects WHERE kind='integration' ORDER BY id")}
+        for integration in integration_records.values():
             if integration.get("status") != "integrated" or not integration.get("claim_id"):
                 continue
             claim = store.read(db, "claim", integration["claim_id"])
@@ -715,8 +727,18 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                                     "next_step": "Recover the integrated claim delivery before its current-combination check"})
                     continue
                 action = delivery_action(delivery)
-                actions.append({**action, "claim": claim["id"], "integration": integration["id"]})
                 action_deliveries.add(delivery_id)
+                if action["action"] == "reconcile_acceptance":
+                    ticket = delivery.get("ticket")
+                    if tickets.get(ticket, {}).get("status") in tracker.TERMINAL:
+                        continue
+                    reasons = waiting_reasons(ticket)
+                    if reasons:
+                        waiting.append({"ticket": ticket, "delivery": delivery_id, "reasons": reasons})
+                        continue
+                selected_integration = integration_records.get(action.get("integration"), integration)
+                actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
+                                "integration": selected_integration["id"], **action})
         for ticket in selected:
             if any(item["ticket"] == ticket for item in claims):
                 continue
@@ -727,6 +749,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             if tickets[ticket]["status"] in tracker.TERMINAL:
                 if submitted:
                     latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                    if latest["id"] in action_deliveries:
+                        continue
                     next_action = delivery_action(latest)
                     if latest["id"] not in integrated or next_action["action"] != "reconcile_acceptance":
                         actions.append({**next_action, "action": "reconcile_terminal_delivery", "ticket": ticket,
@@ -734,6 +758,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 continue
             if submitted:
                 latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                if latest["id"] in action_deliveries:
+                    continue
                 next_action = delivery_action(latest)
                 reasons = (waiting_reasons(ticket) if latest["id"] in integrated and
                            next_action["action"] == "reconcile_acceptance" else [])

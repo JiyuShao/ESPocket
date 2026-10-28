@@ -101,14 +101,14 @@ class GitHubAPITests(unittest.TestCase):
     def test_same_batch_is_reused_and_conflicts_are_rejected(self):
         marker = "<!-- espocket-batch:b1 -->"
         common = [{"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}}]
-        existing = [{"number": 7, "body": marker, "state": "open", "merged": False,
+        existing = [{"number": 7, "body": marker, "state": "open", "merged": False, "draft": False,
                      "base": {"ref": "main", "sha": "a" * 40},
                      "head": {"ref": "feature", "sha": "h" * 40},
                      "base": {"ref": "main", "sha": "a" * 40,
                               "repo": {"full_name": "o/r"}},
                      "head": {"ref": "feature", "sha": "h" * 40,
                               "repo": {"full_name": "o/r"}}}]
-        opener = FakeOpener(common + [existing] + common + [{"number": 7, "body": marker}])
+        opener = FakeOpener(common + [existing] + common + [{"number": 7, "body": marker, "draft": False}])
         api = GitHubAPI("o", "r", token="x", opener=opener)
         result = api.protected_pr(base="main", head="feature", base_sha="a" * 40,
                                   head_sha="h" * 40, batch="b1", title="t", body="body", write=True)
@@ -157,17 +157,17 @@ class GitHubAPITests(unittest.TestCase):
                          write=True, draft=True)
         self.assertEqual(json.loads(opener.requests[-1].data)["draft"], True)
 
-    def test_draft_defaults_false_and_patch_carries_flag(self):
+    def test_omitted_draft_preserves_state_and_patch_omits_flag(self):
         marker = "<!-- espocket-batch:b1 -->"
         common = [{"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}}]
-        existing = [{"number": 7, "body": marker, "state": "open", "merged": False,
+        existing = [{"number": 7, "body": marker, "state": "open", "merged": False, "draft": False,
                      "base": {"ref": "main", "sha": "a" * 40, "repo": {"full_name": "o/r"}},
                      "head": {"ref": "feature", "sha": "h" * 40, "repo": {"full_name": "o/r"}}}]
         opener = FakeOpener(common + [existing] + common + [{"number": 7, "draft": False}])
         api = GitHubAPI("o", "r", token="x", opener=opener)
         api.protected_pr(base="main", head="feature", base_sha="a" * 40,
                          head_sha="h" * 40, batch="b1", title="t", body="body", write=True)
-        self.assertEqual(json.loads(opener.requests[-1].data)["draft"], False)
+        self.assertNotIn("draft", json.loads(opener.requests[-1].data))
 
 
 if __name__ == "__main__":

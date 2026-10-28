@@ -1,0 +1,236 @@
+--- a/src/app/lifecycle.ipp
++++ b/src/app/lifecycle.ipp
+@@ -420,6 +420,9 @@
+ 
+ void AppStoreApp::cancel_startup_load(system::core::AppContext &context)
+ {
++    if (index_metadata_mode_ == IndexLoadMode::CacheOnly) {
++        cancel_cached_index_metadata();
++    }
+     stop_startup_load_timer(context);
+     startup_load_phase_ = StartupLoadPhase::None;
+     startup_cache_load_in_progress_ = false;
+--- a/src/network/remote_index.ipp
++++ b/src/network/remote_index.ipp
+@@ -78,15 +78,8 @@
+         return;
+     }
+ 
+-    startup_cache_load_in_progress_ = false;
+-    startup_load_phase_ = StartupLoadPhase::None;
+-    startup_cache_candidates_.clear();
+-    startup_cache_last_error_.clear();
+-    startup_cache_cursor_ = 0;
+-    start_local_package_scan(*context_, false);
+-    if (!configured_index_url().empty()) {
+-        (void)submit_network_check(*context_, NetworkCheckPurpose::StartupCache);
+-    }
++    // Preserve startup ordering: publish the completed index and then begin
++    // the local scan/network check after its metadata cache chain finishes.
+ }
+ 
+ void AppStoreApp::finish_cached_index_load_without_cache(std::string error_message)
+@@ -241,7 +234,6 @@
+     IndexLoadMode mode
+ )
+ {
+-    (void)mode;
+     boost::system::error_code error_code;
+     auto parsed = boost::json::parse(json, error_code);
+     if (error_code || !parsed.is_object()) {
+@@ -253,6 +245,7 @@
+         return std::unexpected("App Store index missing apps[]");
+     }
+ 
++    cancel_cached_index_metadata();
+     clear_entry_views(context);
+     unregister_icons(context);
+     entries_.clear();
+@@ -292,16 +285,115 @@
+         } else if (entry.latest_version.empty()) {
+             entry.schema_error = "Missing latest_version";
+         }
+-        apply_cached_metadata(context, entry);
+         entries_.push_back(std::move(entry));
+     }
++    index_metadata_mode_ = mode;
++    index_metadata_load_in_progress_ = true;
++    submit_next_cached_index_metadata(index_metadata_generation_);
++    return {};
++}
++
++void AppStoreApp::cancel_cached_index_metadata()
++{
++    ++index_metadata_generation_;
++    index_metadata_load_in_progress_ = false;
++    index_metadata_entry_cursor_ = 0;
++    index_metadata_path_cursor_ = 0;
++    index_metadata_candidates_.clear();
++}
++
++void AppStoreApp::submit_next_cached_index_metadata(uint64_t generation)
++{
++    if (context_ == nullptr || generation != index_metadata_generation_ || !index_metadata_load_in_progress_) {
++        return;
++    }
++    while (index_metadata_entry_cursor_ < entries_.size()) {
++        const auto index = index_metadata_entry_cursor_;
++        auto &entry = entries_[index];
++        if (entry.package_name.empty() || entry.latest_version.empty()) {
++            ++index_metadata_entry_cursor_;
++            continue;
++        }
++        if (index_metadata_candidates_.empty()) {
++            index_metadata_candidates_ = cache_file_candidates(*context_, metadata_cache_relative_path(entry));
++            index_metadata_path_cursor_ = 0;
++        }
++        while (index_metadata_path_cursor_ < index_metadata_candidates_.size()) {
++            const auto path = index_metadata_candidates_[index_metadata_path_cursor_++];
++            const auto package_name = entry.package_name;
++            const auto version = entry.latest_version;
++            const auto app_generation = async_generation_;
++            auto handler = [this, generation, app_generation, index, package_name, version, path](service::FunctionResult &&result) {
++                if (context_ == nullptr || app_generation != async_generation_ || generation != index_metadata_generation_ ||
++                        !index_metadata_load_in_progress_ || index != index_metadata_entry_cursor_ || index >= entries_.size() ||
++                        entries_[index].package_name != package_name || entries_[index].latest_version != version) {
++                    return;
++                }
++                auto json = StorageHelper::process_function_result<std::string>(result);
++                if (json && !json->empty()) {
++                    auto loaded = apply_metadata_json_to_entry(entries_[index], *json, false, false, true);
++                    if (loaded) {
++                        BROOKESIA_LOGI("Loaded App Store metadata cache: %1%", path.generic_string());
++                        entries_[index].size_metadata_failed = false;
++                        ++index_metadata_entry_cursor_;
++                        index_metadata_candidates_.clear();
++                        index_metadata_path_cursor_ = 0;
++                    } else {
++                        BROOKESIA_LOGW("Skip invalid App Store metadata cache: path(%1%), error(%2%)", path.generic_string(), loaded.error());
++                    }
++                }
++                submit_next_cached_index_metadata(generation);
++            };
++            if (StorageHelper::call_function_async(
++                        StorageHelper::FunctionId::FSReadText, path.generic_string(),
++                        service::ServiceBase::FunctionResultHandler(owner_completions_->defer<service::FunctionResult>(std::move(handler))))) {
++                return;
++            }
++            // Optional cache admission/read failures retain index data and try
++            // the next configured cache location, just like a cache miss.
++        }
++        ++index_metadata_entry_cursor_;
++        index_metadata_candidates_.clear();
++        index_metadata_path_cursor_ = 0;
++    }
++    finish_cached_index_metadata(generation);
++}
++
++void AppStoreApp::finish_cached_index_metadata(uint64_t generation)
++{
++    if (context_ == nullptr || generation != index_metadata_generation_ || !index_metadata_load_in_progress_) {
++        return;
++    }
++    index_metadata_load_in_progress_ = false;
++    index_metadata_candidates_.clear();
++    const auto mode = index_metadata_mode_;
+     apply_installed_state();
+-    status_text_ = entries_.empty() ? tr("status.no_apps_index") :
+-                   tr("status.ready");
+-
+-    auto populate_result = populate_entries(context);
+-    if (!populate_result) {
+-        return populate_result;
+-    }
+-    return {};
+-}
++    status_text_ = entries_.empty() ? tr("status.no_apps_index") : tr("status.ready");
++    auto populated = populate_entries(*context_);
++    if (context_ == nullptr || generation != index_metadata_generation_) {
++        return;
++    }
++    if (!populated) {
++        if (mode == IndexLoadMode::CacheOnly) {
++            startup_cache_last_error_ = "Failed to present cached App Store index: " + populated.error();
++            submit_next_cached_index_load(async_generation_);
++        } else {
++            finish_remote_refresh_with_error(*context_, populated.error());
++        }
++        return;
++    }
++    if (mode == IndexLoadMode::CacheOnly) {
++        startup_cache_load_in_progress_ = false;
++        startup_load_phase_ = StartupLoadPhase::None;
++        startup_cache_candidates_.clear();
++        startup_cache_last_error_.clear();
++        startup_cache_cursor_ = 0;
++        start_local_package_scan(*context_, false);
++        if (!configured_index_url().empty()) {
++            (void)submit_network_check(*context_, NetworkCheckPurpose::StartupCache);
++        }
++    } else {
++        finish_remote_refresh_success(*context_);
++        start_visible_icon_update(*context_);
++    }
++}
+--- a/src/network/http.ipp
++++ b/src/network/http.ipp
+@@ -115,6 +115,9 @@
+ 
+ void AppStoreApp::cancel_remote_refresh()
+ {
++    if (index_metadata_mode_ == IndexLoadMode::RemoteRefresh) {
++        cancel_cached_index_metadata();
++    }
+     if (context_ != nullptr) {
+         stop_refresh_request_watchdog(*context_);
+         stop_refresh_result_timer(*context_);
+@@ -735,8 +738,7 @@
+         finish_remote_refresh_with_error(*context_, parse_result.error());
+         return;
+     }
+-    finish_remote_refresh_success(*context_);
+-    start_visible_icon_update(*context_);
++    // The metadata cache chain publishes success after its last async read.
+ }
+ 
+ void AppStoreApp::handle_refresh_failed(const boost::json::object &response_json)
+--- a/src/private/app_store_impl_access.hpp
++++ b/src/private/app_store_impl_access.hpp
+@@ -91,3 +91,10 @@
+ 
+ #define owner_completions_ impl_->owner_completions
+ #define owner_completion_timer_ impl_->owner_completion_timer
++
++#define index_metadata_candidates_ impl_->index_metadata_candidates
++#define index_metadata_generation_ impl_->index_metadata_generation
++#define index_metadata_entry_cursor_ impl_->index_metadata_entry_cursor
++#define index_metadata_path_cursor_ impl_->index_metadata_path_cursor
++#define index_metadata_mode_ impl_->index_metadata_mode
++#define index_metadata_load_in_progress_ impl_->index_metadata_load_in_progress
+--- a/src/private/app_store_impl.hpp
++++ b/src/private/app_store_impl.hpp
+@@ -87,6 +87,12 @@
+     std::vector<VisibleItemRef> visible_items;
+     std::vector<VisibleItemRef> refresh_icon_indices;
+     std::vector<std::filesystem::path> startup_cache_candidates;
++    std::vector<std::filesystem::path> index_metadata_candidates;
++    uint64_t index_metadata_generation = 0;
++    size_t index_metadata_entry_cursor = 0;
++    size_t index_metadata_path_cursor = 0;
++    IndexLoadMode index_metadata_mode = IndexLoadMode::CacheOnly;
++    bool index_metadata_load_in_progress = false;
+     std::vector<std::filesystem::path> local_package_scan_dirs;
+     std::vector<LocalPackageScanCandidate> local_package_scan_candidates;
+     std::vector<LocalPackageEntry> local_package_scan_results;
+--- a/include/brookesia/app_store/app_store_app.hpp
++++ b/include/brookesia/app_store/app_store_app.hpp
+@@ -332,6 +332,9 @@
+         std::string_view index_url,
+         IndexLoadMode mode
+     );
++    void cancel_cached_index_metadata();
++    void submit_next_cached_index_metadata(uint64_t generation);
++    void finish_cached_index_metadata(uint64_t generation);
+     std::expected<void, std::string> populate_entries(system::core::AppContext &context);
+     void clear_entry_views(system::core::AppContext &context);
+     std::string make_title_text(size_t visible_count) const;

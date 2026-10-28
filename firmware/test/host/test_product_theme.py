@@ -6,6 +6,9 @@ import sys
 import tempfile
 import unittest
 ROOT = Path(__file__).resolve().parents[3]
+PRODUCT_SETTINGS = ROOT / 'firmware/components/espocket_settings'
+REGISTRY_SETTINGS = ROOT / 'firmware/managed_components/espressif__brookesia_app_settings'
+SETTINGS_COMPONENT = PRODUCT_SETTINGS if PRODUCT_SETTINGS.is_dir() else REGISTRY_SETTINGS
 
 
 def style_refs(value):
@@ -22,8 +25,10 @@ class ProductThemeTest(unittest.TestCase):
     def test_official_app_styles_and_visible_control_parts(self):
         required = set()
         required_colors = set()
-        for component in ['espressif__brookesia_app_settings', 'espressif__brookesia_app_store']:
-            for path in (ROOT / 'firmware/managed_components' / component / 'package/res').rglob('*.json'):
+        components = [SETTINGS_COMPONENT,
+                      ROOT / 'firmware/managed_components/espressif__brookesia_app_store']
+        for component in components:
+            for path in (component / 'package/res').rglob('*.json'):
                 required.update(style_refs(json.loads(path.read_text())))
                 required_colors.update(re.findall(r'\$\{color\.([^}]+)\}', path.read_text()))
         for name in ['dark', 'light']:
@@ -79,7 +84,7 @@ class ProductThemeTest(unittest.TestCase):
         shell = json.loads((ROOT / 'firmware/components/shell_circular/resources/gui.json').read_text())
         quick = next(asset for asset in shell['assets'] if asset['id'] == 'quick_settings')
         controls = [child for child in quick['children'] if child['type'] == 'button']
-        self.assertEqual({child["id"] for child in controls}, {"wifi_action", "mute_action", "settings"})
+        self.assertEqual({child["id"] for child in controls}, {"wifi_action", "mute_action", "assistant", "settings"})
         for child in controls:
             rect = child['placement']
             x, y, w, h = (int(rect[key][:-2]) for key in ('x', 'y', 'width', 'height'))
@@ -102,14 +107,22 @@ class ProductThemeTest(unittest.TestCase):
     def test_round_layout_keeps_entire_scroll_view_inside_screen(self):
         sys.path.insert(0, str(ROOT / 'scripts/firmware'))
         from prepare_patched_component import prepare
-        original = ROOT / 'firmware/managed_components/espressif__brookesia_app_settings'
+        original = SETTINGS_COMPONENT
         def inside(layout):
             x, y, w, h = (int(layout[k][:-2]) for k in ['pageX', 'pageY', 'pageWidth', 'pageHeight'])
             return all((px-233)**2+(py-233)**2 <= 233**2 for px in [x, x+w] for py in [y, y+h])
         # Original default content rectangle crosses the round viewport.
         baseline = json.loads((original / 'package/res/constants/default.json').read_text())['data']['settings']['layout']
+        source_layout = dict(baseline)
         baseline.update(pageWidth='450dp', pageHeight='404dp')
         self.assertFalse(inside(baseline))
+        if original == PRODUCT_SETTINGS:
+            # Product-owned Settings already contains the reviewed round-screen
+            # layout.  The registry patch flow below applies only to legacy
+            # checkouts that still materialize the upstream component.
+            self.assertEqual(source_layout['pageWidth'], '${expr(${env.widthDp} - 16dp)}')
+            self.assertEqual(source_layout['pageHeight'], '${expr(${env.heightDp} - 62dp)}')
+            return
         with tempfile.TemporaryDirectory(prefix='espocket-settings-layout-') as directory:
             patched = prepare(original, ROOT / 'firmware/patches/espressif__brookesia_app_settings/0.8.3/manifest.json', Path(directory) / 'patched')
             variants = json.loads((patched / 'package/res/root.json').read_text())['variants']

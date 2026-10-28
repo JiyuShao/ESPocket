@@ -240,8 +240,6 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 
 07 与 040/01 仍是完整范围的前置；2026-10-22 按用户分阶段授权完成 08 的可独立运行时子集并接入本机，随后用户授权恢复既有 `espocket-loop` 自动唤醒，采用动态需求队列；完整 08 AC 尚未完成。阶段授权见 [2026-10-22 授权记录](records/2026-10-22-continuous-dispatch-authorization.md)，自动唤醒授权与配置见 [自动唤醒授权记录](records/2026-10-22-automatic-wake-authorization.md)，执行与原生调度证据见 [2026-10-22 执行记录](records/2026-10-22-continuous-dispatch-execution.md)。039/06 已按原四条 production 构建条件关闭，05 继续持有设备与物理验收门槛。历史 Comments 保留当时的 main 政策，当前目标以 ADR-0026 和主 Agent 协议为准。
 
-039/07 的独立复验已通过，待合法 `develop` base SHA 可用后按 [PR 阻塞记录](records/2026-10-24-pr-blocker.md)推送并创建同批 PR。039/11 负责 Device Lab 配置接入与首个受管健康检查，实际聊天和接入事实见 [Device Lab 接入记录](records/2026-10-24-device-lab-setup.md)；正式业务验收仍由 05 与对应业务票持有。
-
 ## Further Notes
 
 - 原生执行能力：[OpenAI Docs：Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents)、[Git worktrees](https://learn.chatgpt.com/docs/environments/git-worktrees)。原生子任务负责委派与结果收敛；本方案另行定义任务领取、写入范围、工作目录和设备互斥，不能把独立上下文当作文件系统隔离。

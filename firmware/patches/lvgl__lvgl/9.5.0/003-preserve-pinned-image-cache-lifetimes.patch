@@ -1,0 +1,69 @@
+--- a/src/draw/lv_image_decoder.c
++++ b/src/draw/lv_image_decoder.c
+@@ -214,7 +214,7 @@
+         LV_PROFILER_DECODER_END_TAG(dsc->decoder->name);
+     }
+ 
+-    if(lv_image_cache_is_enabled() && dsc->cache && dsc->cache_entry) {
++    if(dsc->cache && dsc->cache_entry) {
+         /*Decoded data is in cache, release it from cache's callback*/
+         lv_cache_release(dsc->cache, dsc->cache_entry, NULL);
+     }
+--- a/src/misc/cache/instance/lv_image_cache.c
++++ b/src/misc/cache/instance/lv_image_cache.c
+@@ -73,7 +73,7 @@
+ {
+     lv_cache_set_max_size(img_cache_p, new_size, NULL);
+     if(evict_now) {
+-        lv_cache_reserve(img_cache_p, new_size, NULL);
++        lv_cache_drop_all(img_cache_p, NULL);
+     }
+ }
+ 
+--- a/src/misc/cache/class/lv_cache_lru_rb.c
++++ b/src/misc/cache/class/lv_cache_lru_rb.c
+@@ -45,6 +45,7 @@
+  *********************/
+ 
+ #include "lv_cache_lru_rb.h"
++#include "../lv_cache_entry_private.h"
+ #include "../lv_cache_entry.h"
+ #include "../../../stdlib/lv_sprintf.h"
+ #include "../../../stdlib/lv_string.h"
+@@ -390,26 +391,18 @@
+         return;
+     }
+ 
+-    uint32_t used_cnt = 0;
+     lv_rb_node_t ** node;
+-    LV_LL_READ(&lru->ll, node) {
+-        /*free user handled data and do other clean up*/
+-        void * search_key = (*node)->data;
+-        lv_cache_entry_t * entry = lv_cache_entry_get_entry(search_key, cache->node_size);
+-        if(lv_cache_entry_get_ref(entry) == 0) {
+-            lru->cache.ops.free_cb(search_key, user_data);
++    while((node = lv_ll_get_head(&lru->ll)) != NULL) {
++        void * key = (*node)->data;
++        lv_cache_entry_t * entry = lv_cache_entry_get_entry(key, cache->node_size);
++        const bool pinned = lv_cache_entry_get_ref(entry) != 0;
++        if(pinned) lv_cache_entry_set_flag(entry, LV_CACHE_ENTRY_FLAG_INVALID);
++        remove_cb(cache, entry, user_data);
++        if(!pinned) {
++            cache->ops.free_cb(key, user_data);
++            lv_cache_entry_delete(entry);
+         }
+-        else {
+-            LV_LOG_WARN("entry (%p) is still referenced (%" LV_PRId32 ")", (void *)entry, lv_cache_entry_get_ref(entry));
+-            used_cnt++;
+-        }
+-    }
+-    if(used_cnt > 0) {
+-        LV_LOG_WARN("%" LV_PRId32 " entries are still referenced", used_cnt);
+-    }
+-
+-    lv_rb_destroy(&lru->rb);
+-    lv_ll_clear(&lru->ll);
++    }
+ 
+     cache->size = 0;
+ }

@@ -22,7 +22,7 @@ PATCHES = ((COMPONENT, VERSION), ('espressif__brookesia_system_core', '0.8.4'),
            ('espressif__brookesia_gui_interface', '0.8.2'))
 PATCH_SETS = {
     'baseline': PATCHES,
-    'production': PATCHES + (('espressif__brookesia_emulation_nes', '0.8.2'), ('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2'), ('espressif__esp_board_manager', '0.5.15'), ('espressif__brookesia_app_store', '0.8.2'), ('espressif__brookesia_lib_utils', '0.8.2'), ('espressif__brookesia_service_storage', '0.8.3'), ('espressif__brookesia_gui_lvgl', '0.8.5'), ('espressif__esp_lv_decoder', '0.4.3'), ('espressif__esp-boost', '0.6.0')),
+    'production': PATCHES + (('espressif__brookesia_emulation_nes', '0.8.2'), ('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2'), ('espressif__esp_board_manager', '0.5.15'), ('espressif__brookesia_app_store', '0.8.2'), ('espressif__brookesia_lib_utils', '0.8.2'), ('espressif__brookesia_service_storage', '0.8.3'), ('espressif__brookesia_gui_lvgl', '0.8.5'), ('espressif__esp_lv_decoder', '0.4.3'), ('espressif__esp-boost', '0.6.0'), ('espressif__brookesia_mcp_utils', '0.8.0')),
     'hal-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'),),
     'audio-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3')),
     'display-candidate': PATCHES + (('espressif__brookesia_hal_adaptor', '0.8.4'), ('espressif__brookesia_app_settings', '0.8.3'), ('espressif__brookesia_service_display', '0.8.2')),
@@ -31,6 +31,7 @@ PATCH_SETS = {
 PATCH_SETS['production'] += (('espressif__mcp-c-sdk', '2.0.1'),)
 PATCH_SETS['production'] += (('espressif__brookesia_agent_manager', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__brookesia_service_audio', '0.8.2'),)
+PATCH_SETS['production'] += (('espressif__brookesia_service_manager', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__esp_xiaozhi', '0.1.2'),)
 PATCH_SETS['production'] += (('espressif__esp-sr', '2.4.4'),)
 PATCH_SETS['production'] += (('lvgl__lvgl', '9.5.0'),)
@@ -122,6 +123,9 @@ PERFORMANCE_OPTIONS = {
     'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_SIZE': 8192,
     'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_STACK_IN_EXT': True,
     'CONFIG_BROOKESIA_SYSTEM_CORE_WORKER_POLL_INTERVAL_MS': 10,
+    # Three 94 KiB System workers must use PSRAM; keeping these stacks in the
+    # internal heap exhausts pthread task resources during display startup.
+    'CONFIG_BROOKESIA_SYSTEM_CORE_WORKER_STACK_IN_EXT': True,
     'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_POLL_INTERVAL_MS': 5,
     'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_0_CORE_ID': 0,
     'CONFIG_BROOKESIA_SERVICE_DISPLAY_WORKER_1_CORE_ID': 0,
@@ -344,6 +348,54 @@ def pin_registry_dependencies(text, locked):
     return text
 
 
+def configure_ci_board(root, diagnostics, *, run=subprocess.run):
+    """Bootstrap board defaults with exact pins, then restore verified source inputs.
+
+    IDF may re-solve the lock on the first set-target. Keep original bytes and
+    generated evidence separately; a failed bootstrap must never reach staging.
+    """
+    firmware = Path(root).resolve() / 'firmware'
+    manifest = firmware / 'main/idf_component.yml'
+    lock = firmware / 'dependencies.lock'
+    original_manifest, original_lock = manifest.read_bytes(), lock.read_bytes()
+    original = registry_lock(lock)
+    constraints = merge_locked_dependencies(original, audio_dependencies(root))
+    pinned = pin_registry_dependencies(original_manifest.decode(), constraints).encode()
+    diagnostics = Path(diagnostics)
+    diagnostics.mkdir(parents=True, exist_ok=True)
+    (diagnostics / 'main.original.yml').write_bytes(original_manifest)
+    (diagnostics / 'main.bootstrap.yml').write_bytes(pinned)
+    (diagnostics / 'dependencies.original.lock').write_bytes(original_lock)
+    manifest.write_bytes(pinned)
+    board = firmware / 'managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c'
+    commands = [
+        ['set-target', 'esp32s3'],
+        ['reconfigure'],
+        ['gen-bmgr-config', '-b', str(board)],
+        ['-D', 'SDKCONFIG_DEFAULTS=sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults', 'reconfigure'],
+    ]
+    required = set(original)
+    if (firmware / 'components/espocket_settings').is_dir():
+        required.discard('espressif/brookesia_app_settings')
+    try:
+        for command in commands:
+            run(['idf.py', '-C', str(firmware), *command], check=True)
+            actual = registry_lock(lock)
+            changed = {name for name, identity in actual.items()
+                       if constraints.get(name) != identity}
+            changed.update(required - actual.keys())
+            if changed:
+                raise ValueError(f'Unexpected bootstrap registry dependency drift: {sorted(changed)}')
+            if manifest.read_bytes() != pinned:
+                raise ValueError('Bootstrap manifest changed unexpectedly; preserve evidence')
+    finally:
+        # Preserve even failed resolver output; do not conceal failure by restoring it.
+        if lock.is_file():
+            (diagnostics / 'dependencies.bootstrap.lock').write_bytes(lock.read_bytes())
+    manifest.write_bytes(original_manifest)
+    lock.write_bytes(original_lock)
+
+
 def verify_registry_lock(original, generated, patch_set='production', root=ROOT):
     expected = registry_lock(original)
     actual = registry_lock(generated)
@@ -365,7 +417,7 @@ def patch_manifest(root, component, version, patch_set):
     return root / 'firmware/patches' / component / version / filename
 
 
-def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_height=40, display_single_buffer=False, reliability_fixture=None):
+def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_height=40, display_single_buffer=False, reliability_fixture=None, managed_components=None):
     if reliability_fixture:
         if patch_set != 'production' or reliability_fixture not in RELIABILITY_MODES:
             raise ValueError('Reliability fixture requires the production patch set and a known mode')
@@ -383,9 +435,20 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         raise ValueError('Workspace must be new; preserve previous build evidence')
     if workspace == root or root in workspace.parents or workspace in root.parents:
         raise ValueError('Workspace must be outside the source checkout')
+    registry_root = (Path(managed_components).resolve() if managed_components is not None
+                     else source / 'managed_components')
+    registry_input = None
+    if managed_components is not None:
+        if registry_root == (source / 'managed_components').resolve():
+            raise ValueError('Explicit pristine inputs must be separate from the configured tree')
+        if registry_root == workspace or registry_root in workspace.parents or workspace in registry_root.parents:
+            raise ValueError('Pristine inputs and build workspace must be separate')
+        if not registry_root.is_dir():
+            raise ValueError('Pristine managed component input directory is missing')
+        registry_input = {'source': str(registry_root), 'source_files': inventory(registry_root)}
     manifests = []
     for component, version in patches_for(root, patch_set):
-        registry = source / 'managed_components' / component
+        registry = registry_root / component
         manifest = patch_manifest(root, component, version, patch_set)
         locked = json.loads(manifest.read_text())
         if locked['component'] != component or locked['upstream_version'] != version:
@@ -400,9 +463,15 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         ignored = {'node_modules', '__pycache__'}
         if Path(directory) == source:
             ignored |= {'build', 'sdkconfig', 'sdkconfig.old', 'littlefs'}
+            if managed_components is not None:
+                ignored.add('managed_components')
         return set(names) & ignored
 
     shutil.copytree(source, firmware, ignore=ignore_generated)
+    if managed_components is not None:
+        shutil.copytree(registry_root, firmware / 'managed_components')
+        if inventory(firmware / 'managed_components') != registry_input['source_files']:
+            raise ValueError('Pristine managed component input changed while copying')
     # Configure-time resource verification reads this generator's exact bytes.
     # Keep it beside the isolated project and include it in frozen evidence.
     if (source / 'components/shell_circular/tools/verify_companions.py').is_file():
@@ -493,6 +562,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
                                       if line.startswith('CONFIG_BROOKESIA_GUI_LVGL_DISPLAY_SOURCE_BUFFER_HEIGHT=')), None),
         'display_single_buffer': display_single_buffer,
         'patches': patch_inputs,
+        'registry_input': registry_input,
         'sdkconfig_input_sha256': digest(sdkconfig), 'async_stack_bytes': 16384,
         'original_registry_lock_sha256': digest(source / 'dependencies.lock'),
         'firmware_project': str(firmware),
@@ -640,6 +710,8 @@ def main():
     parser.add_argument('--workspace', required=True, type=Path)
     parser.add_argument('--sdkconfig', required=True, type=Path,
                         help='existing board-configured sdkconfig; copied with documented patch-set settings')
+    parser.add_argument('--managed-components', type=Path,
+                        help='pristine locked inputs prepared separately from IDF configuration')
     parser.add_argument('--prepare-only', action='store_true')
     parser.add_argument('--reliability-fixture', choices=RELIABILITY_MODES,
                         help='test only: inject a selected probe before freezing isolated inputs; never deploy as ordinary firmware')
@@ -649,7 +721,7 @@ def main():
     parser.add_argument('--display-single-buffer', action='store_true', help='explicit single-buffer trial; otherwise preserve board buffering')
     args = parser.parse_args()
     try:
-        firmware = stage(ROOT, args.workspace, args.sdkconfig.resolve(), args.patch_set, display_buffer_height=args.display_buffer_height, display_single_buffer=args.display_single_buffer, reliability_fixture=args.reliability_fixture)
+        firmware = stage(ROOT, args.workspace, args.sdkconfig.resolve(), args.patch_set, display_buffer_height=args.display_buffer_height, display_single_buffer=args.display_single_buffer, reliability_fixture=args.reliability_fixture, managed_components=args.managed_components)
         print(f'Prepared firmware: {firmware}', flush=True)
         if not args.prepare_only:
             subprocess.run(['idf.py', '-C', str(firmware), 'reconfigure'], check=True)

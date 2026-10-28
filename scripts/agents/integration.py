@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import uuid
 
 from state import Store, WorkflowError, canonical_json, git, new_id, now
 
@@ -355,6 +356,7 @@ def materialize_ignored_dependencies(source, snapshot):
         copied.append(_copy_verified_tree(origin, target, expected, key))
     return copied
 
+
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
           worktree=None, commit=None, environment=None, timeout=900):
     """Execute checks on a new detached snapshot; attempts and failures are write-once."""
@@ -366,6 +368,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     overrides = {"PYTHONDONTWRITEBYTECODE": "1", **(environment or {})}
     if any(not isinstance(key, str) or not isinstance(value, str) for key, value in overrides.items()):
         raise WorkflowError("Environment overrides must map text names to text values")
+    checker_provenance = None
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         if delivery_id:
@@ -374,8 +377,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             if (source_claim and source_claim["status"] != "released"
                     and source_claim["coordinator_generation"] != generation):
                 raise WorkflowError("Reconcile the nonreleased claim from the earlier coordinator generation before recheck")
-            if checker == delivery["author"]:
-                raise WorkflowError("The delivery author cannot supply its independent recheck")
+            checker_provenance = require_independent_identity(store, db, checker, delivery, "checker")
             worktree, commit = delivery["worktree"], delivery["commit"]
             if any(item not in command_list for item in delivery["required_commands"]):
                 raise WorkflowError("Independent check is missing a declared task-package command")
@@ -412,7 +414,8 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
-            "id": identifier, "created_at": now(), "checker": checker, "delivery_id": delivery_id,
+            "id": identifier, "created_at": now(), "checker": checker,
+            "checker_provenance": checker_provenance, "delivery_id": delivery_id,
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
             "snapshot_worktree": str(snapshot), "environment": environment_info(overrides), "ignored_dependencies": ignored_dependencies,
@@ -434,9 +437,25 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
 def verified_check(store, db, identifier, *, delivery=None, commit=None):
     attempt = immutable(store, db, "check", identifier)
     verify_logs(attempt)
+    if delivery:
+        # An alias bound after execution cannot identify the historical executor.
+        provenance = attempt.get("checker_provenance")
+        if (not isinstance(provenance, dict) or not isinstance(provenance.get("claim_id"), str)
+                or not provenance["claim_id"].strip()):
+            raise WorkflowError("Check attempt lacks execution-time checker provenance; run a fresh check")
+        current = require_independent_identity(store, db, attempt.get("checker"), delivery,
+                                               "checker", claim_id=provenance["claim_id"])
+        # Observations may refresh while the claim and native executor stay the
+        # same. Preserve that identity, and validate the original pinned evidence
+        # independently so a fresh observation cannot conceal its loss or tampering.
+        identity_fields = ("claim_id", "owner", "native_thread_id")
+        if (any(current[field] != provenance.get(field) for field in identity_fields)
+                or _native_identity(provenance) != current["native_thread_id"]):
+            raise WorkflowError("Check attempt checker provenance does not match its execution claim or historical evidence")
     if attempt["status"] != "passed" or not attempt["results"] or any(
         result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
-        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown") for result in attempt["results"]
+        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")
+        for result in attempt["results"]
     ):
         raise WorkflowError("A successful independently executed check attempt is required")
     if attempt.get("commands") != [result["argv"] for result in attempt["results"]]:
@@ -452,12 +471,84 @@ def verified_check(store, db, identifier, *, delivery=None, commit=None):
     return attempt
 
 
+def _native_identity(claim):
+    """Return a claim's verified native thread identity, if present."""
+    if not isinstance(claim, dict):
+        return None
+    identity = claim.get("native_thread_id")
+    evidence = claim.get("native_evidence")
+    thread = evidence.get("thread") if isinstance(evidence, dict) else None
+    try:
+        native_uuid = uuid.UUID(identity) if isinstance(identity, str) else None
+    except (AttributeError, TypeError, ValueError):
+        native_uuid = None
+    if (native_uuid is None or str(native_uuid) != identity.lower() or
+            not isinstance(thread, dict) or thread.get("id") != identity or
+            thread.get("hostId") != "local"):
+        return None
+    evidence_path = evidence.get("evidence_path") if isinstance(evidence, dict) else None
+    evidence_sha256 = evidence.get("evidence_sha256") if isinstance(evidence, dict) else None
+    observed_at = evidence.get("observed_at") if isinstance(evidence, dict) else None
+    if (not isinstance(evidence_path, str) or not evidence_path.strip() or
+            not Path(evidence_path).is_absolute() or Path(evidence_path).is_symlink() or
+            not Path(evidence_path).is_file() or not isinstance(evidence_sha256, str) or
+            not SHA.fullmatch(evidence_sha256) or not isinstance(observed_at, str) or
+            not observed_at.strip()):
+        return None
+    try:
+        if digest(evidence_path) != evidence_sha256:
+            return None
+        raw = json.loads(Path(evidence_path).read_text())
+    except (OSError, UnicodeError, ValueError):
+        return None
+    raw_thread = ((raw.get("snapshot") or {}).get("thread")
+                  if isinstance(raw, dict) else None)
+    if (not isinstance(raw_thread, dict) or raw_thread.get("id") != identity or
+            raw_thread.get("hostId") != "local"):
+        return None
+    return identity
+
+
+def require_independent_identity(store, db, identity, delivery, role, *, claim_id=None):
+    """Require an independent identity and return its execution provenance.
+
+    A free-form checker string is insufficient: an author could otherwise
+    rename itself and satisfy the independent gate.  The identity must point
+    to a released/active review or test claim with verified native evidence,
+    and its native thread must differ from the delivery author's thread.
+    A pinned claim_id must match that exact claim, not a later owner alias.
+    """
+    if not isinstance(identity, str) or not identity.strip():
+        raise WorkflowError(f"{role.capitalize()} identity is required")
+    source_claim = store.read(db, "claim", delivery.get("claim_id"))
+    source_native = _native_identity(source_claim)
+    if not source_native:
+        raise WorkflowError("Delivery author lacks verified native execution identity")
+    candidates = [item for item in store.rows(db, "claim")
+                  if item.get("owner") == identity and item.get("kind") in {"review", "test"}
+                  and item.get("status") in {"active", "released"}]
+    verified = [(item, _native_identity(item)) for item in candidates]
+    identities = {native for _, native in verified}
+    identities.discard(None)
+    if source_native in identities:
+        raise WorkflowError(f"{role.capitalize()} uses the same native execution owner as the delivery author")
+    if not identities:
+        raise WorkflowError(f"{role.capitalize()} requires a verified native reviewer identity")
+    if claim_id is not None:
+        verified = [(item, native) for item, native in verified if item.get("id") == claim_id]
+    verified = [(item, native) for item, native in verified if native]
+    if not verified:
+        raise WorkflowError("Check attempt checker provenance does not match a verified execution claim")
+    claim, native = verified[0]
+    return {"claim_id": claim["id"], "owner": claim["owner"],
+            "native_thread_id": native, "native_evidence": claim["native_evidence"]}
+
+
 def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         delivery = immutable(store, db, "delivery", delivery_id)
-        if not reviewer or reviewer == delivery["author"]:
-            raise WorkflowError("Review must identify a reviewer independent of the author")
+        require_independent_identity(store, db, reviewer, delivery, "reviewer")
         verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
         identifier = new_id("review")
         return store.save_record(db, "review", identifier, {
@@ -475,6 +566,7 @@ def accepted_delivery(store, db, identifier):
     review = reviews[-1]
     # The record key is returned as record_path; old versions are never overwritten.
     immutable(store, db, "review", Path(review["record_path"]).stem)
+    require_independent_identity(store, db, review.get("reviewer"), delivery, "reviewer")
     verified_check(store, db, review["check_id"], delivery=delivery, commit=delivery["commit"])
     return delivery
 
@@ -739,9 +831,9 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             raise WorkflowError("Builder archived a different original sdkconfig than the frozen batch")
     except (WorkflowError, OSError, ValueError, subprocess.SubprocessError) as failure:
         candidate, error = None, str(failure)
+    cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
-        cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
         record = store.save_record(db, "build", identifier, {
             "id": identifier, "created_at": now(), "batch_id": batch_id, "commit": batch["commit"],
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",

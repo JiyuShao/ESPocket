@@ -43,7 +43,7 @@ class GitHubAPIError(RuntimeError):
 def _network_failure_category(error: BaseException) -> str:
     """Map a transport failure to a safe, actionable category.
 
-    ``URLError`` stores the original socket failure in ``reason``. Walk that
+    ``URLError`` stores the original socket failure in ``reason``.  Walk that
     cause without exposing its text so callers can distinguish DNS, timeout,
     permission and other transport failures while the exception chain remains
     available for local auditing.
@@ -183,10 +183,21 @@ class GitHubAPI:
             result = self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/commits/{quote(sha)}/check-runs?per_page=100&page={page}")
             if not isinstance(result, Mapping) or not isinstance(result.get("check_runs"), list):
                 raise GitHubAPIError("protocol", "GitHub check-run response was not an object")
-            total = int(result.get("total_count", len(result["check_runs"])))
+            page_total = result.get("total_count")
+            if type(page_total) is not int or page_total < 0:
+                raise GitHubAPIError("protocol", "GitHub check-run total_count must be a nonnegative integer")
+            # A changed total is not a coherent snapshot, even when it shrinks
+            # to the collected count. Let the caller refresh the whole listing.
+            if total is not None and page_total != total:
+                raise GitHubAPIError("protocol", "GitHub check-run total_count changed during pagination")
+            total = page_total
             all_runs.extend(result["check_runs"])
-            if len(all_runs) >= total or len(result["check_runs"]) < 100:
+            if len(all_runs) > total:
+                raise GitHubAPIError("protocol", "GitHub check-run listing exceeded total_count")
+            if len(all_runs) == total:
                 return {**result, "check_runs": all_runs, "total_count": total}
+            if len(result["check_runs"]) < 100:
+                raise GitHubAPIError("protocol", "GitHub check-run pagination ended before total_count was satisfied")
         raise GitHubAPIError("protocol", "check-run listing exceeded pagination safety limit")
 
     @staticmethod
@@ -209,15 +220,19 @@ class GitHubAPI:
         batch: str,
         title: str,
         body: str,
+        draft: bool | None = None,
         write: bool = False,
-        draft: bool = False,
     ) -> Mapping[str, Any]:
         """Find/reuse or create/update a PR after an immutable ref check.
 
         `write=False` is a read-only planning operation.  With `write=True`,
         current refs are checked immediately before the single create/update
-        request.  A merge endpoint is intentionally absent.
+        request. REST updates preserve draft/ready; explicit conversions are
+        rejected because the REST PATCH endpoint does not support them.
+        A merge endpoint is intentionally absent.
         """
+        if draft is not None and type(draft) is not bool:
+            raise ValueError("draft must be a boolean or None")
         marker = self.batch_marker(batch)
         if not base_sha or not head_sha:
             raise ValueError("base_sha and head_sha are required full SHAs")
@@ -257,16 +272,34 @@ class GitHubAPI:
             number = matches[0].get("number")
             if not isinstance(number, int):
                 raise GitHubAPIError("protocol", "existing pull request lacked a number")
-            return self._request(
+            payload = {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "base": base}
+            # GitHub REST supports draft only when creating a PR. PATCH cannot
+            # convert readiness. Refuse a requested transition before any write;
+            # omission on PATCH preserves the existing draft/ready state.
+            current_draft = existing.get("draft")
+            if type(current_draft) is not bool:
+                raise GitHubAPIError("protocol", "existing pull request lacked a draft state")
+            if draft is not None and draft != current_draft:
+                raise GitHubAPIError("unsupported", "REST cannot convert pull request draft state; use a supported readiness transition")
+            result = self._request(
                 "PATCH",
                 f"repos/{quote(self.owner)}/{quote(self.repo)}/pulls/{number}",
-                {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "base": base, "draft": draft},
+                payload,
             )
-        return self._request(
+            if not isinstance(result, Mapping) or result.get("draft") is not current_draft:
+                raise GitHubAPIError("version_drift", "pull request draft state changed during update; refresh before continuing")
+            return result
+        payload = {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "head": head, "base": base}
+        if draft is not None:
+            payload["draft"] = draft
+        result = self._request(
             "POST",
             f"repos/{quote(self.owner)}/{quote(self.repo)}/pulls",
-            {"title": title, "body": f"{self.batch_marker(batch)}\n{body}", "head": head, "base": base, "draft": draft},
+            payload,
         )
+        if draft is not None and (not isinstance(result, Mapping) or result.get("draft") is not draft):
+            raise GitHubAPIError("protocol", "created pull request did not confirm requested draft state")
+        return result
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -286,8 +319,9 @@ def _parser() -> argparse.ArgumentParser:
     for arg in ("base", "head", "base-sha", "head-sha", "batch", "title"):
         write.add_argument(f"--{arg}", required=True)
     write.add_argument("--body-file", required=True, help="file containing PR body")
+    write.add_argument("--draft", action="store_const", const=True, default=None,
+                       help="create a draft or require an existing draft; REST readiness conversions are refused")
     write.add_argument("--write", action="store_true", help="perform protected create/update; otherwise plan only")
-    write.add_argument("--draft", action="store_true", help="create/update the protected PR as a draft")
     return parser
 
 
@@ -311,7 +345,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = api.protected_pr(
                 base=args.base, head=args.head, base_sha=args.base_sha,
                 head_sha=args.head_sha, batch=args.batch, title=args.title,
-                body=body, write=args.write, draft=args.draft,
+                body=body, draft=args.draft, write=args.write,
             )
         print(json.dumps(result.__dict__ if isinstance(result, RefState) else result, indent=2, sort_keys=True))
         return 0

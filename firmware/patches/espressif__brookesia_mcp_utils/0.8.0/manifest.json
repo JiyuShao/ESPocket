@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "component": "espressif__brookesia_mcp_utils",
+  "upstream_version": "0.8.0",
+  "registry_component_hash": "54dda52921ef4f7ef7412b65437de5c7a6bec1f56dfb33924bc3f2e8afd2ceda",
+  "source_files": {
+    ".component_hash": "602064b02528c3862d1339f817bc8830b51a0d32efa6dec22ac66744d3a2a316",
+    "CHANGELOG.md": "021bdeec5f4d1ab4d2efa1fb2020f3206a4150505557a00f32d39739c325d012",
+    "CHECKSUMS.json": "a6064a555405ee8dfe361e025dc9d9f58506f69f015ff98fc4c84a0460e014ea",
+    "CMakeLists.txt": "db52054f4afcfe9cda257483c7a88e2d7c89a15288ae73240997913107887b56",
+    "Kconfig": "c261418058053d8083609414effc6bb1e65bda609a261da6d83c1caacaaf2963",
+    "README.md": "1f1dcedd38effa4888ca48267f0620f866f0dc54dca2d887ed9df30701713b11",
+    "README_CN.md": "002d58c4a2d99e3a7c6cf17204700c93894716209f69f6fd8750e003af196b47",
+    "idf_component.yml": "c628709462ca7df33aba7117dfafe87173e97b5de186f68aa8db24c2b243e85e",
+    "include/brookesia/mcp_utils/macro_configs.h": "52f7f6029578b5c350e583bb881c2dae719465dd35bd7a3a19bafc174bfd5977",
+    "include/brookesia/mcp_utils/mcp_utils.hpp": "ee77bca0ce8d0b6121250f62e90995bb1746a4a54a56896050681bcb0f54262b",
+    "include/brookesia/mcp_utils.hpp": "6520b36df1a318601bef618272aa81d94339a1fa388eccd459baf42d03d56f17",
+    "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "src/mcp_utils.cpp": "be4a872b67ea0c6d48cec5892c67cbe1789bc3500c5441b15d4d4e6578231069",
+    "src/private/utils.hpp": "95b33bb8256069ccfc14f4490f19baefdf1b5a71ff6cf544dd812793b10d4a6a"
+  },
+  "patches": [
+    {
+      "file": "001-capture-custom-tool-invocation-context.patch",
+      "sha256": "39eba71441c0fc401c19aa88cbefe7bae29fdbf2fc4c2582ee992b621ed0b951",
+      "reason": "Bind copied custom handlers to immutable original callback and Context across removal, replacement and registry destruction."
+    }
+  ],
+  "patched_files": {
+    ".component_hash": "602064b02528c3862d1339f817bc8830b51a0d32efa6dec22ac66744d3a2a316",
+    "CHANGELOG.md": "021bdeec5f4d1ab4d2efa1fb2020f3206a4150505557a00f32d39739c325d012",
+    "CHECKSUMS.json": "a6064a555405ee8dfe361e025dc9d9f58506f69f015ff98fc4c84a0460e014ea",
+    "CMakeLists.txt": "db52054f4afcfe9cda257483c7a88e2d7c89a15288ae73240997913107887b56",
+    "Kconfig": "c261418058053d8083609414effc6bb1e65bda609a261da6d83c1caacaaf2963",
+    "README.md": "1f1dcedd38effa4888ca48267f0620f866f0dc54dca2d887ed9df30701713b11",
+    "README_CN.md": "002d58c4a2d99e3a7c6cf17204700c93894716209f69f6fd8750e003af196b47",
+    "idf_component.yml": "c628709462ca7df33aba7117dfafe87173e97b5de186f68aa8db24c2b243e85e",
+    "include/brookesia/mcp_utils/macro_configs.h": "52f7f6029578b5c350e583bb881c2dae719465dd35bd7a3a19bafc174bfd5977",
+    "include/brookesia/mcp_utils/mcp_utils.hpp": "ee77bca0ce8d0b6121250f62e90995bb1746a4a54a56896050681bcb0f54262b",
+    "include/brookesia/mcp_utils.hpp": "6520b36df1a318601bef618272aa81d94339a1fa388eccd459baf42d03d56f17",
+    "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "src/mcp_utils.cpp": "65fe1952f99f1ec330d2dd13577ce752272c32106833310245f70072895f911f",
+    "src/private/utils.hpp": "95b33bb8256069ccfc14f4490f19baefdf1b5a71ff6cf544dd812793b10d4a6a"
+  }
+}

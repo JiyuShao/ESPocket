@@ -344,4 +344,12 @@ int main()
                 observed_token == 123 && !power.busy(),
             "queued PWR must carry its original navigation task token atomically to the Owner");
 
+    int assistant_runs=0;
+    espocket::TestProtocol assistant_fixture(mode,"assistant-test",{},{},{},{},{},{},[&]() -> std::expected<void,std::string>{++assistant_runs;return {};});
+    auto assistant_hello=assistant_fixture.dispatch(1,"hello");
+    require(std::ranges::find(assistant_hello.capabilities,"acceptance.assistant")!=assistant_hello.capabilities.end(),"fixed test hook advertised only when bound");
+    require(assistant_fixture.dispatch(1,"acceptance.assistant").ok && assistant_runs==1,"fixed suite dispatches once");
+    require(complete.dispatch(1,"acceptance.assistant").error_code=="unsupported","ordinary product has no Assistant test hook");
+    require(mode.set_enabled(false).has_value() && assistant_fixture.dispatch(1,"acceptance.assistant").error_code=="developer_mode_off" && assistant_runs==1,"test hook retains Developer Mode gate");
+
 }

@@ -67,8 +67,3 @@ Blocked by: None.
 - [交互自动化测试协议](../../docs/development/interaction-test-protocol.md)
 - [Firmware README](../../firmware/README.md)
 - [012 测试自动化契约](../012-test-automation-contract/spec.md)
-
-
-## 2026-10-22 实施状态
-
-01矩阵票已完成独立复验、审查和本地组合统一检查并resolved；证据回到[原票](issues/01-testing-strategy-and-matrix.md)。其余票保持各自状态，尚未由本次动态指令授权实施。远端开发分支迁移与设备验收仍沿原责任票处理。

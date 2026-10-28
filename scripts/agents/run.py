@@ -244,6 +244,8 @@ def release(store, owner, generation, claim_id, token, result, reason, confirmed
             raise WorkflowError("Wrong task lease token")
         controlled = any(item["ticket"] in receipt["instruction"]["tickets"]
                          for receipt in store.rows(db, "instruction"))
+        managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+        controlled = controlled or str(Path(item["ticket"]).parents[1]) in managed["efforts"]
         if (result == "delivered" and item["kind"] in {"developer", "research"} and controlled and
                 not any(delivery["claim_id"] == claim_id for delivery in store.rows(db, "delivery"))):
             raise WorkflowError("Register the fixed delivery with integration deliver before releasing as delivered")
@@ -320,7 +322,7 @@ def ready(store):
                        "waiting_since": item["waiting_since"],
                        "selection_reason": ("; ".join(waiting) if waiting else
                                             f"priority={item['priority']}; waiting_since={item['waiting_since']}; sequence={item['sequence']}")})
-    return sorted(output, key=lambda item: (item["priority"], item["waiting_since"], item["sequence"], item["ticket"]))
+    return sorted(output, key=lambda item: (item.get("priority", 99), item.get("waiting_since", ""), item.get("sequence", 0), item["ticket"]))
 
 
 def finish_generic_operation(store, db, operation_id, reason):

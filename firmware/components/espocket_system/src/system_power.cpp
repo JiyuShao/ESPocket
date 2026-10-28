@@ -44,7 +44,7 @@ void System::poll_system_input()
     );
     const bool hardware_press = power_key_monitor_ && power_key_monitor_->take_short_press();
     if (hardware_press) {
-        cancel_test_touch_.store(true, std::memory_order_release);
+        test_touch_cancellation_epoch_.fetch_add(1, std::memory_order_acq_rel);
         if (test_power_input_ && test_power_input_->busy() && shell_) { shell_->cancel_gesture_input(); }
     }
     bool synthetic_press = false;
@@ -68,10 +68,49 @@ void System::poll_system_input()
         handle_power_short_press();
     }
     process_timers(); // One Core startup phase, after pending PWR cancellation.
+    if (power_key_monitor_ && power_key_monitor_->take_ai_press()) open_assistant();
+    tick_assistant();
     drain_runtime_navigation();
     drain_card_actions();
     if (test_snapshots_) { test_snapshots_->drain(); }
     tick_package_acceptance(static_cast<uint64_t>(esp_timer_get_time() / 1000));
+}
+
+std::expected<void,std::string> System::request_home()
+{
+    if (stopping_.load() || !shell_) return std::unexpected("system_unavailable");
+    pending_assistant_settings_page_.reset();
+    shell_->discard_overlay_choices();
+    const auto apps = list_apps();
+    auto starting = std::find_if(apps.begin(), apps.end(), [](const auto &app) {
+        return app.state == esp_brookesia::system::core::AppState::Starting;
+    });
+    if (starting != apps.end()) {
+        foreground_restoration_.home_requested(starting->app_id);
+        auto cancelled = stop_app(starting->app_id);
+        if (!cancelled) return std::unexpected(cancelled.error());
+        shell_->hide_loading(starting->app_id, true);
+        auto previous = get_active_app();
+        if (previous && previous->app_id != shell_id_ && previous->manifest.visible) {
+            auto stopped = stop_app(previous->app_id);
+            if (!stopped) ESP_LOGW(TAG, "Home previous App stop failed: %s", stopped.error().c_str());
+        }
+        show_watch_face();
+        return {};
+    }
+    auto active = get_active_app();
+    if (active.has_value() && active->app_id != shell_id_ && active->manifest.visible) {
+        foreground_restoration_.home_requested(active->app_id);
+        auto result = stop_app(active->app_id);
+        if (!result) return std::unexpected(result.error());
+        return {};
+    }
+
+    if (!shell_->is_watch_face()) {
+        show_watch_face();
+        return {};
+    }
+    return {};
 }
 
 void System::handle_power_short_press()
@@ -94,34 +133,9 @@ void System::handle_power_short_press()
     }
 
     const auto apps = list_apps();
-    auto starting = std::find_if(apps.begin(), apps.end(), [](const auto &app) {
-        return app.state == esp_brookesia::system::core::AppState::Starting;
-    });
-    if (starting != apps.end()) {
-        foreground_restoration_.home_requested(starting->app_id);
-        auto cancelled = stop_app(starting->app_id);
-        if (!cancelled) { ESP_LOGW(TAG, "PWR startup cancel failed: %s", cancelled.error().c_str()); return; }
-        shell_->hide_loading(starting->app_id, true);
-        auto previous = get_active_app();
-        if (previous && previous->app_id != shell_id_ && previous->manifest.visible) {
-            auto stopped = stop_app(previous->app_id);
-            if (!stopped) ESP_LOGW(TAG, "PWR previous App stop failed: %s", stopped.error().c_str());
-        }
-        show_watch_face();
-        return;
-    }
-    auto active = get_active_app();
-    if (active.has_value() && active->app_id != shell_id_ && active->manifest.visible) {
-        foreground_restoration_.home_requested(active->app_id);
-        auto result = stop_app(active->app_id);
-        if (!result) {
-            ESP_LOGW(TAG, "PWR Home failed to stop app: %s", result.error().c_str());
-        }
-        return;
-    }
-
-    if (!shell_->is_watch_face()) {
-        show_watch_face();
+    const bool starting = std::ranges::any_of(apps, [](const auto &app) { return app.state == esp_brookesia::system::core::AppState::Starting; });
+    if (starting || foreground_token_->load() != 0 || !shell_->is_watch_face()) {
+        if (auto home = request_home(); !home) ESP_LOGW(TAG, "PWR Home failed: %s", home.error().c_str());
         return;
     }
     if (shell_->confirm_watch_face_selection()) return;

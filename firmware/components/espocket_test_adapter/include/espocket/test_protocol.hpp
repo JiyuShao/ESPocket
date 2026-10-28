@@ -49,7 +49,7 @@ public:
 
     TestProtocol(DeveloperMode &mode, std::string image_identity, SnapshotReader snapshot_reader = {},
                  Command power_short = {}, Command release = {}, TouchCommand touch = {},
-                 ScreenshotReader screenshot_reader = {}, Clock clock = {});
+                 ScreenshotReader screenshot_reader = {}, Clock clock = {}, Command assistant_acceptance = {});
     TestReply dispatch(uint32_t version, std::string_view operation, std::vector<TouchInputStep> steps = {},
                        uint64_t capture_id = 0, uint64_t offset = 0, uint64_t length = 0);
     void clear_screenshot();
@@ -66,6 +66,7 @@ private:
     TouchCommand touch_;
     ScreenshotReader screenshot_reader_;
     Clock clock_;
+    Command assistant_acceptance_;
     std::optional<TestScreenshot> screenshot_;
     uint64_t capture_id_ = 0;
     uint64_t expires_at_ = 0;

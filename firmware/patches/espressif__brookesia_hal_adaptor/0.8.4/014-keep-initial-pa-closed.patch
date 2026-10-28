@@ -1,0 +1,20 @@
+--- a/src/audio/codec_player_impl.cpp
++++ b/src/audio/codec_player_impl.cpp
+@@ -22,7 +22,7 @@
+ constexpr uint8_t VOLUME_DEFAULT = 75;
+ constexpr uint8_t VOLUME_MIN = 0;
+ constexpr uint8_t VOLUME_MAX = 100;
+-constexpr bool PA_CONTROL_STATE_DEFAULT = true;
++constexpr bool PA_CONTROL_STATE_DEFAULT = false;
+ 
+ namespace {
+ esp_codec_dev_handle_t get_codec_handle(void *handles)
+@@ -199,7 +199,7 @@
+ 
+     pa_control_active_level_ = config->pa_cfg.active_level;
+ 
+-    // Force turn off PA
++    // Stay closed until the Audio Owner loads and applies its final controls.
+     BROOKESIA_CHECK_FALSE_RETURN(set_pa_on_off_internal(PA_CONTROL_STATE_DEFAULT, true), false, "Failed to turn off PA");
+ 
+     return true;

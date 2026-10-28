@@ -1,0 +1,20 @@
+--- a/src/mcp_utils.cpp
++++ b/src/mcp_utils.cpp
+@@ -364,13 +364,10 @@
+     auto tool_name = std::string(CUSTOM_FUNCTION_TOOL_NAME_PREFIX) + tool.schema.name;
+     BROOKESIA_CHECK_FALSE_RETURN(custom_tools_.count(tool_name) == 0, {}, "Tool '%1%' already exists", tool_name);
+ 
+-    SlotHandler handler = [this, tool_name](const esp_mcp_property_list_t *props) {
+-        // Get custom tool
+-        auto it = custom_tools_.find(tool_name);
+-        BROOKESIA_CHECK_FALSE_RETURN(
+-            it != custom_tools_.end(), esp_mcp_value_create_bool(false), "Tool '%1%' not found", tool_name
+-        );
+-        auto &[_, custom_tool] = it->second;
++    // The trampoline may already have copied this handler when a tool is
++    // removed/replaced. Keep that invocation bound to its original schema,
++    // callback and opaque Context, without dereferencing a retired registry.
++    SlotHandler handler = [custom_tool = tool, tool_name](const esp_mcp_property_list_t *props) {
+ 
+         // Get parameters from MCP properties
+         auto params = mcp_props_to_param_map(props, custom_tool.schema);

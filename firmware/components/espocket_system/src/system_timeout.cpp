@@ -29,6 +29,7 @@ void System::handle_screen_timeout()
             !display_on_.load(std::memory_order_acquire)) {
         return;
     }
+    if (assistant_holds_display()) return;
     const auto active = get_active_app();
     if (active && active->state == esp_brookesia::system::core::AppState::Running &&
             active->manifest.keep_screen_on) {

@@ -44,6 +44,20 @@ class IntegrationTest(unittest.TestCase):
         git(self.worker, "commit", "-qm", "change value")
         self.commit = git(self.worker, "rev-parse", "HEAD")
         self.store = Store(self.root)
+        def native_evidence(identity):
+            path = self.directory / (identity + ".native.json")
+            path.write_text(json.dumps({"observed_at": "2026-10-22T06:00:00+00:00",
+                                        "snapshot": {"thread": {"id": identity, "hostId": "local"}}}))
+            return {"thread": {"id": identity, "hostId": "local"},
+                    "observed_at": "2026-10-22T06:00:00+00:00", "evidence_path": str(path),
+                    "evidence_sha256": flow.digest(path)}
+        self.native_ids = {
+            "developer": "00000000-0000-4000-8000-000000000001",
+            "checker": "00000000-0000-4000-8000-000000000002",
+            "reviewer": "00000000-0000-4000-8000-000000000003",
+        }
+        self.native_claims = {identity: native_evidence(self.native_ids[identity])
+                              for identity in self.native_ids}
         self.argv = [sys.executable, "scripts/check.py"]
         self.claim = {
             "id": "claim-worker", "ticket": ".scratch/001/issues/01-work.md", "owner": "developer",
@@ -51,12 +65,21 @@ class IntegrationTest(unittest.TestCase):
             "baseline": self.baseline, "worktree": str(self.worker), "branch": "codex/worker",
             "scopes": ["code"], "resources": {"workers": 1}, "status": "active",
             "check_commands": [self.argv], "acceptance_ref": "01-work.md#acceptance-criteria",
+            "native_thread_id": self.native_ids["developer"],
+            "native_evidence": self.native_claims["developer"],
         }
         with self.store.transaction() as db:
             self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 1})
             self.store.put(db, "control", "budget", {"workers": 8, "runtime_limit": 9, "cpu": 8,
                 "memory_mb": 8192, "disk_mb": 100000, "builds": 1, "integration": 1})
             self.store.put(db, "claim", self.claim["id"], self.claim)
+            for identity in ("checker", "reviewer"):
+                native = self.native_ids[identity]
+                self.store.put(db, "claim", "identity-" + identity, {
+                    "id": "identity-" + identity, "owner": identity, "kind": "review",
+                    "status": "released", "native_thread_id": native,
+                    "native_evidence": self.native_claims[identity],
+                })
         self.metadata = {
             "checks": [{"argv": self.argv, "exit_code": 0, "environment": {"python": sys.version}, "limitations": ["Host only"]}],
             "limitations": ["Physical device not tested"], "resource_changes": "none",
@@ -220,6 +243,170 @@ class IntegrationTest(unittest.TestCase):
             flow.check(self.store, "main", 1, "developer", [self.argv], ["Host only"], delivery_id=delivery["id"])
         with self.assertRaises(WorkflowError):
             flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "developer", "self accept")
+
+    def test_checker_and_reviewer_aliases_cannot_reuse_author_native_identity(self):
+        delivery = self.delivery()
+        with self.store.transaction() as db:
+            for identity in ("checker-alias", "reviewer-alias"):
+                self.store.put(db, "claim", "identity-" + identity, {
+                    "id": "identity-" + identity, "owner": identity, "kind": "review",
+                    "status": "released", "native_thread_id": self.native_ids["developer"],
+                    "native_evidence": self.native_claims["developer"],
+                })
+        with self.assertRaisesRegex(WorkflowError, "same native execution owner"):
+            flow.check(self.store, "main", 1, "checker-alias", [self.argv],
+                       ["Host only"], delivery_id=delivery["id"])
+        attempt = self.checked(delivery)
+        with self.assertRaisesRegex(WorkflowError, "same native execution owner"):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                        "reviewer-alias", "Alias must not satisfy independent review")
+
+    def test_old_alias_attempts_are_rejected_but_new_independent_pass_is_accepted(self):
+        delivery = self.delivery()
+        passed = self.checked(delivery)
+        with self.store.transaction() as db:
+            for identifier, status, error in (
+                    ("legacy-alias-pass", "passed", None),
+                    ("legacy-alias-fail", "failed", "old alias failure")):
+                record = {key: value for key, value in passed.items()
+                          if key not in {"record_path", "record_sha256", "id"}}
+                record.update(id=identifier, checker="unbound-author-alias", status=status, error=error)
+                self.store.save_record(db, "check", identifier, record)
+            self.store.put(db, "claim", "identity-unbound-author-alias", {
+                "id": "identity-unbound-author-alias", "owner": "unbound-author-alias",
+                "kind": "review", "status": "released",
+            })
+        for identifier in ("legacy-alias-pass", "legacy-alias-fail"):
+            with self.subTest(identifier=identifier), self.assertRaisesRegex(
+                    WorkflowError, "verified native reviewer identity"):
+                flow.accept(self.store, "main", 1, delivery["id"], identifier,
+                            "reviewer", "Old checker identity is not admissible")
+
+        fresh = self.checked(delivery)
+        review = flow.accept(self.store, "main", 1, delivery["id"], fresh["id"],
+                             "reviewer", "Fresh independently bound checker")
+        self.assertEqual(review["status"], "accepted")
+
+    def test_later_alias_binding_cannot_validate_a_legacy_check(self):
+        delivery = self.delivery()
+        passed = self.checked(delivery)
+        record = {key: value for key, value in passed.items()
+                  if key not in {"record_path", "record_sha256", "id", "checker_provenance"}}
+        record.update(id="legacy-late-binding", checker="late-checker")
+        with self.store.transaction() as db:
+            self.store.save_record(db, "check", record["id"], record)
+            # This identity did not exist when the immutable attempt was executed.
+            self.store.put(db, "claim", "identity-late-checker", {
+                "id": "identity-late-checker", "owner": "late-checker", "kind": "review",
+                "status": "released", "native_thread_id": self.native_ids["checker"],
+                "native_evidence": self.native_claims["checker"],
+            })
+        with self.assertRaisesRegex(WorkflowError, "checker provenance"):
+            flow.accept(self.store, "main", 1, delivery["id"], record["id"],
+                        "reviewer", "A later binding cannot identify the historical executor")
+
+    def test_later_alias_binding_cannot_relabel_an_executed_check(self):
+        delivery = self.delivery()
+        passed = self.checked(delivery)
+        record = {key: value for key, value in passed.items()
+                  if key not in {"record_path", "record_sha256", "id"}}
+        record.update(id="relabeled-check", checker="late-checker")
+        with self.store.transaction() as db:
+            self.store.save_record(db, "check", record["id"], record)
+            self.store.put(db, "claim", "identity-late-checker", {
+                "id": "identity-late-checker", "owner": "late-checker", "kind": "review",
+                "status": "released", "native_thread_id": self.native_ids["checker"],
+                "native_evidence": self.native_claims["checker"],
+            })
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], record["id"],
+                        "reviewer", "A current alias cannot replace the execution claim")
+
+    def refresh_checker_observation(self):
+        previous = self.store.get("claim", "identity-checker")
+        evidence = dict(previous["native_evidence"])
+        evidence["observed_at"] = "2026-10-22T06:01:00+00:00"
+        evidence["thread"] = {**evidence["thread"], "status": {"type": "active"}}
+        path = self.directory / "checker-refreshed-same-native.json"
+        path.write_text(json.dumps({"observed_at": evidence["observed_at"],
+                                    "snapshot": {"thread": evidence["thread"]}}))
+        evidence.update(evidence_path=str(path), evidence_sha256=flow.digest(path))
+        with self.store.transaction() as db:
+            refreshed = {**previous, "native_evidence": evidence}
+            self.store.put(db, "claim", previous["id"], refreshed)
+        return previous, refreshed
+
+    def test_same_native_observation_refresh_preserves_executed_check(self):
+        delivery = self.delivery()
+        attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        pinned = attempt["checker_provenance"]
+        previous, refreshed = self.refresh_checker_observation()
+        self.assertEqual(previous["native_thread_id"], refreshed["native_thread_id"])
+        self.assertNotEqual(previous["native_evidence"], refreshed["native_evidence"])
+        self.assertEqual(flow.digest(pinned["native_evidence"]["evidence_path"]),
+                         pinned["native_evidence"]["evidence_sha256"])
+        review = flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                             "reviewer", "Same executor with a refreshed native observation")
+        self.assertEqual(review["status"], "accepted")
+        self.assertEqual(self.store.get("check", attempt["id"])["checker_provenance"], pinned)
+
+    def test_same_native_refresh_during_execution_preserves_pinned_evidence(self):
+        delivery = self.delivery()
+        original = self.store.get("claim", "identity-checker")
+        execute = flow.execute
+        def refresh_after_execution(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            self.refresh_checker_observation()
+            return result
+        with mock.patch.object(flow, "execute", side_effect=refresh_after_execution):
+            attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        self.assertEqual(attempt["checker_provenance"]["native_evidence"], original["native_evidence"])
+        review = flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                             "reviewer", "The same native refreshed while its check ran")
+        self.assertEqual(review["status"], "accepted")
+
+    def test_new_observation_cannot_hide_damaged_execution_evidence(self):
+        for damage in ("tampered", "missing"):
+            with self.subTest(damage=damage):
+                delivery = self.delivery()
+                attempt = self.checked(delivery)
+                self.assertEqual(attempt["status"], "passed")
+                previous, refreshed = self.refresh_checker_observation()
+                historical = Path(attempt["checker_provenance"]["native_evidence"]["evidence_path"])
+                original = historical.read_bytes()
+                try:
+                    if damage == "missing":
+                        historical.unlink()
+                    else:
+                        historical.write_text("{broken historical evidence}")
+                    self.assertEqual(flow._native_identity(refreshed), self.native_ids["checker"])
+                    with self.assertRaisesRegex(WorkflowError, "checker provenance"):
+                        flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                                    "reviewer", "A new observation cannot repair historical evidence")
+                finally:
+                    historical.write_bytes(original)
+                    with self.store.transaction() as db:
+                        self.store.put(db, "claim", previous["id"], previous)
+
+    def test_checker_rebinding_during_execution_cannot_rewrite_provenance(self):
+        delivery = self.delivery()
+        execute = flow.execute
+        def rebind_after_execution(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            with self.store.transaction() as db:
+                claim = self.store.read(db, "claim", "identity-checker")
+                claim.update(native_thread_id=self.native_ids["reviewer"],
+                             native_evidence=self.native_claims["reviewer"])
+                self.store.put(db, "claim", claim["id"], claim)
+            return result
+        with mock.patch.object(flow, "execute", side_effect=rebind_after_execution):
+            attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        with self.assertRaisesRegex(WorkflowError, "checker provenance"):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                        "reviewer", "A new native binding cannot identify the old executor")
 
     def test_fake_pass_cannot_replace_required_command(self):
         delivery = self.delivery()
@@ -603,7 +790,8 @@ class IgnoredDependencyCopyTests(unittest.TestCase):
         root = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
         source = root / "source"; target = root / "snapshot" / "dep"
-        source.mkdir(parents=True); (source / "input.txt").write_text("locked\n")
+        source.mkdir(parents=True)
+        (source / "input.txt").write_text("locked\n")
         entries = [["input.txt", flow.digest(source / "input.txt"), (source / "input.txt").stat().st_size]]
         manifest = hashlib.sha256()
         for name, file_hash, size in entries:

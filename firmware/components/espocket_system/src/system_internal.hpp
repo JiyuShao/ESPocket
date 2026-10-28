@@ -9,6 +9,8 @@
 #pragma once
 
 #include "espocket/system.hpp"
+#include "assistant_runtime.hpp"
+#include "assistant_provider.hpp"
 
 #include <algorithm>
 #include <cinttypes>

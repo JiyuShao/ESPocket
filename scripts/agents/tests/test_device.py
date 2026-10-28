@@ -443,7 +443,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
         self.assertEqual(self.recovery_restore()['state'], 'released')
 
-    def acceptance_request(self):
+    def acceptance_request(self, data_conditions=None):
         # Small archive fixture tests the gate; it does not run IDF or hardware.
         import integration
         directory = self.root / 'archive'
@@ -474,14 +474,17 @@ class DeviceTests(unittest.TestCase):
             'sha256': hashlib.sha256(frozen.read_bytes()).hexdigest(), 'bytes': frozen.stat().st_size}
         log = self.root / 'build.log'
         log.write_text('Offline fixture; no IDF execution claim.\n')
+        if data_conditions is None:
+            data_conditions = self.request['data_conditions']
         with self.store.transaction() as db:
             self.store.save_record(db, 'batch', 'batch-fixture', {'id': 'batch-fixture', 'status': 'frozen',
                 'commit': 'fixed-commit', 'configuration': [item(config, config)],
-                'profiles': [item(profile, profile_snapshot)], 'data': self.request['data_conditions']})
+                'profiles': [item(profile, profile_snapshot)], 'data': data_conditions})
             self.store.save_record(db, 'build', 'build-fixture', {'id': 'build-fixture', 'batch_id': 'batch-fixture',
                 'commit': 'fixed-commit', 'status': 'built_candidate', 'patch_set': 'production', 'candidate': candidate,
                 'results': [{'exit_code': 0, 'log_path': str(log), 'log_sha256': hashlib.sha256(log.read_bytes()).hexdigest()}]})
         return {**self.request, 'purpose': 'acceptance', 'batch': 'batch-fixture', 'build_id': 'build-fixture',
+                'data_conditions': data_conditions,
                 'candidate': {'path': str(directory / 'app.bin'), 'sha256': manifest['artifacts']['app.bin']['sha256']},
                 'expected_image': manifest['artifacts']['fixture.elf']['sha256'][:9]}
 
@@ -506,6 +509,187 @@ class DeviceTests(unittest.TestCase):
         for stage in ('test', 'manual'):
             with self.assertRaisesRegex(WorkflowError, 'Diagnostic'):
                 self.command(stage)
+
+    def promotion_fixture(self, *, readback=b'flash-image' * 128, verify_fields=None, omit_verify_fields=()):
+        frozen_data = {"device_preconditions": {"partition": "fixed"},
+                       "filesystem": {"mode": "migrate", "preserve": True},
+                       "rollback": {"identity": "full-flash"}}
+        acceptance = self.acceptance_request(frozen_data)
+        diagnostic = {**self.request, 'data_conditions': {'legacy_placeholder': True}}
+        lease = self.manager.acquire(diagnostic)
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'board-01')
+            lease['state'] = 'recovery'
+            # Prior failed attempts remain immutable evidence after rejection or promotion.
+            self.store.save_record(db, 'device_attempt', 'prior-failed-attempt',
+                {'id': 'prior-failed-attempt', 'status': 'FAILED', 'error': 'old boot failure'})
+            lease['attempts'].append('prior-failed-attempt')
+            self.store.put(db, 'device', 'board-01', lease)
+        evidence = []
+        for kind, content in (('backup', b'flash-image' * 128), ('verify', readback)):
+            image = self.root / (kind + '-full-flash.bin')
+            image.write_bytes(content)
+            item = {'device_id': 'board-01', 'lease_generation': lease['generation'],
+                    'coordinator_generation': 1, 'cleanup_ok': True, 'bytes': len(content),
+                    'sha256': hashlib.sha256(content).hexdigest(), 'path': str(image),
+                    'kind': kind, 'attempt_id': kind + '-attempt'}
+            if kind == 'verify':
+                item.update(digest_matched=True, backup_sha256=evidence[0]['sha256'],
+                            backup_bytes=evidence[0]['bytes'])
+                item.update(verify_fields or {})
+                for key in omit_verify_fields:
+                    item.pop(key)
+            report_path = self.root / (kind + '-report.json')
+            report_path.write_text(json.dumps(item))
+            with self.store.transaction() as db:
+                self.store.save_record(db, 'device_attempt', item['attempt_id'],
+                    {**item, 'id': item['attempt_id'], 'stage': kind, 'status': 'RECORDED',
+                     'recovery': True, 'exit_code': 0, 'report': item, 'report_path': str(report_path),
+                     'report_sha256': hashlib.sha256(report_path.read_bytes()).hexdigest()})
+                current = self.store.read(db, 'device', 'board-01')
+                current['attempts'].append(item['attempt_id'])
+                self.store.put(db, 'device', 'board-01', current)
+            evidence.append(item)
+        backup, verify = evidence
+        migration = self.root / 'migration-manifest.json'
+        migration.write_text('{"retained":231,"updated":5,"invalidated":6}\n')
+        runtime = {'mode': 'migrate', 'backup': backup['sha256'], 'readback': verify['sha256'],
+                   'rollback': backup['sha256'], 'migration_manifest': {
+                       'path': str(migration), 'sha256': hashlib.sha256(migration.read_bytes()).hexdigest()}}
+        request = {**acceptance, 'partition': {'factory': '0x60000', 'littlefs': '0xe60000'},
+                   'runtime_data_conditions': runtime,
+                   'recovery_conditions': {'final_image': acceptance['expected_image']}}
+        return self.store.get('device', 'board-01'), request, backup, verify
+
+    def promotion_snapshot(self):
+        # Compare the entire isolated database, including token/generation,
+        # active operation, attempts and events, plus immutable evidence bytes.
+        with self.store.transaction() as db:
+            database = '\n'.join(db.iterdump())
+        files = {str(path.relative_to(self.root)): path.read_bytes()
+                 for path in self.root.rglob('*') if path.is_file()
+                 and path.suffix in ('.json', '.bin') and '.git' not in path.parts}
+        return database, files
+
+    def assert_promotion_rejected(self, lease, request, backup, verify, message):
+        before = self.promotion_snapshot()
+        with self.assertRaises(WorkflowError) as raised:
+            self.manager.transition_to_acceptance('board-01', lease['token'], lease['generation'],
+                request, backup=backup, verify=verify)
+        self.assertEqual(str(raised.exception), message)
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_diagnostic_recovery_promotes_with_real_backup_verify_and_migration(self):
+        lease, acceptance, backup, verify = self.promotion_fixture()
+        self.assertNotEqual(backup['attempt_id'], verify['attempt_id'])
+        self.assertNotEqual(backup['path'], verify['path'])
+        self.assertEqual(backup['sha256'], verify['sha256'])
+        original_operation = self.store.get('operation', lease['operation_id'])
+        prior_failure = self.store.get('device_attempt', 'prior-failed-attempt')
+        promoted = self.manager.transition_to_acceptance(
+            'board-01', lease['token'], lease['generation'], acceptance, backup=backup, verify=verify)
+        self.assertEqual(promoted['purpose'], 'acceptance')
+        for key in ('token', 'generation', 'operation_id', 'attempts'):
+            self.assertEqual(promoted[key], lease[key])
+        self.assertEqual(self.store.get('operation', lease['operation_id']), original_operation)
+        self.assertEqual(self.store.get('device_attempt', 'prior-failed-attempt'), prior_failure)
+        self.assertEqual(promoted['runtime_data_conditions']['mode'], 'migrate')
+        self.assertEqual(promoted['data_conditions'], acceptance['data_conditions'])
+        self.assertFalse(promoted['restore_ok'])
+        with self.store.transaction() as db:
+            ordinary = self.manager._lease(db, 'board-01', lease['token'], lease['generation'])
+        self.assertEqual(ordinary['state'], 'held')
+        preflight = {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'bootloader_identity': 'bootloader-fixed',
+                     'partition_table_sha256': 'partition-fixed', 'backup_sha256': backup['sha256'],
+                     'readback_sha256': verify['sha256']}
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            device.DeviceManager._report(current, 'preflight', preflight)
+            self.store.put(db, 'device', 'board-01', current)
+            self.assertTrue(current['preflight_ok'])
+            self.assertFalse(current['candidate_verified'])
+            with self.assertRaisesRegex(WorkflowError, '^Deployment hello/artifact fingerprint mismatch$'):
+                device.DeviceManager._report(current, 'deploy',
+                    {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'hello_image': 'old-image', 'deployed_artifact_sha256': acceptance['candidate']['sha256'],
+                     'filesystem_action': 'migrate'})
+
+    def test_promotion_rejects_readback_digest_mismatch_at_equal_size(self):
+        lease, request, backup, verify = self.promotion_fixture(readback=b'wrong-image' * 128)
+        self.assertEqual(backup['bytes'], verify['bytes'])
+        self.assertNotEqual(backup['sha256'], verify['sha256'])
+        self.assertTrue(verify['digest_matched'])  # A false producer declaration cannot grant promotion.
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent readback fingerprint does not match the backup')
+
+    def test_promotion_rejects_readback_size_mismatch(self):
+        lease, request, backup, verify = self.promotion_fixture(readback=b'truncated')
+        self.assertNotEqual(backup['bytes'], verify['bytes'])
+        self.assertTrue(verify['digest_matched'])
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent readback covers a different backup size')
+
+    def test_promotion_rejects_false_digest_match_declaration(self):
+        lease, request, backup, verify = self.promotion_fixture(verify_fields={'digest_matched': False})
+        self.assertEqual(backup['sha256'], verify['sha256'])
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence must record a matching digest')
+
+    def test_promotion_rejects_missing_digest_match_declaration(self):
+        lease, request, backup, verify = self.promotion_fixture(omit_verify_fields=('digest_matched',))
+        self.assertNotIn('digest_matched', verify)
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence must record a matching digest')
+
+    def test_promotion_rejects_declared_backup_digest_mismatch(self):
+        lease, request, backup, verify = self.promotion_fixture(verify_fields={'backup_sha256': 'false-backup'})
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence does not match the backup')
+
+    def test_promotion_rejects_declared_backup_size_mismatch(self):
+        lease, request, backup, verify = self.promotion_fixture(verify_fields={'backup_bytes': 1})
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence covers a different backup size')
+
+    def test_diagnostic_recovery_promotion_rejects_unverified_or_fresh_migration(self):
+        lease, request, backup, verify = self.promotion_fixture()
+        missing_manifest = {**request, 'runtime_data_conditions': {
+            key: value for key, value in request['runtime_data_conditions'].items()
+            if key != 'migration_manifest'}}
+        self.assert_promotion_rejected(lease, missing_manifest, backup, verify,
+            'Migration requires an immutable migration manifest')
+        promoted = self.manager.transition_to_acceptance('board-01', lease['token'], lease['generation'],
+            request, backup=backup, verify=verify)
+        before = self.promotion_snapshot()
+        report = {'status': 'PASS', 'device_identity': promoted['identity'],
+                  'hello_image': promoted['expected_image'],
+                  'deployed_artifact_sha256': promoted['candidate']['sha256'], 'filesystem_action': 'fresh'}
+        with self.assertRaisesRegex(WorkflowError,
+                '^Deployment must record filesystem action; fresh LittleFS is not migration$'):
+            device.DeviceManager._report(promoted, 'deploy', report)
+        self.assertFalse(promoted['candidate_verified'])
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_promotion_rejects_tampered_attempt_report_file(self):
+        lease, _, _, verify = self.promotion_fixture()
+        with self.store.transaction() as db:
+            # Prove the untampered image and immutable report reach the full gate.
+            checked = device._managed_read_only_evidence(verify, kind='verify', lease=lease,
+                                                        store=self.store, db=db)
+            self.assertEqual(checked, {**verify, 'path': str(Path(verify['path']).resolve())})
+            attempt = self.store.read(db, 'device_attempt', verify['attempt_id'])
+        path = Path(attempt['report_path'])
+        original_image = Path(verify['path']).read_bytes()
+        path.write_text(json.dumps({**verify, 'bytes': verify['bytes'] + 1}))
+        before = self.promotion_snapshot()
+        with self.store.transaction() as db:
+            with self.assertRaisesRegex(WorkflowError,
+                    '^Managed verify evidence attempt report changed or is missing$'):
+                device._managed_read_only_evidence(verify, kind='verify', lease=lease,
+                                                  store=self.store, db=db)
+        self.assertEqual(Path(verify['path']).read_bytes(), original_image)
+        self.assertEqual(self.promotion_snapshot(), before)
 
     def test_offline_parser_and_direct_guarded_clis(self):
         root = SOURCE.parents[2]

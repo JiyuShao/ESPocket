@@ -6,6 +6,29 @@
 
 namespace espocket {
 
+BackReceipt::BackReceipt(std::weak_ptr<std::recursive_mutex> owner) : owner_(std::move(owner)) {}
+
+std::optional<std::expected<void, NavigationError>> BackReceipt::outcome() const
+{
+    std::lock_guard lock(mutex_);
+    if (result_) return result_;
+    if (owner_.expired()) return std::unexpected(NavigationError::StaleRequest);
+    return std::nullopt;
+}
+
+void BackReceipt::finish(std::expected<void, NavigationError> result)
+{
+    std::lock_guard lock(mutex_);
+    if (!result_) result_ = std::move(result);
+}
+
+void PageNavigator::invalidate_pending_back()
+{
+    if (pending_back_ && pending_back_->receipt)
+        pending_back_->receipt->finish(std::unexpected(NavigationError::StaleRequest));
+    pending_back_.reset();
+}
+
 PageNavigator::PageNavigator(PageDeclaration declaration, Presenter presenter)
     : declaration_(std::move(declaration)), presenter_(std::move(presenter))
 {}
@@ -54,7 +77,7 @@ bool PageNavigator::declares(std::string_view page_id) const
 std::expected<void, NavigationError> PageNavigator::present(std::string_view to)
 {
     std::lock_guard lock(*mutex_);
-    const std::string_view from = stack_.empty() ? std::string_view{} : stack_.back();
+    const std::string_view from = stack_.empty() ? std::string_view{} : stack_.back().page_id;
     if (!presenter_(from, to)) {
         return std::unexpected(NavigationError::PresentationFailed);
     }
@@ -71,7 +94,7 @@ std::expected<void, NavigationError> PageNavigator::start()
     if (!result) {
         return result;
     }
-    stack_.push_back(declaration_.root_page_id);
+    stack_.push_back({declaration_.root_page_id, next_entry_id_++});
     publish_availability();
     return {};
 }
@@ -125,8 +148,8 @@ std::expected<void, NavigationError> PageNavigator::push(std::string_view page_i
     if (!result) {
         return result;
     }
-    stack_.emplace_back(page_id);
-    pending_back_.reset();
+    stack_.push_back({std::string(page_id), next_entry_id_++});
+    invalidate_pending_back();
     publish_availability();
     return {};
 }
@@ -140,12 +163,12 @@ std::expected<void, NavigationError> PageNavigator::pop()
     if (stack_.size() == 1) {
         return std::unexpected(NavigationError::AtRoot);
     }
-    auto result = present(stack_[stack_.size() - 2]);
+    auto result = present(stack_[stack_.size() - 2].page_id);
     if (!result) {
         return result;
     }
     stack_.pop_back();
-    pending_back_.reset();
+    invalidate_pending_back();
     publish_availability();
     return {};
 }
@@ -169,8 +192,8 @@ std::expected<void, NavigationError> PageNavigator::replace(std::string_view pag
     if (!result) {
         return result;
     }
-    stack_.back() = page_id;
-    pending_back_.reset();
+    stack_.back() = {std::string(page_id), next_entry_id_++};
+    invalidate_pending_back();
     publish_availability();
     return {};
 }
@@ -189,7 +212,7 @@ std::expected<void, NavigationError> PageNavigator::reset_to_root()
         return result;
     }
     stack_.resize(1);
-    pending_back_.reset();
+    invalidate_pending_back();
     publish_availability();
     return {};
 }
@@ -236,10 +259,27 @@ std::expected<std::optional<uint64_t>, NavigationError> PageNavigator::request_b
     uint64_t now_ms
 )
 {
+    return request_back_impl(now_ms, {});
+}
+
+std::expected<std::shared_ptr<const BackReceipt>, NavigationError> PageNavigator::request_back_with_receipt(
+    uint64_t now_ms, uint64_t expected_entry_id)
+{
+    auto receipt = std::shared_ptr<BackReceipt>(new BackReceipt(mutex_));
+    auto result = request_back_impl(now_ms, receipt, expected_entry_id);
+    if (!result && !receipt->outcome()) return std::unexpected(result.error());
+    return receipt;
+}
+
+std::expected<std::optional<uint64_t>, NavigationError> PageNavigator::request_back_impl(
+    uint64_t now_ms, std::shared_ptr<BackReceipt> receipt, uint64_t expected_entry_id)
+{
     std::unique_lock lock(*mutex_);
     if (stack_.empty()) {
         return std::unexpected(NavigationError::NotStarted);
     }
+    if (receipt && (expected_entry_id == 0 || stack_.back().id != expected_entry_id))
+        return std::unexpected(NavigationError::StaleRequest);
     if (pending_back_) {
         return std::unexpected(NavigationError::BackPending);
     }
@@ -248,6 +288,7 @@ std::expected<std::optional<uint64_t>, NavigationError> PageNavigator::request_b
     }
     if (!back_handler_) {
         auto result = pop();
+        if (receipt) receipt->finish(result);
         if (!result) {
             return std::unexpected(result.error());
         }
@@ -257,7 +298,7 @@ std::expected<std::optional<uint64_t>, NavigationError> PageNavigator::request_b
     const auto token = next_back_token_++;
     const auto current = snapshot();
     const auto handler = back_handler_;
-    pending_back_ = PendingBack{token, now_ms};
+    pending_back_ = PendingBack{token, now_ms, receipt};
     publish_availability();
     lock.unlock();
     const auto decision = handler(current, token);
@@ -268,6 +309,7 @@ std::expected<std::optional<uint64_t>, NavigationError> PageNavigator::request_b
     switch (decision) {
     case BackDecision::Cancel:
         pending_back_.reset();
+        if (receipt) receipt->finish(std::unexpected(NavigationError::BackCancelled));
         publish_availability();
         return std::unexpected(NavigationError::BackCancelled);
     case BackDecision::Defer:
@@ -275,6 +317,7 @@ std::expected<std::optional<uint64_t>, NavigationError> PageNavigator::request_b
     case BackDecision::Allow:
         pending_back_.reset();
         auto result = pop();
+        if (receipt) receipt->finish(result);
         if (!result) {
             publish_availability();
             return std::unexpected(result.error());
@@ -290,12 +333,15 @@ std::expected<void, NavigationError> PageNavigator::complete_back(uint64_t token
     if (!pending_back_ || pending_back_->token != token) {
         return std::unexpected(NavigationError::StaleRequest);
     }
+    auto receipt = pending_back_->receipt;
     pending_back_.reset();
     if (!allow) {
+        if (receipt) receipt->finish(std::unexpected(NavigationError::BackCancelled));
         publish_availability();
         return {};
     }
     auto result = pop();
+    if (receipt) receipt->finish(result);
     if (!result) {
         publish_availability();
     }
@@ -309,6 +355,8 @@ std::optional<NavigationError> PageNavigator::expire_back(uint64_t now_ms)
             now_ms - pending_back_->started_ms < BACK_TIMEOUT_MS) {
         return std::nullopt;
     }
+    if (pending_back_->receipt)
+        pending_back_->receipt->finish(std::unexpected(NavigationError::BackTimeout));
     pending_back_.reset();
     publish_availability();
     return NavigationError::BackTimeout;
@@ -318,7 +366,7 @@ void PageNavigator::stop()
 {
     std::lock_guard lock(*mutex_);
     stack_.clear();
-    pending_back_.reset();
+    invalidate_pending_back();
     publish_availability();
 }
 
@@ -327,9 +375,10 @@ PageSnapshot PageNavigator::snapshot() const
     std::lock_guard lock(*mutex_);
     return {
         .app_id = declaration_.app_id,
-        .page_id = stack_.empty() ? "" : stack_.back(),
+        .page_id = stack_.empty() ? "" : stack_.back().page_id,
         .can_back = stack_.size() > 1 && !pending_back_,
         .back_pending = pending_back_.has_value(),
+        .entry_id = stack_.empty() ? 0 : stack_.back().id,
     };
 }
 

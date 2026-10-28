@@ -53,8 +53,20 @@ class ControlTests(unittest.TestCase):
 
     def test_pr_record_accepts_in_progress_then_failed_ci_and_replans(self):
         self.pr_fixture(conclusion=None)
+        policy = {
+            'required_checks': ['validate'],
+            'required_suites': [
+                {'workflow': '.github/workflows/host-check.yml',
+                 'events': ['push', 'pull_request'], 'checks': ['validate']},
+                {'workflow': '.github/workflows/firmware-build.yml',
+                 'events': ['push', 'pull_request'], 'checks': ['build'],
+                 'paths': ['firmware/**']},
+            ],
+        }
+        (self.root / 'scripts/agents/pr-check-policy.json').write_text(json.dumps(policy))
         live_pr = json.loads(self.pr_evidence.read_text())['pull_request']
         live_pr['changed_files'] = 1
+        push_base = 'c' * 40
 
         class ObserveAPI:
             owner, repo = 'owner', 'repo'
@@ -66,20 +78,55 @@ class ControlTests(unittest.TestCase):
                 return self.responses.pop(0)
 
         def observed(status, conclusion):
-            run = {'id': 1, 'name': 'validate', 'head_sha': self.baseline,
-                   'status': status, 'conclusion': conclusion}
+            runs = []
+            for identifier, name, suite in (
+                    (1, 'validate', 1), (2, 'validate', 2),
+                    (3, 'build', 3), (4, 'build', 4)):
+                run_status = status if identifier == 1 else 'completed'
+                run_conclusion = conclusion if identifier == 1 else 'success'
+                runs.append({
+                    'id': identifier, 'name': name, 'head_sha': self.baseline,
+                    'status': run_status, 'conclusion': run_conclusion,
+                    'check_suite': {'id': suite}, 'app': {'id': 123, 'slug': 'github-actions'},
+                })
+            workflows = [
+                {'id': 11, 'head_sha': self.baseline,
+                 'path': '.github/workflows/host-check.yml', 'event': 'push',
+                 'check_suite_id': 1, 'status': 'completed', 'conclusion': 'success'},
+                {'id': 12, 'head_sha': self.baseline,
+                 'path': '.github/workflows/host-check.yml', 'event': 'pull_request',
+                 'check_suite_id': 2, 'pull_requests': [{'number': 6}],
+                 'status': 'completed', 'conclusion': 'success'},
+                {'id': 13, 'head_sha': self.baseline,
+                 'path': '.github/workflows/firmware-build.yml', 'event': 'push',
+                 'check_suite_id': 3, 'status': 'completed', 'conclusion': 'success'},
+                {'id': 14, 'head_sha': self.baseline,
+                 'path': '.github/workflows/firmware-build.yml', 'event': 'pull_request',
+                 'check_suite_id': 4, 'pull_requests': [{'number': 6}],
+                 'status': 'completed', 'conclusion': 'success'},
+            ]
+            compare = {
+                'status': 'ahead', 'ahead_by': 1, 'behind_by': 0,
+                'total_commits': 1, 'base_commit': {'sha': push_base},
+                'merge_base_commit': {'sha': push_base},
+                'commits': [{'sha': self.baseline}],
+                'files': [{'filename': 'firmware/main/app.cpp'}],
+            }
             return pr_checks.observe(ObserveAPI([
                 live_pr,
-                {'check_runs': [run], 'total_count': 1},
-                {'workflow_runs': [], 'total_count': 0},
+                {'check_runs': runs, 'total_count': len(runs)},
+                {'workflow_runs': workflows, 'total_count': len(workflows)},
                 [],
                 [{'filename': 'firmware/main/app.cpp'}],
                 live_pr,
-            ]), 6)
+                compare,
+            ]), 6, push_base)
 
         self.pr_evidence.write_text(json.dumps(observed('in_progress', None)))
         recorded = self.record_pr()
         self.assertEqual(recorded['state'], 'open')
+        self.assertEqual(recorded['observation']['push_base_sha'], push_base)
+        self.assertEqual(recorded['observation']['push_files'], ['firmware/main/app.cpp'])
         self.assertIn('follow_pr_ci', self.actions())
 
         self.pr_evidence.write_text(json.dumps(observed('completed', 'failure')))
@@ -182,7 +229,7 @@ class ControlTests(unittest.TestCase):
             (directory / "spec.md").write_text("# Spec\nStatus: active\n")
             for number in (1, 2):
                 (directory / "issues" / f"{number:02d}-work.md").write_text(
-                    "# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+                    "# Work\n**Status:** ready-for-human\n**Blocked by:** None.\n")
         self.ticket = self.effort + "/issues/01-work.md"
         self.git("add", ".")
         self.git("commit", "-qm", "fixture")
@@ -203,6 +250,10 @@ class ControlTests(unittest.TestCase):
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
     def write_instruction(self, path=None, payload=None):
+        for ticket in (payload or self.payload)["tickets"]:
+            file = self.root / ticket
+            if file.is_file():
+                file.write_text(file.read_text().replace("ready-for-human", "ready-for-agent"))
         (path or self.record).write_text("# Decision\n\n```agent-control\n" +
                                         json.dumps(payload or self.payload) + "\n```\n")
 
@@ -270,10 +321,180 @@ class ControlTests(unittest.TestCase):
         self.claim()
         self.assertEqual(self.actions(), ["bind_or_reconcile_native"])
 
+    def test_ready_sibling_with_receipt_dispatches_and_claims_through_cli(self):
+        self.sync()
+        sibling = self.effort + "/issues/02-work.md"
+        path = self.root / sibling
+        path.write_text(path.read_text().replace("ready-for-human", "ready-for-agent"))
+        result = self.plan()
+        self.assertIn({"action": "dispatch", "ticket": sibling}, result["actions"])
+        package = {**self.package(), "ticket": sibling}
+        package_path = Path(self.temp.name) / "sibling-package.json"
+        package_path.write_text(json.dumps(package))
+        command = subprocess.run([sys.executable, coordinator.__file__, "--root", str(self.root),
+            "claim", "--owner", "main", "--generation", "1", "--contract", str(package_path)],
+            capture_output=True, text=True)
+        self.assertEqual(command.returncode, 0, command.stdout + command.stderr)
+        claim = json.loads(command.stdout)
+        with self.assertRaisesRegex(WorkflowError, "Register the fixed delivery"):
+            coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                                "delivered", "Stopped without delivery", True)
+
+    def test_new_ready_effort_discovered_by_real_sync_without_receipt(self):
+        self.sync()
+        effort = ".scratch/003-new-ready"
+        directory = self.root / effort
+        (directory / "issues").mkdir(parents=True)
+        (directory / "spec.md").write_text("# Spec\n")
+        ticket = effort + "/issues/01-ready.md"
+        (self.root / ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+        self.assertIn({"action": "sync_ready_efforts", "efforts": [effort]}, self.plan()["actions"])
+        args = [sys.executable, coordinator.__file__, "control", "--root", str(self.root),
+                "sync", "--owner", "main", "--generation", "1", "--thread-id", "coordinator"]
+        command = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(command.returncode, 0, command.stdout + command.stderr)
+        self.assertIn(effort, self.store.get("control", "coordinator")["efforts"])
+        self.assertIn({"action": "dispatch", "ticket": ticket}, self.plan()["actions"])
+        events = len(self.store.events())
+        self.sync()
+        self.assertEqual(len(self.store.events()), events)
+
+    def test_unbound_integration_writer_requires_native_binding(self):
+        self.sync()
+        claim = self.claim()
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration"})
+        self.assertIn({"action": "bind_or_reconcile_native", "claim": claim["id"]}, self.plan()["actions"])
+
+    def released_integration_fixture(self, check_status="passed"):
+        self.sync()
+        claim = self.claim()
+        with patch.object(control, "now", return_value=self.clock):
+            control.bind(self.store, "main", 1, claim["id"],
+                         self.native(identifier="00000000-0000-4000-8000-000000000030"))
+        with self.store.transaction() as db:
+            bound = self.store.read(db, "claim", claim["id"])
+            self.store.put(db, "claim", claim["id"], {**bound, "kind": "integration"})
+            self.store.put(db, "delivery", "released-input", {
+                "id": "released-input", "ticket": self.ticket, "claim_id": "original-worker",
+                "revision": 1, "commit": self.baseline, "created_at": self.clock})
+            self.store.put(db, "integration", "released-combination", {
+                "id": "released-combination", "claim_id": claim["id"], "status": "integrated",
+                "commit": self.baseline, "worktree": str(self.worktree),
+                "delivery_ids": ["released-input"], "created_at": self.clock})
+        coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                            "delivered", "Integrated writer and descendants stopped", True)
+        if check_status is not None:
+            self.combined_check("released-check", commit=self.baseline, source=self.worktree,
+                                target="released-combination", status=check_status)
+
+    def test_released_integration_resolved_ticket_allows_real_finish(self):
+        self.released_integration_fixture()
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        self.assertEqual(self.plan()["actions"], [])
+        self.assertTrue(self.plan()["can_finish"])
+        args = [sys.executable, coordinator.__file__, "control", "--root", str(self.root),
+                "plan", "--owner", "main", "--generation", "1", "--thread-id", "coordinator", "--finish"]
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_released_integration_paused_acceptance_waits_once(self):
+        self.released_integration_fixture()
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "paused", "External input")
+        result = self.plan()
+        self.assertEqual(result["actions"], [])
+        self.assertTrue(result["can_finish"])
+        self.assertEqual(len(result["waiting"]), 1)
+        self.assertIn("Ticket paused: External input", result["waiting"][0]["reasons"])
+
+    def test_released_integration_external_dependency_acceptance_waits_once(self):
+        self.released_integration_fixture()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Physical device required.\n")
+        result = self.plan()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(len(result["waiting"]), 1)
+        self.assertTrue(result["waiting"][0]["reasons"])
+
+    def test_released_integration_stop_defers_acceptance_once(self):
+        self.released_integration_fixture()
+        command = subprocess.run([sys.executable, coordinator.__file__, "--root", str(self.root),
+            "stop", "--owner", "main", "--generation", "1", "--reason", "Pause coordinator"],
+            capture_output=True, text=True)
+        self.assertEqual(command.returncode, 0, command.stdout + command.stderr)
+        result = self.plan()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(len(result["waiting"]), 1)
+        self.assertIn("Coordinator stopping", result["waiting"][0]["reasons"])
+
+    def test_released_integration_terminal_ticket_keeps_required_check_successors(self):
+        self.released_integration_fixture(check_status=None)
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["check_current_combination"])
+        self.combined_check("released-check-failed", commit=self.baseline, source=self.worktree,
+                            target="released-combination", status="failed")
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["resolve_failed_check"])
+        self.assertEqual(result["actions"][0]["attempt"], "released-check-failed")
+
+    def test_released_successor_keeps_current_combination_and_claim_identity(self):
+        self.released_integration_fixture(check_status=None)
+        successor = self.claim()
+        changed = self.worktree / "current-combination.txt"
+        changed.write_text("new combination\n")
+        git(self.worktree, "add", "current-combination.txt")
+        git(self.worktree, "commit", "-qm", "successor combination")
+        commit = git(self.worktree, "rev-parse", "HEAD")
+        with self.store.transaction() as db:
+            current = self.store.read(db, "claim", successor["id"])
+            self.store.put(db, "claim", successor["id"], {**current, "kind": "integration"})
+            self.store.put(db, "integration", "successor-combination", {
+                "id": "successor-combination", "claim_id": successor["id"], "status": "integrated",
+                "commit": commit, "worktree": str(self.worktree), "delivery_ids": ["released-input"],
+                "created_at": "2026-10-22T06:00:01+00:00"})
+        coordinator.release(self.store, "main", 1, successor["id"], successor["token"],
+                            "delivered", "Successor writer and descendants stopped", True)
+        result = self.plan()
+        self.assertEqual(len(result["actions"]), 1)
+        action = result["actions"][0]
+        self.assertEqual(action["action"], "check_current_combination")
+        self.assertEqual(action["integration"], "successor-combination")
+        self.assertEqual(action["claim"], successor["id"])
+        self.assertEqual(action["commit"], commit)
+        self.assertEqual(action["worktree"], str(self.worktree))
+        self.combined_check("successor-failed", commit=commit, source=self.worktree,
+                            target="successor-combination", status="failed")
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "resolve_failed_check")
+        self.assertEqual(action["attempt"], "successor-failed")
+        self.assertEqual(action["integration"], "successor-combination")
+        self.assertEqual(action["claim"], successor["id"])
+        # A real sibling commit makes the old combination non-ancestral. The
+        # reconciliation must name distinct current and previous identities.
+        (self.root / "old-combination.txt").write_text("sibling combination\n")
+        self.git("add", "old-combination.txt")
+        self.git("commit", "-qm", "old sibling combination")
+        old_commit = git(self.root, "rev-parse", "HEAD")
+        with self.store.transaction() as db:
+            old = self.store.read(db, "integration", "released-combination")
+            self.store.put(db, "integration", old["id"], {**old, "commit": old_commit})
+            current = self.store.read(db, "integration", "successor-combination")
+            self.store.put(db, "integration", current["id"], {**current, "delivery_ids": []})
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "reconcile_integration_lineage")
+        self.assertEqual(action["integration"], "successor-combination")
+        self.assertEqual(action["previous_integration"], "released-combination")
+        self.assertNotEqual(action["integration"], action["previous_integration"])
+        self.assertEqual(action["claim"], successor["id"])
+        self.assertEqual(action["commit"], commit)
+
     def test_ready_ticket_is_auto_admitted_without_instruction(self):
         """The current ready-for-agent policy is durable user authorization."""
         self.record.unlink()
         self.ticket = self.old_effort + "/issues/01-work.md"
+        for path in (self.root / self.old_effort / "issues").glob("*.md"):
+            path.write_text(path.read_text().replace("ready-for-human", "ready-for-agent"))
+        (self.root / self.effort / "issues/01-work.md").write_text("# Work\n**Status:** ready-for-human\n**Blocked by:** None.\n")
         result = self.plan()
         self.assertFalse(result["can_finish"])
         self.assertEqual(
@@ -285,10 +506,15 @@ class ControlTests(unittest.TestCase):
         rows = coordinator.ready(self.store)
         row = next(item for item in rows if item["ticket"] == self.ticket)
         self.assertTrue(row["ready"])
+        self.sync()
+        claim = self.claim()
+        with self.assertRaisesRegex(WorkflowError, "Register the fixed delivery"):
+            coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                                "delivered", "Stopped without delivery", True)
 
     def test_idle_exit_is_clean_when_no_ready_ticket_or_instruction_exists(self):
         self.record.unlink()
-        for path in (self.root / self.old_effort / "issues").glob("*.md"):
+        for path in (self.root / ".scratch").glob("*/issues/*.md"):
             path.write_text(path.read_text().replace("ready-for-agent", "ready-for-human"))
         result = self.plan()
         self.assertTrue(result["can_finish"])
@@ -403,9 +629,13 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.actions(), ["dispatch"])
         self.assertEqual(self.claim()["status"], "active")
 
-    def test_active_integration_claim_drives_current_combination_without_native_bind(self):
+    def test_active_integration_claim_drives_current_combination_with_native_bind(self):
         self.sync()
         claim = self.claim()
+        with patch.object(control, "now", return_value=self.clock):
+            control.bind(self.store, "main", 1, claim["id"],
+                         self.native(identifier="00000000-0000-4000-8000-000000000020"))
+        claim = self.store.get("claim", claim["id"])
         delivery = {"id": "integration-input", "ticket": self.old_effort + "/issues/01-work.md",
                     "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
                     "created_at": self.clock}
@@ -426,8 +656,14 @@ class ControlTests(unittest.TestCase):
 
     def test_integration_claim_release_then_check_and_successor(self):
         import integration
+        path = self.root / self.old_effort / "issues/01-work.md"
+        path.write_text(path.read_text().replace("ready-for-human", "ready-for-agent"))
         self.sync()
         claim = self.claim()
+        with patch.object(control, "now", return_value=self.clock):
+            control.bind(self.store, "main", 1, claim["id"],
+                         self.native(identifier="00000000-0000-4000-8000-000000000020"))
+        claim = self.store.get("claim", claim["id"])
         script = self.worktree / "scripts" / "check.py"
         script.parent.mkdir()
         script.write_text("raise SystemExit(0)\n")
@@ -465,6 +701,10 @@ class ControlTests(unittest.TestCase):
     def test_active_integration_claim_with_running_check_waits_before_release(self):
         self.sync()
         claim = self.claim()
+        with patch.object(control, "now", return_value=self.clock):
+            control.bind(self.store, "main", 1, claim["id"],
+                         self.native(identifier="00000000-0000-4000-8000-000000000020"))
+        claim = self.store.get("claim", claim["id"])
         delivery = {"id": "integration-input", "ticket": self.ticket,
                     "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
                     "created_at": self.clock}
@@ -486,6 +726,10 @@ class ControlTests(unittest.TestCase):
     def test_active_integration_claim_keeps_failed_check_and_acceptance_successors(self):
         self.sync()
         claim = self.claim()
+        with patch.object(control, "now", return_value=self.clock):
+            control.bind(self.store, "main", 1, claim["id"],
+                         self.native(identifier="00000000-0000-4000-8000-000000000020"))
+        claim = self.store.get("claim", claim["id"])
         delivery = {"id": "integration-input", "ticket": self.ticket,
                     "claim_id": "worker-claim", "revision": 1, "commit": self.baseline,
                     "created_at": self.clock}
@@ -563,6 +807,30 @@ class ControlTests(unittest.TestCase):
         import integration
         self.sync()
         claim = self.claim()
+        native_ids = {
+            "developer": "00000000-0000-4000-8000-000000000010",
+            "independent-checker": "00000000-0000-4000-8000-000000000011",
+            "reviewer": "00000000-0000-4000-8000-000000000012",
+        }
+        def native_evidence(identity):
+            path = Path(self.temp.name) / (identity + ".native.json")
+            path.write_text(json.dumps({"observed_at": self.clock,
+                                        "snapshot": {"thread": {"id": identity, "hostId": "local"}}}))
+            return {"thread": {"id": identity, "hostId": "local"},
+                    "observed_at": self.clock, "evidence_path": str(path),
+                    "evidence_sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        with self.store.transaction() as db:
+            source = self.store.read(db, "claim", claim["id"])
+            source.update(native_thread_id=native_ids["developer"],
+                          native_evidence=native_evidence(native_ids["developer"]))
+            self.store.put(db, "claim", claim["id"], source)
+            for identity in ("independent-checker", "reviewer"):
+                native = native_ids[identity]
+                self.store.put(db, "claim", "identity-" + identity, {
+                    "id": "identity-" + identity, "owner": identity, "kind": "review",
+                    "ticket": self.ticket, "status": "released", "native_thread_id": native,
+                    "native_evidence": native_evidence(native),
+                })
         document = self.worktree / "docs" / "result.md"
         document.parent.mkdir()
         document.write_text("# Fixed delivery\n")
@@ -570,8 +838,9 @@ class ControlTests(unittest.TestCase):
         git(self.worktree, "commit", "-qm", "fixed result")
         commit = git(self.worktree, "rev-parse", "HEAD")
         with self.store.transaction() as db:
-            self.store.put(db, "claim", claim["id"], {**claim, "status": "released", "result": "delivered",
-                "ended_at": control.now()})
+            released = self.store.read(db, "claim", claim["id"])
+            released.update(status="released", result="delivered", ended_at=control.now())
+            self.store.put(db, "claim", claim["id"], released)
         self.assertEqual(self.actions(), ["reconcile_missing_delivery"])
         metadata = {"checks": [{"argv": ["python3", "--version"], "exit_code": 0,
                     "environment": {"offline": "true"}, "limitations": ["Host only"]}],

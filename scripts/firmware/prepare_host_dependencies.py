@@ -5,6 +5,7 @@ Includes historical patch fixtures used by regression tests, without adding them
 as product dependencies. Uses IDF Component Manager 3.0.3, as in IDF 6.0.1.
 """
 
+import argparse
 import json
 import tempfile
 from pathlib import Path
@@ -52,7 +53,14 @@ def verify_component(existing, component):
                 raise ValueError(f'Locked registry reference mismatch: {component.name}')
 
 
-def main():
+def main(destination=None):
+    # IDF configuration can apply upstream compatibility patches in-place. A
+    # separate destination preserves pristine inputs, never repairs that tree or
+    # overwrites previous evidence. The default retains strict existing checks.
+    if destination is not None:
+        destination = Path(destination).resolve()
+        if destination.exists():
+            raise ValueError('Explicit locked-input destination must be new')
     solution = LockManager(ROOT / 'firmware/dependencies.lock').load()
     registry_components = {item.name: item for item in solution.dependencies
                            if item.source.type == 'service'}
@@ -70,7 +78,8 @@ def main():
             name: {'version': version, 'component_hash': manifest['registry_component_hash']},
         })
         manifests[name] = manifest
-    destination = ROOT / 'firmware/managed_components'
+    if destination is None:
+        destination = ROOT / 'firmware/managed_components'
     for name, identity in sorted(identities.items()):
         if not identity['component_hash']:
             raise ValueError(f'Missing registry hash: {name}')
@@ -89,4 +98,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--destination', type=Path,
+                        help='new pristine registry input directory, separate from IDF configuration')
+    main(parser.parse_args().destination)

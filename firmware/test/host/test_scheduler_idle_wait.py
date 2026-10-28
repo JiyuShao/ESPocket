@@ -1,4 +1,4 @@
-"""Use actual Asio with the production dispatch block: bounded idle expiry, post, timer and stop."""
+"""Use actual Asio with the production dispatch block: blocking idle, post, timer and stop."""
 import os
 from pathlib import Path
 import subprocess
@@ -13,7 +13,7 @@ from build_patched_firmware import PERFORMANCE_OPTIONS
 
 
 class SchedulerIdleWaitTest(unittest.TestCase):
-    def test_bounded_idle_wait_and_work_timer_and_stop_wake_it(self):
+    def test_idle_blocks_and_work_timer_and_stop_wake_it(self):
         component = 'espressif__brookesia_lib_utils'
         with tempfile.TemporaryDirectory(prefix='espocket-idle-wait-') as temporary:
             directory = Path(temporary)
@@ -48,7 +48,7 @@ int main(){
     }});
     while(!waits.load())std::this_thread::yield();
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
-    assert(waits<=5 && completed<=4); // Bound idle wakeups, preserving timeout fallback.
+    assert(waits==1 && completed==0); // No polling timeout wakes an idle worker.
     boost::asio::post(context,[&]{posted.set_value();});
     assert(posted.get_future().wait_for(std::chrono::seconds(1))==std::future_status::ready);
     boost::asio::steady_timer timer(context,std::chrono::milliseconds(10));

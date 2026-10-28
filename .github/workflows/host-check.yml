@@ -11,7 +11,7 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     env:
-      CC: clang-18
+      CC: clang
       CXX: clang++
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -25,20 +25,36 @@ jobs:
       - name: Prepare C++23 host toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 libc++-18-dev libc++abi-18-dev
+          sudo apt-get install -y clang-18 libclang-rt-18-dev libc++-18-dev libc++abi-18-dev
           mkdir -p "$RUNNER_TEMP/espocket-host-tools"
+          cat > "$RUNNER_TEMP/espocket-host-tools/clang" <<'SH'
+          #!/usr/bin/env bash
+          exec /usr/bin/clang-18 "$@"
+          SH
           cat > "$RUNNER_TEMP/espocket-host-tools/clang++" <<'SH'
           #!/usr/bin/env bash
           exec /usr/bin/clang++-18 -stdlib=libc++ "$@"
           SH
-          chmod +x "$RUNNER_TEMP/espocket-host-tools/clang++"
+          chmod +x "$RUNNER_TEMP/espocket-host-tools/clang" "$RUNNER_TEMP/espocket-host-tools/clang++"
           echo "$RUNNER_TEMP/espocket-host-tools" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/espocket-host-tools/clang" --version
+          "$RUNNER_TEMP/espocket-host-tools/clang++" --version
           printf '#include <expected>\nint main() { std::expected<int, int> value(1); return *value - 1; }\n' > "$RUNNER_TEMP/expected.cpp"
           "$RUNNER_TEMP/espocket-host-tools/clang++" -std=c++23 -Wframe-larger-than=4096 -Werror=frame-larger-than "$RUNNER_TEMP/expected.cpp" -o "$RUNNER_TEMP/expected"
           "$RUNNER_TEMP/expected"
+          # CMake's C and C++ objects must use the same sanitizer runtime.
+          printf 'int host_value(void) { static int value = 1; return value; }\n' > "$RUNNER_TEMP/sanitizer.c"
+          printf 'extern "C" int host_value(void);\nint main() { return host_value() - 1; }\n' > "$RUNNER_TEMP/sanitizer.cpp"
+          "$RUNNER_TEMP/espocket-host-tools/clang" -fsanitize=address,undefined -fno-omit-frame-pointer -c "$RUNNER_TEMP/sanitizer.c" -o "$RUNNER_TEMP/sanitizer.o"
+          "$RUNNER_TEMP/espocket-host-tools/clang++" -std=c++23 -fsanitize=address,undefined -fno-omit-frame-pointer "$RUNNER_TEMP/sanitizer.cpp" "$RUNNER_TEMP/sanitizer.o" -o "$RUNNER_TEMP/sanitizer"
+          "$RUNNER_TEMP/sanitizer"
       - name: Prepare locked host dependency
         run: |
           python3 -m pip install idf-component-manager==3.0.3
           python3 scripts/firmware/prepare_host_dependencies.py
       - name: Run the shared host entry point
         run: python3 scripts/check.py --diagrams
+      - name: Verify pinned CI board configuration inputs
+        run: python3 -B -m unittest discover -s scripts/firmware/tests -p test_ci_dependency_inputs.py
+      - name: Verify protected PR API helper
+        run: python3 -B -m unittest discover -s scripts/tests -p test_github_api.py

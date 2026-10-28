@@ -5,6 +5,8 @@
 #include <mutex>
 #include <optional>
 
+namespace espocket { class BrightnessInvocation; }
+
 namespace espocket::semantic {
 struct BrightnessContext { double percent; };
 struct BrightnessChanged { std::string target_id; double previous; double observed; Caller caller; };
@@ -31,7 +33,13 @@ public:
     BrightnessResult set(const Caller& caller, double percent,
                          std::function<bool()> cancelled = {});
 private:
-    bool allowed(const Caller& caller, Operation operation) const;
+    friend class ::espocket::BrightnessInvocation;
+    BrightnessResult set_assistant(double percent, std::function<bool()> verify,
+                                   std::function<bool()> claim);
+    BrightnessResult set_impl(const Caller& caller, double percent,
+                             std::function<bool()> cancelled,
+                             std::function<bool()> verify = {}, std::function<bool()> claim = {});
+    bool allowed(const Caller& caller, Operation operation, bool product_authorized = false) const;
     std::expected<double, std::string> observe();
     std::string target_;
     Read read_;

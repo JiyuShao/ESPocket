@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess,tempfile,sys,unittest
 ROOT = Path(__file__).resolve().parents[3]
 
-def run_io_regression(source):
+def run_io_regression(source, guard_trial=False):
     source=Path(source)
     def method(file,signature):
      text=(source/file).read_text();start=text.index(signature);brace=text.index('{',start);level=1;i=brace+1
@@ -16,6 +16,8 @@ def run_io_regression(source):
     extra=''
     text=(source/'src/display_backlight.cpp').read_text()
     if 'Display::get_backlight_draw_mutex(' in text:extra=method('src/display_backlight.cpp','std::expected<std::shared_ptr<std::mutex>, std::string> Display::get_backlight_draw_mutex(')
+    if 'Display::set_backlight_on_off_if_current(' in text:extra+=method('src/display_backlight.cpp','std::expected<void,std::string> Display::set_backlight_on_off_if_current(')
+    guarded='Display::set_backlight_on_off_if_current(' in text
     harness=r'''
     #include <atomic>
     #include <cassert>
@@ -23,9 +25,11 @@ def run_io_regression(source):
     #include <condition_variable>
     #include <expected>
     #include <future>
+    #include <functional>
     #include <map>
     #include <memory>
     #include <mutex>
+    #include <semaphore>
     #include <string>
     #include <thread>
     #include <vector>
@@ -66,6 +70,7 @@ def run_io_regression(source):
      std::expected<std::shared_ptr<std::mutex>,std::string> get_backlight_draw_mutex(uint32_t);
      std::expected<void,std::string> function_set_backlight_brightness(double,double);
      std::expected<void,std::string> function_set_backlight_on_off(double,bool);
+     std::expected<void,std::string> set_backlight_on_off_if_current(double,bool,std::function<bool()>);
      PresentResult present_frame_sync(uint32_t,std::string_view,const FrameInfo&,const RawBuffer&,uint32_t);
     };
     '''+extra+methods+('constexpr bool patched = true;\n' if extra else 'constexpr bool patched = false;\n')+r'''
@@ -78,6 +83,25 @@ def run_io_regression(source):
      assert(!d.function_set_backlight_brightness(99,80));assert(!d.function_set_backlight_on_off(99,true));
     }}
     '''
+    if guard_trial:
+     harness=harness[:harness.index('    int main()')]
+     if not guarded:
+      # Previous System-side precheck, followed by the actual previous Owner.
+      harness+='''std::expected<void,std::string> Display::set_backlight_on_off_if_current(double id,bool on,std::function<bool()> current){if(current && !current())return std::unexpected("superseded");return function_set_backlight_on_off(id,on);}\n'''
+     harness+=('constexpr bool owner_guard=true;\n' if guarded else 'constexpr bool owner_guard=false;\n')+r'''
+     int main(){
+      Display d;std::atomic_bool current=true;std::binary_semaphore checked(0);
+      auto draw=d.outputs_.at(1).draw_mutex;draw->lock();
+      // Signal only after sampling acceptance, so invalidation cannot win the old precheck.
+      auto old=std::async(std::launch::async,[&]{return d.set_backlight_on_off_if_current(1,false,[&]{const bool accepted=current.load();checked.release();return accepted;});});
+      if(!owner_guard)checked.acquire(); // The old precheck passed, then waited for actual IO.
+      current=false;draw->unlock();
+      assert(!old.get() && d.outputs_.at(1).backlight_on && "retired request must not change physical output");
+      // A request already claimed inside Owner locks finishes before later PWR.
+      current=true;assert(d.set_backlight_on_off_if_current(1,false,[&]{return current.load();}));
+      current=false;assert(d.function_set_backlight_on_off(1,true));assert(d.outputs_.at(1).backlight_on);
+     }
+     '''
     with tempfile.TemporaryDirectory(prefix='espocket-display-io-') as directory:
      cpp=Path(directory)/'test.cpp';binary=Path(directory)/'test';cpp.write_text(harness)
      subprocess.run(['clang++','-std=c++23','-pthread',str(cpp),'-o',str(binary)],check=True)
@@ -97,3 +121,8 @@ class DisplayIoSerializationTest(unittest.TestCase):
                              ROOT / 'firmware/patches/espressif__brookesia_service_display/0.8.2/manifest.json',
                              Path(directory) / 'display')
             run_io_regression(source)
+            run_io_regression(source,guard_trial=True)
+            subprocess.run(['patch','-p1','-R','-i',str(ROOT/'firmware/patches/espressif__brookesia_service_display/0.8.2/004-guard-backlight-request-before-hal-write.patch')],cwd=source,check=True,capture_output=True)
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                run_io_regression(source,guard_trial=True)
+            self.assertIn('retired request must not change physical output',failure.exception.stderr)

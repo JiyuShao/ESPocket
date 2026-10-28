@@ -25,10 +25,10 @@ namespace espocket {
 struct Mode {bool enabled(){return true;}};
 struct System {
  std::unique_ptr<TouchInputSequence> test_touch_input_;
- std::atomic_bool stopping_=false,display_on_=true,cancel_test_touch_=false;
+ std::atomic_bool stopping_=false,display_on_=true;
+ std::atomic_uint64_t test_touch_cancellation_epoch_=0;
  Mode mode;Mode* developer_mode_=&mode;
  std::shared_ptr<std::atomic_uint64_t> foreground_token_=std::make_shared<std::atomic_uint64_t>(0);
- uint64_t test_touch_foreground_token_=0;
  std::expected<void,std::string> tick_test_touch();
 };
 ''' + actual + r'''
@@ -39,15 +39,16 @@ int main(){
  [&](const TouchInputStep& point,bool)->std::expected<void,std::string>{
   if(!point.pressed)system.foreground_token_->store(1); return {};},
  [&](bool cancel)->std::expected<void,std::string>{cancelled=cancel;++cleaned;return {};});
- auto start=[&](){system.foreground_token_->store(0);system.cancel_test_touch_=false;time_us=0;
-  assert(system.test_touch_input_->start({{233,378,0,true},{233,378,80,false}},466,466,0));
+ auto start=[&](){system.foreground_token_->store(0);time_us=0;
+  assert(system.test_touch_input_->start({{233,378,0,true},{233,378,80,false}},466,466,0,
+   {system.foreground_token_->load(),system.test_touch_cancellation_epoch_.load()}));
   assert(system.tick_test_touch());};
  start();time_us=80000;assert(system.tick_test_touch());time_us=120000;assert(system.tick_test_touch());
  if(cancelled){fprintf(stderr,"FAIL: completed release recancelled after launching App\n");return 1;}
  assert(cleaned==1 && !queue.busy());
  start();system.foreground_token_->store(1);time_us=40000;assert(system.tick_test_touch());
  assert(cancelled && !queue.busy()); // Remaining points must never enter the new App.
- start();time_us=80000;assert(system.tick_test_touch());system.cancel_test_touch_=true;
+ start();time_us=80000;assert(system.tick_test_touch());system.test_touch_cancellation_epoch_.fetch_add(1);
  time_us=120000;assert(system.tick_test_touch());assert(cancelled && !queue.busy());
 }
 '''

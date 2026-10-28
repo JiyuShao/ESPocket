@@ -1,6 +1,7 @@
 """The patch build must isolate component-manager mutations from the checkout."""
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 import sys
 import tempfile
@@ -130,9 +131,11 @@ class PatchedFirmwareStageTest(unittest.TestCase):
                          ('espressif__brookesia_gui_lvgl', '0.8.5'),
                          ('espressif__esp_lv_decoder', '0.4.3'),
                      ('espressif__esp-boost', '0.6.0'),
+                     ('espressif__brookesia_mcp_utils', '0.8.0'),
                      ('espressif__mcp-c-sdk', '2.0.1'),
                      ('espressif__brookesia_agent_manager', '0.8.2'),
                      ('espressif__brookesia_service_audio', '0.8.2'),
+                     ('espressif__brookesia_service_manager', '0.8.2'),
                      ('espressif__esp_xiaozhi', '0.1.2'),
                          ('espressif__esp-sr', '2.4.4'), ('lvgl__lvgl', '9.5.0')))
         self.assertEqual(BUILDER.PATCH_SETS['store-candidate'], BUILDER.PATCH_SETS['production'])
@@ -244,6 +247,76 @@ class PatchedFirmwareStageTest(unittest.TestCase):
         (self.registry / 'source.txt').write_text('new upstream\n')
         with self.assertRaisesRegex(ValueError, 'inventory/hash'):
             BUILDER.stage(self.root, self.workspace, self.config, 'baseline')
+        self.assertFalse(self.workspace.exists())
+
+    def test_pristine_registry_is_separate_from_configure_time_mutations(self):
+        pristine = self.base / 'locked-inputs'
+        shutil.copytree(self.firmware / 'managed_components', pristine)
+        (self.registry / 'source.txt').write_text('configure-time patch\n')
+        configured_only = self.firmware / 'managed_components/configured-only'
+        configured_only.mkdir()
+        (configured_only / 'injected.c').write_text('must not enter candidate\n')
+        before = BUILDER.inventory(self.firmware)
+        pristine_before = BUILDER.inventory(pristine)
+        staged = BUILDER.stage(self.root, self.workspace, self.config, 'baseline',
+                               managed_components=pristine)
+        self.assertEqual(BUILDER.inventory(self.firmware), before)
+        self.assertEqual(BUILDER.inventory(pristine), pristine_before)
+        self.assertEqual((staged / 'managed_components' / BUILDER.COMPONENT / 'source.txt').read_text(), 'old\n')
+        self.assertFalse((staged / 'managed_components/configured-only').exists())
+        self.assertTrue((staged / 'managed_components/vendor/littlefs/lfs.h').is_file())
+        self.assertEqual((self.workspace / 'patched_components' / BUILDER.COMPONENT / 'source.txt').read_text(), 'new\n')
+        frozen = json.loads((self.workspace / 'inputs/patch-inputs.json').read_text())
+        self.assertEqual(frozen['registry_input'], {
+            'source': str(pristine.resolve()), 'source_files': pristine_before})
+        fingerprint = BUILDER.verify_inputs(self.workspace)
+        self.assertEqual(len(fingerprint), 64)
+        evidence = self.workspace / 'inputs/patch-inputs.json'
+        # Bind the actual selected inventory even after the registry build copy
+        # is legitimately transformed by upstream CMake.
+        frozen['registry_input']['source_files']['injected.c'] = 'f' * 64
+        evidence.write_text(json.dumps(frozen))
+        with self.assertRaisesRegex(ValueError, 'immutable input drift: evidence_files'):
+            BUILDER.verify_inputs(self.workspace)
+
+    def test_separate_registry_still_rejects_changed_locked_patch_input(self):
+        pristine = self.base / 'locked-inputs'
+        shutil.copytree(self.firmware / 'managed_components', pristine)
+        (pristine / BUILDER.COMPONENT / 'source.txt').write_text('tampered\n')
+        with self.assertRaisesRegex(ValueError, 'inventory/hash'):
+            BUILDER.stage(self.root, self.workspace, self.config, 'baseline',
+                          managed_components=pristine)
+        self.assertFalse(self.workspace.exists())
+
+    def test_explicit_registry_cli_stages_real_inputs_and_changes_fingerprint(self):
+        BUILDER.stage(self.root, self.workspace, self.config, 'baseline')
+        default_fingerprint = BUILDER.verify_inputs(self.workspace)
+        default_inputs = json.loads((self.workspace / 'inputs/patch-inputs.json').read_text())
+        self.assertIsNone(default_inputs['registry_input'])
+        pristine = self.base / 'locked-inputs'
+        shutil.copytree(self.firmware / 'managed_components', pristine)
+        vendor = pristine / 'vendor/littlefs/lfs.h'
+        vendor.write_text('different real registry input\n')
+        (self.registry / 'source.txt').write_text('configured patch\n')
+        explicit_workspace = self.base / 'cli-work'
+        args = ['build', '--workspace', str(explicit_workspace), '--sdkconfig', str(self.config),
+                '--patch-set', 'baseline', '--prepare-only', '--managed-components', str(pristine)]
+        with patch.object(BUILDER, 'ROOT', self.root), patch.object(sys, 'argv', args):
+            BUILDER.main()
+        actual = explicit_workspace / 'firmware/managed_components/vendor/littlefs/lfs.h'
+        self.assertEqual(actual.read_bytes(), vendor.read_bytes())
+        frozen = json.loads((explicit_workspace / 'inputs/patch-inputs.json').read_text())
+        self.assertEqual(frozen['registry_input']['source_files']['vendor/littlefs/lfs.h'],
+                         BUILDER.digest(vendor))
+        self.assertNotEqual(BUILDER.verify_inputs(explicit_workspace), default_fingerprint)
+        self.assertFalse((explicit_workspace / 'candidate').exists())
+
+    def test_explicit_registry_cannot_reuse_configured_or_overlapping_tree(self):
+        for registry in (self.firmware / 'managed_components', self.base,
+                         self.workspace / 'nested'):
+            with self.subTest(registry=registry), self.assertRaisesRegex(ValueError, 'separate'):
+                BUILDER.stage(self.root, self.workspace, self.config, 'baseline',
+                              managed_components=registry)
         self.assertFalse(self.workspace.exists())
 
     def test_rejects_existing_or_nested_workspace(self):

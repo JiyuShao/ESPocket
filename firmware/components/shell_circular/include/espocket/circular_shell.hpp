@@ -1,4 +1,5 @@
 #pragma once
+#include "espocket/watch_face_preference.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -69,6 +70,7 @@ struct ShellHost {
                        esp_brookesia::system::core::KeyboardRequestId)> keyboard_valid;
     std::function<bool(esp_brookesia::system::core::AppId,
                        esp_brookesia::system::core::MessageDialogRequestId)> message_dialog_valid;
+    std::function<void()> assistant_open;
 };
 
 class CircularShell final : public esp_brookesia::system::core::IApp {
@@ -106,6 +108,8 @@ public:
     ShellSurface current_surface() const;
     ShellSurface underlying_surface() const;
     bool quick_settings_open() const;
+    bool assistant_input_available() const;
+    void set_assistant_status(std::string_view text);
     std::optional<uint64_t> native_pointer_access() const;
     void report_user_activity();
     std::expected<void, std::string> dismiss_quick_settings(bool restore_display = true);
@@ -116,6 +120,12 @@ public:
     bool is_watch_face() const;
     // Consumes PWR only while the selector is visible; normal Watch Face PWR sleeps.
     bool confirm_watch_face_selection();
+    std::vector<WatchFaceDescriptor> watch_faces() const;
+    std::string current_watch_face_id() const;
+    // Read-only finite acceptance aid; never exposed to an App or remote tool.
+    std::optional<std::pair<int32_t,int32_t>> message_dialog_acceptance_target() const;
+    std::expected<uint64_t,std::string> request_watch_face_id(std::string_view id);
+    std::optional<WatchFacePreference::Snapshot> observe_watch_face_selection(uint64_t version) const;
     std::expected<void, std::string> set_display_on(bool on);
     // Only System calls this after the real display transition succeeds.
     void watch_face_display_changed(bool on);
@@ -192,6 +202,8 @@ private:
     std::map<std::string, std::string> companion_bindings_;
     std::shared_ptr<PcmEffect> companion_sound_;
     std::vector<WatchFaceDescriptor> watch_face_descriptors_;
+    std::unique_ptr<WatchFacePreference> watch_face_preference_;
+    uint64_t watch_face_published_version_ = 0;
     WatchFaceSelection watch_face_selection_;
     bool watch_face_initialized_ = false;
     std::string watch_face_view_id_;
@@ -228,6 +240,8 @@ private:
 
     uint32_t display_output_id_;
     ShellHost host_;
+    std::string assistant_status_text_;
+    bool assistant_status_visible_ = false;
     std::shared_ptr<HomeGestureState> home_gesture_state_;
     std::shared_ptr<PointerClickFilters> pointer_click_filters_;
     std::string touch_output_name_;

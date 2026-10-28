@@ -188,7 +188,7 @@ Circular Shell 与 Hello Native 以 `resources/gui.json` 为完整 App/Shell 的
 
 [Host-check workflow](../.github/workflows/host-check.yml) 与本地使用同一 `scripts/check.py`，CI 显式增加图检查；[Firmware-build workflow](../.github/workflows/firmware-build.yml) 独立执行 ESP-IDF 配置、Board Manager 生成和完整构建，不烧录设备。
 
-没有物化依赖的 host-only checkout 可先安装与 ESP-IDF 6.0.1 相同的 Component Manager，再准备测试实际读取的锁定组件源码：
+没有物化依赖的 host-only checkout 可先安装与 ESP-IDF 6.0.1 相同的 Component Manager，再准备锁定的 registry、supplemental 和 production 补丁输入源码：
 
 ```bash
 python3 -m pip install idf-component-manager==3.0.3
@@ -196,7 +196,13 @@ python3 scripts/firmware/prepare_host_dependencies.py
 python3 scripts/check.py
 ```
 
-准备命令使用官方 Component Manager 物化 `dependencies.lock` 的 registry 组件、已有 audio／Store 精确补锁和 production patch 的锁定源码；已有目录 hash 不匹配时失败，不覆盖本地改动。旧上游 Settings 仅按现有 patch manifest 的精确身份提供历史回归与文档引用 fixture，不加入产品依赖。版本／hash 冲突拒绝，patch fixture 还逐文件核对 source inventory；不改写版本锁，也不替代固件依赖解析。固件 CI 在 Board Manager 生成后，显式以 `sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults` 重新配置，再次运行准备命令，补回初始配置可能清理的可选 production 源码。统一检查本身仍只读，不隐式下载依赖。Host CI 使用 Clang 18 与 libc++ 18，先实际探测 C++23 `std::expected` 和栈帧警告参数；临时 clang++ wrapper 同时覆盖 `CXX` 及硬编码 clang++ 的测试，本地默认使用 clang++。
+准备命令使用官方 Component Manager 合并 `dependencies.lock` 的 registry 组件、supplemental 锁定输入、production 补丁及历史回归 fixture 的上游输入，校验版本、hash 和补丁 manifest 的源码 inventory；不改写版本锁，也不替代固件依赖解析。旧上游 Settings 只按现有 patch manifest 的精确身份提供历史回归与文档 fixture，不加入产品依赖。已有组件校验失败时拒绝继续，不覆盖本地改动。使用 `CHECKSUMS.json` 且旧目录 hash 校验不适用的组件，另取全新官方 registry reference，核对 reference hash、双方文件校验及 inventory 一致性。`--destination <新目录>` 将锁定输入独立物化，目标已存在时拒绝；默认目录继续严格检查已有输入。
+
+固件 CI 先调用 `configure_ci_board`，在四个 IDF 配置／Board Manager 命令前固定精确依赖，逐次核对 registry 身份；成功后恢复原 manifest／lock 的精确字节，失败保留诊断并阻止 staging。HAL 配置可能原地修改 `media_lib_sal`，随后使用 `--destination` 准备独立 pristine 输入，并以 `build_patched_firmware.py --managed-components` 送入隔离 staging，保留完整 hash 校验。独立 `prepare_patched_board_constraints.py` CLI 仍支持只生成固定约束，其身份、冲突与幂等性测试保留。
+
+普通 `python3` 若未安装 Component Manager，需将 `IDF_PYTHON_ENV_PATH` 指向已有 SDK Python 环境；Host 依赖完整性测试会转交该环境实际运行，不跳过官方校验。
+
+统一检查仍只读，不隐式下载依赖。Host CI 安装匹配的 Clang 18、libclang-rt 18、libc++ 18 和 libc++abi 18，以 `clang`／`clang++` wrapper 同时覆盖 C／C++ 调用；实际预检 C++23 `std::expected`、栈帧警告与混合 C／C++ ASan／UBSan 链接和运行。CI 继续执行六项 board bootstrap 契约和 21 项受保护 PR API 检查；本地默认使用 clang++。
 
 Runtime 异步确认故障最小设备回归使用 `--suite runtime-confirm`，与其他套件共用设备身份、镜像核对和失败报告规则。此套件通过不代表完整 App 契约验收；上游阻塞与诊断见[Runtime 异步 GUI 栈溢出](../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md)。
 
@@ -293,6 +299,9 @@ python3 scripts/firmware/prepare_software_aec_candidate.py \
 Chat 0.1.3 的普通界面与动态导航绑定使用产品语义颜色，并声明 `package.keep_screen_on: true`。该声明经原 Core 包信任路径验证，仅对当前前台 Running 生效；System 不再按 Chat identity 特判。更新 BPK 必须重建精确 immutable allowlist，并从最新设备备份保留更新，不能只刷 App 镜像。
 
 GUI LVGL 的 ImageDecodePolicy 持有 decoder/cache 内部实现；System 通过公共 header 配置缓存预算和 64 KiB workspace，并读取聚合统计。接口在真实 GUI thread guard 下使用；完整 decoder 集合通过检查才安装，重复配置拒绝，释放不覆盖较新的 callback。原 System decoder 回归已移至 GUI Owner 接口的 host tests。
+
+压缩索引图的平面绘制以实际 `palette + stride × height` 的 compact map 计入同一缓存，仍逐行生成 ARGB；完整变换、`use_indexed`、预乘及第三方 decoder 不套用该估算。同一来源的参数不兼容时退休旧 entry 后重开；已打开者各自持有行状态，缓存命中不复用旧 descriptor。`drop` 或立即 `resize` 从查询集合移除 entry，仍被打开者引用的 map 延迟到最后一次 close 才释放。这段短暂存活不属于新增常驻缓存，仍计入场景峰值。预算不含该临时开销，不能把 512 KiB 当作整条绘制链路的总内存上限。 Host 验证范围见 [cache Owner 测试边界](test/host/support/image_cache/README.md)。
+
 
 产品启动改为 Core 请求与分阶段推进：每次 System Owner tick 在 PWR 后处理一个阶段，GUI 准备以 future 非阻塞等待，成功／失败通过原 hooks 处理。同步阶段内的长 callback 与 GUI parse 仍需独立耗时治理；当前不宣称 250ms 已满足。候选未部署，视觉、性能与启动响应由 [023](../.scratch/023-owner-seam-remediation/spec.md) 验收。
 
