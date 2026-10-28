@@ -465,4 +465,128 @@ int main()
     require(!after_stop && after_stop.error() == NavigationError::StaleRequest &&
                 concurrent->snapshot().page_id.empty(),
             "an App Back answer after stop must not restore a stale Page");
+
+    // Receipts identify a particular Owner request, including same-type entries.
+    auto make_receipted = [] {
+        auto value = PageNavigator::create(
+            PageDeclaration{"receipt.app", "root", {"root", "detail"}},
+            [](auto, auto) { return true; });
+        require(value && value->start() && value->push("detail") && value->push("detail"),
+                "receipt fixture must start two instances of the same Page type");
+        return std::move(*value);
+    };
+    auto receipted = make_receipted();
+    const auto entry = receipted.snapshot().entry_id;
+    auto done = receipted.request_back_with_receipt(2000, entry);
+    require(done && (*done)->outcome() && (*done)->outcome()->has_value() &&
+                receipted.snapshot().page_id == "detail" && receipted.snapshot().entry_id != entry,
+            "matching same-type pop must produce its own terminal success");
+    require(receipted.push("detail") && (*done)->outcome()->has_value(),
+            "later unrelated navigation cannot rewrite a completed receipt");
+    auto wrong_entry = receipted.request_back_with_receipt(2001, entry);
+    require(!wrong_entry && wrong_entry.error() == NavigationError::StaleRequest,
+            "same Page type does not make a replaced entry the original target");
+
+    uint64_t receipt_token = 0;
+    receipted.set_back_handler([&](auto, uint64_t token) { receipt_token = token; return BackDecision::Defer; });
+    auto waiting = receipted.request_back_with_receipt(2100, receipted.snapshot().entry_id);
+    require(waiting && !(*waiting)->outcome(), "deferred receipt must remain pending");
+    auto overlapping = receipted.request_back_with_receipt(2101, receipted.snapshot().entry_id);
+    require(!overlapping && overlapping.error() == NavigationError::BackPending,
+            "a pending receipt does not admit another request");
+    require(!receipted.complete_back(receipt_token + 1, true) && !(*waiting)->outcome(),
+            "another token cannot complete this receipt");
+    require(receipted.complete_back(receipt_token, true) && (*waiting)->outcome()->has_value(),
+            "only the matching deferred completion certifies the actual pop");
+    require(!receipted.complete_back(receipt_token, true) && (*waiting)->outcome()->has_value(),
+            "duplicate completion cannot repeat or replace terminal success");
+
+    require(receipted.push("detail").has_value(), "reopen for deferred cancellation");
+    auto cancelled_receipt = receipted.request_back_with_receipt(2200, receipted.snapshot().entry_id);
+    require(cancelled_receipt && receipted.complete_back(receipt_token, false) &&
+                (*cancelled_receipt)->outcome()->error() == NavigationError::BackCancelled,
+            "deferred refusal is a terminal cancellation, preserving old complete_back(false) success");
+    auto timed_receipt = receipted.request_back_with_receipt(2300, receipted.snapshot().entry_id);
+    const auto timed_token = receipt_token;
+    require(timed_receipt && receipted.expire_back(2300 + PageNavigator::BACK_TIMEOUT_MS) == NavigationError::BackTimeout &&
+                (*timed_receipt)->outcome()->error() == NavigationError::BackTimeout &&
+                !receipted.complete_back(timed_token, true),
+            "timeout stays terminal when its token completes late");
+    auto reset_receipt = receipted.request_back_with_receipt(2400, receipted.snapshot().entry_id);
+    require(reset_receipt && receipted.reset_to_root() &&
+                (*reset_receipt)->outcome()->error() == NavigationError::StaleRequest,
+            "unrelated reset cancels the pending cause instead of certifying Back");
+
+    for (int mutation = 0; mutation < 4; ++mutation) {
+        auto reentrant = make_receipted();
+        reentrant.set_back_handler([&](auto, uint64_t token) {
+            if (mutation == 0) require(reentrant.complete_back(token, true).has_value(), "inline matching completion");
+            if (mutation == 1) require(reentrant.push("detail").has_value(), "inline unrelated push");
+            if (mutation == 2) require(reentrant.pop().has_value(), "inline unrelated pop");
+            if (mutation == 3) require(reentrant.reset_to_root().has_value(), "inline unrelated reset");
+            return BackDecision::Defer;
+        });
+        auto receipt = reentrant.request_back_with_receipt(2500, reentrant.snapshot().entry_id);
+        require(receipt && (*receipt)->outcome(), "inline changes must leave a terminal receipt");
+        require(mutation == 0 ? (*receipt)->outcome()->has_value() :
+                    (!(*receipt)->outcome()->has_value() && (*receipt)->outcome()->error() == NavigationError::StaleRequest),
+                "only matching inline complete_back may record success after the handler releases the Owner lock");
+    }
+
+    std::shared_ptr<const espocket::BackReceipt> abandoned;
+    {
+        auto temporary = make_receipted();
+        temporary.set_back_handler([](auto, auto) { return BackDecision::Defer; });
+        auto receipt = temporary.request_back_with_receipt(2600, temporary.snapshot().entry_id);
+        require(receipt.has_value(), "temporary Owner should admit deferred request");
+        abandoned = *receipt;
+    }
+    require(abandoned->outcome() && abandoned->outcome()->error() == NavigationError::StaleRequest,
+            "a destroyed Owner cannot leave a retained receipt pending forever");
+
+    auto stopped_owner = make_receipted();
+    stopped_owner.set_back_handler([](auto, auto) { return BackDecision::Defer; });
+    auto stopped_receipt = stopped_owner.request_back_with_receipt(2650, stopped_owner.snapshot().entry_id);
+    stopped_owner.stop();
+    require(stopped_receipt && (*stopped_receipt)->outcome()->error() == NavigationError::StaleRequest,
+            "stop must end the pending receipt without certifying Back");
+
+    auto replaced_owner = make_receipted();
+    replaced_owner.set_back_handler([](auto, auto) { return BackDecision::Defer; });
+    auto replaced_receipt = replaced_owner.request_back_with_receipt(2660, replaced_owner.snapshot().entry_id);
+    replaced_owner = make_receipted();
+    require(replaced_receipt && (*replaced_receipt)->outcome()->error() == NavigationError::StaleRequest,
+            "replacing an Owner must invalidate its old pending lifetime");
+
+    std::weak_ptr<const espocket::BackReceipt> released_receipt;
+    {
+        auto receipt = replaced_owner.request_back_with_receipt(2670, replaced_owner.snapshot().entry_id);
+        require(receipt && (*receipt)->outcome()->has_value(), "retention fixture must complete");
+        released_receipt = *receipt;
+    }
+    require(released_receipt.expired(), "completed receipts must not accumulate in Owner history");
+    replaced_owner.set_back_handler([](auto, auto) { return BackDecision::Defer; });
+    {
+        auto receipt = replaced_owner.request_back_with_receipt(2680, replaced_owner.snapshot().entry_id);
+        require(receipt.has_value(), "pending retention fixture must admit");
+        released_receipt = *receipt;
+    }
+    require(!released_receipt.expired(), "only the current pending request is retained by Owner");
+    replaced_owner.stop();
+    require(released_receipt.expired(), "ending pending navigation must release Owner receipt retention");
+
+    bool allow_pop = true;
+    auto refused_presenter = PageNavigator::create(
+        PageDeclaration{"receipt.failure", "root", {"root", "detail"}},
+        [&](auto from, auto to) { return from.empty() || to == "detail" || allow_pop; });
+    require(refused_presenter && refused_presenter->start() && refused_presenter->push("detail"), "presentation receipt fixture");
+    allow_pop = false;
+    auto failed_receipt = refused_presenter->request_back_with_receipt(2700, refused_presenter->snapshot().entry_id);
+    require(failed_receipt && (*failed_receipt)->outcome()->error() == NavigationError::PresentationFailed &&
+                refused_presenter->snapshot().page_id == "detail", "immediate failed pop must retain Owner failure");
+    refused_presenter->set_back_handler([](auto, auto) { return BackDecision::Cancel; });
+    auto immediate_cancel = refused_presenter->request_back_with_receipt(2800, refused_presenter->snapshot().entry_id);
+    require(immediate_cancel && (*immediate_cancel)->outcome()->error() == NavigationError::BackCancelled,
+            "immediate App refusal must retain cancellation");
+
 }
