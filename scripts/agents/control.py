@@ -121,9 +121,9 @@ def sync(store, owner, generation, thread_id):
             if not (store.root / effort / "spec.md").is_file():
                 raise WorkflowError("Ready effort needs its original Spec: " + effort)
         discovered = ready_efforts - set(current["efforts"])
+        managed["efforts"] = sorted(set(managed["efforts"]) | ready_efforts)
         if discovered:
             current["efforts"] = sorted(set(current["efforts"]) | discovered)
-            managed["efforts"] = sorted(set(managed["efforts"]) | discovered)
             store.event(db, "ready-efforts-discovered", {"efforts": sorted(discovered)})
         store.put(db, "control", "coordinator", current)
         store.put(db, "control", "managed-efforts", managed)

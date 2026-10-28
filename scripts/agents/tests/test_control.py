@@ -384,6 +384,11 @@ class ControlTests(unittest.TestCase):
         rows = coordinator.ready(self.store)
         row = next(item for item in rows if item["ticket"] == self.ticket)
         self.assertTrue(row["ready"])
+        self.sync()
+        claim = self.claim()
+        with self.assertRaisesRegex(WorkflowError, "Register the fixed delivery"):
+            coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                                "delivered", "Stopped without delivery", True)
 
     def test_idle_exit_is_clean_when_no_ready_ticket_or_instruction_exists(self):
         self.record.unlink()
