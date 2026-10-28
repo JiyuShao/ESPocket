@@ -37,6 +37,7 @@ class DecoderControlsTest(unittest.TestCase):
 #include <shared_mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 #define BROOKESIA_LOG_TRACE_GUARD_WITH_THIS()
@@ -51,7 +52,14 @@ class DecoderControlsTest(unittest.TestCase):
 #define BROOKESIA_SERVICE_AUDIO_VER_MAJOR 0
 #define BROOKESIA_SERVICE_AUDIO_VER_MINOR 8
 #define BROOKESIA_SERVICE_AUDIO_VER_PATCH 2
-namespace boost {template<class T>using unique_lock=std::unique_lock<T>;template<class T>using shared_lock=std::shared_lock<T>;}
+// Real RAII locks with class deduction guides, matching the production Boost
+// call sites without relying on alias-template CTAD (unsupported by Clang 18).
+namespace boost {
+template<class Mutex>struct unique_lock:std::unique_lock<Mutex>{using std::unique_lock<Mutex>::unique_lock;};
+template<class Mutex>unique_lock(Mutex&)->unique_lock<Mutex>;
+template<class Mutex>struct shared_lock:std::shared_lock<Mutex>{using std::shared_lock<Mutex>::shared_lock;};
+template<class Mutex>shared_lock(Mutex&)->shared_lock<Mutex>;
+}
 namespace helper {struct Audio {static constexpr auto DECODER_NAME_PREFIX="AudioDecoder";};struct AudioPlayback {static constexpr std::string_view get_name(){return "AudioPlayback";}};}
 std::string make_version(int,int,int){return "0.8.2";}
 struct ServiceBase {
@@ -75,6 +83,11 @@ struct ServiceManager {
 };
 ''' + binding_methods + '\n' + lifecycle + r'''
 int main(){
+ // The fake port must really share readers, exclude writers, and release by RAII.
+ std::shared_mutex probe;
+ {boost::shared_lock reader(probe);std::thread peer([&]{assert(!probe.try_lock());probe.lock_shared();probe.unlock_shared();});peer.join();}
+ {boost::unique_lock writer(probe);std::thread peer([&]{assert(!probe.try_lock()&&!probe.try_lock_shared());});peer.join();}
+ probe.lock();probe.unlock();
  ServiceManager manager;bool pa=true,control_live=false;int retained_volume=30;
  auto storage=std::make_shared<ServiceBase>(ServiceBase::Attributes{.name="Storage"});
  auto control=std::make_shared<ServiceBase>(ServiceBase::Attributes{.name="AudioPlayback",.dependencies={"Storage"}});
