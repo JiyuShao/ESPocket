@@ -709,7 +709,9 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         # successor), so do not let selection filtering strand that lifecycle
         # immediately after the worker slot is released.
         action_deliveries = {item.get("delivery") for item in actions if item.get("delivery")}
-        for integration in store.rows(db, "integration"):
+        integration_records = {row["id"]: {**json.loads(row["payload"]), "id": row["id"]} for row in
+                               db.execute("SELECT id, payload FROM objects WHERE kind='integration' ORDER BY id")}
+        for integration in integration_records.values():
             if integration.get("status") != "integrated" or not integration.get("claim_id"):
                 continue
             claim = store.read(db, "claim", integration["claim_id"])
@@ -734,7 +736,9 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     if reasons:
                         waiting.append({"ticket": ticket, "delivery": delivery_id, "reasons": reasons})
                         continue
-                actions.append({**action, "claim": claim["id"], "integration": integration["id"]})
+                selected_integration = integration_records.get(action.get("integration"), integration)
+                actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
+                                "integration": selected_integration["id"], **action})
         for ticket in selected:
             if any(item["ticket"] == ticket for item in claims):
                 continue

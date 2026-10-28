@@ -437,6 +437,57 @@ class ControlTests(unittest.TestCase):
         self.assertEqual([item["action"] for item in result["actions"]], ["resolve_failed_check"])
         self.assertEqual(result["actions"][0]["attempt"], "released-check-failed")
 
+    def test_released_successor_keeps_current_combination_and_claim_identity(self):
+        self.released_integration_fixture(check_status=None)
+        successor = self.claim()
+        changed = self.worktree / "current-combination.txt"
+        changed.write_text("new combination\n")
+        git(self.worktree, "add", "current-combination.txt")
+        git(self.worktree, "commit", "-qm", "successor combination")
+        commit = git(self.worktree, "rev-parse", "HEAD")
+        with self.store.transaction() as db:
+            current = self.store.read(db, "claim", successor["id"])
+            self.store.put(db, "claim", successor["id"], {**current, "kind": "integration"})
+            self.store.put(db, "integration", "successor-combination", {
+                "id": "successor-combination", "claim_id": successor["id"], "status": "integrated",
+                "commit": commit, "worktree": str(self.worktree), "delivery_ids": ["released-input"],
+                "created_at": "2026-10-22T06:00:01+00:00"})
+        coordinator.release(self.store, "main", 1, successor["id"], successor["token"],
+                            "delivered", "Successor writer and descendants stopped", True)
+        result = self.plan()
+        self.assertEqual(len(result["actions"]), 1)
+        action = result["actions"][0]
+        self.assertEqual(action["action"], "check_current_combination")
+        self.assertEqual(action["integration"], "successor-combination")
+        self.assertEqual(action["claim"], successor["id"])
+        self.assertEqual(action["commit"], commit)
+        self.assertEqual(action["worktree"], str(self.worktree))
+        self.combined_check("successor-failed", commit=commit, source=self.worktree,
+                            target="successor-combination", status="failed")
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "resolve_failed_check")
+        self.assertEqual(action["attempt"], "successor-failed")
+        self.assertEqual(action["integration"], "successor-combination")
+        self.assertEqual(action["claim"], successor["id"])
+        # A real sibling commit makes the old combination non-ancestral. The
+        # reconciliation must name distinct current and previous identities.
+        (self.root / "old-combination.txt").write_text("sibling combination\n")
+        self.git("add", "old-combination.txt")
+        self.git("commit", "-qm", "old sibling combination")
+        old_commit = git(self.root, "rev-parse", "HEAD")
+        with self.store.transaction() as db:
+            old = self.store.read(db, "integration", "released-combination")
+            self.store.put(db, "integration", old["id"], {**old, "commit": old_commit})
+            current = self.store.read(db, "integration", "successor-combination")
+            self.store.put(db, "integration", current["id"], {**current, "delivery_ids": []})
+        action = self.plan()["actions"][0]
+        self.assertEqual(action["action"], "reconcile_integration_lineage")
+        self.assertEqual(action["integration"], "successor-combination")
+        self.assertEqual(action["previous_integration"], "released-combination")
+        self.assertNotEqual(action["integration"], action["previous_integration"])
+        self.assertEqual(action["claim"], successor["id"])
+        self.assertEqual(action["commit"], commit)
+
     def test_ready_ticket_is_auto_admitted_without_instruction(self):
         """The current ready-for-agent policy is durable user authorization."""
         self.record.unlink()
