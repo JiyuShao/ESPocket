@@ -52,6 +52,28 @@ class CIBoardConstraintsTest(unittest.TestCase):
         self.assertEqual(evidence['manifest_after_sha256'],
                          hashlib.sha256(manifest.encode()).hexdigest())
         self.assertGreater(len(evidence['constraints']), 2)
+        self.assertEqual(len(evidence['constraints']), 80)
+        # Independently read every immutable input, without the helper's merge function.
+        original = {}
+        for match in re.finditer(r'^  ([^ \n]+):\n(.*?)(?=^  [^ \n]+:|^\S|\Z)',
+                                 before[INPUTS[0]].decode(), re.MULTILINE | re.DOTALL):
+            version = re.search(r'^    version: (.+)$', match[2], re.MULTILINE)
+            checksum = re.search(r'^    component_hash: (.+)$', match[2], re.MULTILINE)
+            if version and checksum:
+                original[match[1]] = {'version': version[1], 'component_hash': checksum[1]}
+        for name in INPUTS[2:]:
+            for component, identity in json.loads(before[name])['dependencies'].items():
+                if component in original:
+                    self.assertEqual(original[component], identity, component)
+                original[component] = identity
+        self.assertEqual(evidence['constraints'], original)
+        self.assertEqual(original['espressif/esp-sr'], {
+            'version': '2.4.4',
+            'component_hash': 'e89fce9c0afe1b6782a9fbc65b5fc2ba5841ed4a39704d08414aad891ccce1a3'})
+        for name, identity in original.items():
+            pattern = (r'^  ' + re.escape(name) + r':(?: "' + re.escape(identity['version']) +
+                       r'"$|\n    version: "' + re.escape(identity['version']) + r'"$)')
+            self.assertRegex(manifest, re.compile(pattern, re.MULTILINE), name)
 
     def test_second_invocation_is_idempotent(self):
         first = self.run_cli()
@@ -75,6 +97,18 @@ class CIBoardConstraintsTest(unittest.TestCase):
         for name, content in before.items():
             self.assertEqual((self.root / name).read_bytes(), content, name)
 
+    def test_hash_only_conflicting_supplement_is_rejected_before_any_write(self):
+        path = self.root / INPUTS[2]
+        supplement = json.loads(path.read_text())
+        supplement['dependencies']['espressif/esp_xiaozhi']['component_hash'] = '0' * 64
+        path.write_text(json.dumps(supplement))
+        before = {name: (self.root / name).read_bytes() for name in INPUTS}
+        result = self.run_cli()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Conflicting dependency constraints', result.stderr)
+        for name, content in before.items():
+            self.assertEqual((self.root / name).read_bytes(), content, name)
+
     def test_workflow_pins_before_first_configuration_and_keeps_staging_gate(self):
         workflow = (ROOT / '.github/workflows/firmware-build.yml').read_text()
         bootstrap = workflow.index('python3 scripts/firmware/prepare_patched_board_constraints.py')
@@ -85,6 +119,8 @@ class CIBoardConstraintsTest(unittest.TestCase):
         self.assertLess(bootstrap, restore)
         self.assertLess(restore, stage)
         self.assertIn('permissions:\n  contents: read', workflow)
+        self.assertIn('prepare_host_dependencies.py --destination "$locked_inputs"', workflow)
+        self.assertIn('--managed-components "$locked_inputs"', workflow)
 
     def test_helper_changes_match_both_firmware_workflow_triggers(self):
         relative = SCRIPT.relative_to(ROOT).as_posix()
@@ -94,6 +130,14 @@ class CIBoardConstraintsTest(unittest.TestCase):
             section = workflow.split(start, 1)[1].split(end, 1)[0]
             patterns = re.findall(r'- "([^"]+)"', section)
             self.assertTrue(any(fnmatch.fnmatchcase(relative, pattern) for pattern in patterns), start)
+            # Exercise the actual PR2 head and the existing feature/** branch contract.
+            if start == '  push:':
+                branch_section = section.split('paths:', 1)[0]
+                branches = re.findall(r'- "([^"]+)"', branch_section)
+                for branch in ('feature/039-development-release-promotion-v4',
+                               'feature/arbitrary-future-delivery', 'feature/nested/delivery'):
+                    self.assertTrue(not branches or any(
+                        fnmatch.fnmatchcase(branch, pattern) for pattern in branches), branch)
 
 
 if __name__ == '__main__':

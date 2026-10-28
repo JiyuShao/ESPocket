@@ -38,7 +38,10 @@ uint16_t s_head[GC*GC],s_next[NP];
 ''' + solver + '\nvoid initialize(){\n' + layout + r'''
 }
 uint64_t fingerprint(){uint64_t h=14695981039346656037ULL;
- for(int i=0;i<NP;++i)for(float v:{s_x[i],s_y[i],s_vx[i],s_vy[i]}){h^=std::bit_cast<uint32_t>(v);h*=1099511628211ULL;}return h;}
+ for(int i=0;i<NP;++i){
+  for(float v:{s_x[i],s_y[i],s_vx[i],s_vy[i]}){h^=std::bit_cast<uint32_t>(v);h*=1099511628211ULL;}
+ }
+ return h;}
 }
 int main(){using namespace espocket::water;Simulation production;assert(production.initialize());original::initialize();
  assert(production.diagnostics().fingerprint==original::fingerprint());auto frame=Frame::create();std::atomic_bool cancelled{false};
