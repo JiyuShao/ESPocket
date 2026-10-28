@@ -38,6 +38,12 @@ Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation�
 
 组合检查按实际 worktree、完整 commit 或明确 integration ID 关联；后继组合必须通过本身的统一检查。`check_current_combination` 要求检查当前固定输入，`follow_check` 表示已有检查运行中；旧失败保留在历史记录。`reconcile_integration_lineage` 表示同目录新旧组合没有已证明的祖先关系或缺少 Git/commit 证据，先核对旧交付与当前组合谱系，并保留返回的旧失败上下文。原票外部等待只适用于已集成且检查门槛齐备后的验收；其他独立票继续调度。
 
+跨 worktree 接续使用 `integration reconcile-successor`，参数以 `--help` 为准。协调者明确指定 predecessor、current、current 自身 check 和原因，确认 writer 与 descendants 已停止。入口在既有 writer lock 和代次栅栏内要求：新旧不可变成功集成、合法 released/delivered writer 及 release 事件、没有相关活动或未知占用、旧组合与全部旧交付 commit 的真实祖先关系、current 的 exact clean worktree，以及独立接受的 current 输入和 current 自身不可变统一检查／原始日志。普通祖先关系不会自动消除跨目录前沿。
+
+成功写入不可变 `integration-successor` 后，规划器只沿显式边将旧交付映射到 current，保留旧组合和失败诊断。重复后继、环、篡改或事实失效均保留原前沿；其他并行组合、票暂停、依赖和验收继续生效。该入口复用既有组合 check 的 provenance 语义，不补造原生独立执行身份，也不将 source check 当作组合检查。真实登记由唯一协调者执行；测试 fixture 不等于主账本已接续。
+
+当前 PR 的账户 CI 启动阻塞可按 [PR 检查协议](pr-checks.md#账户-ci-启动阻塞)登记不可变外部等待；它只收敛该 PR 的重复诊断，其他离线动作继续执行。
+
 集成 claim 已记录 `integrated` 且其 writer／descendants 经实际进程与锁审计确认停止时，planner 先返回明确的 `release_integration_claim` handoff，使用同一 token 经 `run.py release --result delivered --confirmed-stopped` 释放集成名额，再创建当前组合检查。组合检查的 commands 文件必须先用固定 ESP-IDF SDK Python 运行 `scripts/firmware/prepare_host_dependencies.py`，再运行完整的 `python3 scripts/check.py`；准备步骤和检查必须在同一个 clean snapshot 中执行，不能用主 checkout 的 ignored 依赖或旧绿色 attempt 替代。
 
 独立快照包含版本化文件，ignored 依赖须在该快照准备。按 [Firmware 环境说明](../../firmware/README.md#ci-与独立环境准备)，把需要的依赖准备命令放入同一 `--commands` 文件并保留原必需检查，记录实际准备输出与锁定输入。仅在原 worktree 安装依赖不会物化新快照；准备失败或测试超时按实际原因处理，不免除原门槛。

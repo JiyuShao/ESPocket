@@ -128,6 +128,8 @@ python3 scripts/agents/run.py overview
 
 独立检查必须实际运行命令，版本和原始输出绑定不可变 attempt；集成检查必须包含统一 `scripts/check.py`，分支绿灯不能相加。最终构建使用不存在的新 workspace 和 production 补丁集，输出复用已有 Build Candidate manifest。部署回执与候选分开保存。失败重试生成新记录；skip、缺报告和物理待办不提升为 PASS。
 
+跨 worktree 旧组合接续按 [显式后继登记](control.md#4-处理动作检查退出)核验并写入不可变关系；账户 CI 启动阻塞按 [原始外部等待证据](pr-checks.md#账户-ci-启动阻塞)登记。两者都由当前协调者执行，保留原失败、并行前沿与独立验收门槛。
+
 设备以稳定清单 ID 领取，端口只是连接参数。刷写、监控、测试、截图、人工与恢复都在同一预约内串行运行。受管命令经 `device run`，受管脚本入口拒绝缺 lease 的串口访问；外部程序仍可能绕过本机协作约束，遇占用时报告阻塞。完整硬件验收及用户数据迁移沿用原业务票、[测试策略](../development/testing-strategy.md)与 [Firmware README](../../firmware/README.md)。
 
 已退役的长期 [Device Lab](device-lab.md) 聊天只保留历史配置与证据索引。设备可用时，按需派发唯一 Device Operator 原生子 Agent，交接符合门槛的固定候选与验证清单，核对结果并在原账本记录资源占用，避免争用同一设备。设备任务、证据、失败恢复和跨回合接续继续沿 Device Lab 协议中的设备契约处理，离线开发与 PR 流程继续推进。

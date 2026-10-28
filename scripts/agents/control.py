@@ -19,6 +19,7 @@ import sys
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
 import pr_delivery
+import integration as integration_flow
 
 BLOCK = re.compile(r"^```agent-control\s*\n(.*?)^```\s*$", re.MULTILINE | re.DOTALL)
 MAX_OBSERVATION_AGE = 300
@@ -251,14 +252,23 @@ def current_integrations(store, db):
     records = [{**json.loads(row["payload"]), "id": row["id"]} for row in
                db.execute("SELECT id, payload FROM objects WHERE kind='integration' ORDER BY id")]
     successful = [item for item in records if item.get("status") == "integrated"]
+    edges, successor_issues = integration_flow.successor_edges(store, db)
+    by_id = {item["id"]: item for item in successful}
+    selected = []
+    for item in successful:
+        cursor = item["id"]
+        while cursor in edges:
+            cursor = edges[cursor]
+        target = by_id.get(cursor, item)
+        selected.append((item, target))
     latest = {}
     def workspace(item):
         return str(Path(item["worktree"]).resolve()) if item.get("worktree") else "id:" + item["id"]
     for item in sorted(successful, key=lambda item: (item.get("created_at", ""), order.get(item["id"], 0))):
         latest[workspace(item)] = item
     result, previous, issues, proven = {}, {}, {}, set()
-    for item in successful:
-        current = latest[workspace(item)]
+    for item, target in selected:
+        current = latest[workspace(target)]
         issue = None
         if item["id"] != current["id"]:
             if not item.get("commit") or not current.get("commit"):
@@ -284,6 +294,7 @@ def current_integrations(store, db):
             else:
                 proven.add(key)
     return {key: [{**item, "previous_integrations": previous.get(item["id"], []),
+                   "successor_diagnostics": successor_issues,
                    "lineage_issues": [] if (key, item["id"]) in proven else issues.get((key, item["id"]), [])}
                   for item in value.values()] for key, value in result.items()}
 
@@ -846,10 +857,21 @@ def main(argv=None):
     command.add_argument("--head", required=True)
     command.add_argument("--observation", type=Path, required=True)
     command.add_argument("--integration", action="append", default=[])
+    command = commands.add_parser("pr-external-wait", help="Record immutable proven account CI startup wait")
+    command.add_argument("--owner", required=True)
+    command.add_argument("--generation", type=int, required=True)
+    command.add_argument("--thread-id", required=True)
+    command.add_argument("--publication", required=True)
+    command.add_argument("--evidence", type=Path, action="append", required=True)
+    command.add_argument("--recovery-condition", required=True)
     args = parser.parse_args(argv)
     try:
         store = Store(args.root)
-        if args.command == "pr-record":
+        if args.command == "pr-external-wait":
+            validate_thread_id(store.root, args.thread_id)
+            value = pr_delivery.external_wait(store, args.owner, args.generation, args.thread_id,
+                args.publication, args.evidence, args.recovery_condition)
+        elif args.command == "pr-record":
             validate_thread_id(store.root, args.thread_id)
             value = pr_delivery.record(store, args.owner, args.generation, args.thread_id,
                 args.repository, args.pr, args.head, args.observation, args.integration)
