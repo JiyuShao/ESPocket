@@ -6,7 +6,8 @@
     "firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/audio-candidate-dependencies.json": "07ca493c21535cf7e1fe998a491aa6ded131659b2939e2a486e547a39e3f41e1",
     "LICENSES/candidate-component-identities.json": "7f0226eb7ae07fa951463a653a4ed1bfab8f827e26be5aaed1dace98896ccedb",
     "firmware/store-app-dependencies.json": "7781330a4c9eb8b0ad04210747492bd832470949da90ef7725a52881b35478f2",
-    "firmware/runtime_apps/hello/package-lock.json": "a9c091ad3e33567ec67a5da986920e7bf0d7fb7186b38509a39611d1b6d401eb"
+    "firmware/runtime_apps/hello/package-lock.json": "a9c091ad3e33567ec67a5da986920e7bf0d7fb7186b38509a39611d1b6d401eb",
+    "LICENSES/component-source-references.json": "799f55dd0cfc96b2b367990ac432b1366bb37b4f58c2b02b5f945bc8fc36088a"
   },
   "idf_revision": "v6.0.1",
   "components": [
