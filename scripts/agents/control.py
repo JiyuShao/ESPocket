@@ -114,6 +114,17 @@ def sync(store, owner, generation, thread_id):
             store.put(db, "instruction", identifier, payload)
             store.event(db, "instruction-received", payload)
             received.append({"id": identifier, "receipt": "received"})
+        # Ready is project-wide authorization; receipts remain special handoffs.
+        ready_efforts = {str(Path(ticket).parents[1]) for ticket, item in tracker.load(store.root).items()
+                         if item["status"] == "ready-for-agent"}
+        for effort in ready_efforts:
+            if not (store.root / effort / "spec.md").is_file():
+                raise WorkflowError("Ready effort needs its original Spec: " + effort)
+        discovered = ready_efforts - set(current["efforts"])
+        if discovered:
+            current["efforts"] = sorted(set(current["efforts"]) | discovered)
+            managed["efforts"] = sorted(set(managed["efforts"]) | discovered)
+            store.event(db, "ready-efforts-discovered", {"efforts": sorted(discovered)})
         store.put(db, "control", "coordinator", current)
         store.put(db, "control", "managed-efforts", managed)
     return received
@@ -121,13 +132,16 @@ def sync(store, owner, generation, thread_id):
 
 def authorized_ticket(store, db, ticket):
     """Ready tickets are user-authorized; records add explicit handoff scope."""
+    # An acknowledged instruction cannot silently change or disappear. Fence
+    # its own tickets while reconciling it, without denying ready siblings.
+    for receipt in store.rows(db, "instruction"):
+        if ticket in receipt["instruction"]["tickets"]:
+            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
+            if receipt["id"] not in sources or sources[receipt["id"]]["digest"] != receipt["digest"]:
+                return False
     tickets = tracker.load(store.root)
     if tickets.get(ticket, {}).get("status") == "ready-for-agent":
-        effort = str(Path(ticket).parents[1])
-        receipts = [item for item in store.rows(db, "instruction")
-                    if effort in {str(Path(t).parents[1]) for t in item["instruction"]["tickets"]}]
-        if not receipts:
-            return True
+        return True
     # Newly admitted efforts still require the listed tickets for non-ready
     # states, while existing admission retains its original contract.
     managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
@@ -475,16 +489,12 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     "actions": actions, "waiting": waiting, "progress": progress}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
-        # A ready-for-agent ticket is an executable user authorization in its
-        # own right.  Explicit control records still take precedence for
-        # special handoffs, but their absence must not strand the ready queue
-        # behind the old register-authorized-instructions sentinel.
-        if not receipts:
-            requested.update(
-                ticket for ticket, item in tickets.items()
-                if item["status"] == "ready-for-agent"
-                and str(Path(ticket).parents[1]) in current["efforts"]
-            )
+        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent"}
+        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets} - set(current["efforts"]))
+        if missing_efforts and not current.get("stopping"):
+            actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
+        requested.update(ticket for ticket in ready_tickets
+                         if str(Path(ticket).parents[1]) in current["efforts"])
         def order(ticket):
             item = tickets.get(ticket, {})
             receipt_times = [receipt["received_at"] for receipt in receipts.values()

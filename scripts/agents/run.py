@@ -244,6 +244,8 @@ def release(store, owner, generation, claim_id, token, result, reason, confirmed
             raise WorkflowError("Wrong task lease token")
         controlled = any(item["ticket"] in receipt["instruction"]["tickets"]
                          for receipt in store.rows(db, "instruction"))
+        managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+        controlled = controlled or str(Path(item["ticket"]).parents[1]) in managed["efforts"]
         if (result == "delivered" and item["kind"] in {"developer", "research"} and controlled and
                 not any(delivery["claim_id"] == claim_id for delivery in store.rows(db, "delivery"))):
             raise WorkflowError("Register the fixed delivery with integration deliver before releasing as delivered")
