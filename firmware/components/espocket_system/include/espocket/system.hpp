@@ -196,6 +196,10 @@ private:
     void handle_power_short_press();
     void handle_screen_timeout();
     void handle_back();
+    struct NavigationBackReceipt { std::shared_ptr<const BackReceipt> navigator; };
+    std::expected<NavigationBackReceipt, std::string> request_navigation_back(
+        RunningInstanceIdentity instance, const PageSnapshot &target,
+        const std::shared_ptr<PageNavigator> &owner);
     void handle_back_timeout();
     std::expected<void, std::string> launch_app(std::string_view manifest_id, ShellSurface source);
     std::expected<void, std::string> set_display_on(bool on);

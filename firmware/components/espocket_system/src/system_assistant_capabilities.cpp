@@ -212,18 +212,34 @@ std::expected<AssistantOwnerWork,std::string> System::prepare_assistant_capabili
     case Op::NavigationBack: {
         const auto before=foreground_page_snapshot(); const auto instance=current_foreground_instance();
         if (!before || !instance || !before->can_back || before->back_pending) return std::unexpected("back_unavailable");
-        auto observe=[this,before=*before,instance=*instance]() -> Result {
+        const auto owner=navigator_for(instance->app_id);
+        auto receipt=std::make_shared<std::optional<NavigationBackReceipt>>();
+        auto observe=[this,instance=*instance,owner,receipt]() -> Result {
             const auto current=current_foreground_instance(); const auto page=foreground_page_snapshot();
             if (current!=instance) return uncertain("back_instance_ended");
             if (!page) return uncertain("back_page_unavailable");
-            if (!page->back_pending && page->page_id!=before.page_id) return succeeded(ArrivalFacts{{},true});
-            return accepted();
+            if (!*receipt) return accepted();
+            if (!(*receipt)->navigator) return succeeded(ArrivalFacts{{},true});
+            if (navigator_for(instance.app_id)!=owner) return uncertain("back_owner_changed");
+            const auto result=(*receipt)->navigator->outcome();
+            if (!result) return accepted();
+            if (*result) return succeeded(ArrivalFacts{{},true});
+            switch (result->error()) {
+            case NavigationError::BackCancelled:
+                return AssistantOwnerResult{AssistantOutcome::Cancelled,NoArguments{},"back_cancelled"};
+            case NavigationError::BackTimeout: return uncertain("back_timeout");
+            case NavigationError::StaleRequest: return uncertain("back_target_changed");
+            case NavigationError::PresentationFailed:
+                return AssistantOwnerResult{AssistantOutcome::Failed,NoArguments{},"back_presentation_failed"};
+            default: return AssistantOwnerResult{AssistantOutcome::Failed,NoArguments{},"back_failed"};
+            }
         };
-        return AssistantOwnerWork{.complete=[this,instance=*instance,before=*before,observe](Result) -> Result {
-            const auto page=foreground_page_snapshot();
-            if (current_foreground_instance()!=instance || !page || page->page_id!=before.page_id || !page->can_back || page->back_pending)
-                return std::unexpected("back_target_changed");
-            handle_back(); return observe();
+        return AssistantOwnerWork{.complete=[this,instance=*instance,before=*before,owner,receipt,observe](Result) -> Result {
+            if (*receipt) return observe();
+            auto submitted=request_navigation_back(instance,before,owner);
+            if (!submitted) return std::unexpected(submitted.error());
+            *receipt=std::move(*submitted);
+            return observe();
         },.observe=observe};
     }
     case Op::SettingsOpenPage: {
