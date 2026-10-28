@@ -4,6 +4,7 @@ The method body is copied verbatim; request parsing, result projection and
 Brightness remain production code. This is not cloud or physical audio evidence.
 """
 import os
+import signal
 from pathlib import Path
 import subprocess
 import tempfile
@@ -99,7 +100,7 @@ struct FakeSettings{
  struct Manifest{std::string id="settings";};Manifest get_manifest()const{return {};}
  std::expected<void,std::string>open_page(std::string_view){return {};}
  bool reject_back=false;
- std::expected<void,std::string>request_back(){++fake::backs;if(reject_back)return std::unexpected("settings_back_rejected");return {};}
+ std::expected<void,std::string>request_back(){assert(std::this_thread::get_id()==fake::core);++fake::backs;if(reject_back)return std::unexpected("settings_back_rejected");return {};}
  static bool supports_page(std::string_view id){return id=="settings.display";}
 };using SettingsNavigationAdapter=FakeSettings;
 class System{
@@ -197,7 +198,7 @@ int main(){
  system.stopping_=true;assert(!system.prepare_assistant_capability(parse_capability_arguments("device.snapshot","{}").value()));
 }
 '''
-def run_system_owner(test_body):
+def run_system_owner(test_body, *, expect_core_abort=False):
     component=ROOT/'firmware/components/espocket_system'
     with tempfile.TemporaryDirectory(prefix='espocket-system-tools-') as directory:
         temp=Path(directory)
@@ -213,10 +214,33 @@ def run_system_owner(test_body):
         (temp/'runtime.cpp').write_text('#include "assistant_runtime.hpp"\nuint64_t espocket::AssistantRuntime::session_id()const{return 1;}\n')
         binary=temp/'test'
         subprocess.run([os.environ.get('CXX','clang++'),'-std=c++23','-pthread','-Werror=missing-field-initializers','-Werror=misleading-indentation','-DBOOST_NO_USER_CONFIG','-I',str(temp),'-I',str(component/'include'),'-I',str(component/'src'),'-I',str(ROOT/'firmware/components/espocket_navigation/include'),'-I',str(ROOT/'firmware/components/espocket_semantics/include'),'-I',str(ROOT/'firmware/components/shell_circular/include'),'-I',str(ROOT/'firmware/managed_components/espressif__esp-boost/src'),str(component/'src/assistant_capability.cpp'),str(component/'src/assistant_result.cpp'),str(ROOT/'firmware/components/espocket_semantics/src/brightness.cpp'),str(ROOT/'firmware/components/espocket_navigation/src/card_registry.cpp'),str(ROOT/'firmware/components/espocket_navigation/src/page_navigator.cpp'),str(temp/'runtime.cpp'),str(temp/'boost.cpp'),str(temp/'test.cpp'),'-o',str(binary)],check=True)
-        subprocess.run([str(binary)],check=True,timeout=10)
+        if expect_core_abort:
+            result=subprocess.run([str(binary)],capture_output=True,text=True,timeout=10)
+            print(f"Core guard negative fixture raw exit: {result.returncode}",flush=True)
+            print(result.stderr,end="",flush=True)
+            if result.returncode != -signal.SIGABRT or 'std::this_thread::get_id()==fake::core' not in result.stderr:
+                raise AssertionError(f"Expected the Core boundary assertion (SIGABRT), got {result.returncode}: {result.stdout}{result.stderr}")
+        else:
+            subprocess.run([str(binary)],check=True,timeout=10)
+
+# Exercise the actual production prepare/complete path from a real worker.
+# Only the doubled Settings boundary enforces this host thread contract.
+OFF_CORE_BACK_TEST=r'''
+using namespace espocket;
+int main(){
+ System system;
+ auto request=parse_capability_arguments("navigation.back","{}");assert(request);
+ auto work=system.prepare_assistant_capability(*request);assert(work && work->complete);
+ std::thread worker([&]{(void)work->complete(AssistantOwnerResult{});});
+ worker.join();
+}
+'''
 
 class SystemOwnerTest(unittest.TestCase):
     def test_production_capabilities_keep_io_off_core(self):
         run_system_owner(TEST)
+
+    def test_off_core_back_completion_trips_core_boundary(self):
+        run_system_owner(OFF_CORE_BACK_TEST,expect_core_abort=True)
 
 if __name__=='__main__':unittest.main()
