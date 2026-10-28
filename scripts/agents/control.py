@@ -725,8 +725,16 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                                     "next_step": "Recover the integrated claim delivery before its current-combination check"})
                     continue
                 action = delivery_action(delivery)
-                actions.append({**action, "claim": claim["id"], "integration": integration["id"]})
                 action_deliveries.add(delivery_id)
+                if action["action"] == "reconcile_acceptance":
+                    ticket = delivery.get("ticket")
+                    if tickets.get(ticket, {}).get("status") in tracker.TERMINAL:
+                        continue
+                    reasons = waiting_reasons(ticket)
+                    if reasons:
+                        waiting.append({"ticket": ticket, "delivery": delivery_id, "reasons": reasons})
+                        continue
+                actions.append({**action, "claim": claim["id"], "integration": integration["id"]})
         for ticket in selected:
             if any(item["ticket"] == ticket for item in claims):
                 continue
@@ -737,6 +745,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             if tickets[ticket]["status"] in tracker.TERMINAL:
                 if submitted:
                     latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                    if latest["id"] in action_deliveries:
+                        continue
                     next_action = delivery_action(latest)
                     if latest["id"] not in integrated or next_action["action"] != "reconcile_acceptance":
                         actions.append({**next_action, "action": "reconcile_terminal_delivery", "ticket": ticket,
@@ -744,6 +754,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 continue
             if submitted:
                 latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                if latest["id"] in action_deliveries:
+                    continue
                 next_action = delivery_action(latest)
                 reasons = (waiting_reasons(ticket) if latest["id"] in integrated and
                            next_action["action"] == "reconcile_acceptance" else [])

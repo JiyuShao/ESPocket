@@ -366,6 +366,77 @@ class ControlTests(unittest.TestCase):
             self.store.put(db, "claim", claim["id"], {**claim, "kind": "integration"})
         self.assertIn({"action": "bind_or_reconcile_native", "claim": claim["id"]}, self.plan()["actions"])
 
+    def released_integration_fixture(self, check_status="passed"):
+        self.sync()
+        claim = self.claim()
+        with patch.object(control, "now", return_value=self.clock):
+            control.bind(self.store, "main", 1, claim["id"],
+                         self.native(identifier="00000000-0000-4000-8000-000000000030"))
+        with self.store.transaction() as db:
+            bound = self.store.read(db, "claim", claim["id"])
+            self.store.put(db, "claim", claim["id"], {**bound, "kind": "integration"})
+            self.store.put(db, "delivery", "released-input", {
+                "id": "released-input", "ticket": self.ticket, "claim_id": "original-worker",
+                "revision": 1, "commit": self.baseline, "created_at": self.clock})
+            self.store.put(db, "integration", "released-combination", {
+                "id": "released-combination", "claim_id": claim["id"], "status": "integrated",
+                "commit": self.baseline, "worktree": str(self.worktree),
+                "delivery_ids": ["released-input"], "created_at": self.clock})
+        coordinator.release(self.store, "main", 1, claim["id"], claim["token"],
+                            "delivered", "Integrated writer and descendants stopped", True)
+        if check_status is not None:
+            self.combined_check("released-check", commit=self.baseline, source=self.worktree,
+                                target="released-combination", status=check_status)
+
+    def test_released_integration_resolved_ticket_allows_real_finish(self):
+        self.released_integration_fixture()
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        self.assertEqual(self.plan()["actions"], [])
+        self.assertTrue(self.plan()["can_finish"])
+        args = [sys.executable, coordinator.__file__, "control", "--root", str(self.root),
+                "plan", "--owner", "main", "--generation", "1", "--thread-id", "coordinator", "--finish"]
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_released_integration_paused_acceptance_waits_once(self):
+        self.released_integration_fixture()
+        coordinator.set_ticket_state(self.store, "main", 1, self.ticket, "paused", "External input")
+        result = self.plan()
+        self.assertEqual(result["actions"], [])
+        self.assertTrue(result["can_finish"])
+        self.assertEqual(len(result["waiting"]), 1)
+        self.assertIn("Ticket paused: External input", result["waiting"][0]["reasons"])
+
+    def test_released_integration_external_dependency_acceptance_waits_once(self):
+        self.released_integration_fixture()
+        (self.root / self.ticket).write_text("# Work\n**Status:** ready-for-agent\n**Blocked by:** Physical device required.\n")
+        result = self.plan()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(len(result["waiting"]), 1)
+        self.assertTrue(result["waiting"][0]["reasons"])
+
+    def test_released_integration_stop_defers_acceptance_once(self):
+        self.released_integration_fixture()
+        command = subprocess.run([sys.executable, coordinator.__file__, "--root", str(self.root),
+            "stop", "--owner", "main", "--generation", "1", "--reason", "Pause coordinator"],
+            capture_output=True, text=True)
+        self.assertEqual(command.returncode, 0, command.stdout + command.stderr)
+        result = self.plan()
+        self.assertEqual(result["actions"], [])
+        self.assertEqual(len(result["waiting"]), 1)
+        self.assertIn("Coordinator stopping", result["waiting"][0]["reasons"])
+
+    def test_released_integration_terminal_ticket_keeps_required_check_successors(self):
+        self.released_integration_fixture(check_status=None)
+        (self.root / self.ticket).write_text("# Work\n**Status:** resolved\n**Blocked by:** None.\n")
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["check_current_combination"])
+        self.combined_check("released-check-failed", commit=self.baseline, source=self.worktree,
+                            target="released-combination", status="failed")
+        result = self.plan()
+        self.assertEqual([item["action"] for item in result["actions"]], ["resolve_failed_check"])
+        self.assertEqual(result["actions"][0]["attempt"], "released-check-failed")
+
     def test_ready_ticket_is_auto_admitted_without_instruction(self):
         """The current ready-for-agent policy is durable user authorization."""
         self.record.unlink()
@@ -534,6 +605,8 @@ class ControlTests(unittest.TestCase):
 
     def test_integration_claim_release_then_check_and_successor(self):
         import integration
+        path = self.root / self.old_effort / "issues/01-work.md"
+        path.write_text(path.read_text().replace("ready-for-human", "ready-for-agent"))
         self.sync()
         claim = self.claim()
         with patch.object(control, "now", return_value=self.clock):
