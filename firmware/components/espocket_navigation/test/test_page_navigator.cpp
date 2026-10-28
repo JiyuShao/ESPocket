@@ -5,6 +5,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 #include "espocket/page_navigator.hpp"
 
@@ -465,6 +466,9 @@ int main()
     require(!after_stop && after_stop.error() == NavigationError::StaleRequest &&
                 concurrent->snapshot().page_id.empty(),
             "an App Back answer after stop must not restore a stale Page");
+
+    static_assert(!std::is_copy_constructible_v<PageNavigator> && !std::is_copy_assignable_v<PageNavigator>);
+    static_assert(std::is_move_constructible_v<PageNavigator> && std::is_move_assignable_v<PageNavigator>);
 
     // Receipts identify a particular Owner request, including same-type entries.
     auto make_receipted = [] {

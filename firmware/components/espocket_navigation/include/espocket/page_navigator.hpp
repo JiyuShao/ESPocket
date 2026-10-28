@@ -86,6 +86,10 @@ public:
     using AvailabilityHandler = std::function<void(bool default_visible, bool edge_enabled)>;
     using DiagnosticHandler = std::function<void(NavigationError error, std::string_view target)>;
     static constexpr uint64_t BACK_TIMEOUT_MS = 15'000;
+    PageNavigator(const PageNavigator &) = delete;
+    PageNavigator &operator=(const PageNavigator &) = delete;
+    PageNavigator(PageNavigator &&) = default;
+    PageNavigator &operator=(PageNavigator &&) = default;
 
     static std::expected<PageNavigator, NavigationError> create(
         PageDeclaration declaration,
