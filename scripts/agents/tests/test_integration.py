@@ -387,6 +387,26 @@ class IntegrationTest(unittest.TestCase):
         self.assertTrue(attempt["results"][1]["timed_out"])
         self.assertTrue(all(item["status"] == "released" for item in self.store.list("operation")))
 
+    def test_cleanup_unknown_fails_gate_and_retains_unknown_operation(self):
+        delivery = self.delivery()
+        real_execute = flow.execute
+
+        def uncertain(*args, **kwargs):
+            with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+                return real_execute(*args, **kwargs)
+
+        with mock.patch.object(flow, "execute", side_effect=uncertain):
+            attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
+                                 delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "failed")
+        self.assertTrue(attempt["cleanup_unknown"])
+        self.assertIn("operation remains reserved", attempt["error"])
+        operations = self.store.list("operation")
+        self.assertEqual(len(operations), 1)
+        self.assertEqual(operations[0]["status"], "unknown")
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "unsafe")
+
     def test_combined_check_not_inherited_from_branch(self):
         delivery, branch_check = self.accepted()
         with self.assertRaises(WorkflowError):
@@ -615,6 +635,121 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(self.store.list("integration"), [])
         with self.assertRaises(WorkflowError):
             flow.ancestor(self.root, second_commit, git(self.root, "rev-parse", "HEAD"))
+
+
+class ExecuteCleanupTests(unittest.TestCase):
+    """Cleanup errors must never replace command execution evidence."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+
+    def run_execute(self, argv, timeout=5):
+        return flow.execute(argv, self.directory, os.environ.copy(), self.directory / "command.log", timeout)
+
+    def test_nonzero_exit_and_cleanup_permission_error_keep_terminal_metadata(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute([sys.executable, "-c", "raise SystemExit(7)"])
+        self.assertEqual(result["exit_code"], 7)
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertTrue(result["cleanup_unknown"])
+        self.assertGreaterEqual(result["log_bytes"], 0)
+        self.assertEqual(result["log_sha256"], flow.digest(result["log_path"]))
+        self.assertTrue(result["ended_at"])
+
+    def test_success_and_cleanup_failure_remain_success_with_separate_error(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("denied")):
+            result = self.run_execute([sys.executable, "-c", "print('ok')"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("denied", result["cleanup_error"])
+        self.assertIn("ok", Path(result["log_path"]).read_text())
+        self.assertTrue(result["log_sha256"])
+
+    def test_timeout_cleanup_rejection_preserves_timeout_and_result(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute([sys.executable, "-c", "import time; time.sleep(.05)"], timeout=.001)
+        self.assertTrue(result["timed_out"])
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertIn("log_sha256", result)
+
+    def test_interrupt_cleanup_rejection_restores_signal_handler(self):
+        class Child:
+            pid = 123
+            returncode = -2
+
+            def __init__(self):
+                self.calls = 0
+
+            def wait(self, timeout=None):
+                self.calls += 1
+                if self.calls == 1:
+                    raise KeyboardInterrupt
+                return self.returncode
+
+        child = Child()
+        previous = flow.signal.getsignal(flow.signal.SIGTERM)
+        with mock.patch.object(flow.subprocess, "Popen", return_value=child), \
+             mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute(["fake-command"])
+        self.assertTrue(result["interrupted"])
+        self.assertEqual(result["exit_code"], -2)
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertIs(flow.signal.getsignal(flow.signal.SIGTERM), previous)
+        self.assertTrue(result["ended_at"])
+
+    def test_cleanup_rejection_with_unreaped_child_is_bounded_and_unknown(self):
+        class StuckChild:
+            pid = 456
+            returncode = None
+
+            def wait(self, timeout=None):
+                raise subprocess.TimeoutExpired(["stuck"], timeout)
+
+        started = time.monotonic()
+        with mock.patch.object(flow.subprocess, "Popen", return_value=StuckChild()), \
+             mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute(["stuck-command"], timeout=.001)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertTrue(result["timed_out"])
+        self.assertTrue(result["cleanup_unknown"])
+        self.assertIn("final wait timeout", result["cleanup_error"])
+        self.assertIsNone(result["exit_code"])
+
+
+class IgnoredDependencyCopyTests(unittest.TestCase):
+    def _fixture(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
+        source = root / "source"; target = root / "snapshot" / "dep"
+        source.mkdir(parents=True)
+        (source / "input.txt").write_text("locked\n")
+        entries = [["input.txt", flow.digest(source / "input.txt"), (source / "input.txt").stat().st_size]]
+        manifest = hashlib.sha256()
+        for name, file_hash, size in entries:
+            manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
+        return source, target, {"files": entries, "manifest_sha256": manifest.hexdigest()}
+
+    def test_copy_rechecks_source_and_target_after_copy(self):
+        source, target, expected = self._fixture(); real_copy = flow.shutil.copytree
+        def copy_then_mutate(src, dst, **kwargs):
+            result = real_copy(src, dst, **kwargs); (source / "input.txt").write_text("tampered\n"); return result
+        with mock.patch.object(flow.shutil, "copytree", side_effect=copy_then_mutate):
+            with self.assertRaisesRegex(flow.WorkflowError, "changed while copying"):
+                flow._copy_verified_tree(source, target, expected, "fixture")
+
+    def test_copy_rejects_destination_hash_drift(self):
+        source, target, expected = self._fixture(); real_copy = flow.shutil.copytree
+        def copy_then_tamper(src, dst, **kwargs):
+            result = real_copy(src, dst, **kwargs); (target / "input.txt").write_text("tampered\n"); return result
+        with mock.patch.object(flow.shutil, "copytree", side_effect=copy_then_tamper):
+            with self.assertRaisesRegex(flow.WorkflowError, "changed while copying"):
+                flow._copy_verified_tree(source, target, expected, "fixture")
+
+    def test_copy_rejects_unsafe_symlink_and_path_inventory(self):
+        source, target, expected = self._fixture(); (source / "escape").symlink_to(source / "input.txt")
+        with self.assertRaisesRegex(flow.WorkflowError, "Symlink"):
+            flow._copy_verified_tree(source, target, expected, "fixture")
 
 
 class CandidateTest(unittest.TestCase):

@@ -17,6 +17,7 @@ import platform
 import re
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
 import threading
@@ -196,6 +197,7 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
     """Capture real results, retaining interrupted failures and killing descendants."""
     result = {"argv": argv, "started_at": now(), "log_path": str(log_path), "exit_code": None}
     child = None
+    cleanup_errors = []
     main_thread = threading.current_thread() is threading.main_thread()
     previous_handler = signal.getsignal(signal.SIGTERM)
 
@@ -209,16 +211,27 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             os.killpg(child.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"SIGTERM: {error}")
         try:
             child.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"wait: {error}")
         # The leader may have exited while a descendant ignored SIGTERM.
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        child.wait()
+        except BaseException as error:
+            cleanup_errors.append(f"SIGKILL: {error}")
+        try:
+            child.wait()
+        except subprocess.TimeoutExpired as error:
+            cleanup_errors.append(f"final wait timeout: {error}")
+        except BaseException as error:
+            cleanup_errors.append(f"final wait: {error}")
 
     with log_path.open("xb") as stream:
         if main_thread:
@@ -240,9 +253,17 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             result["error"] = str(error)
             stream.write(str(error).encode())
         finally:
-            stop_group()
-            if main_thread:
-                signal.signal(signal.SIGTERM, previous_handler)
+            try:
+                stop_group()
+            finally:
+                if main_thread:
+                    signal.signal(signal.SIGTERM, previous_handler)
+    if cleanup_errors:
+        # Cleanup failures are execution evidence of uncertain descendant
+        # ownership.  Preserve them separately from the command's result.
+        result["cleanup_error"] = "; ".join(cleanup_errors)
+        result["cleanup_unknown"] = True
+    # Always materialize terminal log metadata, even if cleanup was denied.
     result.update(ended_at=now(), log_sha256=digest(log_path), log_bytes=log_path.stat().st_size)
     return result
 
@@ -250,6 +271,53 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
 def is_unified_check(argv):
     return (len(argv) >= 2 and re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(argv[0]).name) is not None
             and argv[1] == "scripts/check.py" and argv[2:] in ([], ["--diagrams"]))
+
+
+def _copy_verified_tree(origin, target, expected, key):
+    """Copy one locked tree and verify source and destination identities."""
+    origin = Path(origin); target = Path(target)
+    def inventory(root):
+        entries = []
+        for path in sorted(root.rglob("*")):
+            if path.is_symlink():
+                raise WorkflowError(f"Symlink in ignored dependency: {path}")
+            if path.is_file():
+                entries.append([path.relative_to(root).as_posix(), digest(path), path.stat().st_size])
+        return entries
+    before = inventory(origin)
+    if before != expected.get("files"):
+        raise WorkflowError(f"Ignored dependency inventory/hash mismatch: {key}")
+    manifest = hashlib.sha256()
+    for name, file_hash, size in before:
+        manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
+    if manifest.hexdigest() != expected.get("manifest_sha256"):
+        raise WorkflowError(f"Ignored dependency manifest mismatch: {key}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=False)
+    after_source = inventory(origin)
+    after_target = inventory(target)
+    if after_source != before or after_target != before:
+        raise WorkflowError(f"Ignored dependency changed while copying: {key}")
+    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before)}
+
+
+def materialize_ignored_dependencies(source, snapshot):
+    """Copy versioned ignored inputs and verify both sides after the copy."""
+    lock_path = Path(__file__).with_name("ignored-dependencies.lock.json")
+    if not lock_path.is_file():
+        raise WorkflowError("Ignored dependency lock is missing")
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    copied = []
+    for relative in (Path("firmware/managed_components"), Path("firmware/components/gen_bmgr_codes")):
+        key = relative.as_posix(); expected = lock.get(key)
+        if not isinstance(expected, dict):
+            raise WorkflowError(f"Ignored dependency lock entry missing: {key}")
+        origin = Path(source) / relative
+        target = Path(snapshot) / relative
+        if not origin.is_dir() or origin.is_symlink():
+            raise WorkflowError(f"Locked ignored dependency is missing: {key}")
+        copied.append(_copy_verified_tree(origin, target, expected, key))
+    return copied
 
 
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
@@ -284,11 +352,15 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     identifier = new_id("check")
     directory = store.runtime_dir / "artifacts" / identifier
     snapshot = store.runtime_dir / "snapshots" / identifier
-    results, error = [], None
+    results, error, ignored_dependencies = [], None, []
+    ignored_dependencies = []
     try:
         directory.mkdir(parents=True, exist_ok=False)
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
+        ignored_dependencies = []
+        if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
+            ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
         for index, argv in enumerate(command_list):
             results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
@@ -298,8 +370,12 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         clean_worktree(store, source, commit)
     except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
         error = str(failure)
-    passed = not error and len(results) == len(command_list) and all(
-        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and not item.get("error") for item in results)
+    cleanup_unknown = any(item.get("cleanup_unknown") for item in results)
+    passed = not error and not cleanup_unknown and len(results) == len(command_list) and all(
+        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and
+        not item.get("error") and not item.get("cleanup_error") for item in results)
+    if cleanup_unknown and not error:
+        error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
@@ -307,12 +383,20 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             "checker_provenance": checker_provenance, "delivery_id": delivery_id,
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
-            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides),
+            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides), "ignored_dependencies": ignored_dependencies,
+            "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
+        if cleanup_unknown:
+            operation.update(status="unknown", result={"check_id": identifier,
+                "status": "unknown", "reason": "Descendant termination was not confirmed"}, ended_at=now())
+            store.put(db, "operation", operation["id"], operation)
+            store.event(db, "operation-unknown", {"id": operation["id"], "check_id": identifier})
+        else:
+            store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
         return record
 
 
@@ -335,7 +419,9 @@ def verified_check(store, db, identifier, *, delivery=None, commit=None):
                 or _native_identity(provenance) != current["native_thread_id"]):
             raise WorkflowError("Check attempt checker provenance does not match its execution claim or historical evidence")
     if attempt["status"] != "passed" or not attempt["results"] or any(
-        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or result.get("error") for result in attempt["results"]
+        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
+        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")
+        for result in attempt["results"]
     ):
         raise WorkflowError("A successful independently executed check attempt is required")
     if attempt.get("commands") != [result["argv"] for result in attempt["results"]]:
@@ -515,7 +601,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                     integration_fence(store, db, owner, generation, claim_id, token)
                     store.event(db, "integration-merge", {"id": identifier, "delivery_id": delivery["id"],
                                 "commit": final, "exit_code": result["exit_code"]})
-                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or result.get("error")):
+                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or
+                        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")):
                     status = "needs-owner-resolution"
                     break
                 clean_worktree(store, source, final, claim["branch"])
@@ -698,7 +785,8 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
     try:
         directory.mkdir(parents=True, exist_ok=False)
         result = execute(argv, source, {**os.environ, **(environment or {})}, directory / "build.log", timeout)
-        if result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted"):
+        if (result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
+                result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")):
             raise WorkflowError("Production build did not finish successfully")
         clean_worktree(store, source, batch["commit"])
         for category in ("configuration", "profiles"):
@@ -709,6 +797,7 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             raise WorkflowError("Builder archived a different original sdkconfig than the frozen batch")
     except (WorkflowError, OSError, ValueError, subprocess.SubprocessError) as failure:
         candidate, error = None, str(failure)
+    cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "build", identifier, {
@@ -716,10 +805,17 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",
             "environment": environment_info(environment or {}), "results": [result] if result else [], "candidate": candidate,
             "status": "built_candidate" if candidate else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "limitations": ["Build only; deployment, data migration and physical acceptance remain separate"],
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
+        if cleanup_unknown:
+            operation.update(status="unknown", result={"build_id": identifier,
+                "status": "unknown", "reason": "Descendant termination was not confirmed"}, ended_at=now())
+            store.put(db, "operation", operation["id"], operation)
+            store.event(db, "operation-unknown", {"id": operation["id"], "build_id": identifier})
+        else:
+            store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
         return record
 
 
