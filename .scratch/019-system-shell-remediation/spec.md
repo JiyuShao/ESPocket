@@ -37,7 +37,7 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 | 动态 Launcher、图标/资源回退 | 005/04、08 | 保留现有 Core 投影设计，补资源与布局差异 |
 | Startup overlay、Shell 启动动画、App Loading | 03–04、08 | 迁移真实 Shell 呈现链路，适配圆屏及 PWR 响应 |
 | Keyboard、MessageDialog、系统提示 | 03 | 保留已有能力与请求身份，补跨类仲裁和退出规则 |
-| Wi-Fi/时钟/时区、状态栏展开与 App 内临时显示 | 06 | 按上游功能核对，再适配已有 Quick Settings 和圆屏导航 |
+| Wi-Fi/时钟/时区与状态呈现 | 06 | 复用现有 Watch Face、Card 与 Quick Settings，基本值／未知从简；不新增详情页或独立 peek |
 | Light/Dark 恢复、语言/字体预载与回退 | 05、既有 017；09–10 后置 | 已有深浅主题选择／保存／重启恢复继续使用，回退与最终视觉门槛保留；当前英语界面，不新增多语言和即时刷新 |
 | Settings、Store、Files | 既有 004/005、[035](../035-035-product-settings-app/spec.md)；11 保留取消记录 | Settings 已转为产品自有组件，Store 沿既有生态票推进；完整 Files 不纳入当前产品范围 |
 | Settings → Utils Memory/Thread Debug → Shell overlay | 07、13 | 保留完整设备调试链路；构建支持、开发模式和共享采集生命周期需适配 |
