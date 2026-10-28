@@ -217,6 +217,145 @@ class PRChecksTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pr_checks.compare_files(API([identical]), "repos/owner/repo", base, base)
 
+    def compare_pages(self, total):
+        base = "b" * 40
+        shas = [f"{index + 1:040x}" for index in range(total)]
+        if shas:
+            shas[-1] = self.head
+        metadata = {"status": "ahead" if total else "identical", "ahead_by": total,
+                    "behind_by": 0, "total_commits": total,
+                    "base_commit": {"sha": base}, "merge_base_commit": {"sha": base}}
+        values = [{**copy.deepcopy(metadata), "commits": [{"sha": sha} for sha in shas[start:start + 100]]}
+                  for start in range(0, max(total, 1), 100)]
+        values[0]["files"] = [{"filename": "docs/README.md"}] if total else []
+        return values
+
+    def compare_transport(self, responses):
+        # Exercise the production GitHub JSON transport and real compare logic.
+        from urllib.error import URLError
+        calls = []
+        values = iter(responses)
+
+        def opener(request, timeout):
+            calls.append(request.full_url)
+            value = next(values)
+            if isinstance(value, URLError):
+                raise value
+
+            class Response:
+                def read(self):
+                    return json.dumps(value).encode()
+
+            return Response()
+
+        return pr_checks.GitHubAPI("owner", "repo", token="fixture", opener=opener), calls
+
+    def test_compare_complete_pages_preserve_first_page_files_and_stop_at_total(self):
+        for total in (1, 100, 101, 119, 127, 200, 10000):
+            with self.subTest(total=total):
+                values = self.compare_pages(total)
+                api, calls = self.compare_transport(values)
+                before = copy.deepcopy(values)
+                self.assertEqual(pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head),
+                                 ["docs/README.md"])
+                self.assertEqual(len(calls), (total + 99) // 100)
+                self.assertTrue(all(url.endswith(f"per_page=100&page={page}")
+                                    for page, url in enumerate(calls, 1)))
+                self.assertEqual(values, before)
+
+    def test_observe_collects_complete_compare_through_real_transport(self):
+        values = self.compare_pages(119)
+        prefix = [self.pr, {"total_count": 1, "check_runs": [self.check_run(1, "validate")]},
+                  {"total_count": 0, "workflow_runs": []}, [],
+                  [{"filename": "docs/README.md"}], self.pr]
+        api, calls = self.compare_transport(prefix + values)
+        snapshot = pr_checks.observe(api, 6, "b" * 40)
+        self.assertEqual(snapshot["push_base_sha"], "b" * 40)
+        self.assertEqual(snapshot["push_files"], ["docs/README.md"])
+        self.assertEqual(snapshot["checks_head_sha"], self.head)
+        self.assertTrue(calls[-1].endswith("per_page=100&page=2"))
+        values[-1]["commits"] = []
+        api, _ = self.compare_transport(prefix + values)
+        with self.assertRaises(ValueError):
+            pr_checks.observe(api, 6, "b" * 40)
+
+    def test_compare_later_page_metadata_drift_is_rejected(self):
+        changes = (("status", "identical"), ("ahead_by", 102), ("behind_by", 1),
+                   ("total_commits", 102), ("base_commit", {"sha": "c" * 40}),
+                   ("merge_base_commit", {"sha": "c" * 40}))
+        for field, value in changes:
+            with self.subTest(field=field):
+                values = self.compare_pages(101)
+                values[1][field] = value
+                api, calls = self.compare_transport(values)
+                with self.assertRaises(ValueError):
+                    pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+                self.assertEqual(len(calls), 2)
+        values = self.compare_pages(101)
+        values[1].update(ahead_by=102, total_commits=102)
+        api, _ = self.compare_transport(values)
+        with self.assertRaisesRegex(ValueError, "changing"):
+            pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+
+    def test_compare_rejects_empty_short_oversized_and_missing_commit_pages(self):
+        for page, batch in ((0, []), (0, [{"sha": "1" * 40}] * 99), (1, []),
+                            (1, [{"sha": "1" * 40}] * 2), (1, None), (1, [None]),
+                            (1, [{"sha": "invalid"}])):
+            with self.subTest(page=page, batch=batch):
+                values = self.compare_pages(101)
+                values[page]["commits"] = batch
+                api, _ = self.compare_transport(values)
+                with self.assertRaises(ValueError):
+                    pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+        values = self.compare_pages(201)
+        del values[1]
+        api, calls = self.compare_transport(values)
+        with self.assertRaises(ValueError):
+            pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+        self.assertEqual(len(calls), 2)
+
+    def test_compare_rejects_duplicate_commits_wrong_last_head_and_page_exception(self):
+        for duplicate_page in (0, 1):
+            values = self.compare_pages(201)
+            values[duplicate_page]["commits"][0] = copy.deepcopy(values[0]["commits"][1])
+            api, _ = self.compare_transport(values)
+            with self.subTest(duplicate_page=duplicate_page), self.assertRaisesRegex(ValueError, "duplicate"):
+                pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+        values = self.compare_pages(101)
+        values[1]["commits"][-1]["sha"] = "c" * 40
+        api, _ = self.compare_transport(values)
+        with self.assertRaisesRegex(ValueError, "head SHA"):
+            pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+        from urllib.error import URLError
+        api, calls = self.compare_transport([self.compare_pages(101)[0], URLError("offline")])
+        with self.assertRaises(GitHubAPIError):
+            pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+        self.assertEqual(len(calls), 2)
+
+    def test_compare_rejects_pagination_limit_and_preserves_files_cap(self):
+        for total in (True, -1, "101", 10001):
+            values = self.compare_pages(101)
+            values[0].update(ahead_by=total, total_commits=total)
+            api, calls = self.compare_transport(values)
+            with self.subTest(total=total), self.assertRaises(ValueError):
+                pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+            self.assertEqual(len(calls), 1)
+        values = self.compare_pages(101)
+        values[0]["files"] = [{"filename": str(index)} for index in range(299)]
+        api, _ = self.compare_transport(values)
+        self.assertEqual(len(pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)), 299)
+        values = self.compare_pages(101)
+        values[0]["files"] = [{"filename": str(index)} for index in range(300)]
+        api, _ = self.compare_transport(values)
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+        for files in (None, [None], [{"filename": 1}]):
+            values = self.compare_pages(101)
+            values[0]["files"] = files
+            api, _ = self.compare_transport(values)
+            with self.subTest(files=files), self.assertRaises(ValueError):
+                pr_checks.compare_files(api, "repos/owner/repo", "b" * 40, self.head)
+
     def test_incomplete_check_page_cannot_produce_green(self):
         api = API([{"total_count": 2, "check_runs": [self.check_run(1, "validate")]}])
         with self.assertRaisesRegex(ValueError, "incomplete"):
