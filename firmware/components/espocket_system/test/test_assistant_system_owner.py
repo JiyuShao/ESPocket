@@ -205,7 +205,7 @@ def run_system_owner(test_body):
         source=(component/'src/system_assistant_capabilities.cpp').read_text()
         source='\n'.join(line for line in source.splitlines() if not line.startswith('#include'))
         navigation=(component/'src/system_navigation.cpp').read_text()
-        navigation=navigation[navigation.index('std::expected<System::NavigationBackReceipt'):navigation.index('void System::handle_back_timeout()')]
+        navigation=navigation[navigation.index('void System::handle_back()'):navigation.index('void System::handle_back_timeout()')]
         navigation='namespace espocket {\n'+navigation+'\n}\n'
         (temp/'test.cpp').write_text(FAKES+source+navigation+test_body)
         (temp/'brookesia').mkdir();(temp/'brookesia/system_core.hpp').write_text('''#pragma once\n#include <cstdint>\n#include <functional>\nnamespace esp_brookesia::system::core {struct MessageDialogOptions{};using MessageDialogResultHandler=std::function<void()>;}\n''')
