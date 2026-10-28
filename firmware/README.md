@@ -196,7 +196,13 @@ python3 scripts/firmware/prepare_host_dependencies.py
 python3 scripts/check.py
 ```
 
-准备命令使用官方 Component Manager 合并 `dependencies.lock` 的 registry 组件、supplemental 锁定输入、production 补丁及历史回归 fixture 的上游输入，校验版本、hash 和补丁 manifest 的源码 inventory；不改写版本锁，也不替代固件依赖解析。已有组件校验失败时拒绝继续，不覆盖本地改动。对使用 `CHECKSUMS.json` 且旧目录 hash 校验不适用的组件，另取全新官方 registry reference，核对 reference hash、双方文件校验及 inventory 一致性。统一检查本身仍只读，不隐式下载依赖。CI 安装 Clang 18、libc++ 18 和 libc++abi 18，通过 `CXX=clang++` 的 wrapper 加入 `-stdlib=libc++` 并预检 C++23 `std::expected`；本地默认使用 clang++。
+准备命令使用官方 Component Manager 合并 `dependencies.lock` 的 registry 组件、supplemental 锁定输入、production 补丁及历史回归 fixture 的上游输入，校验版本、hash 和补丁 manifest 的源码 inventory；不改写版本锁，也不替代固件依赖解析。旧上游 Settings 只按现有 patch manifest 的精确身份提供历史回归与文档 fixture，不加入产品依赖。已有组件校验失败时拒绝继续，不覆盖本地改动。使用 `CHECKSUMS.json` 且旧目录 hash 校验不适用的组件，另取全新官方 registry reference，核对 reference hash、双方文件校验及 inventory 一致性。`--destination <新目录>` 将锁定输入独立物化，目标已存在时拒绝；默认目录继续严格检查已有输入。
+
+固件 CI 先调用 `configure_ci_board`，在四个 IDF 配置／Board Manager 命令前固定精确依赖，逐次核对 registry 身份；成功后恢复原 manifest／lock 的精确字节，失败保留诊断并阻止 staging。HAL 配置可能原地修改 `media_lib_sal`，随后使用 `--destination` 准备独立 pristine 输入，并以 `build_patched_firmware.py --managed-components` 送入隔离 staging，保留完整 hash 校验。独立 `prepare_patched_board_constraints.py` CLI 仍支持只生成固定约束，其身份、冲突与幂等性测试保留。
+
+普通 `python3` 若未安装 Component Manager，需将 `IDF_PYTHON_ENV_PATH` 指向已有 SDK Python 环境；Host 依赖完整性测试会转交该环境实际运行，不跳过官方校验。
+
+统一检查仍只读，不隐式下载依赖。Host CI 安装匹配的 Clang 18、libclang-rt 18、libc++ 18 和 libc++abi 18，以 `clang`／`clang++` wrapper 同时覆盖 C／C++ 调用；实际预检 C++23 `std::expected`、栈帧警告与混合 C／C++ ASan／UBSan 链接和运行。CI 继续执行六项 board bootstrap 契约和 21 项受保护 PR API 检查；本地默认使用 clang++。
 
 Runtime 异步确认故障最小设备回归使用 `--suite runtime-confirm`，与其他套件共用设备身份、镜像核对和失败报告规则。此套件通过不代表完整 App 契约验收；上游阻塞与诊断见[Runtime 异步 GUI 栈溢出](../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md)。
 
