@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "LICENSES"
 SUPPLEMENTAL_LOCK = "firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/audio-candidate-dependencies.json"
 COLLECTION_IDENTITIES = "LICENSES/candidate-component-identities.json"
+SOURCE_REFERENCES = "LICENSES/component-source-references.json"
 LEGAL_NAME = re.compile(r"^(?:licen[cs]e|copying|notice|copyrights?)(?:$|[._-])", re.I)
 EXCLUDED_SUFFIXES = {".py", ".c", ".h", ".yaml", ".yml", ".cmake"}
 EXTRA_NAMES = {"ftl.txt", "gplv2.txt", "bdf-license.txt", "ofl.txt", "unlicense", "unlicence"}
@@ -75,7 +76,23 @@ def component_source(spec: str, locked):
     version = re.search(r"^version:\s*([^\n]+)$", metadata, re.M)
     if not version or version[1].strip("'\"") != identity["version"]:
         raise ValueError(f"Resolved component version differs from lock: {name}")
-    checksums = json.loads((directory / "CHECKSUMS.json").read_text())
+    # The marker and CHECKSUMS are both supplied local files. Bind the latter
+    # to an independently verified retained package before trusting its entries.
+    # Modern registry pins need not equal the legacy directory hash.
+    try:
+        references = json.loads((ROOT / SOURCE_REFERENCES).read_text())
+    except FileNotFoundError as exc:
+        raise ValueError("Missing trusted component source references") from exc
+    if references.get("schema_version") != 1:
+        raise ValueError("Unknown trusted component source reference schema")
+    reference = references.get("components", {}).get(name)
+    if (not reference or any(reference.get(key) != identity[key] for key in ("version", "component_hash"))
+            or not re.fullmatch(r"[0-9a-f]{64}", reference.get("checksum_manifest_sha256", ""))):
+        raise ValueError(f"Missing trusted component source reference for pinned identity: {name}")
+    checksum_bytes = (directory / "CHECKSUMS.json").read_bytes()
+    if sha(checksum_bytes) != reference["checksum_manifest_sha256"]:
+        raise ValueError(f"Resolved component checksum manifest differs from trusted reference: {name}")
+    checksums = json.loads(checksum_bytes)
     if checksums.get("version") != "1.0" or checksums.get("algorithm") != "sha256":
         raise ValueError(f"Unknown resolved component checksums: {name}")
     expected = {entry["path"]: entry for entry in checksums["files"]}
@@ -311,7 +328,7 @@ def main():
         component["documents"] = [d["file"] for d in documents if d["file"].startswith(prefix)]
     manifest = {"schema": 1, "scope": "supplied legal documents, including optional and build-only dependencies; not a binary clearance report",
                 "inputs": {p: sha((ROOT / p).read_bytes()) for p in
-                           ["firmware/dependencies.lock", SUPPLEMENTAL_LOCK, COLLECTION_IDENTITIES, "firmware/store-app-dependencies.json", "firmware/runtime_apps/hello/package-lock.json"]},
+                           ["firmware/dependencies.lock", SUPPLEMENTAL_LOCK, COLLECTION_IDENTITIES, "firmware/store-app-dependencies.json", "firmware/runtime_apps/hello/package-lock.json", SOURCE_REFERENCES]},
                 "idf_revision": idf_revision, "components": components, "npm_packages": npm_packages,
                 "locked_components_not_materialized": sorted(k for k in locked if k not in {"brookesia_hal_custom", "idf"} and k not in sources),
                 "documents": sorted(documents, key=lambda d: d["file"])}
