@@ -1,4 +1,10 @@
 dependencies:
+  brookesia_hal_custom:
+    dependencies: []
+    source:
+      path: managed_components/espressif__brookesia_hal_boards/boards/waveshare/esp32_s3_touch_amoled_1_75c/components/brookesia_hal_custom
+      type: local
+    version: 0.1.0
   espressif/brookesia_agent_coze:
     component_hash: fb0531c3e0daa8fa68956c1459536471dadf3858ef78d033445057479d40c16b
     dependencies:
@@ -583,6 +589,20 @@ dependencies:
     - esp32c5
     - esp32s31
     version: 1.0.0
+  espressif/esp_lcd_co5300:
+    component_hash: 1a5cbaa0069c3c72c238e5a1eb32ec9dd390ec1c7c46b24bf44b9037f2fe6c56
+    dependencies:
+    - name: espressif/cmake_utilities
+      registry_url: https://components.espressif.com
+      require: private
+      version: 0.*
+    - name: idf
+      require: private
+      version: '>=5.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 2.2.0
   espressif/esp_lcd_touch:
     component_hash: 3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862
     dependencies:
@@ -785,7 +805,7 @@ dependencies:
       type: service
     version: 1.1.0
   espressif/libpng:
-    component_hash: 9a576d8fbd0ddb29330e1f4c4fe82470b3e0e7eca71ea3bc4dce168d0b1088e3
+    component_hash: d094357a329f78668629d7c9656064b2b0123196eb6d25ca77db3782e0752480
     dependencies:
     - name: idf
       require: private
@@ -797,7 +817,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 1.6.59
+    version: 1.6.58~2
   espressif/mcp-c-sdk:
     component_hash: 58252f2ca194794f11aff0ff559b6c16cc57c0838d99558011c2f95eeae87e00
     dependencies:
@@ -851,7 +871,7 @@ dependencies:
       type: idf
     version: 6.0.1
   joltwallet/littlefs:
-    component_hash: e1a0f4a6adf821759cb34703a91107bbdce5d7ff6f4728f40ab012bb87842974
+    component_hash: f65ef32c718e87638ee966b9b02f21639c45bed59c8d0126fd03e9c1f3275a92
     dependencies:
     - name: idf
       require: private
@@ -859,7 +879,7 @@ dependencies:
     source:
       registry_url: https://components.espressif.com
       type: service
-    version: 1.23.1
+    version: 1.23.0
   lvgl/lvgl:
     component_hash: 184e532558c1c45fefed631f3e235423d22582aafb4630f3e8885c35281a49ae
     dependencies: []
@@ -867,7 +887,22 @@ dependencies:
       registry_url: https://components.espressif.com
       type: service
     version: 9.5.0
+  waveshare/esp_lcd_touch_cst9217:
+    component_hash: 27a00845832b7987cacf4c4125cbed5415d940987583065b01870ac080930856
+    dependencies:
+    - name: espressif/esp_lcd_touch
+      registry_url: https://components.espressif.com
+      require: public
+      version: ^1.1.0
+    - name: idf
+      require: private
+      version: '>=4.4.2'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.0.4
 direct_dependencies:
+- brookesia_hal_custom
 - espressif/brookesia_agent_coze
 - espressif/brookesia_agent_manager
 - espressif/brookesia_agent_xiaozhi
@@ -888,7 +923,9 @@ direct_dependencies:
 - espressif/brookesia_service_usb
 - espressif/brookesia_service_wifi
 - espressif/brookesia_system_core
+- espressif/esp_lcd_co5300
 - idf
-manifest_hash: acb52cc51e19cc2d7fb800eb1031760876729e544b46591679a8d948f61c4a49
-target: esp32
+- waveshare/esp_lcd_touch_cst9217
+manifest_hash: 15a87503b1a0b4007337c1e7e7ab5cad2385dd1e2563c2639ec059b6ca779acf
+target: esp32s3
 version: 3.0.0
