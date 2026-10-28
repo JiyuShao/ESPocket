@@ -183,10 +183,21 @@ class GitHubAPI:
             result = self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/commits/{quote(sha)}/check-runs?per_page=100&page={page}")
             if not isinstance(result, Mapping) or not isinstance(result.get("check_runs"), list):
                 raise GitHubAPIError("protocol", "GitHub check-run response was not an object")
-            total = int(result.get("total_count", len(result["check_runs"])))
+            page_total = result.get("total_count")
+            if type(page_total) is not int or page_total < 0:
+                raise GitHubAPIError("protocol", "GitHub check-run total_count must be a nonnegative integer")
+            # A changed total is not a coherent snapshot, even when it shrinks
+            # to the collected count. Let the caller refresh the whole listing.
+            if total is not None and page_total != total:
+                raise GitHubAPIError("protocol", "GitHub check-run total_count changed during pagination")
+            total = page_total
             all_runs.extend(result["check_runs"])
-            if len(all_runs) >= total or len(result["check_runs"]) < 100:
+            if len(all_runs) > total:
+                raise GitHubAPIError("protocol", "GitHub check-run listing exceeded total_count")
+            if len(all_runs) == total:
                 return {**result, "check_runs": all_runs, "total_count": total}
+            if len(result["check_runs"]) < 100:
+                raise GitHubAPIError("protocol", "GitHub check-run pagination ended before total_count was satisfied")
         raise GitHubAPIError("protocol", "check-run listing exceeded pagination safety limit")
 
     @staticmethod

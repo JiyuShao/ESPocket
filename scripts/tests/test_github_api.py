@@ -5,10 +5,12 @@ from pathlib import Path
 import socket
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from github_api import GitHubAPI, GitHubAPIError
+from github_api import GitHubAPI, GitHubAPIError, main
 
 
 class Response:
@@ -184,6 +186,89 @@ class GitHubAPITests(unittest.TestCase):
         with self.assertRaises(ValueError):
             api.protected_pr(base="main", head="feature", base_sha="", head_sha="h" * 40,
                              batch="b1", title="t", body="body")
+
+
+class CheckRunPaginationTest(unittest.TestCase):
+    @staticmethod
+    def page(total, count, start=0):
+        return {"total_count": total, "check_runs": [{"id": i} for i in range(start, start + count)]}
+
+    def valid_cases(self):
+        return {
+            "empty": [self.page(0, 0)],
+            "single": [self.page(1, 1)],
+            "full_single": [self.page(100, 100)],
+            "multi": [self.page(101, 100), self.page(101, 1, 100)],
+        }
+
+    def invalid_cases(self):
+        cases = {
+            "short_first_1_of_101": [self.page(101, 1)],
+            "empty_first_0_of_101": [self.page(101, 0)],
+            "empty_second_100_of_101": [self.page(101, 100), self.page(101, 0)],
+            "growing_101_of_102": [self.page(101, 100), self.page(102, 1, 100)],
+            "shrinking": [self.page(101, 100), self.page(100, 0)],
+            "excess_records": [self.page(0, 1)],
+            "missing_total": [{"check_runs": []}],
+            "missing_second_total": [self.page(101, 100), {"check_runs": [{"id": 100}]}],
+            "missing_runs": [{"total_count": 0}],
+            "invalid_runs": [{"total_count": 0, "check_runs": {}}],
+            "invalid_response": [[]],
+        }
+        for value in (None, True, False, -1, 1.0, "1", [], {}):
+            cases[f"invalid_total_{value!r}"] = [self.page(value, 1)]
+        return cases
+
+    def test_complete_method_listings_preserve_records_and_page_order(self):
+        for name, pages in self.valid_cases().items():
+            with self.subTest(name=name):
+                opener = FakeOpener(pages)
+                result = GitHubAPI("o", "r", token="fixture-only", opener=opener).check_runs("a" * 40)
+                expected = [run for page in pages for run in page["check_runs"]]
+                self.assertEqual(result["check_runs"], expected)
+                self.assertEqual(result["total_count"], len(expected))
+                self.assertEqual(len(opener.requests), len(pages))
+                for number, request in enumerate(opener.requests, 1):
+                    self.assertTrue(request.full_url.endswith(f"per_page=100&page={number}"))
+
+    def test_incomplete_or_inconsistent_method_listings_fail_closed(self):
+        for name, pages in self.invalid_cases().items():
+            with self.subTest(name=name):
+                opener = FakeOpener(pages)
+                with self.assertRaises(GitHubAPIError) as raised:
+                    GitHubAPI("o", "r", token="fixture-only", opener=opener).check_runs("a" * 40)
+                self.assertEqual(raised.exception.category, "protocol")
+                self.assertEqual(len(opener.requests), len(pages))
+
+    def test_pagination_safety_limit_is_bounded(self):
+        opener = FakeOpener([self.page(10001, 100, page * 100) for page in range(100)])
+        with self.assertRaisesRegex(GitHubAPIError, "pagination safety limit"):
+            GitHubAPI("o", "r", token="fixture-only", opener=opener).check_runs("a" * 40)
+        self.assertEqual(len(opener.requests), 100)
+
+    def test_real_main_returns_errors_without_partial_json(self):
+        # Exercise the public parser, production API constructor and error
+        # handler; only HTTP transport and credentials are fixture replacements.
+        for valid, cases in ((True, self.valid_cases()), (False, self.invalid_cases())):
+            for name, pages in cases.items():
+                with self.subTest(name=name):
+                    opener = FakeOpener(pages)
+                    stdout, stderr = io.StringIO(), io.StringIO()
+                    with patch.dict("os.environ", {"GITHUB_TOKEN": "fixture-only"}, clear=True), \
+                            patch("github_api.build_opener") as build, \
+                            redirect_stdout(stdout), redirect_stderr(stderr):
+                        build.return_value.open = opener
+                        returned_code = main(["--owner", "o", "--repo", "r", "checks", "a" * 40])
+                    self.assertEqual(returned_code, 0 if valid else 2)
+                    self.assertEqual(len(opener.requests), len(pages))
+                    if valid:
+                        result = json.loads(stdout.getvalue())
+                        self.assertEqual(result["total_count"], len(result["check_runs"]))
+                        self.assertEqual(stderr.getvalue(), "")
+                    else:
+                        self.assertEqual(stdout.getvalue(), "")
+                        self.assertIn("error[protocol]", stderr.getvalue())
+                        self.assertNotIn("fixture-only", stderr.getvalue())
 
 
 class DraftPolicyTest(unittest.TestCase):
