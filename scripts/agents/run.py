@@ -109,8 +109,8 @@ def validate_contract(store, contract):
         raise WorkflowError("Task worktree belongs to another repository")
     baseline = git(worktree, "rev-parse", "HEAD")
     branch = git(worktree, "branch", "--show-current")
-    if contract["baseline"] != baseline or not (branch.startswith("codex/") or branch.startswith("feature/")) or branch != contract["branch"]:
-        raise WorkflowError("Worktree must match exact baseline and codex/ or feature/ branch in package")
+    if contract["baseline"] != baseline or not branch.startswith("feature/") or branch != contract["branch"]:
+        raise WorkflowError("Worktree must match exact baseline and feature/ branch in package")
     if git(worktree, "status", "--porcelain"):
         raise WorkflowError("New task worktree must start clean")
     if not contract["scopes"] or not isinstance(contract["scopes"], list):

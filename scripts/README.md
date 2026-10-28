@@ -18,6 +18,8 @@
 
 Agent 工作入口、初始化、任务包、原生分派和接管见 [主 Agent 协议](../docs/agents/coordinator.md)。`run.py integration --help` 与 `run.py device --help` 分别列出固定交付／构建和预约／恢复命令。共享执行状态与生成概览位于主 checkout 的未跟踪 `.agent-runtime/`；默认查询与检查不连接设备。
 
+PR 创建后的当前提交 CI 取证、失败诊断与交付边界见 [PR 检查与交付](../docs/agents/pr-checks.md)；只读入口是 `python3 scripts/agents/pr_checks.py --help`。
+
 `firmware/prepare_host_dependencies.py` 是显式的 host 环境准备命令，通过官方 Component Manager 物化锁定 Settings 测试资源；它不属于只读检查入口。
 
 `firmware/run_device_tests.py` 在明确的设备开发者模式、镜像 identity 和输入 profile 下运行 USB 合成输入；协议、CLI、失败清理与证据分类见 [开发协议](../docs/development/interaction-test-protocol.md)。Driver 输出为独立 attempt 的临时报告与原始日志，不提交源码树，不替代物理或视觉验收。

@@ -21,3 +21,5 @@
 ## Comments
 
 - 2026-10-19：用户授权实施 Agent。将原 02 的“实际 production 完整构建验证”移到本票，原条件保持；02 持有工具实现，05 继续持有物理验收，避免离线代码完成阻塞其他工具实施或被误写成硬件通过。
+
+- [2026-10-24 production candidate configuration blocker](../records/2026-10-24-production-candidate-config-blocker.md)

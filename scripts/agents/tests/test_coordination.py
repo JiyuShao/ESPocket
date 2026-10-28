@@ -37,7 +37,7 @@ class CoordinationTests(unittest.TestCase):
         self.worktrees = []
         for number in range(1, 5):
             path = Path(self.temporary.name) / f"worker-{number}"
-            self.command("git", "-C", str(self.root), "worktree", "add", "-qb", f"codex/task-{number}", str(path))
+            self.command("git", "-C", str(self.root), "worktree", "add", "-qb", f"feature/task-{number}", str(path))
             self.worktrees.append(path)
         self.store = Store(self.root)
         coordinator.initialize(self.store, "main", 4, efforts=[self.effort])
@@ -52,7 +52,7 @@ class CoordinationTests(unittest.TestCase):
     def package(self, number=1, **changes):
         return {"ticket": str(self.ticket(number).relative_to(self.root)), "owner": f"worker-{number}",
                 "kind": "developer", "baseline": self.baseline, "worktree": str(self.worktrees[number - 1]),
-                "branch": f"codex/task-{number}", "scopes": [f"firmware/app-{number}"],
+                "branch": f"feature/task-{number}", "scopes": [f"firmware/app-{number}"],
                 "context": ["CONTEXT.md"], "check_commands": [["python3", "-c", "print('checked')"]],
                 "environment": {"offline": "true"}, "limits": ["No hardware acceptance"],
                 "next_step": "Implement and test", **changes}

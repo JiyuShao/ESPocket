@@ -28,6 +28,19 @@ Blocked by: None.
 - Product Candidate 与 Test Image 分离；失败 attempt 不被重试覆盖。
 - 按变更路径自动选测，并允许风险提升；L3/L4 发布前必须补齐硬件证据。
 
+## 无设备阶段的实施顺序
+
+沿用已接受的六层方案，优先交付可支撑持续并行开发的测试能力：
+
+1. 01 先核对真实入口、覆盖和缺口，形成需求到测试与证据矩阵。
+2. 02 编排、04 镜像身份、05 风险门禁先对齐输入／报告接口，再按独立写入范围并行实施；共享 schema 由唯一 Owner 整合。
+3. 03 按既有依赖在 02 后接入官方工具。Host 接入与设备 fixture 可离线准备，实际烧录／复位／串口／清理能力保留待设备验证，不提前关闭整票。
+4. 06 汇合既有依赖，先完成前四层与候选构建的证据流；真机合成输入与物理验收分别保留 NOT_RUN/BLOCKED。
+
+业务开发可继续使用已有测试能力，无须等待六层全部实施完成；每条交付明确当前保障与缺证据。分支迁移、任务优先级和自动补位由 [039/07](../039-parallel-delivery/issues/07-development-release-promotion.md)与 [039/08](../039-parallel-delivery/issues/08-continuous-loop-scheduling.md)持有，本 Effort 不另建任务调度器。
+
+上述顺序已由用户确认，本次仅记录计划；各票未完成的验收条件与现有依赖保持有效，不代表已经执行或纳入当前 heartbeat。来源见[侧聊决策记录](../039-parallel-delivery/records/2026-10-20-development-release-loop-decisions.md)。
+
 ## Testing Decisions
 
 - Host profile 不连接设备、不刷写、不清除 NVS、不调用真实云端。

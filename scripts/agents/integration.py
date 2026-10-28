@@ -151,40 +151,77 @@ def deliver(store, owner, generation, claim_id, token, commit, metadata):
     """Owner handoff is provenance, not an executable acceptance gate."""
     with store.transaction() as db:
         claim = active_claim(store, db, owner, generation, claim_id, token)
-        source, _ = clean_worktree(store, claim["worktree"], commit, claim["branch"])
-        baseline = commit_id(source, claim["baseline"])
-        ancestor(source, baseline, commit)
-        files = changed_files(source, baseline, commit)
-        if not files:
-            raise WorkflowError("A code delivery must contain an actual diff")
-        within_scope(files, claim["scopes"])
-        checks = required(metadata.get("checks"), "Owner check evidence")
-        if not isinstance(checks, list):
-            raise WorkflowError("Owner checks must be a list")
-        for check in checks:
-            commands([check.get("argv")])
-            if type(check.get("exit_code")) is not int:
-                raise WorkflowError("Owner check needs an actual exit code")
-            if not isinstance(check.get("environment"), dict) or not check["environment"]:
-                raise WorkflowError("Owner check environment is required")
-            texts(check.get("limitations"), "Owner check limitations")
-        declared = commands(claim.get("check_commands"))
-        if any(command not in [item["argv"] for item in checks] for command in declared):
-            raise WorkflowError("Owner evidence is missing a task-package check")
-        texts(metadata.get("limitations"), "handoff limitations")
-        for field in ("resource_changes", "migration", "rollback"):
-            required(metadata.get(field), field)
-        identifier = new_id("delivery")
-        revision = 1 + sum(item.get("claim_id") == claim_id for item in store.rows(db, "delivery"))
-        return store.save_record(db, "delivery", identifier, {
-            "id": identifier, "revision": revision, "created_at": now(), "claim_id": claim_id,
-            "claim_generation": claim["generation"], "author": claim["owner"],
-            "ticket": claim["ticket"], "ticket_sha256": claim.get("ticket_sha256"), "acceptance_ref": required(claim.get("acceptance_ref"), "acceptance reference"),
-            "baseline": baseline, "commit": commit, "tree": git(source, "rev-parse", commit + "^{tree}"),
-            "worktree": str(source), "branch": claim["branch"], "files": files,
-            "required_commands": declared, "metadata": metadata, "status": "submitted",
-            "deployed": False, "physical_validation": False,
+        return submit_delivery(store, db, claim, commit, metadata)
+
+
+def reconcile_delivery(store, owner, generation, claim_id, token, commit, metadata, reason, ticket_sha256):
+    """Recover fixed provenance after a delivered release, without reviving its lease."""
+    if not isinstance(reason, str) or not reason.strip():
+        raise WorkflowError("Delivery reconciliation requires a reason")
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        claim = required(store.read(db, "claim", claim_id), "claim")
+        if (claim["status"] != "released" or claim.get("result") != "delivered" or
+                not claim.get("ended_at") or claim["coordinator_generation"] != generation or claim["token"] != token):
+            raise WorkflowError("Reconciliation requires a delivered release in the current generation with its token")
+        if any(item["status"] != "released" and
+               (item["ticket"] == claim["ticket"] or item["worktree"] == claim["worktree"])
+               for item in store.rows(db, "claim")):
+            raise WorkflowError("Reconcile the active replacement claim before recovering this delivery")
+        ticket = store.root / path_name(claim["ticket"])
+        if (not ticket.is_file() or ticket.is_symlink() or not ticket.resolve().is_relative_to(store.root)
+                or digest(ticket) != ticket_sha256):
+            raise WorkflowError("Reconciliation must acknowledge the actual current ticket SHA-256")
+        existing = [item for item in store.rows(db, "delivery") if item["claim_id"] == claim_id]
+        if existing:
+            latest = immutable(store, db, "delivery", max(existing, key=lambda item: item["revision"])["id"])
+            if latest["commit"] != commit or latest["metadata"] != metadata:
+                raise WorkflowError("Released claim already has a different fixed delivery; reconcile its existing record")
+            return latest
+        return submit_delivery(store, db, claim, commit, metadata, reconciliation={
+            "reason": reason, "coordinator_owner": owner, "coordinator_generation": generation,
+            "released_at": claim["ended_at"], "original_ticket_sha256": claim.get("ticket_sha256"),
+            "current_ticket_sha256": ticket_sha256,
         })
+
+
+def submit_delivery(store, db, claim, commit, metadata, reconciliation=None):
+    """Shared fixed-input validation; callers provide the appropriate admission fence."""
+    source, _ = clean_worktree(store, claim["worktree"], commit, claim["branch"])
+    baseline = commit_id(source, claim["baseline"])
+    ancestor(source, baseline, commit)
+    files = changed_files(source, baseline, commit)
+    if not files:
+        raise WorkflowError("A code delivery must contain an actual diff")
+    within_scope(files, claim["scopes"])
+    checks = required(metadata.get("checks"), "Owner check evidence")
+    if not isinstance(checks, list):
+        raise WorkflowError("Owner checks must be a list")
+    for check in checks:
+        commands([check.get("argv")])
+        if type(check.get("exit_code")) is not int:
+            raise WorkflowError("Owner check needs an actual exit code")
+        if not isinstance(check.get("environment"), dict) or not check["environment"]:
+            raise WorkflowError("Owner check environment is required")
+        texts(check.get("limitations"), "Owner check limitations")
+    declared = commands(claim.get("check_commands"))
+    if any(command not in [item["argv"] for item in checks] for command in declared):
+        raise WorkflowError("Owner evidence is missing a task-package check")
+    texts(metadata.get("limitations"), "handoff limitations")
+    for field in ("resource_changes", "migration", "rollback"):
+        required(metadata.get(field), field)
+    identifier = new_id("delivery")
+    revision = 1 + sum(item.get("claim_id") == claim["id"] for item in store.rows(db, "delivery"))
+    return store.save_record(db, "delivery", identifier, {
+        "id": identifier, "revision": revision, "created_at": now(), "claim_id": claim["id"],
+        "claim_generation": claim["generation"], "author": claim["owner"],
+        "ticket": claim["ticket"], "ticket_sha256": claim.get("ticket_sha256"), "acceptance_ref": required(claim.get("acceptance_ref"), "acceptance reference"),
+        "baseline": baseline, "commit": commit, "tree": git(source, "rev-parse", commit + "^{tree}"),
+        "worktree": str(source), "branch": claim["branch"], "files": files,
+        "required_commands": declared, "metadata": metadata, "status": "submitted",
+        "deployed": False, "physical_validation": False,
+        **({"reconciliation": reconciliation} if reconciliation else {}),
+    })
 
 
 def environment_info(overrides):
@@ -227,7 +264,7 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
         except BaseException as error:
             cleanup_errors.append(f"SIGKILL: {error}")
         try:
-            child.wait()
+            child.wait(timeout=5)
         except subprocess.TimeoutExpired as error:
             cleanup_errors.append(f"final wait timeout: {error}")
         except BaseException as error:
@@ -353,12 +390,10 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     directory = store.runtime_dir / "artifacts" / identifier
     snapshot = store.runtime_dir / "snapshots" / identifier
     results, error, ignored_dependencies = [], None, []
-    ignored_dependencies = []
     try:
         directory.mkdir(parents=True, exist_ok=False)
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
-        ignored_dependencies = []
         if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
             ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
@@ -384,7 +419,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
             "snapshot_worktree": str(snapshot), "environment": environment_info(overrides), "ignored_dependencies": ignored_dependencies,
-            "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
             "cleanup_unknown": cleanup_unknown,
@@ -825,11 +859,16 @@ def main(argv=None):
     parser.add_argument("--owner", required=True)
     parser.add_argument("--generation", required=True, type=int)
     sub = parser.add_subparsers(dest="action", required=True)
-    p = sub.add_parser("deliver")
-    p.add_argument("--claim", required=True)
-    p.add_argument("--token", required=True)
-    p.add_argument("--commit", required=True)
-    p.add_argument("--metadata", type=Path, required=True)
+    for action in ("deliver", "reconcile-delivery"):
+        p = sub.add_parser(action)
+        p.add_argument("--claim", required=True)
+        p.add_argument("--token", required=True)
+        p.add_argument("--commit", required=True)
+        p.add_argument("--metadata", type=Path, required=True)
+        if action == "reconcile-delivery":
+            p.add_argument("--reason", required=True)
+            p.add_argument("--ticket-sha256", required=True,
+                           help="Current authoritative ticket SHA-256; acknowledge drift without changing the old claim")
     p = sub.add_parser("check")
     p.add_argument("--delivery")
     p.add_argument("--worktree", type=Path)
@@ -867,6 +906,9 @@ def main(argv=None):
         load = lambda path: json.loads(path.read_text())
         if args.action == "deliver":
             record = deliver(*shared, args.claim, args.token, args.commit, load(args.metadata))
+        elif args.action == "reconcile-delivery":
+            record = reconcile_delivery(*shared, args.claim, args.token, args.commit, load(args.metadata),
+                                        args.reason, args.ticket_sha256)
         elif args.action == "check":
             record = check(*shared, args.checker, load(args.commands), args.limitation,
                            delivery_id=args.delivery, worktree=args.worktree, commit=args.commit,

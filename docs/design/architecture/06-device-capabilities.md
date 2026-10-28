@@ -33,11 +33,11 @@
 |---|---|---|
 | 状态有效性 | Wi-Fi、SNTP、Device Service | Circular Shell 格式化和有限呈现快照；System 生命周期控制 |
 | 调试采集 | ServiceManager 的 Utils / Profiler；Settings 业务控制 | Settings 准入适配、System 订阅、Shell 浮层；共享采集权必须在 Utils 内核实 |
-| 字体、语言与主题 | Core/GUI Runtime 环境与偏好；App 文案 | System 预载与 change hook；Shell 刷新原生控件，App 更新自身动态文案 |
-| Files | 官方 Files 业务与 Storage IO；Core 包/路径准入 | 精确版本官方 App 接入；目录边界和执行授权必须位于真正执行路径 |
+| 字体、语言与主题 | Core/GUI Runtime 环境与偏好；App 文案 | System 预载既有字体／主题并恢复偏好；当前英语界面、Settings 主题保存后重启生效；额外多语言与即时刷新后置 |
+| Files（取消） | 既有 Storage IO 与 Core 包/路径准入保持原归属 | 当前不接入官方 Files App、专用导航或文件管理界面 |
 | 非 GUI source | Display dataflow/provider 与运行 App | System 记录有限恢复 continuation；Shell 只请求临时 GUI 呈现 |
-| 手机配网 | Wi-Fi Service/HAL 的 portal 与 STA | System 持有产品会话；Shell 持有页面与入口，不持有密码历史 |
-| Expansion | Device ModuleManagerIface | Shell 有限提示合并，Core 持有 Dialog/request identity |
+| 手机配网（后置） | Wi-Fi Service/HAL 的 portal 与 STA | 恢复后由 System 持有产品会话、Shell 持有页面与入口；现有 Wi-Fi 页面优化沿用产品 Settings，不持有密码历史 |
+| Expansion 提示（取消） | 既有 Device/HAL 能力保持原归属 | 当前不新增模块接口、Shell 提示或 Core Dialog 请求 |
 
 ## 架构不变量
 
@@ -51,8 +51,8 @@
 | CAP-006 | Board 差异只进入 Board Manager、HAL 或能力 Adapter，不扩散到 App。 |
 | CAP-007 | 呈现快照可记录 sample time、validity 和 generation，但不接受 App/GUI 写回成为 Service 的事实源；执行时仍向真实 Owner 重新判断。 |
 | CAP-008 | callback 不在持有产品状态锁时同步等待 GUI 或 Service；只传递有限数据，Owner 消费时重核 Running Instance/session generation。停止先关闭 admission 与 continuation，再清理 timer/订阅/binding。停止安全必须由真实 Owner 的清理结果证明。 |
-| CAP-009 | 主题/语言更新覆盖 GUI 文档与原生 LVGL 控件；不能以重建 App 或再提交请求替代 refresh。Core 环境、实际呈现与持久偏好分别核实。 |
-| CAP-010 | Files 的浏览过滤与写操作检查必须汇合到真实执行边界；禁止依靠隐藏按钮或 Shell 缓存的路径进行授权。官方 Files 的导航例外须单独决策，ADR-0012 不自动扩展。 |
+| CAP-009 | 当前主题选择由 Settings 保存并明确提示重启，System 在启动时装载已选主题；Core 环境、实际呈现与持久偏好分别核实。以后引入不重启即时刷新时，需覆盖 GUI 文档与原生 LVGL 控件，并保持 App/Page/request identity；该扩展不作为当前交付前置。 |
+| CAP-010 | 完整 Files 已退出范围，不新增官方 Files 导航例外。已有存储与路径准入仍在真实执行边界核实，禁止依靠隐藏按钮或 Shell 缓存的路径进行授权。 |
 | CAP-011 | 显示恢复 continuation 只保存选定 output、source/operation identity 与 Running Instance；嵌套系统 UI 不覆盖首次记录，最后一个有效系统层退出才恢复。Home/stop/revoke 清除恢复资格。 |
 | CAP-012 | 调试采集的观察订阅不等于 stop 权利。退出 Settings 不自动关闭用户已开启的会话；System stop/开发者模式关闭只释放自己拥有的采集，不能停止其他 Owner。 |
 | CAP-013 | System 持有产品组合的内存与存储预算；真实 Owner 持有分配、容量准入、失败与回收。内部 RAM／DMA、PSRAM、Flash 分区与文件系统分别核算；新增能力不得消耗既有能力必需的资源。变更与证据遵循[资源契约](../../development/resource-budget-contract.md)。 |
@@ -74,7 +74,7 @@
 - [system.cpp](../../../firmware/components/espocket_system/src/system.cpp)
 - [power_key_monitor.cpp](../../../firmware/components/espocket_system/src/power_key_monitor.cpp)
 - [circular_shell.cpp](../../../firmware/components/shell_circular/src/circular_shell.cpp)
-- [Board Manager 生成接口与配置步骤](../../../firmware/README.md#首次构建或重新生成配置)（`firmware/components/gen_bmgr_codes` 由配置生成）
+- [Board Manager generated interface](../../../firmware/README.md)
 - [idf_component.yml](../../../firmware/main/idf_component.yml)
 - [Waveshare 1.75C schematic](https://files.waveshare.com/wiki/ESP32-S3-Touch-AMOLED-1.75C/ESP32-S3-Touch-AMOLED-1.75C-schematic.pdf)
 
