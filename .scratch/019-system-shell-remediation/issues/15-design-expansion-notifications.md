@@ -1,10 +1,16 @@
 # 15 — 对齐条件性扩展模块提示
 
-**What to build:** 以 Super 已接通的 Expansion 模块状态/插拔提示为基线，制定 Device capability 条件启用、系统 MessageDialog 和清理的适配计划。
+**What to build:** 扩展模块提示已取消；以下兼容方案与验收清单保留为历史。
 
-**Blocked by:** 锁定 Device 0.8.2/Helper 0.8.4/HAL Interface 0.8.2 缺 Expansion API；当前板无 ModuleManagerIface，需精确依赖升级/上游 seam 与真实支持硬件。
+**Blocked by:** None.
 
-**Status:** needs-info
+**Status:** wontfix
+
+## Resolution
+
+2026-10-22：用户明确“019/15 扩展模块提示 不需要”，取消本票并退出执行队列。不再为本功能安排 Device/Helper/HAL 升级、模块接口扩展、提示界面或专用硬件验收。历史未完成条件保留，不表示兼容或物理验收通过。决定见[范围调整记录](../records/2026-10-22-files-and-wifi-scope.md#扩展模块提示取消)。
+
+## 历史验收条件
 
 - [ ] 核查固定 Super 的 capability 检查、先订阅后首次读取、按 provider/slot 合并、更新/关闭提示及 stop 清理；记录锁定版本接口差异。
 - [ ] 对齐真实已实现提示范围，不把 Notifications API 名称当作通用通知中心；硬件不支持时明确 unavailable，不制造插拔事件。
@@ -12,7 +18,7 @@
 - [ ] 形成兼容实施票与能力可用/不可用、连续插拔、停止/迟到事件、圆屏呈现的验收条件；当前无真实硬件证据的路径保持未验证。
 - [ ] Exposure Decision 和文档路由完成，Markdown 检查通过；设计确认后再实施。
 
-## 兼容设计与执行单元
+## 历史兼容设计与执行单元（当前不执行）
 
 [源码核查](../records/2026-10-04-compatibility-design.md#15-expansion)确认实际接口差异；不是可直接在当前配置订阅的功能。本票保持条件性范围和未验证状态，不请求是否迁移、不因硬件缺能力关闭完整目标。
 

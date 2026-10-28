@@ -11,7 +11,7 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 
 ## Solution
 
-先完成现有路径可靠性，再分批对齐固定版 Super 已实际接通的功能；生态闭环按既有任务依赖推进。已有等价能力保留，缺项按上游完整功能范围制定迁移与验收计划，不再默认裁剪成只读 Files 或仅电脑诊断。适配继续使用真实 Owner 和锁定版 Brookesia seam，保留 Circular Shell、Watch Face、PWR 与已经确认的产品契约。
+先完成现有路径可靠性，再分批对齐固定版 Super 已实际接通的功能；生态闭环按既有任务依赖推进。已有等价能力保留，缺项按用户当前范围制定迁移与验收计划；完整 Files 文件管理器已取消，设备诊断仍保留真实链路。当前状态显示从简、界面先英语、主题沿用已实现的保存后重启路径；全产品多语言、额外即时主题刷新和手机配网后置。适配继续使用真实 Owner 和锁定版 Brookesia seam，保留 Circular Shell、Watch Face、PWR 与已经确认的产品契约。
 
 ## 路线图与归属
 
@@ -20,9 +20,9 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 | 首批：现有路径可靠性 | 本 Effort 01–05 | 失败清理、全量 stop/正常重复、Overlay、Loading/PWR、主题回退；行为已定，设备证据待实施 |
 | 第二批：状态与维护 | 本 Effort 06–08 | 对齐真实状态与设备调试链路，完成兼容设计；资源完整性可独立核查；callback 停止安全属于首批验收 |
 | 第三批：生态闭环 | [005](../005-m5-application-ecosystem/spec.md)与 [014/03](../014-app-navigation-card-contract/issues/03-card-registry-lifecycle.md)、[014/05](../014-app-navigation-card-contract/issues/05-card-samples-api-finalization.md) | trust、Store、签名发布的实际依赖继续有效；动态 Launcher 与 replacement/Card 迁移不另开同义票 |
-| Super 能力对齐 | 本 Effort 09–12、15 | 语言/字体、即时主题、完整 Files、显示源恢复和扩展提示均纳入目标；条件能力按真实硬件/API 启用，分批交付 |
+| Super 能力对齐 | 本 Effort 12；09–11、15 保留范围退出记录 | 显示源恢复继续推进；完整 Files 与扩展模块提示已取消；界面先英语，保留既有字体／主题，多语言和即时刷新暂不做 |
 | 可并行工具 | 本 Effort 13 | 构建分析、编译策略与 Profiler 查询先核实收益和开销 |
-| 手机配网产品入口 | 本 Effort 14 | 复用已有 Wi-Fi Service；入口、恢复和退出规则先完成设计 |
+| 手机配网产品入口 | 本 Effort 14（后置） | 暂不派工或索取策略决定；现有 Wi-Fi 页面优化沿用 035 产品 Settings，不增加 SoftAP 流程 |
 | Assistant | [009](../009-ai-native-foundation/spec.md)，Agent Manager / XiaoZhi 单列在 [009/08](../009-ai-native-foundation/issues/08-connect-a-voice-provider.md) | 使用共同 Owner、输入与生命周期基础；不在本 Effort 新增 Provider 或权限系统 |
 
 批次表示优先级，不构成额外阻塞边；执行顺序以每张 ticket 的 Blocked by 为准。
@@ -38,11 +38,11 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 | Startup overlay、Shell 启动动画、App Loading | 03–04、08 | 迁移真实 Shell 呈现链路，适配圆屏及 PWR 响应 |
 | Keyboard、MessageDialog、系统提示 | 03 | 保留已有能力与请求身份，补跨类仲裁和退出规则 |
 | Wi-Fi/时钟/时区、状态栏展开与 App 内临时显示 | 06 | 按上游功能核对，再适配已有 Quick Settings 和圆屏导航 |
-| Light/Dark 恢复与即时刷新、语言/字体预载与回退 | 05、09–10 | 保留已完成主题变量成果，补上游运行时与字体链路 |
-| Settings、Store、Files | 11、既有 004/005 | Settings/Store 已接入；Files 包含卷/目录浏览、容量/信息、重命名、删除与确认流程 |
+| Light/Dark 恢复、语言/字体预载与回退 | 05、既有 017；09–10 后置 | 已有深浅主题选择／保存／重启恢复继续使用，回退与最终视觉门槛保留；当前英语界面，不新增多语言和即时刷新 |
+| Settings、Store、Files | 既有 004/005、[035](../035-035-product-settings-app/spec.md)；11 保留取消记录 | Settings 已转为产品自有组件，Store 沿既有生态票推进；完整 Files 不纳入当前产品范围 |
 | Settings → Utils Memory/Thread Debug → Shell overlay | 07、13 | 保留完整设备调试链路；构建支持、开发模式和共享采集生命周期需适配 |
 | 非 GUI Display source 与临时系统 GUI 的切换/恢复 | 12 | 对齐已有路由逻辑；真实 source 可用时启用，不由依赖推断视频/NES 已可用 |
-| Expansion 模块状态/插拔提示 | 15 | 仅真实 ModuleManagerIface 可用时订阅与呈现 |
+| Expansion 模块状态/插拔提示 | 15（取消） | 不新增模块接口、依赖升级或插拔提示 |
 | 资源 staging、构建分析和编译工具 | 08、13 | 沿现有构建 Owner 提取适用能力并验证工具链兼容 |
 
 固定 Super 的 Notifications 入口实际转到 Launcher，Quick Control/System Monitor 返回停用错误，不存在对应完整页面可迁移。手机 SoftAP 配网来自独立 Wi-Fi/Chatbot 示例，归 14；Agent Manager / XiaoZhi 继续在 009/08 单列。完整事实与源码锚点见[本轮记录](records/2026-10-04-service-app-extension-plan.md#super-实际接通功能基线)。
@@ -60,7 +60,7 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 - Native 与 Runtime 使用同一产品契约；正常重复生命周期不包含关键启动失败后的原地重试承诺。
 - Shell 不复制 Core 请求队列、App registry 或 Service 状态事实；补丁按 ADR-0016 在真实 Owner 内维护。
 - 已完成 [005/07](../005-m5-application-ecosystem/issues/07-isolate-runtime-keyboard-results.md)的 Runtime 隔离证据继续有效，新票只持有新的行为与回归条件。
-- 用户最新方向将 Super 实际接通功能作为默认对齐目标。06–07、09–12、15 的兼容设计与验收仍需完成，但不再逐项询问是否保留上游已有功能；017 的主题变量迁移不等于即时主题切换。
+- Super 实际接通功能作为对齐参考，具体范围服从用户最新调整：06 的状态显示从简；09 全产品多语言、10 不重启即时刷新、11 完整 Files 和 15 扩展模块提示退出当前队列，14 手机配网后置。07、12 的设计与验收继续保留；已有深浅主题不重复立项，017 主题变量迁移与即时刷新仍分别判定。
 - 仅在上游行为与现有已接受契约冲突、真实硬件不支持或公开接口不足时列出具体差异；需要改变既有决定时显式重新打开，不把技术事实交给用户猜测。
 
 ## Testing Decisions
@@ -73,7 +73,7 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 
 ## Out of Scope
 
-依赖自动升级、第二套生命周期/Installer/权限系统、既有生态与 Assistant 票的重复实现；迁移目标不包括固定 Super 未接通的产品入口。当前只完善计划，不提前安装新组件或宣称硬件/真机兼容已通过。
+依赖自动升级、第二套生命周期/Installer/权限系统、既有生态与 Assistant 票的重复实现；迁移目标不包括固定 Super 未接通的产品入口。完整 Files、扩展模块提示、全产品多语言切换、额外即时主题刷新与新增状态详情／独立 peek 不在当前范围，手机配网后置。当前只完善计划，不提前安装新组件或宣称硬件/真机兼容已通过。
 
 ## Tickets
 
@@ -122,3 +122,13 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 ## 当前收尾入口
 
 2026-10-09：017、019/01–05、08 与 024–026 的当前源码和离线证据见[027 收尾核对](../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。03 已有实现，转设备验收；05 已有恢复源码但故障路径仍缺测试夹具；01–02 仍缺完整产品故障／重复生命周期测试入口与实际竞争证据，04 仍缺启动动画和单阶段耗时治理。08 的当前资源门槛与新完整构建已复核，离线核查关闭。Files、扩展和完整诊断浮层本轮后置，不因源码存在关闭物理门槛。
+
+## 2026-10-19 当前范围收敛
+
+用户要求“状态显示从简，主题不是已经有了吗，语言切换暂时不需要吧先英语就行”。06 不再等待额外详情／离线保时选择，转为最小显示规则核对；09 全产品多语言和 10 额外即时刷新转 wontfix，不作为完成证据。已有 Light/Dark、字体资产、主题回退及最终视觉门槛继续保留；本轮仅调整文档，见[范围与源码依据](../039-parallel-delivery/records/2026-10-19-backlog-reconciliation.md#状态主题与语言范围收敛)。
+
+## 2026-10-22 Files 与配网范围调整
+
+用户取消完整 Files，11 转 `wontfix`；手机配网 14 后置，不再索取当前策略决定。现有 Wi-Fi 页面的后续优化沿用 035 产品自有 Settings，已有布局交付和统一验收分别保留，不新建另一套 Settings。依据与未验边界见[范围调整记录](records/2026-10-22-files-and-wifi-scope.md)。
+
+用户随后取消 15 扩展模块提示，原票转 `wontfix`，停止相应接口／依赖升级和硬件验收安排；历史未验条件保留，见[补充决定](records/2026-10-22-files-and-wifi-scope.md#扩展模块提示取消)。
