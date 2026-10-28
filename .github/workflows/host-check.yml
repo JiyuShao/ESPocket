@@ -11,7 +11,7 @@ jobs:
   validate:
     runs-on: ubuntu-24.04
     env:
-      CC: clang-18
+      CC: clang
       CXX: clang++
       PYTHONDONTWRITEBYTECODE: "1"
     steps:

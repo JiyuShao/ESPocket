@@ -127,7 +127,8 @@ int main(){
     auto timeout=invoke("audio.volume.set","{\"percent\":20}");auto timed=timeout.at("facts").at("id").to_number<uint64_t>();
     fake::clock_ms.fetch_add(30'001);tools.tick();
     assert(poll(timed).at("status")=="Cancelled");
-    if(choose)confirm();tools.tick();assert(owner_submissions==1);
+    if(choose){confirm();}
+    tools.tick();assert(owner_submissions==1);
     auto request=parse_capability_arguments("audio.volume.set","{\"percent\":30}").value();
     auto retired=std::make_shared<AssistantDeliveryLease>();
     auto waiting=tools.invoke_tool(request,retired);assert(waiting);retired->revoke();
