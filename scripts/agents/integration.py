@@ -327,8 +327,13 @@ def verified_check(store, db, identifier, *, delivery=None, commit=None):
             raise WorkflowError("Check attempt lacks execution-time checker provenance; run a fresh check")
         current = require_independent_identity(store, db, attempt.get("checker"), delivery,
                                                "checker", claim_id=provenance["claim_id"])
-        if current != provenance:
-            raise WorkflowError("Check attempt checker provenance does not match its execution claim")
+        # Observations may refresh while the claim and native executor stay the
+        # same. Preserve that identity, and validate the original pinned evidence
+        # independently so a fresh observation cannot conceal its loss or tampering.
+        identity_fields = ("claim_id", "owner", "native_thread_id")
+        if (any(current[field] != provenance.get(field) for field in identity_fields)
+                or _native_identity(provenance) != current["native_thread_id"]):
+            raise WorkflowError("Check attempt checker provenance does not match its execution claim or historical evidence")
     if attempt["status"] != "passed" or not attempt["results"] or any(
         result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or result.get("error") for result in attempt["results"]
     ):

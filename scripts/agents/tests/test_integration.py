@@ -261,6 +261,74 @@ class IntegrationTest(unittest.TestCase):
             flow.accept(self.store, "main", 1, delivery["id"], record["id"],
                         "reviewer", "A current alias cannot replace the execution claim")
 
+    def refresh_checker_observation(self):
+        previous = self.store.get("claim", "identity-checker")
+        evidence = dict(previous["native_evidence"])
+        evidence["observed_at"] = "2026-10-22T06:01:00+00:00"
+        evidence["thread"] = {**evidence["thread"], "status": {"type": "active"}}
+        path = self.directory / "checker-refreshed-same-native.json"
+        path.write_text(json.dumps({"observed_at": evidence["observed_at"],
+                                    "snapshot": {"thread": evidence["thread"]}}))
+        evidence.update(evidence_path=str(path), evidence_sha256=flow.digest(path))
+        with self.store.transaction() as db:
+            refreshed = {**previous, "native_evidence": evidence}
+            self.store.put(db, "claim", previous["id"], refreshed)
+        return previous, refreshed
+
+    def test_same_native_observation_refresh_preserves_executed_check(self):
+        delivery = self.delivery()
+        attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        pinned = attempt["checker_provenance"]
+        previous, refreshed = self.refresh_checker_observation()
+        self.assertEqual(previous["native_thread_id"], refreshed["native_thread_id"])
+        self.assertNotEqual(previous["native_evidence"], refreshed["native_evidence"])
+        self.assertEqual(flow.digest(pinned["native_evidence"]["evidence_path"]),
+                         pinned["native_evidence"]["evidence_sha256"])
+        review = flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                             "reviewer", "Same executor with a refreshed native observation")
+        self.assertEqual(review["status"], "accepted")
+        self.assertEqual(self.store.get("check", attempt["id"])["checker_provenance"], pinned)
+
+    def test_same_native_refresh_during_execution_preserves_pinned_evidence(self):
+        delivery = self.delivery()
+        original = self.store.get("claim", "identity-checker")
+        execute = flow.execute
+        def refresh_after_execution(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            self.refresh_checker_observation()
+            return result
+        with mock.patch.object(flow, "execute", side_effect=refresh_after_execution):
+            attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        self.assertEqual(attempt["checker_provenance"]["native_evidence"], original["native_evidence"])
+        review = flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                             "reviewer", "The same native refreshed while its check ran")
+        self.assertEqual(review["status"], "accepted")
+
+    def test_new_observation_cannot_hide_damaged_execution_evidence(self):
+        for damage in ("tampered", "missing"):
+            with self.subTest(damage=damage):
+                delivery = self.delivery()
+                attempt = self.checked(delivery)
+                self.assertEqual(attempt["status"], "passed")
+                previous, refreshed = self.refresh_checker_observation()
+                historical = Path(attempt["checker_provenance"]["native_evidence"]["evidence_path"])
+                original = historical.read_bytes()
+                try:
+                    if damage == "missing":
+                        historical.unlink()
+                    else:
+                        historical.write_text("{broken historical evidence}")
+                    self.assertEqual(flow._native_identity(refreshed), self.native_ids["checker"])
+                    with self.assertRaisesRegex(WorkflowError, "checker provenance"):
+                        flow.accept(self.store, "main", 1, delivery["id"], attempt["id"],
+                                    "reviewer", "A new observation cannot repair historical evidence")
+                finally:
+                    historical.write_bytes(original)
+                    with self.store.transaction() as db:
+                        self.store.put(db, "claim", previous["id"], previous)
+
     def test_checker_rebinding_during_execution_cannot_rewrite_provenance(self):
         delivery = self.delivery()
         execute = flow.execute
