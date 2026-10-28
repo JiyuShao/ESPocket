@@ -1,10 +1,16 @@
 # 11 — 对齐完整 Files 功能
 
-**What to build:** 以 Super 的完整 Files 为基线，制定卷/目录浏览、容量/信息、重命名、删除和确认流程的接入计划；完成圆屏、导航、存储 Owner 和锁定依赖适配。
+**What to build:** 当前不实施完整 Files 文件管理器；以下迁移方案和验收清单保留为历史，恢复功能须重新确认范围。
 
-**Blocked by:** 全卷 raw 写与 package/system/私有 App Owner 冲突、官方 Files 导航限定例外待明确决定；官方 0.8.2 无目录策略/导航 snapshot seam。
+**Blocked by:** None.
 
-**Status:** needs-info
+**Status:** wontfix
+
+## Resolution
+
+2026-10-22：用户明确“完整 Files 文件管理器直接不需要做了”，取消本票功能范围，退出执行队列。停止安排官方 Files 接入、文件浏览／改名／删除界面、专用导航例外及对应验收，也不再索取本票的目录权限决定。历史未完成条件保持未勾选；已有 Storage、包信任边界和 FileAccessPolicy 不因取消界面功能被删除。决定与 Settings 归属见[范围调整记录](../records/2026-10-22-files-and-wifi-scope.md)。
+
+## 历史验收条件
 
 - [ ] 固定官方组件/API、注册安装与资源证据；以上游完整已实现功能为目标，不默认裁剪为只读浏览。
 - [ ] 保留重命名、删除及相应键盘/确认流程；解决全卷 raw filesystem 操作与 Core 管理的 package/system/App 数据的冲突，不以隐藏按钮代替真实执行边界。
@@ -12,7 +18,7 @@
 - [ ] 比较真实公开扩展点、必要上游 seam 与适配成本；形成产品契约、Exposure Decision、版本/资源前置和真机验收票，涉及既有决定变更时显式提出差异。
 - [ ] Markdown 检查通过；组件可编译不替代文件产品体验验收。
 
-## 兼容设计与执行单元
+## 历史兼容设计与执行单元（当前不执行）
 
 [源码核查](../records/2026-10-04-compatibility-design.md#11-完整-files)确认完整功能与缺 seam。Files 0.8.2 是待加入依赖，当前 lock 未包含；不得把 Super checkout 当已锁定 Registry 构建输入。
 

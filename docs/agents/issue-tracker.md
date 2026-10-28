@@ -30,7 +30,7 @@ python3 scripts/tracker/new-effort.py <slug> "<title>" \
 
 - 发布 Spec 或 issue，表示写入对应 Markdown 文件。
 - 获取工作，表示完整读取被引用文件。
-- 工作 frontier 是用户已授权范围内、`Blocked by` 已全部解决且为 `ready-for-agent` 的就绪集合。按 Sequence 稳定排序，协调者可以优先解除关键依赖；领取仍需通过写入范围、共享预算和唯一 Owner 校验。`ready-for-human` 单独显示人工待办，不派给编码 Agent。执行入口见 [主 Agent 协议](coordinator.md)。
+- 工作 frontier 是本项目内、`Blocked by` 已全部解决且为 `ready-for-agent` 的就绪集合；`ready-for-agent` 本身就是用户授权执行信号。协调者按[主 Agent 协议](coordinator.md)的优先级选择，同级按等待时间与 Sequence 稳定排序；领取仍需通过写入范围、共享预算和唯一 Owner 校验。当前 CLI 排序能力与迁移限制也由该协议说明。`ready-for-human` 单独显示人工待办，不派给编码 Agent。
 - 用户可以通过 Matt 提需求、设计和调整；研究／设计任务也可分诊为就绪票。范围、设计或验收发生变化时先回到原票记录，受影响领取暂停并重新规划；原授权内的常规实现选择直接执行。
 - 领取、活动和交付记录保存在主 checkout 的 `.agent-runtime/`，所有 worktree 共用同一事务库；它们不替代本文件规定的业务 `Status:`。本地概览只是投影。
 - 解决 ticket，表示将状态设为 `Status: resolved`、勾选 acceptance criteria，并在 `## Resolution` 下记录结果。

@@ -9,6 +9,7 @@
 - [Runtime 包发行输入](runtime-release.md)：签名包、metadata 和真实发布门槛。
 - [交互自动化测试协议](interaction-test-protocol.md)：开发者模式、USB 命令、快照和证据边界。
 - [分层测试体系](testing-strategy.md)：六层测试模型、官方工具分工、风险门禁和不可变证据。
+- [本地 GitHub REST API](github-api.md)：只读仓库／PR／CI 核对与带版本漂移保护的批次 PR 入口。
 - [内存与存储资源契约](resource-budget-contract.md)：跨模块预算归属、资源类型、变更复验与构建／设备证据要求。
 
 - [系统能力兼容 seam](system-capability-seams.md)：状态、调试、环境刷新、Files、显示源与配网的目标接口边界。

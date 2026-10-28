@@ -122,6 +122,67 @@ class IntegrationTest(unittest.TestCase):
             with self.store.transaction() as db:
                 self.store.save_record(db, "delivery", first["id"], first)
 
+    def released_delivery_claim(self):
+        import run as coordinator
+        ticket = self.root / self.claim["ticket"]
+        ticket.parent.mkdir(parents=True, exist_ok=True)
+        ticket.write_text("# Work\nScope: code\n")
+        self.claim["ticket_sha256"] = flow.digest(ticket)
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", self.claim["id"], self.claim)
+        coordinator.release(self.store, "main", 1, self.claim["id"], "secret", "delivered", "Worker stopped", True)
+        return ticket
+
+    def test_reconcile_released_delivery_preserves_claim_and_requires_real_review(self):
+        ticket = self.released_delivery_claim()
+        ticket.write_text(ticket.read_text() + "Resolution: commit awaiting review\n")
+        before = self.store.get("claim", self.claim["id"])
+        with self.assertRaisesRegex(WorkflowError, "inactive"):
+            self.delivery()
+        delivery = flow.reconcile_delivery(self.store, "main", 1, self.claim["id"], "secret",
+            self.commit, self.metadata, "Recorded result before handoff; recovered fixed commit", flow.digest(ticket))
+        self.assertEqual(self.store.get("claim", self.claim["id"]), before)
+        self.assertEqual(delivery["ticket_sha256"], self.claim["ticket_sha256"])
+        self.assertEqual(delivery["reconciliation"]["current_ticket_sha256"], flow.digest(ticket))
+        self.assertEqual(delivery["status"], "submitted")
+        self.assertFalse(delivery["physical_validation"])
+        metadata = self.directory / "recovery-metadata.json"
+        metadata.write_text(json.dumps(self.metadata))
+        command = subprocess.run([sys.executable, str(Path(flow.__file__)), "--root", str(self.root),
+            "--owner", "main", "--generation", "1", "reconcile-delivery", "--claim", self.claim["id"],
+            "--token", "secret", "--commit", self.commit, "--metadata", str(metadata),
+            "--reason", "Repeat after interrupted receipt", "--ticket-sha256", flow.digest(ticket)],
+            capture_output=True, text=True)
+        self.assertEqual(command.returncode, 0, command.stderr)
+        repeated = json.loads(command.stdout)
+        self.assertEqual(repeated["id"], delivery["id"])
+        attempt = self.checked(delivery)
+        self.assertEqual(attempt["status"], "passed")
+        review = flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "Independent recheck")
+        self.assertEqual(review["status"], "accepted")
+
+    def test_reconcile_rejects_stale_identity_ticket_drift_and_replacement_worker(self):
+        ticket = self.released_delivery_claim()
+        args = (self.store, "main", 1, self.claim["id"], "secret", self.commit, self.metadata)
+        for update in ({"token": "wrong"}, {"coordinator_generation": 0}, {"result": "cancelled"}):
+            with self.subTest(update=update):
+                with self.store.transaction() as db:
+                    self.store.put(db, "claim", self.claim["id"], {**self.store.read(db, "claim", self.claim["id"]), **update})
+                with self.assertRaises(WorkflowError):
+                    flow.reconcile_delivery(*args, "Recover", flow.digest(ticket))
+                with self.store.transaction() as db:
+                    self.store.put(db, "claim", self.claim["id"], {**self.claim, "status": "released",
+                        "result": "delivered", "ended_at": "2026-10-22T06:00:00+00:00"})
+        with self.assertRaises(WorkflowError):
+            flow.reconcile_delivery(*args, "Recover", "0" * 64)
+        with self.assertRaises(WorkflowError):
+            flow.reconcile_delivery(*args, "", flow.digest(ticket))
+        with self.store.transaction() as db:
+            self.store.put(db, "claim", "replacement", {**self.claim, "id": "replacement"})
+        with self.assertRaisesRegex(WorkflowError, "active"):
+            flow.reconcile_delivery(*args, "Recover", flow.digest(ticket))
+        self.assertEqual(self.store.list("delivery"), [])
+
     def test_missing_owner_checks_rejected(self):
         for update in ({"checks": []}, {"checks": [{"argv": ["echo", "PASS"], "exit_code": 0}]}, {"rollback": ""}):
             with self.subTest(update=update), self.assertRaises((WorkflowError, ValueError)):
@@ -387,6 +448,26 @@ class IntegrationTest(unittest.TestCase):
         self.assertTrue(attempt["results"][1]["timed_out"])
         self.assertTrue(all(item["status"] == "released" for item in self.store.list("operation")))
 
+    def test_cleanup_unknown_fails_gate_and_retains_unknown_operation(self):
+        delivery = self.delivery()
+        real_execute = flow.execute
+
+        def uncertain(*args, **kwargs):
+            with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+                return real_execute(*args, **kwargs)
+
+        with mock.patch.object(flow, "execute", side_effect=uncertain):
+            attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
+                                 delivery_id=delivery["id"])
+        self.assertEqual(attempt["status"], "failed")
+        self.assertTrue(attempt["cleanup_unknown"])
+        self.assertIn("operation remains reserved", attempt["error"])
+        operations = self.store.list("operation")
+        self.assertEqual(len(operations), 1)
+        self.assertEqual(operations[0]["status"], "unknown")
+        with self.assertRaises(WorkflowError):
+            flow.accept(self.store, "main", 1, delivery["id"], attempt["id"], "reviewer", "unsafe")
+
     def test_combined_check_not_inherited_from_branch(self):
         delivery, branch_check = self.accepted()
         with self.assertRaises(WorkflowError):
@@ -615,6 +696,128 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(self.store.list("integration"), [])
         with self.assertRaises(WorkflowError):
             flow.ancestor(self.root, second_commit, git(self.root, "rev-parse", "HEAD"))
+
+
+class ExecuteCleanupTests(unittest.TestCase):
+    """Cleanup errors must never replace command execution evidence."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.directory = Path(self.temporary.name)
+
+    def run_execute(self, argv, timeout=5):
+        return flow.execute(argv, self.directory, os.environ.copy(), self.directory / "command.log", timeout)
+
+    def test_nonzero_exit_and_cleanup_permission_error_keep_terminal_metadata(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute([sys.executable, "-c", "raise SystemExit(7)"])
+        self.assertEqual(result["exit_code"], 7)
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertTrue(result["cleanup_unknown"])
+        self.assertGreaterEqual(result["log_bytes"], 0)
+        self.assertEqual(result["log_sha256"], flow.digest(result["log_path"]))
+        self.assertTrue(result["ended_at"])
+
+    def test_success_and_cleanup_failure_remain_success_with_separate_error(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("denied")):
+            result = self.run_execute([sys.executable, "-c", "print('ok')"])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertIn("denied", result["cleanup_error"])
+        self.assertIn("ok", Path(result["log_path"]).read_text())
+        self.assertTrue(result["log_sha256"])
+
+    def test_timeout_cleanup_rejection_preserves_timeout_and_result(self):
+        with mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute([sys.executable, "-c", "import time; time.sleep(.05)"], timeout=.001)
+        self.assertTrue(result["timed_out"])
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertIn("log_sha256", result)
+
+    def test_interrupt_cleanup_rejection_restores_signal_handler(self):
+        class Child:
+            pid = 123
+            returncode = -2
+
+            def __init__(self):
+                self.calls = 0
+
+            def wait(self, timeout=None):
+                self.calls += 1
+                if self.calls == 1:
+                    raise KeyboardInterrupt
+                return self.returncode
+
+        child = Child()
+        previous = flow.signal.getsignal(flow.signal.SIGTERM)
+        with mock.patch.object(flow.subprocess, "Popen", return_value=child), \
+             mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute(["fake-command"])
+        self.assertTrue(result["interrupted"])
+        self.assertEqual(result["exit_code"], -2)
+        self.assertIn("EPERM", result["cleanup_error"])
+        self.assertIs(flow.signal.getsignal(flow.signal.SIGTERM), previous)
+        self.assertTrue(result["ended_at"])
+
+    def test_cleanup_rejection_with_unreaped_child_is_bounded_and_unknown(self):
+        class StuckChild:
+            pid = 456
+            returncode = None
+
+            def __init__(self):
+                self.wait_timeouts = []
+
+            def wait(self, timeout=None):
+                self.wait_timeouts.append(timeout)
+                raise subprocess.TimeoutExpired(["stuck"], timeout)
+
+        started = time.monotonic()
+        child = StuckChild()
+        with mock.patch.object(flow.subprocess, "Popen", return_value=child), \
+             mock.patch.object(flow.os, "killpg", side_effect=PermissionError("EPERM")):
+            result = self.run_execute(["stuck-command"], timeout=.001)
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertTrue(result["timed_out"])
+        self.assertTrue(result["cleanup_unknown"])
+        self.assertIn("final wait timeout", result["cleanup_error"])
+        self.assertIsNone(result["exit_code"])
+        self.assertTrue(child.wait_timeouts)
+        self.assertTrue(all(timeout is not None and timeout > 0 for timeout in child.wait_timeouts))
+
+
+class IgnoredDependencyCopyTests(unittest.TestCase):
+    def _fixture(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(root, ignore_errors=True))
+        source = root / "source"; target = root / "snapshot" / "dep"
+        source.mkdir(parents=True)
+        (source / "input.txt").write_text("locked\n")
+        entries = [["input.txt", flow.digest(source / "input.txt"), (source / "input.txt").stat().st_size]]
+        manifest = hashlib.sha256()
+        for name, file_hash, size in entries:
+            manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
+        return source, target, {"files": entries, "manifest_sha256": manifest.hexdigest()}
+
+    def test_copy_rechecks_source_and_target_after_copy(self):
+        source, target, expected = self._fixture(); real_copy = flow.shutil.copytree
+        def copy_then_mutate(src, dst, **kwargs):
+            result = real_copy(src, dst, **kwargs); (source / "input.txt").write_text("tampered\n"); return result
+        with mock.patch.object(flow.shutil, "copytree", side_effect=copy_then_mutate):
+            with self.assertRaisesRegex(flow.WorkflowError, "changed while copying"):
+                flow._copy_verified_tree(source, target, expected, "fixture")
+
+    def test_copy_rejects_destination_hash_drift(self):
+        source, target, expected = self._fixture(); real_copy = flow.shutil.copytree
+        def copy_then_tamper(src, dst, **kwargs):
+            result = real_copy(src, dst, **kwargs); (target / "input.txt").write_text("tampered\n"); return result
+        with mock.patch.object(flow.shutil, "copytree", side_effect=copy_then_tamper):
+            with self.assertRaisesRegex(flow.WorkflowError, "changed while copying"):
+                flow._copy_verified_tree(source, target, expected, "fixture")
+
+    def test_copy_rejects_unsafe_symlink_and_path_inventory(self):
+        source, target, expected = self._fixture(); (source / "escape").symlink_to(source / "input.txt")
+        with self.assertRaisesRegex(flow.WorkflowError, "Symlink"):
+            flow._copy_verified_tree(source, target, expected, "fixture")
 
 
 class CandidateTest(unittest.TestCase):
