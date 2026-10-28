@@ -197,6 +197,7 @@ int main()
     faces = {{"rich", "Rich", "watch_rich", rich_layers}};
     assert(shell.on_start(context));
     shell.watch_face_time_synced_ = true;
+    shell.watch_face_battery_ = 100; // Isolate time-layer failures.
     context.g.source_slots = 8;
     shell.poll_watch_face();
     assert(context.g.texts.at("/watch_face/diagnostic").find("update failed") == std::string::npos);
@@ -233,9 +234,93 @@ int main()
     shell.poll_watch_face();
     assert(!shell.watch_face_frames_.back().frame);
     assert(context.g.bindings.at("/watch_face/dial_host/dial_rich/digit_16:hidden") == "true");
-    assert(context.g.texts.at("/watch_face/diagnostic") == "Waiting for time sync");
+    assert(context.g.texts.at("/watch_face/diagnostic") == "--:--");
     assert(shell.on_stop(context));
     context.g.source_slots = -1;
+
+    // Run the real bitmap projection with both time and battery image layers.
+    // Unknown battery must remain explicit even when time is valid.
+    const std::array<WatchFaceLayer, 2> status_layers = {{{"hour", WatchFaceField::Hour, 1, frames},
+                                                       {"battery", WatchFaceField::Battery, 10, frames}}};
+    faces = {{"status", "Status", "watch_status", status_layers},
+             {"status_other", "Other", "watch_status_other", status_layers}};
+    assert(shell.on_start(context));
+    shell.watch_face_time_synced_ = true;
+    shell.watch_face_battery_ = 80;
+    shell.poll_watch_face();
+    const std::string status_path = "/watch_face/dial_host/dial_status/";
+    assert(context.g.texts.at("/watch_face/diagnostic").empty());
+    assert(context.g.bindings.at(status_path + "battery:hidden") == "false");
+    assert(context.g.bindings.at(status_path + "battery:frame") == "8");
+    shell.watch_face_battery_ = -1;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Battery: ?");
+    assert(context.g.bindings.at("/watch_face/diagnostic:hidden") == "false");
+    assert(context.g.bindings.at(status_path + "battery:hidden") == "true");
+    shell.watch_face_time_synced_ = false;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "--:--  Battery: ?");
+    assert(context.g.bindings.at(status_path + "hour:hidden") == "true");
+    shell.watch_face_battery_ = 42;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "--:--");
+    assert(context.g.bindings.at(status_path + "battery:hidden") == "false");
+    assert(context.g.bindings.at(status_path + "battery:frame") == "4");
+    shell.watch_face_time_synced_ = true;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic").empty());
+    assert(context.g.bindings.at("/watch_face/diagnostic:hidden") == "true");
+    assert(context.g.bindings.at(status_path + "hour:hidden") == "false");
+
+    // Status owns the shared caption area while selecting; a transient notice
+    // overrides it, and a failed image submission overrides even that notice.
+    shell.watch_face_battery_ = -1;
+    assert(shell.select_watch_face(GestureIntent::WatchFaceSelect));
+    shell.poll_watch_face();
+    const std::string selector_path = "/watch_face/dial_host/dial_status_selector/";
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Battery: ?");
+    assert(context.g.texts.at("/watch_face/selection").empty());
+    assert(context.g.texts.at("/watch_face/selection_hint").empty());
+    Storage::fail_write = true;
+    assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    Storage::complete_next_save();
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Selection save not verified");
+    context.g.fail_bindings = true;
+    shell.watch_face_battery_ = 80;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Display busy; retrying");
+    assert(context.g.bindings.at(selector_path + "battery:hidden") == "true");
+    context.g.fail_bindings = false;
+    now += 1'000'001;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Selection save not verified");
+    assert(context.g.bindings.at(selector_path + "battery:hidden") == "false");
+    shell.watch_face_battery_ = -1;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    now += 2'000'000; // Notice expiration restores the current unknown status.
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Battery: ?");
+    assert(context.g.texts.at("/watch_face/selection").empty());
+    shell.watch_face_battery_ = 80;
+    shell.watch_face_second_ = -1;
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/diagnostic").empty());
+    assert(context.g.texts.at("/watch_face/selection") == "Status");
+    assert(context.g.texts.at("/watch_face/selection_hint") == "Tap to choose");
+    assert(context.g.bindings.at(selector_path + "battery:hidden") == "false");
+    assert(context.g.bindings.at(selector_path + "battery:frame") == "8");
+    assert(shell.confirm_watch_face_selection());
+    shell.poll_watch_face();
+    assert(context.g.texts.at("/watch_face/selection").empty());
+    Storage::fail_write = false;
+    assert(shell.on_stop(context));
 
     faces.clear();
     assert(shell.on_start(context));
