@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
 SCRIPT = ROOT / 'scripts/firmware/prepare_patched_board_constraints.py'
 INPUTS = ('firmware/dependencies.lock', 'firmware/main/idf_component.yml',
           'firmware/store-app-dependencies.json',
