@@ -68,6 +68,15 @@ def lifecycle_methods(http, manager):
     result = result.replace('    auto task = [this, context]() {\n',
                             '    auto task = [this, context]() {\n        if (before_dispatch_gate) before_dispatch_gate();\n', 1)
 
+    # Observe private admission/stop boundaries without mutating product state.
+    result = result.replace('    };\n    {\n        std::lock_guard<std::mutex> lock(contexts_mutex_);\n        if (!accepting_requests_',
+                            '    };\n    if (before_request_admission) before_request_admission();\n    {\n        std::lock_guard<std::mutex> lock(contexts_mutex_);\n        if (!accepting_requests_')
+    result = result.replace('        contexts_[context->request_id] = context;\n        // Both native post',
+                            '        contexts_[context->request_id] = context;\n        if (after_request_registration) after_request_registration();\n        // Both native post')
+    result = result.replace('    set_general_state(GeneralState::Stopping);\n    cancel_all_requests();',
+                            '    if (after_stop_snapshot) after_stop_snapshot();\n    set_general_state(GeneralState::Stopping);\n    cancel_all_requests();')
+    drain = '    for (const auto &completion : completions) {\n        completion.wait();\n    }'
+    result = result.replace(drain, drain + '\n    if (after_owner_drain) after_owner_drain();')
     base = (manager / 'src/service/base.cpp').read_text()
     result += ''.join(method(base, signature) for signature in (
         'bool ServiceBase::init(', 'bool ServiceBase::init_internal(',
@@ -112,7 +121,7 @@ namespace lib_utils = esp_brookesia::lib_utils;
 #define BROOKESIA_SERVICE_HTTP_VER_PATCH 2
 #define BROOKESIA_SERVICE_HTTP_BUFFER_SIZE 64
 #define BROOKESIA_SERVICE_HTTP_MAX_MEMORY_BODY_SIZE 64
-std::function<void()> after_cancel_snapshot,before_finish_cleanup,after_dispatch_claim,after_running_transition,before_dispatch_gate;
+std::function<void()> after_cancel_snapshot,before_finish_cleanup,after_dispatch_claim,after_running_transition,before_dispatch_gate,before_request_admission,after_request_registration,after_stop_snapshot,after_owner_drain;
 struct Control {
  int stage=0;
  std::atomic<int> open_calls=0,read_calls=0,cancel_calls=0,destroyed=0,active=0;
@@ -174,9 +183,9 @@ struct ServiceBase {
  enum class SchedulerType{Main,Secondary};
  struct Attributes {std::string name="Http",description="fixture",version="0.8.2";
  bool bindable=true;std::vector<std::string>dependencies;SchedulerType scheduler_type=SchedulerType::Main;
- std::optional<lib_utils::TaskScheduler::StartConfig>task_scheduler_config=lib_utils::TaskScheduler::StartConfig{};bool own=true;bool has_scheduler()const{return own;}
+ std::optional<lib_utils::TaskScheduler::StartConfig>task_scheduler_config=[] {lib_utils::TaskScheduler::StartConfig c;c.worker_poll_interval_ms=1;c.worker_configs.resize(2);return c;}();bool own=true;bool has_scheduler()const{return own;}
   lib_utils::TaskScheduler::StartConfig get_scheduler_config()const{
-   lib_utils::TaskScheduler::StartConfig c;c.worker_poll_interval_ms=1;c.worker_configs.resize(2);return c;}}
+   return task_scheduler_config.value_or(lib_utils::TaskScheduler::StartConfig{});}}
  attributes;
  struct Impl {
   Attributes &attributes;explicit Impl(Attributes&a):attributes(a){}
@@ -222,6 +231,7 @@ struct Http:ServiceBase {
  GeneralState general_state_=GeneralState::Idle;std::mutex contexts_mutex_,pending_progress_mutex_;
  std::optional<int>pending_progress_;lib_utils::TaskSchedulerTaskId progress_emitter_task_id_=0;
  std::map<uint64_t,std::shared_ptr<RequestContext>>contexts_;unsigned running_request_count_=0;
+ std::map<uint64_t,std::shared_future<void>>request_completions_;bool accepting_requests_=false;
  bool throw_terminal_publication=false;std::atomic<uint64_t>next_request_id_=1;std::atomic<int>started=0,finished=0;
  std::map<uint64_t,int>terminals;
  bool on_init()override;bool on_start()override;void on_stop()override;void on_deinit()override;
@@ -385,7 +395,8 @@ void admission_failures(){
  Http h;assert(!h.submit_request({}));assert(h.contexts_.empty()&&h.running_request_count_==0);
  auto c=std::make_shared<Control>();start(h,c);auto scheduler=h.impl_->task_scheduler;scheduler->stop();
  assert(!h.submit_request({}));assert(h.contexts_.empty()&&h.running_request_count_==0&&h.statistics_.submitted_count==0);
- h.deinit();
+ assert(h.request_completions_.empty());
+ h.deinit();assert(h.request_completions_.empty());
 }
 void publication_failure(){
  Http h;auto c=std::make_shared<Control>();start(h,c);h.throw_terminal_publication=true;
@@ -463,6 +474,11 @@ int main(){
  for(int mode:{0,1})for(int workers:{1,2})for(bool subscribers:{false,true})dispatch_boundary_case(mode,workers,subscribers);
  for(int workers:{1,2})for(bool subscribers:{false,true})abandoned_before_gate(workers,subscribers);
  callback_exception_tail();callback_exception_before_execute();
+ for(bool own:{false,true})for(int workers:{1,2})for(bool subscribers:{false,true}){
+  completion_cleanup_case(own,workers,subscribers,2);
+  if(workers==2)completion_cleanup_case(own,workers,subscribers,3);
+ }
+ completion_record_reclamation();admission_stop_boundary(false);admission_stop_boundary(true);
  for(int stage:{1,2})for(int workers:{1,2})for(bool subscribers:{false,true})for(bool remove:{false,true})shared_active(stage,workers,subscribers,remove);
  std::cout<<"real Manager shared active open/read/1-2workers/subscriber/unbind/remove/readd/restart PASS\n";
 }
@@ -522,6 +538,44 @@ void callback_exception_tail(){
  assert((h->finished==1&&h->running_request_count_==0&&h->statistics_.completed_count==1)&&"callback exception requires one terminal");
  assert(manager.remove_service("Http"));manager.task_scheduler_->stop();
 }
+
+void completion_cleanup_case(bool own,int workers,bool subscribers,int count){
+ ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(workers);cfg.worker_poll_interval_ms=1;assert(manager.task_scheduler_->start(cfg));
+ auto h=std::make_shared<Http>();h->attributes.own=own;if(own)h->attributes.task_scheduler_config=cfg;else h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;hal::next=std::make_shared<Control>();assert(manager.add_service(h));h->impl_->event_registry->signal->slots=subscribers?1:0;auto binding=manager.bind("Http");assert(binding);auto scheduler=h->impl_->task_scheduler;assert(scheduler->get_worker_count()==size_t(workers));
+ std::promise<void>entered_p,release_p;auto entered=entered_p.get_future().share(),released=release_p.get_future().share();std::atomic<int>cleanups=0;std::atomic<bool>first_released=false;
+ before_finish_cleanup=[&]{if(cleanups.fetch_add(1)==0){entered_p.set_value();released.wait();}};
+ after_owner_drain=[&]{assert((first_released)&&"result cleanup must not hide an unfinished callback from owner drain");};
+ auto p1=std::make_shared<std::promise<HttpResponse>>();auto response1=p1->get_future();auto c1=h->submit_request({},p1);assert(c1);dispatch_ready(entered);assert(response1.wait_for(0s)==std::future_status::ready&&response1.get().error==ErrorCode::Ok);
+ std::vector<std::future<HttpResponse>>responses;
+ for(int i=1;i<count;++i){auto p=std::make_shared<std::promise<HttpResponse>>();responses.push_back(p->get_future());assert(h->submit_request({},p));if(workers==2){assert(responses.back().wait_for(3s)==std::future_status::ready);dispatch_other(scheduler);}}
+ if(workers==2){std::lock_guard lock(h->contexts_mutex_);assert(h->contexts_.empty());assert(h->request_completions_.size()==2);}
+ auto stopped=std::async(std::launch::async,[&]{binding.release();});
+ assert((stopped.wait_for(50ms)==std::future_status::timeout)&&"result cleanup must not hide an unfinished callback from owner drain");
+ first_released=true;release_p.set_value();assert(stopped.wait_for(3s)==std::future_status::ready);stopped.get();
+ for(auto &response:responses){assert(response.wait_for(0s)==std::future_status::ready);assert(response.get().error==(workers==1?ErrorCode::Canceled:ErrorCode::Ok));}
+ assert(h->finished==count&&h->running_request_count_==0&&h->request_completions_.empty());assert((*c1)->completion_future.wait_for(0s)==std::future_status::ready);
+ before_finish_cleanup={};after_owner_drain={};assert(!h->submit_request({}));h->stop();assert(manager.remove_service("Http"));
+ // Re-add this actual owner through real Manager/Base initialization, then stop again.
+ hal::next=std::make_shared<Control>();assert(manager.add_service(h));auto again=manager.bind("Http");assert(again);auto p=std::make_shared<std::promise<HttpResponse>>();auto response=p->get_future();assert(h->submit_request({},p));assert(response.wait_for(3s)==std::future_status::ready);again.release();assert(h->request_completions_.empty());assert(manager.remove_service("Http"));
+ dispatch_other(manager.task_scheduler_);manager.task_scheduler_->stop();
+}
+void completion_record_reclamation(){
+ ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(1);assert(manager.task_scheduler_->start(cfg));
+ auto h=std::make_shared<Http>();h->attributes.own=false;h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;hal::next=std::make_shared<Control>();assert(manager.add_service(h));auto binding=manager.bind("Http");assert(binding);
+ for(int i=0;i<12;++i){std::weak_ptr<Http::RequestContext>weak;{auto p=std::make_shared<std::promise<HttpResponse>>();auto response=p->get_future();auto c=h->submit_request({},p);assert(c);weak=*c;assert(response.wait_for(3s)==std::future_status::ready);assert((*c)->completion_future.wait_for(3s)==std::future_status::ready);}dispatch_other(manager.task_scheduler_);assert(weak.expired());std::lock_guard lock(h->contexts_mutex_);assert(h->contexts_.empty());assert(h->request_completions_.size()==1);}
+ binding.release();assert(h->request_completions_.empty());assert(manager.remove_service("Http"));manager.task_scheduler_->stop();
+}
+void admission_stop_boundary(bool registered){
+ ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(2);assert(manager.task_scheduler_->start(cfg));
+ auto h=std::make_shared<Http>();h->attributes.own=false;h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;hal::next=std::make_shared<Control>();assert(manager.add_service(h));auto binding=manager.bind("Http");assert(binding);
+ std::promise<void>entered_p,release_p,snapshot_p;auto entered=entered_p.get_future().share(),released=release_p.get_future().share(),snapshot=snapshot_p.get_future().share();
+ auto pause=[&]{entered_p.set_value();released.wait();};if(registered)after_request_registration=pause;else before_request_admission=pause;
+ after_stop_snapshot=[&]{snapshot_p.set_value();};auto p=std::make_shared<std::promise<HttpResponse>>();auto response=p->get_future();auto submitted=std::async(std::launch::async,[&]{return h->submit_request({},p);});dispatch_ready(entered);
+ auto stopped=std::async(std::launch::async,[&]{binding.release();});
+ if(registered){assert(snapshot.wait_for(50ms)==std::future_status::timeout);release_p.set_value();auto c=submitted.get();assert(c);assert(stopped.wait_for(3s)==std::future_status::ready);stopped.get();assert(response.wait_for(0s)==std::future_status::ready);}
+ else {assert(stopped.wait_for(3s)==std::future_status::ready);stopped.get();release_p.set_value();assert(!submitted.get());assert(h->statistics_.submitted_count==0);}
+ assert(h->request_completions_.empty()&&h->running_request_count_==0);after_request_registration={};before_request_admission={};after_stop_snapshot={};assert(manager.remove_service("Http"));manager.task_scheduler_->stop();
+}
 void callback_exception_before_execute(){
  ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(1);assert(manager.task_scheduler_->start(cfg));
  auto h=std::make_shared<Http>();h->attributes.own=false;h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;hal::next=std::make_shared<Control>();assert(manager.add_service(h));auto binding=manager.bind("Http");assert(binding);
@@ -572,6 +626,19 @@ class HttpLifecycleTest(unittest.TestCase):
         });"""
             self.assertEqual(actual.count(drain), 1)
             self.assertEqual(actual.count(completion), 1)
+            tracking = """        for (const auto &entry : request_completions_) {
+            completions.push_back(entry.second);
+        }"""
+            self.assertEqual(actual.count(tracking), 1)
+            stale_snapshot = actual.replace(tracking, """        for (const auto &entry : contexts_) {
+            completions.push_back(entry.second->completion_future);
+        }""")
+            binary = compile_harness(folder, utils, boost, stale_snapshot, 'lose_completion_with_results',
+                                     'int main(){completion_cleanup_case(false,2,false,3);}')
+            result = subprocess.run([str(binary)], text=True, capture_output=True, timeout=45)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('result cleanup must not hide an unfinished callback from owner drain', result.stderr)
+            print(f'lose_completion_with_results: rejected (exit {result.returncode})\n{result.stderr}')
             for name, variant, expected in (
                 ('no_owner_drain', actual.replace(drain, ''), 'completion must include terminal cleanup tail'),
                 ('early_completion', actual.replace(completion, '    context->completion_promise.set_value();'),
