@@ -150,6 +150,10 @@ class IntegrationTest(unittest.TestCase):
         receipt = json.loads(result.stdout)
         self.assertEqual(self.store.get('check', failed['id']), failed)
         self.assertEqual(flow.digest(failed['record_path']), failed['record_sha256'])
+        # The successor receipt is immutable, while its released worktree may
+        # be advanced by a later owner. Historical replay must keep the edge
+        # valid from the pinned commit/tree and check evidence.
+        git(current['worktree'], 'commit', '--allow-empty', '-qm', 'legitimate later reuse')
         with self.store.transaction() as db:
             mapping = control.current_integrations(self.store, db)[delivery['id']]
             self.assertEqual([item['id'] for item in mapping], [current['id']])
