@@ -10,7 +10,7 @@
 
 # Finder custom icons are named Icon followed by a control character (usually CR).
 # Keep product directories named icon/icon* available on case-insensitive filesystems.
-Icon?
+Icon[[:cntrl:]]
 
 
 # Thumbnails
