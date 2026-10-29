@@ -146,7 +146,7 @@ class CIBoardConstraintsTest(unittest.TestCase):
             self.assertIn('permissions:\n  contents: read', workflow, name)
         if disabled:
             for name, workflow in workflows.items():
-                events = re.search(r'^on:\n(.*?)(?=^\S|\Z)', workflow, re.MULTILINE | re.DOTALL)
+                events = re.search(r'^on:\n(.*?)(?=^[^\s#]|\Z)', workflow, re.MULTILINE | re.DOTALL)
                 self.assertIsNotNone(events, name)
                 lines = [line.strip() for line in events[1].splitlines()
                          if line.strip() and not line.lstrip().startswith('#')]
@@ -277,6 +277,53 @@ class CIBoardConstraintsTest(unittest.TestCase):
                 allowed = '\n'.join('      - "' + item + '"' for item in branches if item != branch)
                 path.write_text(path.read_text().replace('      - "feature/**"', allowed))
                 with self.assertRaisesRegex(AssertionError, re.escape(branch)):
+                    self.assert_workflow_trigger_policy(root)
+
+
+    def test_disabled_event_mapping_allows_column_zero_comments(self):
+        for name in ('firmware-build.yml', 'host-check.yml'):
+            with self.subTest(workflow=name):
+                root = self.workflow_fixture(disabled=True)
+                path = root / '.github/workflows' / name
+                path.write_text(path.read_text().replace(
+                    '  workflow_dispatch:\n',
+                    '# before the first event\n  workflow_dispatch:\n# after the last event\n'))
+                self.assert_workflow_trigger_policy(root)
+
+    def test_disabled_event_mapping_rejects_automatic_events_after_comments(self):
+        for name in ('firmware-build.yml', 'host-check.yml'):
+            for event in ('pull_request', 'push', 'schedule'):
+                with self.subTest(workflow=name, event=event):
+                    root = self.workflow_fixture(disabled=True)
+                    path = root / '.github/workflows' / name
+                    automatic = '  ' + event + ':\n'
+                    if event == 'schedule':
+                        automatic += '    - cron: "0 0 * * *"\n'
+                    path.write_text(path.read_text().replace(
+                        '  workflow_dispatch:\n',
+                        '  workflow_dispatch:\n# event policy comment\n' + automatic))
+                    with self.assertRaises(AssertionError):
+                        self.assert_workflow_trigger_policy(root)
+
+    def test_normal_event_mapping_retains_helper_paths_across_comments(self):
+        root = self.workflow_fixture(disabled=False)
+        for name in ('firmware-build.yml', 'host-check.yml'):
+            path = root / '.github/workflows' / name
+            text = path.read_text()
+            for event in ('pull_request', 'push'):
+                text = text.replace('  ' + event + ':\n',
+                                    '# event policy comment\n  ' + event + ':\n')
+            path.write_text(text)
+        self.assert_workflow_trigger_policy(root)
+        path = root / '.github/workflows/firmware-build.yml'
+        original = path.read_text()
+        for event in ('pull_request', 'push'):
+            with self.subTest(missing_helper_path=event):
+                start = original.index('  ' + event + ':')
+                end = original.index('  push:' if event == 'pull_request' else '  workflow_dispatch:', start)
+                section = original[start:end].replace('scripts/firmware/*patched*.py', 'unrelated/**')
+                path.write_text(original[:start] + section + original[end:])
+                with self.assertRaises(AssertionError):
                     self.assert_workflow_trigger_policy(root)
 
 
