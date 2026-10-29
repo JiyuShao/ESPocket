@@ -497,9 +497,10 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
 def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
     sources = discover(store.root, thread_id)
-    natives = {}
+    natives, native_history = {}, []
     for path in evidence_paths:
         item = observation(path, at)
+        native_history.append(item)
         natives[item["thread"]["id"]] = item
     actions, waiting = [], []
     tickets = tracker.load(store.root)
@@ -818,7 +819,7 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
                 else:
                     actions.append({"action": "dispatch", "ticket": ticket})
-        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=natives)
+        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
         waiting.extend(device_waits.values())
         waiting_operations = {item["operation"] for item in device_waits.values()}
         for operation in store.rows(db, "operation"):

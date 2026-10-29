@@ -454,7 +454,8 @@ def _historical_operator(store, db, lease, native_ref, report_ref, operator_thre
         raise WorkflowError("Known descendant identities must be explicit, not a closure assertion")
     # A newer available observation invalidates this receipt even if idle: it
     # needs a new report/receipt. No claim is made that offline CLI sees new host turns.
-    latest = list((native_observations or {}).values())
+    latest = (list(native_observations.values()) if isinstance(native_observations, dict)
+              else list(native_observations or ()))
     latest += [item.get("native_evidence", {}) for kind in ("claim", "recovery") for item in store.rows(db, kind)]
     for current in latest:
         if (current.get("thread", {}).get("id") == operator_thread_id and

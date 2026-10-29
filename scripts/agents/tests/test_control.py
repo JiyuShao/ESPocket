@@ -441,7 +441,7 @@ class ControlTests(unittest.TestCase):
         newer.write_text(json.dumps(envelope))
         native = control.observation(newer)
         with patch.dict(os.environ, self.wait_env):
-            plan = control.plan(self.store, 'main', 1, 'coordinator', [newer])
+            plan = control.plan(self.store, 'main', 1, 'coordinator', [newer, self.operator_native])
         self.assertTrue({'follow_operation', 'reconcile_device'} <= {item['action'] for item in plan['actions']})
         self.assertEqual(self.device_finish_cli()[0].returncode, 3)
         self.assertEqual(self.unknown_wait_cli().returncode, 0)
