@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+import device as device_flow
 import pr_delivery
 import integration as integration_flow
 
@@ -183,6 +184,25 @@ def observation(path, at=None):
             "observed_at": evidence["observed_at"],
             "evidence_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
             "evidence_path": str(Path(path).resolve())}
+
+
+def completed_device_observer(path, report_sha256, thread_id, at=None):
+    """Validate caller-supplied native evidence, not a live host API query."""
+    native = observation(path, at)
+    if (native["thread"]["id"] != thread_id or native["thread"].get("status", {}).get("type") != "idle"
+            or not native.get("turn") or native["turn"].get("status") != "completed"):
+        raise WorkflowError("Device Operator must have a fresh completed idle native turn")
+    envelope = json.loads(Path(path).read_text())
+    turns = envelope["snapshot"]["turns"]
+    if any(item.get("status") == "inProgress" for item in turns):
+        raise WorkflowError("Device Operator snapshot contains an active turn")
+    turn = next(item for item in turns if item.get("id") == native["turn"]["id"])
+    marker = "ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256=" + report_sha256
+    if not any(item.get("type") == "commandExecution" and item.get("status") == "completed" and
+               type(item.get("exitCode")) is int and item["exitCode"] == 0 and marker in (item.get("output") or {}).get("text", "").splitlines()
+               for item in turn.get("items", [])):
+        raise WorkflowError("Completed Device Operator command does not bind this report fingerprint")
+    return native
 
 
 def bind(store, owner, generation, claim_id, evidence_path):
@@ -477,9 +497,10 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
 def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
     sources = discover(store.root, thread_id)
-    natives = {}
+    natives, native_history = {}, []
     for path in evidence_paths:
         item = observation(path, at)
+        native_history.append(item)
         natives[item["thread"]["id"]] = item
     actions, waiting = [], []
     tickets = tracker.load(store.root)
@@ -798,11 +819,14 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
                 else:
                     actions.append({"action": "dispatch", "ticket": ticket})
+        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
+        waiting.extend(device_waits.values())
+        waiting_operations = {item["operation"] for item in device_waits.values()}
         for operation in store.rows(db, "operation"):
-            if operation["status"] != "released":
+            if operation["status"] != "released" and operation["id"] not in waiting_operations:
                 actions.append({"action": "follow_operation", "operation": operation["id"]})
         for device in store.rows(db, "device"):
-            if device.get("state") != "released":
+            if device.get("state") != "released" and device.get("device_id") not in device_waits:
                 actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
         actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
     return {"can_finish": not actions, "outcome": "action_required" if actions else

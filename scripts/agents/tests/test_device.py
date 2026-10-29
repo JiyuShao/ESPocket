@@ -89,6 +89,106 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(result['status'], 'RECORDED', result.get('error'))
         return manager.recover('board-01', attempt_id=result['id'])
 
+    def absence_fixture(self):
+        lease = self.acquire()
+        with self.store.transaction() as db:
+            self.store.put(db, 'instruction', 'bound', {'coordinator_owner': 'main',
+                'coordinator_generation': 1, 'instruction': {'target_thread_id': 'coordinator'}})
+        return lease
+
+    def wait(self, **kwargs):
+        return self.manager.external_wait('board-01', self.lease['token'], 1, 'coordinator', **kwargs)
+
+    def test_absence_wait_bounds_and_binding_fail_closed(self):
+        self.absence_fixture()
+        for seconds in (0, -1, 601, 1.5, True):
+            with self.subTest(seconds=seconds), self.assertRaises(WorkflowError):
+                self.wait(seconds=seconds)
+        with self.assertRaisesRegex(WorkflowError, 'bound coordinator'):
+            self.manager.external_wait('board-01', self.lease['token'], 1, 'unbound')
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            self.manager.external_wait('board-01', 'bad-token', 1, 'coordinator')
+        self.assertEqual(self.store.list('device-absence-wait'), [])
+
+    def test_absence_probe_requires_actual_complete_process_and_port_results(self):
+        self.absence_fixture()
+        good_ports = subprocess.CompletedProcess([], 0, '[]\n', '')
+        good_ps = subprocess.CompletedProcess([], 0, '1 0 1 S /sbin/launchd\n', '')
+        cases = [
+            (subprocess.CompletedProcess([], 1, '', 'ImportError'), good_ps),
+            (subprocess.CompletedProcess([], 0, '[{"device":"new-port"}]', ''), good_ps),
+            (subprocess.CompletedProcess([], 0, 'null', ''), good_ps),
+            (subprocess.CompletedProcess([], 0, 'invalid', ''), good_ps),
+            (good_ports, subprocess.CompletedProcess([], 1, '', 'permission denied')),
+            (good_ports, subprocess.CompletedProcess([], 0, '', '')),
+            (good_ports, subprocess.CompletedProcess([], 0, 'malformed', '')),
+            (good_ports, subprocess.CompletedProcess([], 0, '2 1 2 S monitor /dev/offline-a', '')),
+        ]
+        for ports, processes in cases:
+            with self.subTest(ports=ports.stdout, ps=processes.stdout), \
+                    patch.object(device.subprocess, 'run', side_effect=[ports, processes]), \
+                    self.assertRaises(WorkflowError):
+                device._absence_probe(self.lease, sys.executable)
+        with patch.object(device.subprocess, 'run', side_effect=[good_ports, good_ps]):
+            proof = device._absence_probe(self.lease, sys.executable)
+        self.assertEqual(proof['processes']['stdout'], good_ps.stdout)
+        self.assertEqual(proof['ports']['stdout'], good_ports.stdout)
+        self.assertFalse(self.store.list('device-absence-wait'))
+
+    def test_absence_virtual_endpoint_requires_exact_provider_not_name(self):
+        provider = {'usb': False, 'driver': 'com.apple.IOUserBluetoothSerialDriver',
+                    'user_class': 'IOUserPseudoSerial', 'uart_name': None}
+        endpoint = {'device': '/dev/cu.Bluetooth-Incoming-Port', 'vid': None, 'pid': None,
+                    'serial_number': None, 'location': None, 'provider': provider}
+        self.assertTrue(device._virtual_endpoint(endpoint))
+        for key in ('vid', 'pid', 'serial_number', 'location'):
+            with self.subTest(key=key):
+                self.assertIsNone(device._virtual_endpoint({**endpoint, key: 1}))
+        for replacement in (None, {}, {**provider, 'usb': True}, {**provider, 'driver': 'unknown'}):
+            self.assertIsNone(device._virtual_endpoint({**endpoint, 'provider': replacement}))
+        self.assertIsNone(device._virtual_endpoint({'device': '/dev/unknown'}))
+
+    def test_absence_probe_rejects_live_manager_group_and_unknown_command(self):
+        self.absence_fixture()
+        ports = subprocess.CompletedProcess([], 0, '[]', '')
+        for command, row in [
+            ({'manager_pid': 2, 'pgid': 3, 'argv': ['specific-monitor']}, '2 1 4 S manager'),
+            ({'manager_pid': 2, 'pgid': 3, 'argv': ['specific-monitor']}, '4 1 3 S child'),
+            ({'manager_pid': 2, 'pgid': 3, 'argv': ['specific-monitor']}, '4 1 3 Z zombie'),
+            ({'manager_pid': 2, 'pgid': None, 'argv': ['specific-monitor']}, '1 0 1 S init')]:
+            with self.subTest(command=command, row=row), patch.object(device.subprocess, 'run',
+                    side_effect=[ports, subprocess.CompletedProcess([], 0, row, '')]), self.assertRaises(WorkflowError):
+                device._absence_probe({**self.lease, 'command': command}, sys.executable)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, 'Process inspection unavailable')
+    def test_absence_wait_preserves_actual_failed_runner_immutable_attempt_shape(self):
+        self.absence_fixture()
+        result = self.command(code='raise SystemExit(1)')
+        self.assertEqual(result['status'], 'FAIL')
+        self.assertTrue(result['cleanup_ok'])
+        retained = self.store.get('device', 'board-01')
+        attempt = self.store.get('device_attempt', result['id'])
+        device._immutable(attempt)
+        self.assertEqual(attempt['command'], retained['command']['argv'])
+        self.assertEqual(attempt['process_group'], retained['command']['pgid'])
+        before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+        with self.assertRaisesRegex(WorkflowError, 'trusted descendant closure'):
+            self.wait()
+        self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+
+    def test_absence_wait_never_mutates_device_operation_or_history(self):
+        self.absence_fixture()
+        before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+        proof = {'python': sys.executable, 'python_sha256': 'fixture-proof'}
+        with patch.object(device, '_absence_probe', return_value=proof):
+            first, second = self.wait(seconds=1), self.wait(seconds=600)
+        self.assertNotEqual(first['id'], second['id'])
+        device._immutable(first)
+        self.assertFalse(first['physical_verified'])
+        self.assertFalse(first['acceptance_eligible'])
+        self.assertTrue(first['never_flash'])
+        self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+
     def test_contention_is_atomic_and_never_ttl_reissued(self):
         barrier = threading.Barrier(2)
         def acquire():

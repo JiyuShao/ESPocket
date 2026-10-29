@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+import os
+import fcntl
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +20,517 @@ from state import Store, WorkflowError, git
 
 
 class ControlTests(unittest.TestCase):
+    def device_wait_fixture(self, *, retained_command=False):
+        from datetime import datetime, timezone
+        self.clock = datetime.now(timezone.utc).isoformat()
+        (self.root / self.ticket).write_text('# Work\n**Status:** resolved\n**Blocked by:** None.\n')
+        self.sync()
+        manager = control.device_flow.DeviceManager(self.store, 'main', 1)
+        path = self.root / 'device-input.json'
+        path.write_text('{}')
+        ref = {'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+        self.device_lease = manager.acquire(dict(device_id='fixture-device', identity={'usb_serial': 'fixture'},
+            port='/dev/fixture-absence-port', purpose='diagnostic', diagnostic_reason='CLI fixture only',
+            holder='fixture', batch='fixture', expected_image='invalid-original-150d', candidate=ref, profile=ref,
+            recovery_conditions={'final_image': 'invalid-original-150d'}))
+        # Simulate retained failed monitor history through Store fixture setup only.
+        with self.store.transaction() as db:
+            attempt = self.store.save_record(db, 'device_attempt', 'fixture-failed',
+                {'id': 'fixture-failed', 'status': 'FAIL', 'error': 'Original monitor failure', 'cleanup_ok': True, 'command': ['failed-monitor'], 'process_group': 2147483001, 'ended_at': '2026-10-20T00:00:00+00:00'})
+            self.device_lease.update(state='recovery', attempts=[attempt['id']],
+                command={'attempt': attempt['id'], 'manager_pid': 2147483000, 'pgid': 2147483001,
+                         'argv': ['failed-monitor'], 'stage': 'monitor'})
+            self.retained_command = self.device_lease['command']
+            if not retained_command: self.device_lease['command'] = None
+            self.store.put(db, 'device', 'fixture-device', self.device_lease)
+        # Explicit hardware substitute at the Python module boundary. Production
+        # CLI still runs its real subprocess, imports, JSON parsing and ps audit.
+        modules = self.root / 'fixture-modules'
+        serial = modules / 'serial/tools'
+        serial.mkdir(parents=True)
+        (modules / 'serial/__init__.py').write_text('')
+        (serial / '__init__.py').write_text('')
+        (serial / 'list_ports.py').write_text(
+            "import os,json\ndef comports():\n return [type('Port',(),{'vid':None,'pid':None,'serial_number':None,'location':None,**p} if isinstance(p,dict) else dict(device=p,vid=1,pid=2,serial_number='fixture',location='fixture'))() for p in json.loads(os.environ.get('FIXTURE_PORTS','[]'))]\n")
+        (serial / 'list_ports_osx.py').write_text(
+            "import os,json\ndef GetIOServicesByType(kind):\n return json.loads(os.environ.get('FIXTURE_PORTS','[]'))\n"
+            "def get_string_property(service,key):\n return service.get('device') if key=='IOCalloutDevice' else service.get({'CFBundleIdentifier':'driver','IOUserClass':'user_class'}.get(key,key))\n"
+            "def GetParentDeviceByType(service,kind):\n p=service.get('provider',{})\n return p if ((kind=='IOUserSerial' and p.get('driver')) or (kind=='AppleSimpleUARTSync' and p.get('uart_name')) or (kind=='IOUSBHostDevice' and p.get('usb'))) else None\n"
+            "def IORegistryEntryGetName(service):\n return service.get('uart_name')\n")
+        self.wait_env = {**os.environ, 'PYTHONPATH': str(modules)}
+        self.before_device = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+
+    def device_wait_cli(self, *extra, env=None):
+        args = [sys.executable, '-B', control.device_flow.__file__, '--root', str(self.root),
+                '--owner', 'main', '--coordinator-generation', '1', 'external-wait',
+                '--device-id', 'fixture-device', '--token', self.device_lease['token'],
+                '--generation', '1', '--thread-id', 'coordinator', '--probe-python', sys.executable, *extra]
+        return subprocess.run(args, capture_output=True, text=True, env=env or self.wait_env)
+
+    def operator_fixture(self, *, known_descendants=(), status='completed', age=0, mutate_report=None):
+        from datetime import datetime, timedelta, timezone
+        self.operator_thread = '12345678-1234-1234-1234-123456789abc'
+        observed = (datetime.now(timezone.utc) - timedelta(seconds=age)).isoformat()
+        raw = self.root / 'passive-fixture.raw'
+        raw.write_text('Explicit offline passive hardware substitute, not physical evidence.\n')
+        with self.store.transaction() as db:
+            context = control.device_flow.historical_observation_input(self.store, db, 'fixture-device')
+        report = {**context, 'schema_version': 1, 'role': 'device_operator', 'owner': 'main',
+            'coordinator_generation': 1, 'thread_id': self.operator_thread, 'observed_at': observed,
+            'execution_closure': 'unknown', 'reason': 'Historical runner has no descendant closure',
+            'known_descendants': [{'pid': pid, 'start_stamp': None} for pid in known_descendants],
+            'passive_outputs': [control.device_flow._file_reference(raw)]}
+        if mutate_report: mutate_report(report)
+        self.operator_report = self.root / 'operator-report.json'
+        self.operator_report.write_text(json.dumps(report))
+        sha = hashlib.sha256(self.operator_report.read_bytes()).hexdigest()
+        self.operator_native = self.native(identifier=self.operator_thread, cwd=self.root,
+            status=status, at=observed)
+        envelope = json.loads(self.operator_native.read_text())
+        envelope['snapshot']['turns'][0]['items'] = [{'type': 'commandExecution', 'status': 'completed',
+            'exitCode': 0, 'cwd': str(self.root), 'output': {
+                'text': 'ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256=' + sha + '\n'}}]
+        self.operator_native.write_text(json.dumps(envelope))
+        return self.operator_native, self.operator_report
+
+    def unknown_wait_cli(self, *extra, env=None, prepare=True, known_descendants=()):
+        if prepare: self.operator_fixture(known_descendants=known_descendants)
+        args = [sys.executable, '-B', control.device_flow.__file__, '--root', str(self.root),
+                '--owner', 'main', '--coordinator-generation', '1', 'historical-unknown-wait',
+                '--device-id', 'fixture-device', '--token', self.device_lease['token'],
+                '--generation', '1', '--thread-id', 'coordinator', '--probe-python', sys.executable,
+                '--native', str(self.operator_native), '--operator-report', str(self.operator_report),
+                '--operator-thread-id', self.operator_thread, '--reason', 'Explicit historical execution accounting', *extra]
+        return subprocess.run(args, capture_output=True, text=True, env=env or self.wait_env)
+
+    def device_finish_cli(self, env=None, generation=1, thread_id="coordinator"):
+        result = subprocess.run([sys.executable, '-B', control.__file__, '--root', str(self.root), 'plan',
+            '--owner', 'main', '--generation', str(generation), '--thread-id', thread_id, '--finish'],
+            capture_output=True, text=True, env=env or self.wait_env)
+        self.assertIn(result.returncode, (0, 3), result.stdout + result.stderr)
+        return result, json.loads(result.stdout)
+
+    def test_device_absence_real_cli_retains_occupancy_and_restores_on_reconnect(self):
+        self.device_wait_fixture()
+        result, plan = self.device_finish_cli()
+        self.assertEqual(result.returncode, 3)
+        self.assertTrue({'follow_operation', 'reconcile_device'} <= {x['action'] for x in plan['actions']})
+        receipt = self.device_wait_cli()
+        self.assertEqual(receipt.returncode, 0, receipt.stderr)
+        proof = json.loads(receipt.stdout)
+        self.assertTrue(proof['probe']['processes']['stdout'])
+        result, plan = self.device_finish_cli()
+        self.assertEqual(result.returncode, 0, plan)
+        self.assertEqual(plan['outcome'], 'blocked')
+        wait = next(x for x in plan['waiting'] if x.get('reason') == 'device_absent')
+        self.assertEqual(wait['operation'], self.device_lease['operation_id'])
+        self.assertFalse(wait['physical_verified'])
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+        result, plan = self.device_finish_cli({**self.wait_env, 'FIXTURE_PORTS': '["new-port"]'})
+        self.assertEqual(result.returncode, 3)
+        self.assertTrue({'follow_operation', 'reconcile_device'} <= {x['action'] for x in plan['actions']})
+        # Reconnection permanently invalidates; removing the endpoint cannot revive it.
+        self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        self.assertEqual(self.device_wait_cli().returncode, 0)
+        self.assertEqual(self.device_finish_cli()[0].returncode, 0)
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+
+    def test_device_absence_cli_rejects_probe_errors_bounds_and_unbound_thread(self):
+        self.device_wait_fixture()
+        for extra, env in [(['--seconds', '601'], self.wait_env),
+                           (['--seconds', '0'], self.wait_env),
+                           (['--token', 'stale'], self.wait_env),
+                           (['--generation', '2'], self.wait_env),
+                           (['--thread-id', 'unbound'], self.wait_env),
+                           ([], {**self.wait_env, 'FIXTURE_PORTS': 'invalid-json'}),
+                           ([], {**self.wait_env, 'FIXTURE_PORTS': '["visible-port"]'}),
+                           (['--probe-python', '/missing-python'], self.wait_env)]:
+            with self.subTest(extra=extra, env=env.get('FIXTURE_PORTS')):
+                result = self.device_wait_cli(*extra, env=env)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertEqual(self.store.list('device-absence-wait'), [])
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS provider classification')
+    def test_device_absence_cli_virtual_provider_and_same_name_usb_boundary(self):
+        self.device_wait_fixture()
+        endpoint = {'device': '/dev/cu.Bluetooth-Incoming-Port', 'provider': {'usb': False,
+            'driver': 'com.apple.IOUserBluetoothSerialDriver', 'user_class': 'IOUserPseudoSerial', 'uart_name': None}}
+        env = {**self.wait_env, 'FIXTURE_PORTS': json.dumps([endpoint])}
+        result = self.device_wait_cli(env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual(len(receipt['probe']['excluded_virtual_ports']), 1)
+        self.assertEqual(self.device_finish_cli(env)[0].returncode, 0)
+        # Even a newly appearing proven virtual port requires a new observation.
+        added = {**endpoint, 'device': '/dev/cu.new-Bluetooth-fixture'}
+        self.assertEqual(self.device_finish_cli({**self.wait_env,
+            'FIXTURE_PORTS': json.dumps([endpoint, added])})[0].returncode, 3)
+        self.assertEqual(self.device_finish_cli(env)[0].returncode, 3)
+        self.assertEqual(self.device_wait_cli(env=env).returncode, 0)
+        for changed in ({**endpoint, 'vid': 12346, 'pid': 4097},
+                        {**endpoint, 'provider': None}, {'device': '/dev/unknown-serial'}):
+            with self.subTest(changed=changed):
+                result = self.device_wait_cli(env={**self.wait_env, 'FIXTURE_PORTS': json.dumps([changed])})
+                self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertEqual(self.device_finish_cli({**self.wait_env,
+            'FIXTURE_PORTS': json.dumps([{**endpoint, 'vid': 12346, 'pid': 4097}])})[0].returncode, 3)
+
+    def test_device_absence_receipt_cannot_cross_thread_or_coordinator_generation(self):
+        self.device_wait_fixture()
+        result = self.device_wait_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.device_finish_cli(thread_id='different-thread')[0].returncode, 3)
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'control', 'coordinator')
+            current['generation'] = 2
+            self.store.put(db, 'control', 'coordinator', current)
+        result, plan = self.device_finish_cli(generation=2)
+        self.assertEqual(result.returncode, 3, plan)
+        self.assertTrue({'follow_operation', 'reconcile_device'} <= {x['action'] for x in plan['actions']})
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+
+    def test_device_absence_cli_process_errors_unknown_and_live_group_fail_closed(self):
+        self.device_wait_fixture()
+        directory = self.root / 'fixture-bin'
+        directory.mkdir()
+        script = directory / 'ps'
+        for code in ("raise SystemExit(1)", "print('unknown row')", "print('')",
+                     "import sys;print('inspection unavailable',file=sys.stderr)"):
+            script.write_text('#!' + sys.executable + '\n' + code + '\n')
+            script.chmod(0o755)
+            env = {**self.wait_env, 'PATH': str(directory) + os.pathsep + os.environ['PATH']}
+            with self.subTest(code=code):
+                result = self.device_wait_cli(env=env)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(self.store.list('device-absence-wait'), [])
+        child = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(30)'], start_new_session=True)
+        try:
+            with self.store.transaction() as db:
+                lease = self.store.read(db, 'device', 'fixture-device')
+                lease['command'] = dict(self.retained_command)
+                lease['command']['pgid'] = child.pid
+                attempt = self.store.read(db, 'device_attempt', 'fixture-failed')
+                attempt['process_group'] = child.pid
+                # Historical raw attempt rows remain read-only inputs to fingerprints.
+                attempt.pop('record_path'); attempt.pop('record_sha256')
+                self.store.put(db, 'device_attempt', 'fixture-failed', attempt)
+                self.store.put(db, 'device', 'fixture-device', lease)
+            result = self.unknown_wait_cli()
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('process group still exists', result.stderr)
+        finally:
+            child.terminate()
+            child.wait(timeout=10)
+        # Unknown group identity is never accepted merely because PID vanished.
+        with self.store.transaction() as db:
+            lease['command']['pgid'] = None
+            attempt['process_group'] = None
+            self.store.put(db, 'device_attempt', 'fixture-failed', attempt)
+            self.store.put(db, 'device', 'fixture-device', lease)
+        result = self.unknown_wait_cli()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('identity is unknown', result.stderr)
+
+    def test_device_absence_cli_rejects_detached_script_without_port_or_old_group(self):
+        self.device_wait_fixture(retained_command=True)
+        script = self.root / 'specific-retained-monitor.py'
+        script.write_text('import time;time.sleep(30)')
+        child = subprocess.Popen([sys.executable, str(script)], start_new_session=True)
+        try:
+            with self.store.transaction() as db:
+                lease = self.store.read(db, 'device', 'fixture-device')
+                lease['command'] = dict(self.retained_command)
+                lease['command']['argv'] = [sys.executable, str(script)]
+                old = self.store.read(db, 'device_attempt', 'fixture-failed')
+                attempt = {key: value for key, value in old.items() if key not in ('record_path', 'record_sha256')}
+                attempt['command'] = lease['command']['argv']
+                self.store.put(db, 'device_attempt', 'fixture-failed', attempt)
+                self.store.put(db, 'device', 'fixture-device', lease)
+            self.assertNotEqual(child.pid, lease['command']['pgid'])
+            result = self.unknown_wait_cli()
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('detached retained-command child', result.stderr)
+        finally:
+            child.terminate()
+            child.wait(timeout=10)
+        self.assertEqual(self.unknown_wait_cli().returncode, 0)
+
+    def test_device_absence_receipt_tamper_expiry_lock_and_drift_restore_finish(self):
+        from datetime import datetime, timedelta, timezone
+        self.device_wait_fixture()
+        def issue():
+            result = self.device_wait_cli()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+        receipt = issue()
+        with self.store.transaction() as db:
+            waits = control.device_flow.absence_waits(self.store, db, 'main', 1, 'coordinator',
+                (datetime.now(timezone.utc) + timedelta(seconds=601)).isoformat())
+        self.assertEqual(waits, {})
+        for mutate in ('identity', 'token', 'generation', 'state', 'final_image', 'attempt', 'command', 'resource'):
+            receipt = issue()
+            with self.store.transaction() as db:
+                original = self.store.read(db, 'device', 'fixture-device')
+                changed = json.loads(json.dumps(original))
+                if mutate == 'identity': changed['identity'] = {'usb_serial': 'other'}
+                elif mutate == 'token': changed['token'] = 'changed'
+                elif mutate == 'generation': changed['generation'] += 1
+                elif mutate == 'state': changed['state'] = 'held'
+                elif mutate == 'final_image': changed['recovery_conditions']['final_image'] = 'retarget'
+                elif mutate == 'attempt': changed['attempts'].append('unknown')
+                elif mutate == 'command': changed['command'] = {**self.retained_command, 'argv': ['changed']}
+                if mutate == 'resource':
+                    op = self.store.read(db, 'operation', original['operation_id'])
+                    self.store.put(db, 'operation', op['id'], {**op, 'resources': {**op['resources'], 'cpu': 2}})
+                else: self.store.put(db, 'device', 'fixture-device', changed)
+            with self.subTest(mutate=mutate): self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+            with self.store.transaction() as db:
+                self.store.put(db, 'device', 'fixture-device', original)
+                if mutate == 'resource': self.store.put(db, 'operation', op['id'], op)
+            self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        for tamper in ('bytes', 'symlink', 'indexed'):
+            receipt = issue()
+            path = Path(receipt['record_path'])
+            raw = path.read_bytes()
+            if tamper == 'bytes': path.write_bytes(raw + b' ')
+            elif tamper == 'symlink':
+                target = path.with_suffix('.copy')
+                target.write_bytes(raw)
+                path.unlink()
+                path.symlink_to(target)
+            else:
+                with self.store.transaction() as db:
+                    self.store.put(db, 'device-absence-wait', receipt['id'], {**receipt, 'never_flash': False})
+            with self.subTest(tamper=tamper): self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        issue()
+        lock = self.store.runtime_dir / (hashlib.sha256(b'fixture-device').hexdigest() + '.lock')
+        with lock.open('a+b') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+
+    def test_device_absence_does_not_hide_unrelated_actions_or_live_children(self):
+        self.device_wait_fixture()
+        self.assertEqual(self.device_wait_cli().returncode, 0)
+        with self.store.transaction() as db:
+            other = self.store.reserve_operation(db, 'main', 1, {'workers': 1}, 'healthy-build')
+        result, plan = self.device_finish_cli()
+        self.assertEqual(result.returncode, 3)
+        self.assertIn({'action': 'follow_operation', 'operation': other['id']}, plan['actions'])
+        self.assertNotIn({'action': 'follow_operation', 'operation': self.device_lease['operation_id']}, plan['actions'])
+        with self.store.transaction() as db:
+            self.store.finish_operation(db, other['id'], 'fixture finished')
+        (self.root / self.ticket).write_text('# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n')
+        result, plan = self.device_finish_cli()
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('dispatch', [item['action'] for item in plan['actions']])
+        # A retained actual live manager cannot be declared stopped.
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'fixture-device')
+            lease['command'] = dict(self.retained_command)
+            lease['command']['manager_pid'] = os.getpid()
+            self.store.put(db, 'device', 'fixture-device', lease)
+        result = self.device_wait_cli()
+        self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_strict_wait_rejects_actual_detached_exec_child_after_manager_exit(self):
+        self.device_wait_fixture()
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'fixture-device')
+            lease.update(command=None, attempts=[], state='held', data_conditions={})
+            self.store.put(db, 'device', 'fixture-device', lease)
+        pidpath, report = self.root / 'detached.pid', self.root / 'failed-report.json'
+        code = ("import subprocess,pathlib; p=subprocess.Popen(['/bin/sleep','40'],start_new_session=True,"
+                "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);pathlib.Path("
+                + repr(str(pidpath)) + ").write_text(str(p.pid));raise SystemExit(1)")
+        runner = self.root / 'actual-managed-runner.py'
+        runner.write_text('import sys,pathlib,json\nsys.path.insert(0,' + repr(str(Path(control.__file__).parent)) +
+            ')\nfrom device import DeviceManager\nfrom state import Store\ns=Store(pathlib.Path(' + repr(str(self.root)) +
+            '));m=DeviceManager(s,"main",1)\nr=m.run("fixture-device",' + repr(lease['token']) + ',1,' +
+            repr([sys.executable, '-c', code]) + ',stage="preflight",report_path=pathlib.Path(' + repr(str(report)) +
+            '),port_check=lambda _:None)\nprint(json.dumps(r))\n')
+        child = None
+        try:
+            result = subprocess.run([sys.executable, '-B', str(runner)], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            attempt = json.loads(result.stdout)
+            self.assertEqual(attempt['status'], 'FAIL')
+            self.assertTrue(attempt['cleanup_ok'])
+            child = int(pidpath.read_text())
+            os.kill(child, 0)
+            before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+            strict = self.device_wait_cli()
+            self.assertEqual(strict.returncode, 2, strict.stdout + strict.stderr)
+            self.assertIn('trusted descendant closure', strict.stderr)
+            self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+            # Known detached exec PID cannot be hidden by the separate unknown route.
+            unknown = self.unknown_wait_cli(known_descendants=[child])
+            self.assertEqual(unknown.returncode, 2, unknown.stdout + unknown.stderr)
+            self.assertIn('process group still exists', unknown.stderr)
+            self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+        finally:
+            if child:
+                import signal
+                try: os.kill(child, signal.SIGTERM)
+                except ProcessLookupError: pass
+
+    def test_historical_unknown_real_cli_retains_all_occupancy_and_never_claims_cleanup(self):
+        self.device_wait_fixture(retained_command=True)
+        strict = self.device_wait_cli()
+        self.assertEqual(strict.returncode, 2, strict.stderr)
+        result = self.unknown_wait_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual(receipt['execution_closure'], 'unknown')
+        self.assertFalse(receipt['physical_verified'])
+        self.assertFalse(receipt['acceptance_eligible'])
+        self.assertNotIn('cleanup_verified', receipt)
+        self.assertNotIn('stopped', receipt)
+        finish, plan = self.device_finish_cli()
+        self.assertEqual(finish.returncode, 0, plan)
+        self.assertEqual(plan['outcome'], 'blocked')
+        wait = next(item for item in plan['waiting'] if item.get('reason') == 'historical_execution_unknown')
+        self.assertEqual(wait['execution_closure'], 'unknown')
+        self.assertEqual(wait['operation'], self.device_lease['operation_id'])
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+        # No native proof can silently use the strict receipt namespace.
+        self.assertEqual(self.store.list('device-absence-wait'), [])
+
+    def test_historical_unknown_denies_missing_stale_active_ambiguous_or_unbound_native(self):
+        self.device_wait_fixture(retained_command=True)
+        for status in ('inProgress', 'failed', 'interrupted'):
+            self.operator_fixture(status=status)
+            with self.subTest(status=status):
+                self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        self.operator_fixture(age=301)
+        self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        for mutate in (lambda report: report.update(owner='foreign'),
+                       lambda report: report.update(coordinator_generation=2),
+                       lambda report: report.update(execution_closure='stopped'),
+                       lambda report: report.update(binding={}),
+                       lambda report: report.update(known_descendants=None)):
+            self.operator_fixture(mutate_report=mutate)
+            self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        self.operator_fixture()
+        envelope = json.loads(self.operator_native.read_text())
+        envelope['snapshot']['turns'][0]['items'][0]['output']['text'] = 'unrelated hash'
+        self.operator_native.write_text(json.dumps(envelope))
+        self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        self.operator_native.unlink()
+        self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        self.assertEqual(self.store.list('device-historical-unknown-wait'), [])
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+
+    def test_historical_unknown_native_drift_reconnect_expiry_and_unrelated_work_keep_actions(self):
+        from datetime import datetime, timedelta, timezone
+        self.device_wait_fixture(retained_command=True)
+        result = self.unknown_wait_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        with self.store.transaction() as db:
+            waiting = control.device_flow.absence_waits(self.store, db, 'main', 1, 'coordinator',
+                (datetime.now(timezone.utc) + timedelta(seconds=601)).isoformat())
+        self.assertEqual(waiting, {})
+        # New supplied native turn, even with unmodified original proof files, invalidates.
+        newer = self.root / 'new-native.json'
+        envelope = json.loads(self.operator_native.read_text())
+        envelope['snapshot']['thread']['status']['type'] = 'active'
+        envelope['snapshot']['turns'][0].update(id='new-turn', status='inProgress')
+        envelope['observed_at'] = datetime.now(timezone.utc).isoformat()
+        newer.write_text(json.dumps(envelope))
+        native = control.observation(newer)
+        with patch.dict(os.environ, self.wait_env):
+            plan = control.plan(self.store, 'main', 1, 'coordinator', [newer, self.operator_native])
+        self.assertTrue({'follow_operation', 'reconcile_device'} <= {item['action'] for item in plan['actions']})
+        self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        self.assertEqual(self.unknown_wait_cli().returncode, 0)
+        with self.store.transaction() as db:
+            other = self.store.reserve_operation(db, 'main', 1, {'workers': 1}, 'healthy independent build')
+        finish, plan = self.device_finish_cli()
+        self.assertEqual(finish.returncode, 3)
+        self.assertIn({'action': 'follow_operation', 'operation': other['id']}, plan['actions'])
+        self.assertNotIn({'action': 'follow_operation', 'operation': self.device_lease['operation_id']}, plan['actions'])
+        with self.store.transaction() as db: self.store.finish_operation(db, other['id'], 'fixture done')
+        self.assertEqual(self.device_finish_cli({**self.wait_env, 'FIXTURE_PORTS': '["new-usb"]'})[0].returncode, 3)
+        self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        for kind in ('device', 'device_attempt'):
+            self.assertEqual(self.before_device[kind], self.store.list(kind))
+        original_id = self.device_lease['operation_id']
+        self.assertEqual(self.before_device['operation'][0], self.store.get('operation', original_id))
+        self.assertEqual(self.store.get('operation', other['id'])['status'], 'released')
+
+    def test_historical_unknown_state_resource_receipt_and_raw_evidence_drift_fail_closed(self):
+        self.device_wait_fixture(retained_command=True)
+        for change in ('identity', 'token', 'generation', 'state', 'attempt', 'command', 'restore_target', 'resource'):
+            result = self.unknown_wait_cli()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with self.store.transaction() as db:
+                original = self.store.read(db, 'device', 'fixture-device')
+                changed = json.loads(json.dumps(original))
+                op = self.store.read(db, 'operation', original['operation_id'])
+                if change == 'identity': changed['identity'] = {'usb_serial': 'other'}
+                elif change == 'token': changed['token'] = 'stale'
+                elif change == 'generation': changed['generation'] += 1
+                elif change == 'state': changed['state'] = 'held'
+                elif change == 'attempt': changed['attempts'].append('missing')
+                elif change == 'command': changed['command']['argv'] = ['other']
+                elif change == 'restore_target': changed['recovery_conditions']['final_image'] = 'forbidden-retarget'
+                elif change == 'resource':
+                    self.store.put(db, 'operation', op['id'], {**op, 'resources': {**op['resources'], 'cpu': 2}})
+                self.store.put(db, 'device', 'fixture-device', changed)
+            with self.subTest(change=change): self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+            with self.store.transaction() as db:
+                self.store.put(db, 'device', 'fixture-device', original)
+                self.store.put(db, 'operation', op['id'], op)
+            self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        for target in ('receipt', 'native', 'report', 'passive'):
+            result = self.unknown_wait_cli()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            receipt = json.loads(result.stdout)
+            path = {'receipt': Path(receipt['record_path']), 'native': self.operator_native,
+                    'report': self.operator_report, 'passive': self.root / 'passive-fixture.raw'}[target]
+            path.write_bytes(path.read_bytes() + b' ')
+            with self.subTest(target=target): self.assertEqual(self.device_finish_cli()[0].returncode, 3)
+        self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
+
+    def test_historical_unknown_live_manager_lock_bad_native_output_and_ci_actions_not_hidden(self):
+        self.device_wait_fixture(retained_command=True)
+        result = self.unknown_wait_cli()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.pr_fixture()
+        self.record_pr()
+        finish, plan = self.device_finish_cli()
+        self.assertEqual(finish.returncode, 3)
+        self.assertIn('inspect_failed_ci', [item['action'] for item in plan['actions']])
+        self.assertTrue(any(item.get('reason') == 'historical_execution_unknown' for item in plan['waiting']))
+        lock = self.store.runtime_dir / (hashlib.sha256(b'fixture-device').hexdigest() + '.lock')
+        with lock.open('a+b') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            result = self.unknown_wait_cli()
+            self.assertEqual(result.returncode, 2, result.stderr)
+            _, plan = self.device_finish_cli()
+            self.assertIn('reconcile_device', [item['action'] for item in plan['actions']])
+        self.operator_fixture()
+        target = self.operator_report.with_suffix('.copy')
+        target.write_bytes(self.operator_report.read_bytes())
+        self.operator_report.unlink()
+        self.operator_report.symlink_to(target)
+        self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        self.operator_report.unlink()
+        self.operator_fixture()
+        envelope = json.loads(self.operator_native.read_text())
+        envelope['snapshot']['turns'][0]['items'][0]['exitCode'] = 1
+        self.operator_native.write_text(json.dumps(envelope))
+        self.assertEqual(self.unknown_wait_cli(prepare=False).returncode, 2)
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'fixture-device')
+            lease['command']['manager_pid'] = os.getpid()
+            self.store.put(db, 'device', 'fixture-device', lease)
+        result = self.unknown_wait_cli()
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn('process group still exists', result.stderr)
+
     def pr_fixture(self, draft=True, conclusion='failure'):
         from datetime import datetime, timezone
         self.clock = datetime.now(timezone.utc).isoformat()
