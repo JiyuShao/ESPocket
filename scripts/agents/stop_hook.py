@@ -34,6 +34,11 @@ class ReadOnlyProjection:
 
     def __init__(self, root):
         self.root = Path(root).resolve()
+        # The planner validates immutable record locations and may record an
+        # invalidated device receipt while it evaluates a read-only snapshot.
+        # Keep those paths rooted in the same runtime directory as Store, but
+        # never create files from this projection.
+        self.runtime_dir = self.root / '.agent-runtime'
         self.overlay = {}
 
     @contextmanager
@@ -64,6 +69,26 @@ class ReadOnlyProjection:
 
     def put(self, db, kind, key, payload):
         self.overlay[kind, key] = json.loads(canonical_json(payload))
+
+    def save_record(self, db, kind, key, payload):
+        """Record planner bookkeeping only in the in-memory overlay.
+
+        ``device.absence_waits`` invalidates stale receipts while planning.
+        A real Store writes an immutable record and indexes it in SQLite; a
+        read-only projection must expose the same read-after-write behavior
+        without touching either persistent surface.
+        """
+        if not all(part and part.replace('-', '').replace('_', '').isalnum()
+                   for part in (kind, key)):
+            raise WorkflowError('Record kind/id must be a simple identifier')
+        if self.read(db, kind, key):
+            raise WorkflowError('Immutable record already exists')
+        path = self.runtime_dir / 'records' / kind / (key + '.json')
+        content = (canonical_json(payload) + '\n').encode()
+        reference = {**payload, 'record_path': str(path),
+                     'record_sha256': hashlib.sha256(content).hexdigest()}
+        self.put(db, kind, key, reference)
+        return reference
 
     @staticmethod
     def event(db, kind, payload):
