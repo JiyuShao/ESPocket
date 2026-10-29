@@ -23,7 +23,8 @@ class AudioStartupControlsTest(unittest.TestCase):
             methods = ''.join(method(lifecycle, signature) for signature in ('bool AudioPlayback::on_start()', 'void AudioPlayback::on_stop()'))
             methods += ''.join(method(controls, signature) for signature in (
                 'void AudioPlayback::initialize_control_default_state()',
-                'void AudioPlayback::load_control_data_from_storage()',
+                'AudioPlayback::ControlApplyOutcome AudioPlayback::load_control_data_from_storage()',
+                'std::expected<void, std::string> AudioPlayback::function_load_data()',
                 'bool AudioPlayback::ensure_player_iface()',
                 'bool AudioPlayback::apply_control_state_to_hal()',
                 'std::expected<void, std::string> AudioPlayback::function_set_mute('))
@@ -54,24 +55,28 @@ class AudioStartupControlsTest(unittest.TestCase):
 constexpr const char *KEY_VOLUME="Volume", *KEY_MUTE="Mute";
 bool storage_available=true,key_mapping_ok=true,namespace_ok=true,fail_apply=false;
 std::optional<bool> persisted_mute;std::optional<int32_t> persisted_volume;
+std::string failed_key;int storage_reads=0;
 struct StorageHelper {
  static bool is_available(){return storage_available;}
  template<class T>static std::expected<T,std::string>get_key_value(const std::string&,const std::string&){
+  ++storage_reads;
   if constexpr(std::is_same_v<T,bool>){if(persisted_mute)return *persisted_mute;}
   else {if(persisted_volume)return *persisted_volume;}
   return std::unexpected("missing or failed storage read");
  }
 };
 std::expected<std::string,std::string>make_storage_namespace(std::string_view){if(!namespace_ok)return std::unexpected("namespace");return "audio";}
-std::expected<std::string,std::string>make_storage_key(std::string_view key){if(!key_mapping_ok)return std::unexpected("key");return std::string(key);}
+std::expected<std::string,std::string>make_storage_key(std::string_view key){if(!key_mapping_ok||key==failed_key)return std::unexpected("key");return std::string(key);}
 uint8_t map_percentage_to_hardware(uint8_t v,int,int){return v;}
 enum class AudioPlayState{Idle};
-std::vector<bool> pa_writes;bool actual_pa=false;int closes=0;
+std::vector<bool> pa_writes;std::vector<uint8_t> volume_writes;
+bool actual_pa=false;int closes=0,pa_attempts=0,fail_volume_call=0,fail_pa_call=0;bool fail_all_pa=false;uint8_t actual_volume=0;
+void reset_io(){pa_writes.clear();volume_writes.clear();pa_attempts=0;fail_volume_call=0;fail_pa_call=0;fail_apply=false;fail_all_pa=false;}
 struct CodecHal {
  static constexpr const char*NAME="player";
  bool is_pa_on_off_supported(){return true;}
- bool set_volume(uint8_t){return !fail_apply;}
- bool set_pa_on_off(bool enabled){if(fail_apply)return false;actual_pa=enabled;pa_writes.push_back(enabled);return true;}
+ bool set_volume(uint8_t v){volume_writes.push_back(v);if(fail_apply||int(volume_writes.size())==fail_volume_call)return false;actual_volume=v;return true;}
+ bool set_pa_on_off(bool enabled){++pa_attempts;if(fail_apply||fail_all_pa||pa_attempts==fail_pa_call)return false;actual_pa=enabled;pa_writes.push_back(enabled);return true;}
 };
 struct PlaybackHal {
  // This declared HAL boundary starts closed, proven separately using the real
@@ -102,7 +107,10 @@ struct AudioPlayback {
  void cancel_playlist_scheduled_task(){}void release_url_output_if_idle(){}
  bool publish_volume_changed(){return true;}bool publish_mute_changed(){return true;}
  void save_mute_data(){persisted_mute=desired_mute_;}
- bool on_start();void on_stop();void initialize_control_default_state();void load_control_data_from_storage();
+ bool on_start();void on_stop();void initialize_control_default_state();
+ enum class ControlApplyOutcome { NotAttempted, Applied, Failed };
+ ControlApplyOutcome load_control_data_from_storage();
+ std::expected<void,std::string>function_load_data();
  bool ensure_player_iface();bool apply_control_state_to_hal();std::expected<void,std::string>function_set_mute(bool);
 };
 '''
@@ -111,26 +119,85 @@ int main(){
  AudioPlayback owner;
  // No backend and no keys must still apply the deliberate unmuted default;
  // a safe closed HAL default must not leave normal playback permanently muted.
- storage_available=false;assert(owner.on_start());assert(actual_pa);owner.on_stop();
+ storage_available=false;reset_io();assert(owner.on_start());assert(actual_pa);
+ assert(volume_writes==std::vector<uint8_t>{30}&&pa_attempts==1);owner.on_stop();
  storage_available=true;persisted_mute.reset();persisted_volume.reset();
- assert(owner.on_start());assert(actual_pa);owner.on_stop();
+ reset_io();assert(owner.on_start());assert(actual_pa);
+ assert(volume_writes==std::vector<uint8_t>{30}&&pa_attempts==1);owner.on_stop();
  namespace_ok=false;assert(owner.on_start());assert(actual_pa);owner.on_stop();namespace_ok=true;
  key_mapping_ok=false;assert(owner.on_start());assert(actual_pa);owner.on_stop();key_mapping_ok=true;
 #if BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA
  persisted_mute=true;persisted_volume=30;
  for(int i=0;i<4;++i){
-  pa_writes.clear();assert(owner.on_start());assert(!actual_pa);
-  assert(!pa_writes.empty());for(bool enabled:pa_writes)assert(!enabled);
+  reset_io();assert(owner.on_start());assert(!actual_pa);
+  assert(volume_writes==std::vector<uint8_t>{30});
+  assert(pa_writes.size()==1);for(bool enabled:pa_writes)assert(!enabled);
   owner.on_stop();assert(!actual_pa&&!owner.playback_iface_&&!owner.player_iface_);
  }
  assert(owner.on_start());assert(!actual_pa);
  assert(owner.function_set_mute(false));assert(actual_pa);
  assert(owner.function_set_mute(true));assert(!actual_pa);owner.on_stop();
 #else
- persisted_mute=true;assert(owner.on_start());assert(actual_pa);owner.on_stop();
+ persisted_mute=true;reset_io();assert(owner.on_start());assert(actual_pa);
+ assert(volume_writes==std::vector<uint8_t>{30}&&pa_attempts==1);owner.on_stop();
 #endif
+
+ // Partial Storage load must apply the successfully loaded volume with default mute.
+ reset_io();persisted_volume=62;persisted_mute=true;failed_key=KEY_MUTE;
+ assert(owner.on_start());assert(actual_pa);
+#if BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA
+ assert(volume_writes==std::vector<uint8_t>{62});
+#else
+ assert(volume_writes==std::vector<uint8_t>{30});
+#endif
+ assert(pa_attempts==1);owner.on_stop();failed_key.clear();
+ // Invalid persisted volume and failed/missing reads retain the deliberate defaults.
+ reset_io();persisted_volume=101;persisted_mute.reset();
+ assert(owner.on_start());assert(actual_volume==30&&actual_pa&&volume_writes.size()==1);owner.on_stop();
+ reset_io();persisted_volume=-1;assert(owner.on_start());assert(actual_volume==30);owner.on_stop();
+ // First volume failure must still retry with auto-load; auto-load off has one attempt.
+ reset_io();persisted_volume=46;persisted_mute=true;fail_volume_call=1;
+#if BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA
+ assert(owner.on_start());assert(volume_writes==std::vector<uint8_t>({46,46}));
+ assert(pa_attempts==1&&!actual_pa);owner.on_stop();
+#else
+ {int before=closes;assert(!owner.on_start());assert(volume_writes.size()==1&&pa_attempts==0);
+ assert(closes==before+1&&!actual_pa&&!owner.playback_iface_&&!owner.player_iface_&&!owner.control_data_loaded_);}
+#endif
+ // A partial volume-success / PA-failure is retried, including volume, until fully applied.
+ reset_io();fail_pa_call=1;
+#if BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA
+ assert(owner.on_start());assert(volume_writes.size()==2&&pa_attempts==2&&!actual_pa);owner.on_stop();
+#else
+ {int before=closes;assert(!owner.on_start());assert(volume_writes.size()==1&&pa_attempts==1);
+ assert(closes==before+1&&!actual_pa&&!owner.playback_iface_&&!owner.player_iface_);}
+#endif
+ // There is no second same-state write after success; a second-call-only fault cannot fire.
+ reset_io();fail_volume_call=2;fail_pa_call=2;
+ assert(owner.on_start());assert(volume_writes.size()==1&&pa_attempts==1);owner.on_stop();
+ // Explicit LoadData keeps its one apply and repeatable reads; it is not a startup cache.
+ reset_io();persisted_volume=57;persisted_mute=true;assert(owner.on_start());
+ reset_io();int reads_before=storage_reads;persisted_volume=71;persisted_mute=false;
+ assert(owner.function_load_data());assert(volume_writes==std::vector<uint8_t>{71});
+ assert(actual_pa&&storage_reads==reads_before+2);
+ reset_io();assert(owner.function_load_data());assert(volume_writes==std::vector<uint8_t>{71});
+ // Original LoadData returns success even on apply failure and retains cached controls.
+ reset_io();fail_volume_call=1;assert(owner.function_load_data());
+ assert(volume_writes.size()==1&&owner.desired_volume_==71&&owner.control_data_loaded_);
+ owner.on_stop();
+ // Explicit reload with an unavailable backend does not introduce new I/O.
+ reset_io();storage_available=false;assert(owner.on_start());reset_io();
+ assert(owner.function_load_data());assert(volume_writes.empty()&&pa_attempts==0);owner.on_stop();storage_available=true;
+ // Final actual failure closes and resets both handles, with PA closed.
+ reset_io();persisted_mute=false;
  fail_apply=true;int before=closes;assert(!owner.on_start());
- assert(!actual_pa&&!owner.playback_iface_&&!owner.player_iface_&&closes==before+1);
+ assert(!actual_pa&&!owner.playback_iface_&&!owner.player_iface_&&!owner.control_data_loaded_&&closes==before+1);
+ assert(volume_writes.size()==(BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA?2:1));
+ // A successful first volume write followed by two failed PA writes must also fail closed.
+ reset_io();fail_all_pa=true;before=closes;assert(!owner.on_start());
+ assert(!actual_pa&&!owner.playback_iface_&&!owner.player_iface_&&!owner.control_data_loaded_&&closes==before+1);
+ assert(volume_writes.size()==(BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA?2:1));
+ assert(pa_attempts==(BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA?2:1));
 }
 '''
             source = folder / 'test.cpp';source.write_text(prelude + methods + main)
