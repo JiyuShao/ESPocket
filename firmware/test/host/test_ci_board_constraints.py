@@ -130,11 +130,12 @@ class CIBoardConstraintsTest(unittest.TestCase):
             section = workflow.split(start, 1)[1].split(end, 1)[0]
             patterns = re.findall(r'- "([^"]+)"', section)
             self.assertTrue(any(fnmatch.fnmatchcase(relative, pattern) for pattern in patterns), start)
-            # Exercise the actual PR2 head and the existing feature/** branch contract.
+            # Exercise both actual PR heads and the existing feature/** branch contract.
             if start == '  push:':
                 branch_section = section.split('paths:', 1)[0]
                 branches = re.findall(r'- "([^"]+)"', branch_section)
-                for branch in ('feature/039-development-release-promotion-v4',
+                for branch in ('feature/039-ci-icon-resource-fix',
+                               'feature/039-development-release-promotion-v4',
                                'feature/arbitrary-future-delivery', 'feature/nested/delivery'):
                     self.assertTrue(not branches or any(
                         fnmatch.fnmatchcase(branch, pattern) for pattern in branches), branch)
