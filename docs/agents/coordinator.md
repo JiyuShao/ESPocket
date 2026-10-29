@@ -30,9 +30,11 @@ python3 scripts/agents/run.py ready
 python3 scripts/agents/run.py status
 ```
 
-已有协调者时使用接管流程，保留旧记录。初始化的 Effort 是用户授权边界；就绪查询不意味着可以领取其他 Effort。
+已有协调者时使用接管流程，保留旧记录。本项目当前 `ready-for-agent` 即表示用户已授权执行；协调者按依赖、写入范围、暂停和资源条件调度，结构化指令用于交接和去重。
 
-用户通过 Matt 提出后续目标并形成新 Effort 后，当前协调者用 `authorize-effort --owner <owner> --generation <n> --effort .scratch/<effort> --reason '<用户目标与授权来源>'` 扩展本轮范围。此操作保留现有领取、代次和历史；仅在新目标已获用户授权时调用，不能将全仓就绪票默认视为授权。
+本固定源码的历史 CLI 仍按 Effort／精确票名单准入，尚未实现自动 ready 发现。这是待既有历史交付真实组合和验收的实现缺口，不缩减 ready 票的用户授权。协调者核对当前运行版本的 `--help` 与实际账本，保留授权来源和具体技术等待；不以文档修订声称 CLI 已升级。旧版 `authorize-effort --owner <owner> --generation <n> --effort .scratch/<effort> --reason '<用户目标与授权来源>'` 仍按该版本接口记录准入，保留既有领取、代次和历史。
+
+当前发布流程见 [ADR-0026](../adr/0026-development-integration-and-verified-release-promotion.md)：检查通过后自动创建／更新 PR，由用户合并。最初的自动合并提议属于历史，不用于当前执行。
 
 `workers` 是可配置 N，默认 2；运行时总上限包含主 Agent。主机预算分别记录 CPU 槽位、内存 MB、磁盘 MB；构建槽位和集成写入均为 1。预算是保守准入估计，主 Agent 根据实际峰值、磁盘余量和运行时活动及时调整，不将声明预算误认为操作系统隔离。所有派生执行也要先领取或登记 `reserve-operation`；原生工具的更低硬上限始终优先。
 

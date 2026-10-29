@@ -14,7 +14,7 @@ JSON 必须包含 `schema_version`（当前 1）、稳定 `id`、`action`（当�
 
 Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation、绑定聊天，再运行 `control sync`。它在同一事务中校验编号、接收指令和准入所需 Effort；重复同号同内容返回 `already-received`，同号不同内容拒绝，事务回滚。收件只报告 `received`，不宣称已经派工或实施完成。
 
-由此新准入的 Effort 只允许精确指令票，`claim` 会拒绝未列出的兄弟票；既有旧 Effort 的准入契约保留。当前实现不把全部历史 ready 票自动变成用户实施要求。有效指令的执行结果由真实领取、交付、检查和原票状态推导，不能用手填 applied 替代证据。
+当前授权以[初始化与准入](coordinator.md#初始化与准入)为准，`ready-for-agent` 即用户已授权执行。本固定源码的历史 `control sync`／`authorized_ticket` 仍按新 Effort 的精确名单作技术准入，`claim` 会拒绝未列出的兄弟票；自动 ready 发现尚待既有历史交付真实组合和验收，不报告为已接通，也不把旧实现解释为新的用户许可要求。有效指令的执行结果由真实领取、交付、检查和原票状态推导，不能用手填 applied 替代证据。
 
 ## 3. 领取后核对原生执行
 
