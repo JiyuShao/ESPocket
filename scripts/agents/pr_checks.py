@@ -69,45 +69,69 @@ def check_runs(api, prefix, head):
 
 
 def compare_files(api, prefix, base, head):
-    """Return files in the exact push interval base..head."""
-    value = api._request("GET", f"{prefix}/compare/{quote(base)}...{quote(head)}?per_page=100&page=1")
-    if not isinstance(value, dict):
-        raise ValueError("complete push changed-file evidence required")
-    if value.get("status") not in {"ahead", "identical"}:
-        raise ValueError("push base must be an ancestor of the PR head")
-    for field in ("ahead_by", "behind_by", "total_commits"):
-        if type(value.get(field)) is not int or value[field] < 0:
-            raise ValueError("complete push ancestry evidence required")
-    if value["behind_by"] != 0 or value["ahead_by"] != value["total_commits"]:
-        raise ValueError("inconsistent push ancestry evidence")
-    base_commit = value.get("base_commit")
-    merge_base_commit = value.get("merge_base_commit")
-    if not isinstance(base_commit, dict) or full_sha(base_commit.get("sha")) != base:
-        raise ValueError("compare base SHA evidence mismatch")
-    if not isinstance(merge_base_commit, dict) or full_sha(merge_base_commit.get("sha")) != base:
-        raise ValueError("compare merge-base SHA evidence mismatch")
-    commits = value.get("commits")
-    if not isinstance(commits, list) or len(commits) != value["total_commits"]:
-        raise ValueError("complete push commit evidence required")
-    if any(not isinstance(item, dict) for item in commits):
-        raise ValueError("complete push commit evidence required")
-    commit_shas = [full_sha(item.get("sha")) for item in commits]
-    if value["total_commits"] == 0:
-        if base != head or value.get("status") != "identical":
-            raise ValueError("empty compare interval must be identical")
-    elif commit_shas[-1] != head:
-        raise ValueError("compare head SHA evidence mismatch")
-    files = value.get("files") if isinstance(value, dict) else None
+    """Return files after proving the complete, bounded exact push interval."""
+    path = f"{prefix}/compare/{quote(base)}...{quote(head)}?per_page=100"
+
+    def ancestry(value):
+        if not isinstance(value, dict):
+            raise ValueError("complete push changed-file evidence required")
+        if value.get("status") not in {"ahead", "identical"}:
+            raise ValueError("push base must be an ancestor of the PR head")
+        for field in ("ahead_by", "behind_by", "total_commits"):
+            if type(value.get(field)) is not int or value[field] < 0:
+                raise ValueError("complete push ancestry evidence required")
+        if value["behind_by"] != 0 or value["ahead_by"] != value["total_commits"]:
+            raise ValueError("inconsistent push ancestry evidence")
+        base_commit = value.get("base_commit")
+        merge_base_commit = value.get("merge_base_commit")
+        if not isinstance(base_commit, dict) or full_sha(base_commit.get("sha")) != base:
+            raise ValueError("compare base SHA evidence mismatch")
+        if not isinstance(merge_base_commit, dict) or full_sha(merge_base_commit.get("sha")) != base:
+            raise ValueError("compare merge-base SHA evidence mismatch")
+        return (value["status"], value["ahead_by"], value["behind_by"], value["total_commits"])
+
+    value = api._request("GET", path + "&page=1")
+    identity = ancestry(value)
+    total = value["total_commits"]
+    # Match the existing adapters' 100-page / 100-row bound. Never accept a
+    # truncated prefix, including one whose final item happens to equal head.
+    if total > 10000:
+        raise ValueError("GitHub compare pagination safety limit exceeded")
+    files = value.get("files")
     if not isinstance(files, list) or any(
             not isinstance(item, dict) or not isinstance(item.get("filename"), str)
             for item in files):
         raise ValueError("complete push changed-file evidence required")
-    if value["total_commits"] == 0 and files:
-        raise ValueError("identical compare interval must have no changed files")
-    # GitHub's compare response caps the changed-file list; once the cap is
-    # reached there is no proof that all paths were returned.
+    if total == 0:
+        if base != head or value["status"] != "identical":
+            raise ValueError("empty compare interval must be identical")
+        if files:
+            raise ValueError("identical compare interval must have no changed files")
+    elif value["status"] != "ahead":
+        raise ValueError("nonempty compare interval must be ahead")
+    # GitHub only includes the changed files on page one, capped at 300.
+    # Commit pagination cannot establish that a capped file list is complete.
     if len(files) >= 300:
         raise ValueError("GitHub compare file list may be truncated; observe again")
+    commit_shas = []
+    seen = set()
+    for page in range(1, max(1, (total + 99) // 100) + 1):
+        if page > 1:
+            value = api._request("GET", path + f"&page={page}")
+            if ancestry(value) != identity:
+                raise ValueError("changing push ancestry evidence; observe again")
+        commits = value.get("commits")
+        expected = min(100, total - len(commit_shas))
+        if not isinstance(commits, list) or len(commits) != expected or any(
+                not isinstance(item, dict) for item in commits):
+            raise ValueError("complete push commit evidence required")
+        batch = [full_sha(item.get("sha")) for item in commits]
+        if len(set(batch)) != len(batch) or seen.intersection(batch):
+            raise ValueError("duplicate push commit evidence; observe again")
+        seen.update(batch)
+        commit_shas.extend(batch)
+    if total and commit_shas[-1] != head:
+        raise ValueError("compare head SHA evidence mismatch")
     return [item["filename"] for item in files]
 
 
