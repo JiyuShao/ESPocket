@@ -152,19 +152,69 @@ def workflow_runs(api, prefix, head):
     raise ValueError("GitHub workflow pagination safety limit exceeded")
 
 
-def observe(api, number, push_base=None):
+def validate_policy(policy):
+    """Validate configuration even when cloud execution is explicitly disabled."""
+    if not isinstance(policy, dict):
+        raise ValueError("CI policy must be an object")
+    mode = policy.get("cloud_ci", "required")
+    if not isinstance(mode, str) or mode not in {"required", "user_disabled"}:
+        raise ValueError("cloud_ci must be required or user_disabled")
+    if mode == "user_disabled" and any(
+            not isinstance(policy.get(key), str) or not policy[key].strip()
+            for key in ("decision_id", "reason")):
+        raise ValueError("user_disabled requires decision_id and reason")
+    required = policy.get("required_checks")
+    if not isinstance(required, list) or not required or any(
+            not isinstance(x, str) or not x.strip() for x in required):
+        raise ValueError("explicit nonempty required_checks policy required")
+    conditional = policy.get("conditional_checks", [])
+    if not isinstance(conditional, list):
+        raise ValueError("conditional_checks must be a list")
+    for rule in conditional:
+        if (not isinstance(rule, dict) or not isinstance(rule.get("name"), str) or not rule["name"] or
+                not isinstance(rule.get("paths"), list) or not rule["paths"] or
+                any(not isinstance(x, str) or not x for x in rule["paths"])):
+            raise ValueError("invalid conditional check policy")
+    suites = policy.get("required_suites", [])
+    if not isinstance(suites, list):
+        raise ValueError("required_suites must be a list")
+    for rule in suites:
+        if (not isinstance(rule, dict) or not isinstance(rule.get("workflow"), str) or not rule["workflow"] or
+                not isinstance(rule.get("events"), list) or not rule["events"] or
+                any(not isinstance(e, str) or e not in {"push", "pull_request", "merge_group", "workflow_dispatch"}
+                    for e in rule["events"]) or
+                not isinstance(rule.get("checks"), list) or not rule["checks"] or
+                any(not isinstance(n, str) or not n for n in rule["checks"]) or
+                ("paths" in rule and (not isinstance(rule["paths"], list) or
+                 any(not isinstance(x, str) or not x for x in rule["paths"])) )):
+            raise ValueError("invalid required suite policy")
+    accepted = policy.get("accepted_conclusions", {})
+    if not isinstance(accepted, dict) or any(
+            not isinstance(name, str) or not isinstance(values, list) or not values or
+            any(not isinstance(v, str) or v not in {"success", "neutral", "skipped"} for v in values)
+            for name, values in accepted.items()):
+        raise ValueError("only explicit success/neutral/skipped policies are supported")
+    if "require_integrated_publication" in policy and type(policy["require_integrated_publication"]) is not bool:
+        raise ValueError("require_integrated_publication must be boolean")
+    return mode == "user_disabled"
+
+
+def observe(api, number, push_base=None, *, policy=None):
     if type(number) is not int or number < 1:
         raise ValueError("positive PR number required")
+    disabled = validate_policy(policy) if policy is not None else False
     prefix = f"repos/{quote(api.owner)}/{quote(api.repo)}"
     before = api._request("GET", f"{prefix}/pulls/{number}")
     head = full_sha(before["head"]["sha"])
-    runs = check_runs(api, prefix, head)
-    workflows = workflow_runs(api, prefix, head)
-    statuses = pages(api, f"{prefix}/commits/{head}/statuses")
-    files = pages(api, f"{prefix}/pulls/{number}/files")
-    if len(files) != before.get("changed_files") or any(
-            not isinstance(x.get("filename"), str) for x in files):
-        raise ValueError("complete PR changed-file evidence required")
+    runs, workflows, statuses, files = [], [], [], []
+    if not disabled:
+        runs = check_runs(api, prefix, head)
+        workflows = workflow_runs(api, prefix, head)
+        statuses = pages(api, f"{prefix}/commits/{head}/statuses")
+        files = pages(api, f"{prefix}/pulls/{number}/files")
+        if len(files) != before.get("changed_files") or any(
+                not isinstance(x.get("filename"), str) for x in files):
+            raise ValueError("complete PR changed-file evidence required")
     after = api._request("GET", f"{prefix}/pulls/{number}")
     identity = lambda p: (p["head"]["sha"], p["base"]["sha"], p["state"], p["draft"])
     if identity(before) != identity(after):
@@ -173,7 +223,7 @@ def observe(api, number, push_base=None):
             "repository": f"{api.owner}/{api.repo}", "pull_request": after,
             "checks_head_sha": head, "check_runs": runs, "statuses": statuses,
             "files": [x["filename"] for x in files], "workflow_runs": workflows}
-    if push_base is not None:
+    if push_base is not None and not disabled:
         push_base = full_sha(push_base)
         snapshot["push_base_sha"] = push_base
         snapshot["push_files"] = compare_files(api, prefix, push_base, head)
@@ -195,36 +245,21 @@ def _latest(rows, key):
 def plan(observation, policy, *, expected_repository, expected_number, expected_head=None, at=None):
     if not isinstance(observation, dict) or observation.get("schema_version") != 1:
         raise ValueError("invalid PR observation schema")
-    if not isinstance(policy, dict):
-        raise ValueError("CI policy must be an object")
-    required = policy.get("required_checks")
-    if not isinstance(required, list) or not required or any(
-            not isinstance(x, str) or not x.strip() for x in required):
-        raise ValueError("explicit nonempty required_checks policy required")
-    required = list(required)
-    conditional = policy.get("conditional_checks", [])
-    if not isinstance(conditional, list):
-        raise ValueError("conditional_checks must be a list")
-    if conditional:
+    disabled = validate_policy(policy)
+    required = list(policy["required_checks"])
+    if not disabled and policy.get("conditional_checks"):
         files = observation.get("files")
         if not isinstance(files, list) or any(not isinstance(x, str) for x in files):
             raise ValueError("changed-file evidence required for conditional checks")
-        for item in conditional:
-            if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"] or not isinstance(item.get("paths"), list) or not item["paths"] or any(
-                    not isinstance(x, str) or not x for x in item["paths"]):
-                raise ValueError("invalid conditional check policy")
+        for item in policy["conditional_checks"]:
             if any(fnmatchcase(name, pattern) for name in files for pattern in item["paths"]):
                 required.append(item["name"])
     accepted = policy.get("accepted_conclusions", {})
-    if not isinstance(accepted, dict) or any(
-            not isinstance(name, str) or not isinstance(values, list) or not values or
-            not set(values) <= {"success", "neutral", "skipped"}
-            for name, values in accepted.items()):
-        raise ValueError("only explicit success/neutral/skipped policies are supported")
     now = instant(at) if at else datetime.now(timezone.utc)
     age = (now - instant(observation.get("observed_at"))).total_seconds()
     if not -30 <= age <= 300:
-        raise ValueError("fresh PR CI evidence required (five minutes)")
+        raise ValueError("fresh PR identity evidence required (five minutes)" if disabled else
+                         "fresh PR CI evidence required (five minutes)")
     pr = observation.get("pull_request")
     if not isinstance(pr, dict) or pr.get("number") != expected_number:
         raise ValueError("PR identity mismatch")
@@ -248,9 +283,19 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
         return result
 
     if expected_head is not None and full_sha(expected_head) != head:
-        return action("head_changed", "refresh_pr_ci", previous_head=expected_head)
+        return action("head_changed", "refresh_pr_evidence" if disabled else "refresh_pr_ci", previous_head=expected_head)
     if pr["state"] != "open":
         return action("closed", "reconcile_pr_state", merged=pr.get("merged", False))
+    if disabled:
+        result.update(state="user_disabled", cloud_ci="user_disabled",
+                      decision_id=policy["decision_id"], reason=policy["reason"])
+        if pr["draft"]:
+            return action("user_disabled", "mark_pr_ready", cloud_ci="user_disabled",
+                          ci_passed=False, decision_id=policy["decision_id"])
+        result.update(can_finish=True, waiting=[{"reason": "await_user_merge", "pr": expected_number,
+                      "cloud_ci": "user_disabled", "ci_passed": False,
+                      "decision_id": policy["decision_id"]}])
+        return result
     rows, statuses = observation.get("check_runs"), observation.get("statuses")
     if not isinstance(rows, list) or not isinstance(statuses, list) or any(
             not isinstance(x, dict) for x in rows + statuses):
@@ -280,14 +325,6 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
         if any(not isinstance(w, dict) or full_sha(w.get("head_sha")) != head for w in workflows):
             raise ValueError("workflow belongs to another commit")
         for rule in required_suites:
-            if (not isinstance(rule, dict) or not isinstance(rule.get("workflow"), str) or
-                    not isinstance(rule.get("events"), list) or not rule["events"] or
-                    not set(rule["events"]) <= {"push", "pull_request", "merge_group", "workflow_dispatch"} or
-                    not isinstance(rule.get("checks"), list) or not rule["checks"] or
-                    any(not isinstance(n, str) or not n for n in rule["checks"]) or
-                    ("paths" in rule and (not isinstance(rule["paths"], list) or
-                      any(not isinstance(p, str) or not p for p in rule["paths"])) )):
-                raise ValueError("invalid required suite policy")
             for event in rule["events"]:
                 event_files = files
                 if event == "push" and "paths" in rule:
@@ -382,6 +419,7 @@ def main(argv=None):
         p.add_argument("--repo", required=True)
         if command == "observe":
             p.add_argument("--pr", type=int, required=True)
+            p.add_argument("--policy", type=Path, default=Path(__file__).with_name("pr-check-policy.json"))
             p.add_argument("--push-base", help="previous pushed head SHA for event-interval path evidence")
         else:
             p.add_argument("--check-id", type=int, required=True)
@@ -404,7 +442,7 @@ def main(argv=None):
             code = 3 if result["actions"] else 0
         else:
             api = GitHubAPI(args.owner, args.repo)
-            result = observe(api, args.pr, args.push_base) if args.command == "observe" else failure_evidence(
+            result = observe(api, args.pr, args.push_base, policy=json.loads(args.policy.read_text())) if args.command == "observe" else failure_evidence(
                 api, args.check_id, args.expected_head)
             code = 0
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))

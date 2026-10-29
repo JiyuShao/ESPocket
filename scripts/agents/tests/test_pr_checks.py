@@ -1,5 +1,8 @@
 """Exercise PR delivery failures, head fencing and real CLI exit semantics."""
 import copy
+import contextlib
+import io
+from unittest.mock import patch
 import json
 from pathlib import Path
 import subprocess
@@ -51,6 +54,89 @@ class PRChecksTests(unittest.TestCase):
     def plan(self, **kwargs):
         return pr_checks.plan(self.observation, self.policy, expected_repository="owner/repo",
                               expected_number=6, at=self.clock, **kwargs)
+
+    def disabled_policy(self):
+        self.policy.update(cloud_ci="user_disabled", decision_id="user-decision-1",
+                           reason="User disabled paid cloud execution")
+
+    def test_disabled_cloud_never_passes_or_interprets_historical_failures(self):
+        self.disabled_policy()
+        for rows in ([], [self.check_run(1, "validate", "failure")],
+                     [self.check_run(1, "validate", None, status="queued")]):
+            self.observation["check_runs"] = rows
+            before = copy.deepcopy(self.observation)
+            self.assertEqual(self.plan()["actions"][0]["action"], "mark_pr_ready")
+            self.pr["draft"] = False
+            result = self.plan()
+            self.assertEqual(result["state"], "user_disabled")
+            self.assertFalse(result["ci_passed"])
+            self.assertTrue(result["can_finish"])
+            self.assertEqual(result["actions"], [])
+            self.pr["draft"] = True
+            self.assertEqual(self.observation, before)
+
+    def test_disabled_cloud_keeps_policy_identity_freshness_and_lifecycle_guards(self):
+        self.disabled_policy()
+        original = copy.deepcopy(self.policy)
+        for fields in ({"decision_id": ""}, {"reason": None}, {"required_checks": []},
+                       {"required_suites": [{"workflow": "x", "events": []}]},
+                       {"conditional_checks": [{"name": "build", "paths": 2}]},
+                       {"accepted_conclusions": {"build": ["failure"]}}, {"cloud_ci": []}):
+            self.policy = {**original, **fields}
+            with self.assertRaises(ValueError):
+                self.plan()
+        self.policy = original
+        for fields in ({"repository": "wrong/repo"}, {"checks_head_sha": "c" * 40},
+                       {"observed_at": "2026-10-24T00:00:00Z"}):
+            before = copy.deepcopy(self.observation)
+            self.observation.update(fields)
+            with self.assertRaises(ValueError):
+                self.plan()
+            self.observation = before
+        self.pr = self.observation["pull_request"]
+        self.assertEqual(self.plan(expected_head="c" * 40)["actions"][0]["action"], "refresh_pr_evidence")
+        self.pr["state"] = "closed"
+        self.assertEqual(self.plan()["actions"][0]["action"], "reconcile_pr_state")
+        self.pr["state"] = "invalid"
+        with self.assertRaises(ValueError):
+            self.plan()
+
+    def test_disabled_observer_reads_only_live_pr_identity_and_detects_drift(self):
+        self.disabled_policy()
+        api = API([self.pr, self.pr])
+        snapshot = pr_checks.observe(api, 6, policy=self.policy)
+        self.assertEqual(api.calls, [("GET", "repos/owner/repo/pulls/6")] * 2)
+        self.assertEqual(snapshot["check_runs"], [])
+        self.assertEqual(snapshot["checks_head_sha"], self.head)
+        changed = copy.deepcopy(self.pr)
+        changed["head"]["sha"] = "c" * 40
+        with self.assertRaises(GitHubAPIError):
+            pr_checks.observe(API([self.pr, changed]), 6, policy=self.policy)
+        # The same empty evidence still fails under the normal strict policy.
+        result = pr_checks.plan(snapshot, {"required_checks": ["validate"]},
+            expected_repository="owner/repo", expected_number=6, at=snapshot["observed_at"])
+        self.assertEqual(result["state"], "missing")
+        self.assertFalse(result["ci_passed"])
+
+    def test_observe_cli_loads_disabled_policy_and_fails_closed_on_bad_policy(self):
+        self.disabled_policy()
+        with tempfile.TemporaryDirectory() as tmp:
+            policy_path = Path(tmp) / "policy.json"
+            policy_path.write_text(json.dumps(self.policy))
+            api = API([self.pr, self.pr])
+            args = ["observe", "--owner", "owner", "--repo", "repo", "--pr", "6",
+                    "--policy", str(policy_path)]
+            output = io.StringIO()
+            with patch.object(pr_checks, "GitHubAPI", return_value=api), contextlib.redirect_stdout(output):
+                self.assertEqual(pr_checks.main(args), 0)
+            snapshot = json.loads(output.getvalue())
+            self.assertEqual(snapshot["checks_head_sha"], self.head)
+            self.assertEqual(len(api.calls), 2)
+            policy_path.write_text(json.dumps({"cloud_ci": "user_disabled"}))
+            api.calls.clear()
+            with patch.object(pr_checks, "GitHubAPI", return_value=api), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(pr_checks.main(args), 2)
+            self.assertEqual(api.calls, [])
 
     def test_green_draft_requires_ready_action_before_delivery_can_finish(self):
         result = self.plan()

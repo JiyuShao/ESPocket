@@ -46,6 +46,34 @@ class BillingWaitTest(unittest.TestCase):
             'Account owner restores billing; reobserve current head and run actual new CI', *extras],
             capture_output=True, text=True)
 
+    def test_user_disabled_policy_retires_billing_obligation_but_preserves_receipt(self):
+        observation, _ = self.billing_fixture()
+        receipt_result = self.cli()
+        self.assertEqual(receipt_result.returncode, 0, receipt_result.stderr)
+        receipt = json.loads(receipt_result.stdout)
+        receipt_path = Path(receipt['record_path'])
+        before = receipt_path.read_bytes()
+        policy_path = self.root / 'scripts/agents/pr-check-policy.json'
+        policy_path.write_text(json.dumps({'required_checks': ['validate'], 'cloud_ci': 'user_disabled',
+            'decision_id': 'disable-paid-pr-checks-20261029-01', 'reason': 'User disabled paid CI'}))
+        result = self.plan()
+        self.assertFalse(any(w.get('reason') == 'account_ci_startup_blocked' for w in result['waiting']))
+        self.assertEqual([a['action'] for a in result['actions']], ['mark_pr_ready'])
+        self.assertNotEqual(self.cli().returncode, 0)  # Cannot create a new billing obligation.
+        observation['pull_request']['draft'] = False
+        self.pr_evidence.write_text(json.dumps(observation))
+        self.record_pr()
+        self.assertTrue(self.plan()['can_finish'])
+        wait = next(w for w in self.plan()['waiting'] if w['reason'] == 'await_user_merge')
+        self.assertFalse(wait['ci_passed'])
+        later = (datetime.now(timezone.utc) + timedelta(minutes=6)).isoformat()
+        self.assertIn('refresh_pr_evidence', self.actions(at=later))
+        self.assertEqual(receipt_path.read_bytes(), before)
+        # Bad disabled policy is work even when its old receipt exists.
+        policy_path.write_text(json.dumps({'cloud_ci': 'user_disabled'}))
+        self.assertIn('reconcile_ci_policy', self.actions())
+        self.assertEqual(receipt_path.read_bytes(), before)
+
     def test_real_cli_durable_external_wait_preserves_raw_failure_and_never_ready(self):
         observation, raw = self.billing_fixture()
         before = self.store.get('pr-delivery', 'owner/repo#6')
