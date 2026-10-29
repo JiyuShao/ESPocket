@@ -310,6 +310,62 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(self.device_finish_cli()[0].returncode, 3)
         self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
 
+    def test_readonly_plan_device_absence_valid_expired_and_invalidated_receipts(self):
+        from datetime import datetime, timedelta
+        import stop_hook
+        self.device_wait_fixture()
+        issued = self.device_wait_cli()
+        self.assertEqual(issued.returncode, 0, issued.stderr)
+        receipt = json.loads(issued.stdout)
+        valid_at = (datetime.fromisoformat(receipt['observed_at']) + timedelta(seconds=1)).isoformat()
+        expired_at = receipt['next_probe_by']
+        binding = {'owner': 'main', 'generation': 1, 'session_id': 'coordinator'}
+
+        def snapshot():
+            with self.store.transaction() as db:
+                events = [tuple(row) for row in db.execute('SELECT * FROM events ORDER BY seq')]
+                objects = [tuple(row) for row in db.execute('SELECT * FROM objects ORDER BY kind,id')]
+            records = {str(path.relative_to(self.store.runtime_dir)): path.read_bytes()
+                       for path in (self.store.runtime_dir / 'records').rglob('*') if path.is_file()}
+            return ((self.store.runtime_dir / 'state.sqlite3').read_bytes(), events, objects, records)
+
+        def preview(at, absent):
+            before = snapshot()
+            # Use actual planner/device validation and real probe subprocesses;
+            # only USB hardware is replaced by the fixture serial module.
+            with patch.dict(os.environ, self.wait_env), patch.object(
+                    stop_hook.Store, '__init__', side_effect=AssertionError('writable Store forbidden')):
+                plan, _ = stop_hook.readonly_plan(self.root, binding, at)
+            self.assertEqual(snapshot(), before)
+            waits = [w for w in plan['waiting'] if w.get('reason') == 'device_absent']
+            self.assertEqual(bool(waits), absent)
+            actions = {a['action'] for a in plan['actions']}
+            if absent:
+                self.assertEqual(waits[0]['receipt'], receipt['id'])
+                self.assertFalse(waits[0]['physical_verified'])
+                self.assertNotIn('reconcile_device', actions)
+            else:
+                self.assertIn('reconcile_device', actions)
+            return plan
+
+        preview(valid_at, True)
+        preview(expired_at, False)
+        # Binding drift exercises the planner's save_record invalidation path.
+        # Its overlay must disappear rather than revoke a persistent receipt.
+        with self.store.transaction() as db:
+            original = self.store.read(db, 'device', 'fixture-device')
+            self.store.put(db, 'device', 'fixture-device', {**original, 'token': 'drifted'})
+        preview(valid_at, False)
+        self.assertEqual(self.store.list('device-absence-invalid'), [])
+        with self.store.transaction() as db:
+            self.store.put(db, 'device', 'fixture-device', original)
+        preview(valid_at, True)
+        # A persisted prior invalidation must remain authoritative and unchanged.
+        with self.store.transaction() as db:
+            self.store.save_record(db, 'device-absence-invalid', receipt['id'],
+                                   {'id': receipt['id'], 'reason': 'prior observation invalidated'})
+        preview(valid_at, False)
+
     def test_device_absence_does_not_hide_unrelated_actions_or_live_children(self):
         self.device_wait_fixture()
         self.assertEqual(self.device_wait_cli().returncode, 0)

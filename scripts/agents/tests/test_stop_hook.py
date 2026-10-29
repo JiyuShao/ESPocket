@@ -129,6 +129,49 @@ class StopHookTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 db.execute("INSERT INTO events(at,kind,payload) VALUES('now','bad','{}')")
 
+    def test_projection_record_overlay_supports_reads_without_persistence(self):
+        projection = stop_hook.ReadOnlyProjection(self.root)
+        before = self.digest()
+        payload = {'id': 'receipt-1', 'details': {'reason': 'drift'}}
+        with projection.transaction() as db:
+            record = projection.save_record(db, 'device-absence-invalid', 'receipt-1', payload)
+            expected_path = self.root.resolve() / '.agent-runtime/records/device-absence-invalid/receipt-1.json'
+            self.assertEqual(record['record_path'], str(expected_path))
+            self.assertEqual(record['record_sha256'], hashlib.sha256(
+                (stop_hook.canonical_json(payload) + '\n').encode()).hexdigest())
+            payload['details']['reason'] = 'caller mutation'
+            record['details']['reason'] = 'return mutation'
+            observed = projection.read(db, 'device-absence-invalid', 'receipt-1')
+            self.assertEqual(observed['details']['reason'], 'drift')
+            observed['details']['reason'] = 'reader mutation'
+            self.assertEqual(projection.rows(db, 'device-absence-invalid')[0]['details']['reason'], 'drift')
+            self.assertFalse(expected_path.exists())
+            self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone()[0], 0)
+        self.assertEqual(self.digest(), before)
+        fresh = stop_hook.ReadOnlyProjection(self.root)
+        with fresh.transaction() as db:
+            self.assertIsNone(fresh.read(db, 'device-absence-invalid', 'receipt-1'))
+
+    def test_projection_record_rejects_duplicates_and_invalid_identifiers(self):
+        self.put('device-absence-invalid', 'persisted', {'id': 'persisted'})
+        projection = stop_hook.ReadOnlyProjection(self.root)
+        before = self.digest()
+        with projection.transaction() as db:
+            projection.save_record(db, 'device-absence-invalid', 'overlay', {'id': 'overlay'})
+            for key in ('persisted', 'overlay'):
+                with self.subTest(duplicate=key), self.assertRaisesRegex(
+                        stop_hook.WorkflowError, 'already exists'):
+                    projection.save_record(db, 'device-absence-invalid', key, {'id': key})
+            for kind, key in (('../escape', 'id'), ('valid', '../escape'), ('', 'id'),
+                              ('valid', ''), ('valid', 'with space'), ('valid', '/absolute')):
+                with self.subTest(kind=kind, key=key), self.assertRaisesRegex(
+                        stop_hook.WorkflowError, 'simple identifier'):
+                    projection.save_record(db, kind, key, {'id': key})
+            self.assertEqual([r['id'] for r in projection.rows(db, 'device-absence-invalid')],
+                             ['overlay', 'persisted'])
+        self.assertEqual(self.digest(), before)
+        self.assertFalse((self.root / '.agent-runtime/records').exists())
+
     def test_missing_or_invalid_journal_is_reported_without_creation(self):
         self.db.unlink()
         result = self.call()
