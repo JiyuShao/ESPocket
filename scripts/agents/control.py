@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+import device as device_flow
 import pr_delivery
 import integration as integration_flow
 
@@ -798,11 +799,14 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
                 else:
                     actions.append({"action": "dispatch", "ticket": ticket})
+        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at)
+        waiting.extend(device_waits.values())
+        waiting_operations = {item["operation"] for item in device_waits.values()}
         for operation in store.rows(db, "operation"):
-            if operation["status"] != "released":
+            if operation["status"] != "released" and operation["id"] not in waiting_operations:
                 actions.append({"action": "follow_operation", "operation": operation["id"]})
         for device in store.rows(db, "device"):
-            if device.get("state") != "released":
+            if device.get("state") != "released" and device.get("device_id") not in device_waits:
                 actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
         actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
     return {"can_finish": not actions, "outcome": "action_required" if actions else

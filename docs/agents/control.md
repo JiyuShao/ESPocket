@@ -42,6 +42,29 @@ Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation�
 
 成功写入不可变 `integration-successor` 后，规划器只沿显式边将旧交付映射到 current，保留旧组合和失败诊断。重复后继、环、篡改或事实失效均保留原前沿；其他并行组合、票暂停、依赖和验收继续生效。该入口复用既有组合 check 的 provenance 语义，不补造原生独立执行身份，也不将 source check 当作组合检查。真实登记由唯一协调者执行；测试 fixture 不等于主账本已接续。
 
+设备缺席可使用 `python3 scripts/agents/device.py --root ... --owner ...
+--coordinator-generation ... external-wait --device-id ... --token ... --generation ...
+--thread-id ... --seconds 600 --probe-python /absolute/path/to/python` 登记有界等待。
+解释器必须具备 pyserial；导入、端口枚举或进程审计失败均表示未知，不能当作缺席。
+入口复用当前 Store、协调者代次、既有指令／原生观察中的聊天绑定和设备锁；实际执行
+`serial.tools.list_ports` 被动枚举及完整 `ps` 进程表审计，不打开串口、不发信号。
+仅凭同次 IOKit 提供者及无 USB 身份证明的 Apple 蓝牙伪串口／板载调试口可排除，
+原始端点和排除依据随凭据保存；同名 USB 或未知端点仍拒绝等待。
+任一其余可见串口、保留的 manager／进程组、疑似持端口子进程、未知命令身份或锁占用均拒绝等待。
+
+不可变 `device-absence-wait` 记录包含原始枚举／进程输出、解释器与文件摘要、观察时间、
+不超过 600 秒的 `next_probe_by`，并绑定完整设备 lease（含 token 摘要、身份、恢复目标、
+命令与 attempt 列表）、attempt 记录及关联 operation／资源摘要。原失败与恢复状态保留；
+等待不是物理验收、恢复通过或重新定向恢复目标的授权，不释放任何资源。
+
+`control plan` 每次验证该设备最新凭据的不可变文件与绑定，再重新被动检查主机。
+仅对应设备的 `reconcile_device` 与关联 operation 的 `follow_operation` 转为
+`waiting(reason=device_absent)`；其他 worker、构建、验收、PR 与 CI 动作继续生效。
+期限到达恢复核对动作；端口重现、检查错误、文件／状态／资源漂移或设备锁冲突会创建
+不可变作废记录，旧凭据不能复活，重新观察必须创建新凭据。此等待不自动重试烧录、
+恢复无效镜像或执行 release；重连后仍须由受派 Device Operator 沿既有受管入口核对身份与恢复。
+剩余动作全为明确等待时 `--finish` 可以返回 0／`blocked`，不能据此报告产品完成。
+
 当前 PR 的账户 CI 启动阻塞可按 [PR 检查协议](pr-checks.md#账户-ci-启动阻塞)登记不可变外部等待；它只收敛该 PR 的重复诊断，其他离线动作继续执行。
 
 集成 claim 已记录 `integrated` 且其 writer／descendants 经实际进程与锁审计确认停止时，planner 先返回明确的 `release_integration_claim` handoff，使用同一 token 经 `run.py release --result delivered --confirmed-stopped` 释放集成名额，再创建当前组合检查。组合检查的 commands 文件必须先用固定 ESP-IDF SDK Python 运行 `scripts/firmware/prepare_host_dependencies.py`，再运行完整的 `python3 scripts/check.py`；准备步骤和检查必须在同一个 clean snapshot 中执行，不能用主 checkout 的 ignored 依赖或旧绿色 attempt 替代。
