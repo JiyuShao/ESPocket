@@ -1,0 +1,53 @@
+--- a/src/service_http.cpp
++++ b/src/service_http.cpp
+@@ -218,7 +218,21 @@
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     set_general_state(GeneralState::Stopping);
++    std::vector<std::shared_future<void>> completions;
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        for (const auto &entry : contexts_) {
++            completions.push_back(entry.second->completion_future);
++        }
++    }
+     cancel_all_requests();
++    // A shared scheduler is not joined by ServiceBase. Drain only this owner's
++    // requests before deinit/restart can clear or reuse their state. Queued
++    // requests are finalized by cancel_all_requests without needing a worker.
++    // Never hold contexts_mutex_ while the finishing workers need it.
++    for (const auto &completion : completions) {
++        completion.wait();
++    }
+     if (scheduler_ && progress_emitter_task_id_ != 0) {
+         scheduler_->cancel(progress_emitter_task_id_);
+         progress_emitter_task_id_ = 0;
+@@ -891,7 +905,16 @@
+         }
+         running_request_count_--;
+     }
+-    publish_request_finished(*context);
++    // Only the terminal winner owns this signal. It covers the entire finish
++    // tail, including promise wakeups and cleanup, even if that tail throws.
++    lib_utils::FunctionGuard completion_guard([context]() {
++        context->completion_promise.set_value();
++    });
++    // A publication/serialization failure must not strand the response promise
++    // or prevent teardown from observing completed cleanup.
++    BROOKESIA_CHECK_EXCEPTION_EXECUTE(publish_request_finished(*context), {}, {
++        BROOKESIA_LOGE("Failed to publish HTTP request terminal event");
++    });
+     if (context->response_promise) {
+         context->response_promise->set_value(context->response);
+         context->response_promise.reset();
+--- a/include/brookesia/service_http/service_http.hpp
++++ b/include/brookesia/service_http/service_http.hpp
+@@ -57,6 +57,8 @@
+         std::atomic<bool> cancel_requested{false};
+         std::shared_ptr<std::promise<HttpResponse>> response_promise;
+         bool retain_after_finish = true;
++        std::promise<void> completion_promise;
++        std::shared_future<void> completion_future = completion_promise.get_future().share();
+     };
+ 
+ #if BROOKESIA_SERVICE_HTTP_ENABLE_WORKER

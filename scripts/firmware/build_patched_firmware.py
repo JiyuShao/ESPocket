@@ -35,6 +35,7 @@ PATCH_SETS['production'] += (('espressif__brookesia_service_manager', '0.8.2'),)
 PATCH_SETS['production'] += (('espressif__esp_xiaozhi', '0.1.2'),)
 PATCH_SETS['production'] += (('espressif__esp-sr', '2.4.4'),)
 PATCH_SETS['production'] += (('lvgl__lvgl', '9.5.0'),)
+PATCH_SETS['production'] += (('espressif__brookesia_service_http', '0.8.2'),)
 PATCH_SETS['gui-candidate'] = PATCH_SETS['production']
 PATCH_SETS['scheduler-candidate'] = PATCH_SETS['gui-candidate']
 
