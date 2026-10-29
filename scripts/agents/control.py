@@ -542,6 +542,16 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         recovering_now = (active_native and active_native["turn"] and
                           active_native["turn"].get("status") == "inProgress" and
                           (not recovery or active_native["turn"]["id"] != recovery["last_turn_id"]))
+        # The read-only Stop projection can identify the host turn currently
+        # reaching its exit boundary without inventing a native observation.
+        # Ordinary Store/CLI has no such context. Keep all persisted recovery
+        # and completed-turn progress facts, and evaluate the full frontier.
+        stop_context = getattr(store, "_stop_turn_context", ())
+        recovering_now = recovering_now or (
+            len(stop_context) == 4 and stop_context[:3] == (owner, generation, thread_id) and
+            isinstance(stop_context[3], str) and bool(stop_context[3]) and
+            (not recovery or stop_context[3] not in
+             (recovery.get("last_turn_id"), recovery.get("last_failure_turn_id"))))
         if recovery and recovery["failures"] and not recovering_now:
             action = "wait_retry" if instant(at or now()) < instant(recovery["retry_at"]) else "resume_coordinator"
             return {"can_finish": action == "wait_retry", "outcome": "recovering", "actions": [

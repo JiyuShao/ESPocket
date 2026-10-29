@@ -95,12 +95,24 @@ class ReadOnlyProjection:
         pass  # No event is appended to the execution journal.
 
 
-def readonly_plan(root, binding, at):
+def readonly_plan(root, binding, at, event=None):
     store = ReadOnlyProjection(root)
     with store.transaction() as db:
         owner = store.read(db, 'control', 'coordinator')
     if not owner or (owner.get('owner'), owner.get('generation')) != (binding['owner'], binding['generation']):
         return None, '绑定的 owner/generation 已变化；保留现场并核对接管。'
+    if event is not None:
+        validate_binding(binding)
+        if (event.get('hook_event_name') != 'Stop' or
+                event.get('session_id') != binding['session_id'] or
+                not isinstance(event.get('turn_id'), str) or not event['turn_id'] or
+                primary_root(Path(event['cwd'])) != Path(root).resolve()):
+            raise ValueError('Stop execution context does not match binding/project/turn')
+        # This comes from the current host Stop event, NOT a native observation
+        # or completed-turn evidence. Only this disposable projection carries it;
+        # recovery failures, retry_at and progress evidence stay unchanged.
+        store._stop_turn_context = (binding['owner'], binding['generation'],
+                                    binding['session_id'], event['turn_id'])
     if owner.get('stopping'):
         return {'actions': [], 'waiting': [{'reason': 'Coordinator stopping'}], 'can_finish': True}, ''
     plan = control.plan(store, binding['owner'], binding['generation'], binding['session_id'], at=at)
@@ -225,7 +237,7 @@ def handle(event, root, binding, at=None):
         save_memo(invocation, observed)
         if not isinstance(event.get('turn_id'), str) or not event['turn_id']:
             raise ValueError('Stop event requires turn_id')
-        plan, material = readonly_plan(root, binding, at)
+        plan, material = readonly_plan(root, binding, at, event)
         if plan is None:
             save_memo(invocation, dict(observed, status='binding_changed', decision='allow'))
             return {'systemMessage': material}
