@@ -667,7 +667,7 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
             return {**payload, "record_path": str(path), "record_sha256": digest(path)}
 
 
-def validate_successor(store, db, predecessors, current_id, attempt_id):
+def validate_successor(store, db, predecessors, current_id, attempt_id, *, historical=False):
     """Revalidate explicit lineage facts; ancestry alone never creates an edge."""
     texts(predecessors, "predecessor integration IDs")
     if len(set(predecessors)) != len(predecessors) or current_id in predecessors:
@@ -691,12 +691,20 @@ def validate_successor(store, db, predecessors, current_id, attempt_id):
                     (operation.get("claim_id") == claim["id"] or
                      operation.get("description") == "Independent check of " + item["commit"])):
                 raise WorkflowError("Integration operation remains active or unknown")
-    source, commit = clean_worktree(store, current["worktree"], current["commit"])
+    if historical:
+        # Replaying an immutable receipt must survive legitimate reuse of the
+        # released worktree. Validate the pinned Git object/tree instead of its
+        # present HEAD or cleanliness. New registration still uses the strict
+        # clean_worktree path below.
+        commit = commit_id(store.root, current["commit"])
+        source = Path(current["worktree"]).resolve()
+    else:
+        source, commit = clean_worktree(store, current["worktree"], current["commit"])
     attempt = verified_check(store, db, attempt_id, commit=commit)
     if (attempt.get("target_kind") != "integration" or attempt.get("delivery_id") or
             attempt.get("target_id") not in {current_id, commit} or
             Path(attempt.get("source_worktree", "")).resolve() != source or
-            attempt.get("tree") != git(source, "rev-parse", commit + "^{tree}") or
+            attempt.get("tree") != git(store.root if historical else source, "rev-parse", commit + "^{tree}") or
             attempt.get("cleanup_unknown") or attempt.get("error") or
             not any(is_unified_check(argv) for argv in attempt["commands"])):
         raise WorkflowError("Exact current combination unified check required")
@@ -705,12 +713,12 @@ def validate_successor(store, db, predecessors, current_id, attempt_id):
         raise WorkflowError("Current combination requires independently accepted inputs")
     for identifier in current["delivery_ids"]:
         delivery = accepted_delivery(store, db, identifier)
-        ancestor(source, delivery["commit"], commit)
+        ancestor(store.root if historical else source, delivery["commit"], commit)
     for item in older:
-        ancestor(source, item["commit"], commit)
+        ancestor(store.root if historical else source, item["commit"], commit)
         for identifier in item.get("delivery_ids", []):
             delivery = immutable(store, db, "delivery", identifier)
-            ancestor(source, delivery["commit"], commit)
+            ancestor(store.root if historical else source, delivery["commit"], commit)
     return current, older, attempt
 
 
@@ -755,7 +763,12 @@ def successor_edges(store, db):
     for row in store.rows(db, "integration-successor"):
         try:
             receipt = immutable(store, db, "integration-successor", row["id"])
-            validate_successor(store, db, receipt["predecessors"], receipt["current"], receipt["check_id"])
+            current, _older, attempt = validate_successor(
+                store, db, receipt["predecessors"], receipt["current"], receipt["check_id"],
+                historical=True)
+            if (receipt.get("commit") != current.get("commit") or
+                    receipt.get("tree") != attempt.get("tree")):
+                raise WorkflowError("Successor receipt Git object/tree disagrees with its immutable inputs")
             for identifier in receipt["predecessors"]:
                 if identifier in edges:
                     raise WorkflowError("Ambiguous successor records")
