@@ -29,3 +29,6 @@
 2026-10-08 审查收敛：同步与分阶段启动共用私有阶段操作和失败分类，developer-mode 提示一致性由修复前失败、修复后通过的真实入口回归验证。服务绑定与 GUI／Runtime 阻塞仍开放；见[共享实现证据](../records/2026-10-08-core-start-sharing.md)。
 
 2026-10-16：在无真机条件下完成本批离线收尾：分阶段启动、取消、迟到 GUI future、失败清理和重复实例回归继续通过；新增 Chat transcript UI 合并后不改变启动 Owner 边界。单阶段 Runtime/Native callback 的真实耗时与 250ms 顶部下拉/PWR 门槛仍保留设备验收。
+
+
+2026-10-29：完成真实ServiceBinding／ServiceManager／ServiceBase／HostBridge方法故障矩阵研究，16个生产方法、9场景用于验证调用线程、引用回收及直接后台化的迟到登记风险；未实现产品修复，不改变公开API／启动语义或物理250ms验收。见[服务绑定Owner研究与具体后继](../records/2026-10-29-service-binding-owner-diagnosis.md)。

@@ -92,3 +92,10 @@ python3 -B /private/tmp/service-binding-owner-diagnosis-evidence-20261029/run_ma
 `python3 scripts/docs/check.py --markdown` 实际退出1：独立worktree没有整套managed_components，历史文档依赖链接缺失；本记录尚待协调者从原票／Spec建立入链，discoverability亦报未被引用。这不是完整文档通过；本次单记录的局部链接检查、diff空白检查单独报告。协调者整合索引并在完整检查环境复验，不能把父检查或历史绿灯算成本记录自检通过。
 
 源码与范围依据：[原023/04](../issues/04-phased-app-start.md)、[前次路径审计](2026-10-08-startup-storage.md)、[当批共享重构范围](2026-10-08-core-start-sharing.md)、[Core维护manifest](../../../firmware/patches/espressif__brookesia_system_core/0.8.4/manifest.json)、[ServiceManager维护manifest](../../../firmware/patches/espressif__brookesia_service_manager/0.8.2/manifest.json)、[分层证据ADR](../../../docs/adr/0025-layered-testing-and-evidence.md)。临时证据的16段提取hash绑定到这些manifest认可的最终源码，不把测试声明替身视为上游实现。
+
+
+## 协调者文档门禁后继
+
+原fadb研究与失败检查完整保留。协调者在独立后继中只补原票真实入链，未改变原验收、状态或生产代码；文档链接需要的51个实际依赖目标（约1.4MB）按已接受完整inventory逐文件校验原始字节／SHA256后物化。目标输入与当前源码仅差已独立接受的touch Host测试，依赖准备脚本与其余固件输入保持相同；没有制造空目标、跳过检查或宣称完整SDK准备。原始79处缺链接报告对应去重后的51个目标。
+
+未改动的全仓Markdown检查现通过610文件；首次helper把整个firmware树差异当成依赖漂移而拒绝，已保留该失败，后继只允许精确93e已审Host测试差异并继续严格拒绝其他漂移。研究夹具在新证据目录从已核有限源副本重建与重放，原作者目录和原始失败不覆盖。独立审查、固定交付与组合自身门禁仍由后续记录持有；这不是产品修复或物理验收通过。
