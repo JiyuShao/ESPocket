@@ -406,6 +406,10 @@ def absence_waits(store, db, owner, generation, thread_id, at=None):
                 probe = _absence_probe(lease, receipt["probe"]["python"])
             if probe["python_sha256"] != receipt["probe"]["python_sha256"]:
                 raise WorkflowError("Probe Python fingerprint drifted")
+            endpoints = lambda evidence: sorted(json.loads(evidence["ports"]["stdout"]),
+                                                 key=lambda endpoint: endpoint["device"])
+            if endpoints(probe) != endpoints(receipt["probe"]):
+                raise WorkflowError("Host endpoint inventory changed; observe again")
             result[lease["device_id"]] = {"device": lease["device_id"], "operation": lease["operation_id"],
                 "reason": "device_absent", "external": True, "receipt": receipt["id"],
                 "next_probe_by": receipt["next_probe_by"], "physical_verified": False,

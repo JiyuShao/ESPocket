@@ -124,6 +124,12 @@ class ControlTests(unittest.TestCase):
         receipt = json.loads(result.stdout)
         self.assertEqual(len(receipt['probe']['excluded_virtual_ports']), 1)
         self.assertEqual(self.device_finish_cli(env)[0].returncode, 0)
+        # Even a newly appearing proven virtual port requires a new observation.
+        added = {**endpoint, 'device': '/dev/cu.new-Bluetooth-fixture'}
+        self.assertEqual(self.device_finish_cli({**self.wait_env,
+            'FIXTURE_PORTS': json.dumps([endpoint, added])})[0].returncode, 3)
+        self.assertEqual(self.device_finish_cli(env)[0].returncode, 3)
+        self.assertEqual(self.device_wait_cli(env=env).returncode, 0)
         for changed in ({**endpoint, 'vid': 12346, 'pid': 4097},
                         {**endpoint, 'provider': None}, {'device': '/dev/unknown-serial'}):
             with self.subTest(changed=changed):
