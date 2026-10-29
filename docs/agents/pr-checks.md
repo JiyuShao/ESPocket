@@ -79,6 +79,14 @@ PR 关联时返回 `register_pr_delivery`，避免忘记登记后成为空前沿
 既有 Owner 恢复冷却保留，PR 动作带原证据延后，不重置退避。全局停止仍受尊重。
 远端确认已合并且 head 匹配的登记可收起该 PR 义务，但不将合并改写为 CI 或真机通过。
 
+## 账户 CI 启动阻塞
+
+只有当前 head 的原始证据明确证明账户付款／额度阻止 job 启动时，唯一协调者才调用 `control pr-external-wait`，参数以 `--help` 为准。先登记新鲜 `pr-record`，保持 PR 为 draft，再传入每个失败 check 的原始 `failure-evidence` 文件和明确恢复条件。入口核对全部失败 check IDs、head、GitHub Actions app、run/job/check URL、runner_id 为 0、steps 为空、完整 annotations 数量与明确 billing 启动消息；失败 workflow 必须关联到已证明的 job。代码失败、缺页、缺失／待运行／未知检查和身份漂移均拒绝。
+
+回执在既有 Store 中不可变保存完整原始 observation、失败证据及哈希。登记后的输入文件变化不改变已保存事实；receipt 篡改会恢复具体核查动作。原始失败保持失败，`ci_passed=false`，不产生 ready 动作。CLI 校验提供的原始响应及关联，不能独立认证远端或替代实际只读 API 取证。
+
+已证外部账户条件允许超过普通观察时效而继续等待；它不是最新远端状态或 CI 成功。任何后续登记的 observation、head、check ID、状态、结论、proof 或 policy 变化都会使旧等待失效。恢复条件必须包括账户侧恢复后重新观察当前 head 并实际运行 CI；成功后的普通 CI、审查和 ready 门槛照常执行。该等待只替换对应 PR 的重复失败诊断，不阻挡无关离线前沿。
+
 ## 完成边界
 
 `plan` 退出 3 表示仍有动作，退出 2 表示证据／API 无效，退出 0 只表示此 PR 的 CI

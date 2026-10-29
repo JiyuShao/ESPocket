@@ -667,6 +667,113 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
             return {**payload, "record_path": str(path), "record_sha256": digest(path)}
 
 
+def validate_successor(store, db, predecessors, current_id, attempt_id):
+    """Revalidate explicit lineage facts; ancestry alone never creates an edge."""
+    texts(predecessors, "predecessor integration IDs")
+    if len(set(predecessors)) != len(predecessors) or current_id in predecessors:
+        raise WorkflowError("Duplicate or cyclic integration successor")
+    current = immutable(store, db, "integration", current_id)
+    older = [immutable(store, db, "integration", identifier) for identifier in predecessors]
+    for item in [*older, current]:
+        if item.get("status") != "integrated":
+            raise WorkflowError("Successful immutable integrations required")
+        claim = required(store.read(db, "claim", item.get("claim_id")), "integration writer claim")
+        released = any(json.loads(row[0]).get("id") == claim["id"] for row in
+                       db.execute("SELECT payload FROM events WHERE kind='release'"))
+        if claim.get("status") != "released" or claim.get("result") != "delivered" or not released:
+            raise WorkflowError("Integration writers must be stopped and legally released")
+        for writer in store.rows(db, "claim"):
+            if (writer.get("status") != "released" and writer.get("worktree") and
+                    Path(writer["worktree"]).resolve() == Path(item["worktree"]).resolve()):
+                raise WorkflowError("Integration workspace has an active or unknown writer")
+        for operation in store.rows(db, "operation"):
+            if (operation.get("status") != "released" and
+                    (operation.get("claim_id") == claim["id"] or
+                     operation.get("description") == "Independent check of " + item["commit"])):
+                raise WorkflowError("Integration operation remains active or unknown")
+    source, commit = clean_worktree(store, current["worktree"], current["commit"])
+    attempt = verified_check(store, db, attempt_id, commit=commit)
+    if (attempt.get("target_kind") != "integration" or attempt.get("delivery_id") or
+            attempt.get("target_id") not in {current_id, commit} or
+            Path(attempt.get("source_worktree", "")).resolve() != source or
+            attempt.get("tree") != git(source, "rev-parse", commit + "^{tree}") or
+            attempt.get("cleanup_unknown") or attempt.get("error") or
+            not any(is_unified_check(argv) for argv in attempt["commands"])):
+        raise WorkflowError("Exact current combination unified check required")
+    # Inputs of the new combination must retain their independent acceptance.
+    if not current.get("delivery_ids"):
+        raise WorkflowError("Current combination requires independently accepted inputs")
+    for identifier in current["delivery_ids"]:
+        delivery = accepted_delivery(store, db, identifier)
+        ancestor(source, delivery["commit"], commit)
+    for item in older:
+        ancestor(source, item["commit"], commit)
+        for identifier in item.get("delivery_ids", []):
+            delivery = immutable(store, db, "delivery", identifier)
+            ancestor(source, delivery["commit"], commit)
+    return current, older, attempt
+
+
+def reconcile_successor(store, owner, generation, predecessors, current_id, attempt_id,
+                        reason, confirmed_stopped=False):
+    if not confirmed_stopped or not isinstance(reason, str) or not reason.strip():
+        raise WorkflowError("Confirm stopped writers/descendants and explain explicit successor")
+    with integration_writer(store), store.transaction() as db:
+        if store.check_coordinator(db, owner, generation).get("stopping"):
+            raise WorkflowError("Coordinator stopping; successor remains unrecorded")
+        current, older, attempt = validate_successor(store, db, predecessors, current_id, attempt_id)
+        edges = {}
+        for row in store.rows(db, "integration-successor"):
+            receipt = immutable(store, db, "integration-successor", row["id"])
+            for identifier in receipt["predecessors"]:
+                edges[identifier] = receipt["current"]
+        for identifier in predecessors:
+            if identifier in edges:
+                raise WorkflowError("Predecessor already has an explicit successor")
+            seen, cursor = {identifier}, current_id
+            while cursor in edges:
+                if cursor in seen:
+                    raise WorkflowError("Cyclic integration successor")
+                seen.add(cursor)
+                cursor = edges[cursor]
+            if cursor in seen:
+                raise WorkflowError("Cyclic integration successor")
+        identifier = new_id("successor")
+        return store.save_record(db, "integration-successor", identifier, {
+            "id": identifier, "created_at": now(), "owner": owner,
+            "coordinator_generation": generation, "predecessors": predecessors,
+            "current": current_id, "check_id": attempt_id, "reason": reason,
+            "commit": current["commit"], "tree": attempt["tree"],
+            "limitations": ["Combined checks retain existing checker provenance semantics; no native identity is invented.",
+                            "Historical attempts, acceptance, publication and device gates remain separate."],
+        })
+
+
+def successor_edges(store, db):
+    """Fail closed on stale/tampered receipts, retaining every original frontier."""
+    edges, diagnostics = {}, []
+    for row in store.rows(db, "integration-successor"):
+        try:
+            receipt = immutable(store, db, "integration-successor", row["id"])
+            validate_successor(store, db, receipt["predecessors"], receipt["current"], receipt["check_id"])
+            for identifier in receipt["predecessors"]:
+                if identifier in edges:
+                    raise WorkflowError("Ambiguous successor records")
+                edges[identifier] = receipt["current"]
+        except (WorkflowError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            diagnostics.append({"receipt": row["id"], "reason": str(error)})
+    if diagnostics:
+        return {}, diagnostics
+    for identifier in edges:
+        seen, cursor = set(), identifier
+        while cursor in edges:
+            if cursor in seen:
+                return {}, [{"reason": "Cyclic successor records"}]
+            seen.add(cursor)
+            cursor = edges[cursor]
+    return edges, diagnostics
+
+
 def file_input(path, source, directory, index):
     path = Path(path)
     original = (source / path).absolute() if not path.is_absolute() else path.absolute()
@@ -887,6 +994,12 @@ def main(argv=None):
     p.add_argument("--claim", required=True)
     p.add_argument("--token", required=True)
     p.add_argument("--delivery", action="append", required=True)
+    p = sub.add_parser("reconcile-successor")
+    p.add_argument("--predecessor", action="append", required=True)
+    p.add_argument("--current", required=True)
+    p.add_argument("--attempt", required=True)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--confirmed-stopped", action="store_true")
     p = sub.add_parser("freeze")
     p.add_argument("--worktree", required=True, type=Path)
     p.add_argument("--commit", required=True)
@@ -917,6 +1030,9 @@ def main(argv=None):
             record = accept(*shared, args.delivery, args.attempt, args.reviewer, args.notes)
         elif args.action == "integrate":
             record = integrate(*shared, args.claim, args.token, args.delivery)
+        elif args.action == "reconcile-successor":
+            record = reconcile_successor(*shared, args.predecessor, args.current, args.attempt,
+                                         args.reason, args.confirmed_stopped)
         elif args.action == "freeze":
             record = freeze(*shared, args.worktree, args.commit, args.delivery, args.attempt, load(args.metadata))
         else:

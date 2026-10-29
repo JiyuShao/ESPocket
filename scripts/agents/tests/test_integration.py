@@ -112,6 +112,109 @@ class IntegrationTest(unittest.TestCase):
         batch = flow.freeze(self.store, "main", 1, self.root, combined, [delivery["id"]], attempt["id"], self.batch_metadata)
         return batch, delivery, attempt
 
+    def successor_fixture(self):
+        import run as coordinator
+        delivery, _ = self.accepted()
+        self.integration_claim()
+        old = flow.integrate(self.store, "main", 1, "integration-claim", "secret", [delivery["id"]])
+        coordinator.release(self.store, "main", 1, "integration-claim", "secret", "delivered", "Writer and children stopped", True)
+        failed = flow.check(self.store, "main", 1, "combined-checker",
+                            [[sys.executable, "-c", "raise SystemExit(7)"], self.argv],
+                            ["Actual old failure"], worktree=self.root, commit=old['commit'])
+        newer = self.directory / 'new-combination'
+        git(self.root, 'worktree', 'add', '-qb', 'feature/new-combination', str(newer), old['commit'])
+        git(newer, 'commit', '--allow-empty', '-qm', 'explicit descendant')
+        with self.store.transaction() as db:
+            self.store.put(db, 'claim', 'new-writer', {**self.store.read(db, 'claim', 'integration-claim'),
+                'id': 'new-writer', 'worktree': str(newer), 'branch': 'feature/new-combination', 'status': 'active'})
+        current = flow.integrate(self.store, 'main', 1, 'new-writer', 'secret', [delivery['id']])
+        coordinator.release(self.store, 'main', 1, 'new-writer', 'secret', 'delivered', 'Stopped descendants', True)
+        attempt = flow.check(self.store, 'main', 1, 'combined-checker', [self.argv], ['Host only'],
+                             worktree=newer, commit=current['commit'])
+        return old, current, attempt, failed, delivery
+
+    def successor_cli(self, old, current, attempt, *extra):
+        return subprocess.run([sys.executable, '-B', str(Path(flow.__file__).with_name('run.py')),
+            'integration', '--root', str(self.root), '--owner', 'main', '--generation', '1',
+            'reconcile-successor', '--predecessor', old['id'], '--current', current['id'],
+            '--attempt', attempt['id'], '--reason', 'Explicit verified cross-worktree handoff',
+            '--confirmed-stopped', *extra], capture_output=True, text=True)
+
+    def test_explicit_cross_worktree_successor_real_cli_preserves_failure_and_parallel_frontier(self):
+        import control
+        old, current, attempt, failed, delivery = self.successor_fixture()
+        with self.store.transaction() as db:
+            self.assertEqual(len(control.current_integrations(self.store, db)[delivery['id']]), 2)
+        result = self.successor_cli(old, current, attempt)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual(self.store.get('check', failed['id']), failed)
+        self.assertEqual(flow.digest(failed['record_path']), failed['record_sha256'])
+        with self.store.transaction() as db:
+            mapping = control.current_integrations(self.store, db)[delivery['id']]
+            self.assertEqual([item['id'] for item in mapping], [current['id']])
+            self.assertIn(old['id'], [item['id'] for item in mapping[0]['previous_integrations']])
+            parallel = {**old, 'id': 'unrelated-frontier', 'worktree': str(self.directory / 'unrelated')}
+            self.store.put(db, 'integration', parallel['id'], parallel)
+            self.assertEqual(len(control.current_integrations(self.store, db)[delivery['id']]), 2)
+        # Immutable receipt loss reopens the original obligation, never erases failure.
+        Path(receipt['record_path']).write_text('{}')
+        with self.store.transaction() as db:
+            mapping = control.current_integrations(self.store, db)[delivery['id']]
+            self.assertEqual(len(mapping), 3)
+            self.assertTrue(mapping[0]['successor_diagnostics'])
+
+    def test_successor_cli_rejects_fences_active_unknown_dirty_and_bad_check(self):
+        old, current, attempt, failed, _ = self.successor_fixture()
+        cases = [
+            ('wrong-check', lambda db: None, failed),
+            ('stale-generation', lambda db: self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 2}), attempt),
+            ('stopping', lambda db: self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True}), attempt),
+            ('unknown-writer', lambda db: self.store.put(db, 'claim', 'new-writer', {**self.store.read(db, 'claim', 'new-writer'), 'status': 'unknown'}), attempt),
+            ('unknown-operation', lambda db: self.store.put(db, 'operation', 'unknown-check', {'id': 'unknown-check', 'status': 'unknown', 'description': 'Independent check of ' + current['commit']}), attempt),
+        ]
+        for name, mutate, check in cases:
+            with self.subTest(name=name):
+                with self.store.transaction() as db:
+                    coordinator = self.store.read(db, 'control', 'coordinator')
+                    writer = self.store.read(db, 'claim', 'new-writer')
+                    mutate(db)
+                result = self.successor_cli(old, current, check)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                with self.store.transaction() as db:
+                    self.store.put(db, 'control', 'coordinator', coordinator)
+                    self.store.put(db, 'claim', 'new-writer', writer)
+                    db.execute("DELETE FROM objects WHERE kind='operation' AND id='unknown-check'")
+        dirty = Path(current['worktree']) / 'untracked.txt'
+        dirty.write_text('drift')
+        self.assertNotEqual(self.successor_cli(old, current, attempt).returncode, 0)
+        dirty.unlink()
+        for index, fields in enumerate([
+                {'target_kind': 'delivery', 'delivery_id': 'source-only'},
+                {'source_worktree': str(self.root)}, {'target_id': 'unrelated-target'},
+                {'tree': 'f' * 40}, {'cleanup_unknown': True}, {'error': 'unknown cleanup'},
+                {'commands': [[sys.executable, '-c', 'pass']]}]):
+            with self.subTest(check_fields=fields):
+                identifier = 'wrong-combination-' + str(index)
+                with self.store.transaction() as db:
+                    payload = {k: v for k, v in attempt.items() if k not in ('record_path', 'record_sha256')}
+                    wrong = self.store.save_record(db, 'check', identifier, {**payload, **fields, 'id': identifier})
+                self.assertNotEqual(self.successor_cli(old, current, wrong).returncode, 0)
+        unrelated = self.directory / 'unrelated-commit'
+        git(self.root, 'worktree', 'add', '-qb', 'feature/unrelated', str(unrelated), self.baseline)
+        git(unrelated, 'commit', '--allow-empty', '-qm', 'not an ancestor')
+        with self.store.transaction() as db:
+            payload = {k: v for k, v in old.items() if k not in ('record_path', 'record_sha256')}
+            other = self.store.save_record(db, 'integration', 'nonancestor',
+                {**payload, 'id': 'nonancestor', 'commit': git(unrelated, 'rev-parse', 'HEAD')})
+        self.assertNotEqual(self.successor_cli(other, current, attempt).returncode, 0)
+        self.assertEqual(self.successor_cli(old, current, attempt).returncode, 0)
+        self.assertNotEqual(self.successor_cli(old, current, attempt).returncode, 0)  # duplicate successor
+        self.assertNotEqual(self.successor_cli(current, old, attempt).returncode, 0)  # reverse/cycle
+        Path(attempt['results'][0]['log_path']).write_text('tampered')
+        with self.store.transaction() as db:
+            self.assertTrue(flow.successor_edges(self.store, db)[1])
+
     def test_delivery_versions_and_immutable_overwrite(self):
         first, second = self.delivery(), self.delivery()
         self.assertEqual((first["revision"], second["revision"]), (1, 2))
