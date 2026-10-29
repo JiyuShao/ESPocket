@@ -609,6 +609,55 @@ class ControlTests(unittest.TestCase):
         return pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
                                           self.baseline, self.pr_evidence)
 
+    def test_user_disabled_pr_uses_real_finish_and_stop_without_bypassing_local_work(self):
+        import stop_hook
+        observation = self.pr_fixture(draft=False)
+        policy = self.root / 'scripts/agents/pr-check-policy.json'
+        policy.write_text(json.dumps({'required_checks': ['validate'], 'cloud_ci': 'user_disabled',
+            'decision_id': 'disable-paid-pr-checks-20261029-01', 'reason': 'User disabled paid CI',
+            'require_integrated_publication': True}))
+        self.record_pr()
+        args = [sys.executable, '-B', control.__file__, '--root', str(self.root), 'plan',
+                '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator', '--finish']
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(json.loads(result.stdout)['waiting'][0]['ci_passed'])
+        binding = {'owner': 'main', 'generation': 1, 'session_id': 'coordinator',
+                   'max_unchanged_continuations': 2, 'cooldown_seconds': 600}
+        event = {'hook_event_name': 'Stop', 'session_id': 'coordinator', 'cwd': str(self.root),
+                 'turn_id': 'disabled-pr-turn'}
+        before = (self.root / '.agent-runtime/state.sqlite3').read_bytes()
+        self.assertEqual(stop_hook.handle(event, self.root, binding, self.clock), {})
+        self.assertEqual(before, (self.root / '.agent-runtime/state.sqlite3').read_bytes())
+        # Local authorized work remains actionable through the same production consumers.
+        sibling = self.root / self.effort / 'issues/02-work.md'
+        sibling.write_text('# Sibling\n**Status:** ready-for-agent\n**Blocked by:** None.\n')
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+        self.assertIn('dispatch', [a['action'] for a in json.loads(result.stdout)['actions']])
+        self.assertEqual(stop_hook.handle({**event, 'turn_id': 'local-work'}, self.root, binding,
+                                         self.clock).get('decision'), 'block')
+        # Freshness and publication are still obligations, even with cloud disabled.
+        sibling.unlink()
+        with self.store.transaction() as db:
+            self.store.put(db, 'delivery', 'unpublished-input', {'id': 'unpublished-input',
+                'ticket': self.old_effort + '/issues/01-work.md', 'commit': self.baseline,
+                'created_at': self.clock})
+            self.store.put(db, 'integration', 'unpublished', {'id': 'unpublished',
+                'status': 'integrated', 'commit': self.baseline, 'worktree': str(self.worktree),
+                'delivery_ids': ['unpublished-input']})
+        self.assertIn('register_pr_delivery', self.actions())
+        observation['observed_at'] = '2000-01-01T00:00:00Z'
+        with self.store.transaction() as db:
+            item = self.store.read(db, 'pr-delivery', 'owner/repo#6')
+            self.store.put(db, 'pr-delivery', item['id'], {**item, 'observation': observation})
+        self.assertIn('refresh_pr_evidence', self.actions())
+        self.assertEqual(stop_hook.handle({**event, 'turn_id': 'stale-pr'}, self.root, binding,
+                                         self.clock).get('decision'), 'block')
+        self.pr_evidence.write_text(json.dumps(observation))
+        with self.assertRaises(ValueError):
+            self.record_pr()
+
     def test_failed_pr_gates_real_finish_cli_without_business_actions(self):
         self.pr_fixture()
         self.record_pr()

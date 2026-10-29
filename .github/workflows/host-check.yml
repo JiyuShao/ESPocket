@@ -1,14 +1,16 @@
 name: Host checks
 
+# User decision disable-paid-pr-checks-20261029-01: paid cloud execution disabled.
+# A new user decision is required to restore triggers and the job guard.
 on:
-  pull_request:
-  push:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   validate:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     env:
       CC: clang

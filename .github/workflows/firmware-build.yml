@@ -1,18 +1,8 @@
 name: Firmware build
 
+# User decision disable-paid-pr-checks-20261029-01: paid cloud execution disabled.
+# A new user decision is required to restore triggers and the job guard.
 on:
-  pull_request:
-    paths:
-      - "firmware/**"
-      - ".github/workflows/firmware-build.yml"
-      - "scripts/firmware/*patched*.py"
-      - "scripts/firmware/prepare_host_dependencies.py"
-  push:
-    paths:
-      - "firmware/**"
-      - ".github/workflows/firmware-build.yml"
-      - "scripts/firmware/*patched*.py"
-      - "scripts/firmware/prepare_host_dependencies.py"
   workflow_dispatch:
 
 permissions:
@@ -20,6 +10,7 @@ permissions:
 
 jobs:
   build:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     env:
       PYTHONDONTWRITEBYTECODE: "1"

@@ -46,10 +46,12 @@
 
 按[分支与集成规则](coordinator.md#分支与集成位置)验证实际 base、完整 head、当前组合、检查与审查。存在可审阅增量时创建或复用 draft PR；齐备后转为可审阅状态。通过既有 [GitHub API 路径](../development/github-api.md)操作，保持用户禁用的 Codex GitHub 连接器禁用。批次交付需要实际 PR URL，用户负责合并；PR 创建、CI 通过、合并和原票验收分别记录。
 
-PR 创建和每次更新后，按 [PR 检查与交付](pr-checks.md)读取当前 head 的原始 CI
-证据，通过既有 `control pr-record` 登记并关联固定集成。`control plan --finish` 对
-失败、缺失、过期或尚未 ready 的 PR 返回下一步；检查在途时跟进，失败读取原日志、
-限定修复、更新同 PR 并复验。新 head 不能继承旧 CI 或受影响的审查结论。
+PR 创建和每次更新后，按 [PR 检查与交付](pr-checks.md)的当前 policy 取证，通过
+既有 `control pr-record` 登记并关联固定集成。用户停用云检查时只收取新鲜 PR 身份，
+保持 `ci_passed=false`；缺失发布、过期身份、错误 head 和生命周期仍返回后继动作，
+历史账户等待不再要求付款或 rerun。普通 CI 模式继续跟进在途检查和失败原日志，
+限定修复后更新同 PR 并复验。两种模式都保留本机检查、独立审查、当前组合及适用构建／
+设备门槛；新 head 重新核验受影响证据。
 
 即使 `control plan` 没列出发布动作，也必须核对已有完成批次是否仍欠 PR。缺权限、API 失败或合法 base 不明先处理实际原因；不能以“本地提交完成”关闭交付。等待用户合并仅阻塞依赖该合并的范围。
 

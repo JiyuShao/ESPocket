@@ -118,6 +118,8 @@ def external_wait(store, owner, generation, thread_id, publication, evidence_pat
 
 
 def recorded_wait(store, db, item, policy):
+    if pr_checks.validate_policy(policy):
+        return None  # Historical billing evidence remains immutable, but is no longer an obligation.
     for row in reversed(store.rows(db, 'pr-external-wait')):
         if row.get('publication') != item['id']:
             continue
@@ -189,8 +191,7 @@ def obligations(store, db, thread_id, combinations=(), at=None):
         return [], []
     try:
         policy = json.loads(path.read_text())
-        if not isinstance(policy, dict):
-            raise ValueError('CI policy must be an object')
+        disabled = pr_checks.validate_policy(policy)
     except (OSError, ValueError) as error:
         return [{'action': 'reconcile_ci_policy', 'reason': str(error)}], []
     actions, waiting = [], []
@@ -202,7 +203,7 @@ def obligations(store, db, thread_id, combinations=(), at=None):
             if item['id'] not in covered:
                 actions.append({'action': 'register_pr_delivery', 'integration': item['id'],
                                 'commit': item['commit'],
-                                'next_step': 'Create/reuse the authorized draft PR and record fresh original CI evidence with pr-record'})
+                                'next_step': 'Create/reuse the authorized draft PR and record fresh original PR identity evidence with pr-record'})
     for item in records:
         if item.get('state') == 'merged':
             continue
@@ -211,7 +212,7 @@ def obligations(store, db, thread_id, combinations=(), at=None):
         try:
             receipt = recorded_wait(store, db, item, policy)
         except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-            actions.append({**context, 'action': 'refresh_pr_ci', 'reason': str(error)})
+            actions.append({**context, 'action': 'refresh_pr_evidence' if disabled else 'refresh_pr_ci', 'reason': str(error)})
             continue
         if receipt:
             waiting.append({**context, 'reason': 'account_ci_startup_blocked', 'external': True,
@@ -223,7 +224,7 @@ def obligations(store, db, thread_id, combinations=(), at=None):
                 expected_repository=item['repository'], expected_number=item['pr'],
                 expected_head=item['head_sha'], at=at)
         except (ValueError, TypeError, KeyError, AttributeError) as error:
-            actions.append({**context, 'action': 'refresh_pr_ci', 'reason': str(error)})
+            actions.append({**context, 'action': 'refresh_pr_evidence' if disabled else 'refresh_pr_ci', 'reason': str(error)})
             continue
         actions.extend({**context, **action} for action in result['actions'])
         waiting.extend({**context, **wait, 'external': True, 'human': True} for wait in result['waiting'])
