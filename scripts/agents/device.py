@@ -220,7 +220,7 @@ def _immutable(record):
         raise WorkflowError("Immutable absence evidence differs from Store")
 
 
-def _absence_binding(store, db, lease):
+def _absence_binding(store, db, lease, *, historical_unknown=False):
     if lease.get("state") not in ("held", "recovery") or lease.get("restore_ok") is not False:
         raise WorkflowError("Absence wait requires an unreleased, unrestored device")
     operation = store.read(db, "operation", lease["operation_id"])
@@ -236,6 +236,10 @@ def _absence_binding(store, db, lease):
             _immutable(attempt)
         attempts.append(attempt)
     command = lease.get("command")
+    if command and not historical_unknown:
+        # The managed runner audits its old group, not a complete descendant
+        # closure. A detached child can exec another binary and shed all markers.
+        raise WorkflowError("Retained command has no trusted descendant closure; strict absence wait denied")
     if command:
         retained = next((item for item in attempts if item.get("id") == command.get("attempt")), None)
         if (not retained or retained.get("status") not in ("FAIL", "RECORDED", "PASS") or
@@ -245,6 +249,20 @@ def _absence_binding(store, db, lease):
     return {"lease_sha256": _digest(lease), "token_sha256": _digest(lease["token"]),
             "operation_id": operation["id"], "operation_sha256": _digest(operation),
             "attempts_sha256": _digest(attempts)}
+
+
+def historical_observation_input(store, db, device_id):
+    """Read-only report input from exact recorded rows, never status projections.
+
+    The caller owns an existing Store transaction. No row/event/file is written,
+    and the lease token is represented only by its SHA-256 digest.
+    """
+    lease = store.read(db, "device", device_id)
+    if not lease or not lease.get("command") or lease.get("state") != "recovery":
+        raise WorkflowError("Historical unknown accounting requires a retained recovery command")
+    return {"device_id": device_id, "lease_generation": lease["generation"],
+            "token_sha256": hashlib.sha256(lease["token"].encode()).hexdigest(),
+            "binding": _absence_binding(store, db, lease, historical_unknown=True)}
 
 
 # Collect provider provenance in the same passive enumeration subprocess. A
@@ -282,7 +300,7 @@ def _virtual_endpoint(endpoint):
     return None
 
 
-def _absence_probe(lease, interpreter):
+def _absence_probe(lease, interpreter, *, known_descendants=()):
     """Passive enumeration and complete process table only: no serial open or signal."""
     executable = Path(interpreter)
     if not executable.is_absolute() or not executable.is_file():
@@ -343,7 +361,8 @@ def _absence_probe(lease, interpreter):
         descendants = []
     for pid, ppid, pgid, status, argv in rows:
         if (command and (int(pid) == command["manager_pid"] or int(pgid) == command["pgid"] or
-                         int(ppid) == command["manager_pid"] or int(pid) in descendants)):
+                         int(ppid) == command["manager_pid"] or int(pid) in descendants or
+                         int(pid) in known_descendants)):
             raise WorkflowError("Retained device manager/process group still exists")
         if any(signature in argv for signature in signatures):
             raise WorkflowError("Possible detached retained-command child remains")
@@ -373,11 +392,84 @@ def _bound_thread(store, db, owner, generation, thread_id):
         raise WorkflowError("Absence wait requires an existing bound coordinator thread")
 
 
-def absence_waits(store, db, owner, generation, thread_id, at=None):
+def _file_reference(path):
+    candidate = Path(path)
+    if candidate.is_symlink() or not candidate.is_file():
+        raise WorkflowError("Observation file missing or symlinked")
+    raw = candidate.read_bytes()
+    return {"path": str(candidate.resolve()), "bytes": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest()}
+
+
+def _verified_reference(reference):
+    if _file_reference(reference["path"]) != reference:
+        raise WorkflowError("Observation file fingerprint changed")
+    return json.loads(Path(reference["path"]).read_text())
+
+
+def _historical_operator(store, db, lease, native_ref, report_ref, operator_thread_id,
+                         *, at=None, native_observations=None):
+    try:
+        from .control import completed_device_observer, instant, validate_thread_id
+    except ImportError:
+        from control import completed_device_observer, instant, validate_thread_id
+    validate_thread_id(store.root, operator_thread_id)
+    report = _verified_reference(report_ref)
+    _verified_reference(native_ref)
+    native = completed_device_observer(native_ref["path"], report_ref["sha256"], operator_thread_id, at)
+    expected = historical_observation_input(store, db, lease["device_id"])
+    for key, value in expected.items():
+        if report.get(key) != value:
+            raise WorkflowError("Device Operator report binding drifted: " + key)
+    if (type(report.get("schema_version")) is not int or report["schema_version"] != 1 or
+            report.get("role") != "device_operator" or report.get("thread_id") != operator_thread_id or
+            report.get("owner") != lease["coordinator_owner"] or
+            type(report.get("coordinator_generation")) is not int or
+            report["coordinator_generation"] != lease["coordinator_generation"] or
+            report.get("execution_closure") != "unknown" or
+            not isinstance(report.get("reason"), str) or not report["reason"].strip()):
+        raise WorkflowError("Historical unknown report has invalid observer/context semantics")
+    clock = instant(at or datetime.now(timezone.utc).isoformat())
+    observed = instant(report["observed_at"])
+    if not -5 <= (clock - observed).total_seconds() <= 300:
+        raise WorkflowError("Refresh stale/future Device Operator report")
+    attempt = store.read(db, "device_attempt", lease["command"]["attempt"])
+    if observed < instant(attempt["ended_at"]):
+        raise WorkflowError("Device Operator observation predates historical execution")
+    outputs = report.get("passive_outputs")
+    if not isinstance(outputs, list) or not outputs:
+        raise WorkflowError("Device Operator passive raw evidence references required")
+    for reference in outputs:
+        if (not isinstance(reference, dict) or set(reference) != {"path", "bytes", "sha256"} or
+                not isinstance(reference["path"], str) or type(reference["bytes"]) is not int or
+                reference["bytes"] < 0 or not isinstance(reference["sha256"], str) or
+                not re.fullmatch(r"[0-9a-f]{64}", reference["sha256"])):
+            raise WorkflowError("Invalid passive evidence reference")
+        if _file_reference(reference["path"]) != reference:
+            raise WorkflowError("Device Operator passive evidence changed")
+    descendants = report.get("known_descendants")
+    if not isinstance(descendants, list) or any(not isinstance(item, dict) or
+            type(item.get("pid")) is not int or item["pid"] <= 0 or "start_stamp" not in item or
+            (item["start_stamp"] is not None and not isinstance(item["start_stamp"], str)) for item in descendants):
+        raise WorkflowError("Known descendant identities must be explicit, not a closure assertion")
+    # A newer available observation invalidates this receipt even if idle: it
+    # needs a new report/receipt. No claim is made that offline CLI sees new host turns.
+    latest = list((native_observations or {}).values())
+    latest += [item.get("native_evidence", {}) for kind in ("claim", "recovery") for item in store.rows(db, kind)]
+    for current in latest:
+        if (current.get("thread", {}).get("id") == operator_thread_id and
+                instant(current["observed_at"]) >= instant(native["observed_at"]) and
+                current.get("evidence_sha256") != native["evidence_sha256"]):
+            raise WorkflowError("New Device Operator native evidence requires reconciliation")
+    return {"native": native, "known_descendants": [item["pid"] for item in descendants],
+            "fresh_until": min(observed, instant(native["observed_at"])) + timedelta(seconds=300)}
+
+
+def absence_waits(store, db, owner, generation, thread_id, at=None, *, native_observations=None):
     """Fail closed on every use; receipts do not extend or release a lease."""
     result = {}
     receipts = {}
-    for item in store.rows(db, "device-absence-wait"):
+    for item in store.rows(db, "device-absence-wait") + store.rows(db, "device-historical-unknown-wait"):
         key = item.get("device_id")
         if key not in receipts or item.get("observed_at", "") > receipts[key].get("observed_at", ""):
             receipts[key] = item
@@ -385,7 +477,9 @@ def absence_waits(store, db, owner, generation, thread_id, at=None):
         try:
             if store.read(db, "device-absence-invalid", receipt["id"]):
                 continue
-            expected_path = store.runtime_dir / "records" / "device-absence-wait" / (receipt["id"] + ".json")
+            historical_unknown = receipt.get("kind") == "device-historical-unknown-wait"
+            kind = "device-historical-unknown-wait" if historical_unknown else "device-absence-wait"
+            expected_path = store.runtime_dir / "records" / kind / (receipt["id"] + ".json")
             if Path(receipt["record_path"]) != expected_path:
                 raise WorkflowError("Absence receipt belongs to another Store")
             _immutable(receipt)
@@ -399,11 +493,18 @@ def absence_waits(store, db, owner, generation, thread_id, at=None):
             if not observed <= clock < deadline or not 0 < (deadline - observed).total_seconds() <= MAX_ABSENCE_WAIT:
                 continue
             lease = store.read(db, "device", receipt["device_id"])
-            if _absence_binding(store, db, lease) != receipt["binding"]:
+            if _absence_binding(store, db, lease, historical_unknown=historical_unknown) != receipt["binding"]:
                 raise WorkflowError("Device/operation/attempt binding drifted")
+            observer = None
+            if historical_unknown:
+                observer = _historical_operator(store, db, lease, receipt["native"], receipt["operator_report"],
+                    receipt["operator_thread_id"], at=at, native_observations=native_observations)
+                if receipt.get("execution_closure") != "unknown":
+                    raise WorkflowError("Historical accounting cannot assert execution closure")
             manager = DeviceManager(store, owner, generation)
             with manager._lock(lease["device_id"]):
-                probe = _absence_probe(lease, receipt["probe"]["python"])
+                probe = (_absence_probe(lease, receipt["probe"]["python"], known_descendants=observer["known_descendants"])
+                         if observer else _absence_probe(lease, receipt["probe"]["python"]))
             if probe["python_sha256"] != receipt["probe"]["python_sha256"]:
                 raise WorkflowError("Probe Python fingerprint drifted")
             endpoints = lambda evidence: sorted(json.loads(evidence["ports"]["stdout"]),
@@ -411,7 +512,10 @@ def absence_waits(store, db, owner, generation, thread_id, at=None):
             if endpoints(probe) != endpoints(receipt["probe"]):
                 raise WorkflowError("Host endpoint inventory changed; observe again")
             result[lease["device_id"]] = {"device": lease["device_id"], "operation": lease["operation_id"],
-                "reason": "device_absent", "external": True, "receipt": receipt["id"],
+                "reason": "historical_execution_unknown" if historical_unknown else "device_absent",
+                "external": True, "receipt": receipt["id"],
+                **({"execution_closure": "unknown", "operator_thread_id": receipt["operator_thread_id"]}
+                   if historical_unknown else {}),
                 "next_probe_by": receipt["next_probe_by"], "physical_verified": False,
                 "rechecked_at": probe["observed_at"],
                 "process_audit_sha256": _digest(probe["processes"]),
@@ -518,6 +622,34 @@ class DeviceManager:
                 "physical_verified": False, "acceptance_eligible": False, "never_flash": True,
                 "recovery_condition": "Reprobe by deadline; any endpoint, probe error or state drift resumes device reconciliation. Retain lease/resources and original restoration target; never auto-flash/release."}
             return self.store.save_record(db, "device-absence-wait", receipt["id"], receipt)
+
+    def historical_unknown_wait(self, device_id, token, generation, thread_id, *, native_path,
+                                operator_report, operator_thread_id, reason, seconds=300,
+                                probe_python=sys.executable):
+        if type(seconds) is not int or not 0 < seconds <= MAX_ABSENCE_WAIT or not reason.strip():
+            raise WorkflowError("Historical unknown wait needs a reason and 1..600 second bound")
+        with self._lock(device_id), self.store.transaction() as db:
+            self._coordinator(db)
+            _bound_thread(self.store, db, self.owner, self.coordinator_generation, thread_id)
+            lease = self.store.read(db, "device", device_id)
+            if not lease or lease.get("token") != token or lease.get("generation") != generation:
+                raise WorkflowError("Device token/generation is stale")
+            if (lease.get("coordinator_owner"), lease.get("coordinator_generation")) != (self.owner, self.coordinator_generation):
+                raise WorkflowError("Historical accounting cannot take over an old coordinator lease")
+            context = historical_observation_input(self.store, db, device_id)
+            native_ref, report_ref = _file_reference(native_path), _file_reference(operator_report)
+            observer = _historical_operator(self.store, db, lease, native_ref, report_ref, operator_thread_id)
+            probe = _absence_probe(lease, probe_python, known_descendants=observer["known_descendants"])
+            observed = datetime.now(timezone.utc)
+            receipt = {"id": new_id("device-historical-unknown"), "kind": "device-historical-unknown-wait",
+                "owner": self.owner, "coordinator_generation": self.coordinator_generation, "thread_id": thread_id,
+                "device_id": device_id, "binding": context["binding"], "probe": probe,
+                "native": native_ref, "operator_report": report_ref, "operator_thread_id": operator_thread_id,
+                "execution_closure": "unknown", "reason": reason, "observed_at": observed.isoformat(),
+                "next_probe_by": min(observed + timedelta(seconds=seconds), observer["fresh_until"]).isoformat(),
+                "physical_verified": False, "acceptance_eligible": False, "never_flash": True,
+                "recovery_condition": "Historical descendant closure remains UNKNOWN. Refresh passive/native evidence by deadline; any known live execution, native observation change, endpoint or state drift resumes follow/reconciliation. Keep all occupancy, failed history and original restore target; never redispatch/flash/release."}
+            return self.store.save_record(db, "device-historical-unknown-wait", receipt["id"], receipt)
 
     def acquire(self, request):
         request = {"purpose": "acceptance", **request}
@@ -1036,6 +1168,17 @@ def main(argv=None):
     wait.add_argument("--thread-id", required=True)
     wait.add_argument("--seconds", type=int, default=600)
     wait.add_argument("--probe-python", default=sys.executable, help="Absolute Python with pyserial; import/probe errors deny waiting")
+    unknown = sub.add_parser("historical-unknown-wait", help="Explicitly account for unknown historical execution; never prove cleanup")
+    unknown.add_argument("--device-id", required=True)
+    unknown.add_argument("--token", required=True)
+    unknown.add_argument("--generation", type=int, required=True)
+    unknown.add_argument("--thread-id", required=True)
+    unknown.add_argument("--native", type=Path, required=True)
+    unknown.add_argument("--operator-report", type=Path, required=True)
+    unknown.add_argument("--operator-thread-id", required=True)
+    unknown.add_argument("--reason", required=True)
+    unknown.add_argument("--seconds", type=int, default=300)
+    unknown.add_argument("--probe-python", default=sys.executable)
     recover = sub.add_parser("recover")
     recover.add_argument("--device-id", required=True)
     recover.add_argument("--attempt", required=True, help="Successful immutable attempt from run --recovery --stage restore")
@@ -1062,6 +1205,10 @@ def main(argv=None):
         elif args.action == "external-wait":
             result = manager.external_wait(args.device_id, args.token, args.generation, args.thread_id,
                                            seconds=args.seconds, probe_python=args.probe_python)
+        elif args.action == "historical-unknown-wait":
+            result = manager.historical_unknown_wait(args.device_id, args.token, args.generation, args.thread_id,
+                native_path=args.native, operator_report=args.operator_report, operator_thread_id=args.operator_thread_id,
+                reason=args.reason, seconds=args.seconds, probe_python=args.probe_python)
         elif args.action == "recover":
             result = manager.recover(args.device_id, json.loads(args.report.read_text()) if args.report else None,
                                      attempt_id=args.attempt)
@@ -1079,7 +1226,7 @@ def main(argv=None):
                                  confirmed_stopped=args.confirmed_stopped, stop_old=args.stop_old_processes)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return 1 if result.get("status") == "FAIL" else 0
-    except (WorkflowError, OSError, json.JSONDecodeError) as error:
+    except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         print(f"BLOCKED: {error}", file=sys.stderr)
         return 2
 

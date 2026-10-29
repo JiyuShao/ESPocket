@@ -172,9 +172,8 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(attempt['command'], retained['command']['argv'])
         self.assertEqual(attempt['process_group'], retained['command']['pgid'])
         before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
-        with patch.object(device, '_absence_probe', return_value={'python': sys.executable}):
-            receipt = self.wait()
-        device._immutable(receipt)
+        with self.assertRaisesRegex(WorkflowError, 'trusted descendant closure'):
+            self.wait()
         self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
 
     def test_absence_wait_never_mutates_device_operation_or_history(self):

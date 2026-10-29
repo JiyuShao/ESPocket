@@ -186,6 +186,25 @@ def observation(path, at=None):
             "evidence_path": str(Path(path).resolve())}
 
 
+def completed_device_observer(path, report_sha256, thread_id, at=None):
+    """Validate caller-supplied native evidence, not a live host API query."""
+    native = observation(path, at)
+    if (native["thread"]["id"] != thread_id or native["thread"].get("status", {}).get("type") != "idle"
+            or not native.get("turn") or native["turn"].get("status") != "completed"):
+        raise WorkflowError("Device Operator must have a fresh completed idle native turn")
+    envelope = json.loads(Path(path).read_text())
+    turns = envelope["snapshot"]["turns"]
+    if any(item.get("status") == "inProgress" for item in turns):
+        raise WorkflowError("Device Operator snapshot contains an active turn")
+    turn = next(item for item in turns if item.get("id") == native["turn"]["id"])
+    marker = "ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256=" + report_sha256
+    if not any(item.get("type") == "commandExecution" and item.get("status") == "completed" and
+               type(item.get("exitCode")) is int and item["exitCode"] == 0 and marker in (item.get("output") or {}).get("text", "").splitlines()
+               for item in turn.get("items", [])):
+        raise WorkflowError("Completed Device Operator command does not bind this report fingerprint")
+    return native
+
+
 def bind(store, owner, generation, claim_id, evidence_path):
     native = observation(evidence_path)
     with store.transaction() as db:
@@ -799,7 +818,7 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                     actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
                 else:
                     actions.append({"action": "dispatch", "ticket": ticket})
-        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at)
+        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=natives)
         waiting.extend(device_waits.values())
         waiting_operations = {item["operation"] for item in device_waits.values()}
         for operation in store.rows(db, "operation"):
