@@ -54,11 +54,15 @@
     {
       "file": "001-finalize-queued-request-on-stop.patch",
       "sha256": "762d1c18ef2db5f7c84a5b52a374cfcf8ee16e1803dfb447ed20ab11bf1031a4"
+    },
+    {
+      "file": "002-drain-owner-completion-before-teardown.patch",
+      "sha256": "21efe2ddb14d0a768198b903a9145e76598eff0cf8decfb4644ada01611c59be"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Upstream finalizes queued HTTP requests during stop and prevents duplicate terminal completion under dispatch/cancel races, with real scheduler lifecycle regression coverage.",
+  "remove_when": "Upstream finalizes queued requests once and drains HTTP owner completion before private/shared scheduler stop, deinit and restart without canceling other owners; real Manager/Base lifecycle and completion race regressions pass.",
   "patched_files": {
     ".component_hash": "8c14b83823dabe20649928a2a9367ef39947ff065332f90f4b36c71420d3697a",
     "CHANGELOG.md": "51330d80d1f327987ae71b93aca63838b964db2ac70032a7060816f9b02dcc8d",
@@ -71,12 +75,12 @@
     "cmake/pc_platform.cmake": "47fbab08b6ec808c9f9a68b81da0ab9fa307cd4011beeb957977cf2950cb7b8c",
     "idf_component.yml": "3b1e000dca6af3487e7280939fa125b1ae2cc42093d8d0d250c11556718ad010",
     "include/brookesia/service_http/macro_configs.h": "64214d1f67897ea519be2609a45ad2ead4aeccb2184a3dfafbb7cc49a14991b7",
-    "include/brookesia/service_http/service_http.hpp": "837298e553f1c0a387b69de631807f63cbd234007fcc62a577a04ee2454abac3",
+    "include/brookesia/service_http/service_http.hpp": "7c8d643a447d1982f7331062331318c0c7aebd3985269817b98864460ce86bf1",
     "include/brookesia/service_http/state_machine.hpp": "67cd1b07367349a856dafaf474e46e49dc42a99244eff61e87f4791fc781d2b6",
     "include/brookesia/service_http.hpp": "10bc493df2135d0748c6a2fa89ace1617034768615a63b8ef7dfb1ebbf75f243",
     "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "src/private/utils.hpp": "5054bfe0fc5b32853940ccfe6a063f138b36eed1f5186770a47cccef0fed7a3d",
-    "src/service_http.cpp": "d8ab2965a62e396ab86f171de291b5ae45dad770fa2b0955fbc2e19e68593808",
+    "src/service_http.cpp": "065ce6b427e14f8fcb385d27481dcc0a1374d09d499fcda3c4e6affecb00f5da",
     "src/state_machine.cpp": "0e74c508dff4de4fc35d95de0da61fe858ff3e9f5b00414b6f082ac8385ad9fb",
     "test_apps/CMakeLists.txt": "6ce6f9900302b5d564866153bd0dd8eb82ae79202ffd07ae5366ed49607244aa",
     "test_apps/README.md": "9cfdbd2d7489263090c5c60fa4549356583cba60b301df3ca6d92e2462199752",

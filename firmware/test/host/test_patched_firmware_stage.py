@@ -137,7 +137,8 @@ class PatchedFirmwareStageTest(unittest.TestCase):
                      ('espressif__brookesia_service_audio', '0.8.2'),
                      ('espressif__brookesia_service_manager', '0.8.2'),
                      ('espressif__esp_xiaozhi', '0.1.2'),
-                         ('espressif__esp-sr', '2.4.4'), ('lvgl__lvgl', '9.5.0')))
+                         ('espressif__esp-sr', '2.4.4'), ('lvgl__lvgl', '9.5.0'),
+                         ('espressif__brookesia_service_http', '0.8.2')))
         self.assertEqual(BUILDER.PATCH_SETS['store-candidate'], BUILDER.PATCH_SETS['production'])
 
     def setUp(self):

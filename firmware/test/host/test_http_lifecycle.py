@@ -3,9 +3,9 @@
 TaskScheduler, its facade, Boost.Asio and Boost.Thread pthread implementation are
 compiled intact. HAL transactions, signal delivery and the HTTP state machine
 are boundary ports; no substitute scheduler or reset-that-joins is involved.
-Private-worker active teardown and both scheduler modes' queued cancellation
-are covered. Shared-worker active teardown is not a production configuration
-here and is not claimed: ServiceBase does not join an external scheduler.
+Private and shared active teardown, queued cancellation and real Manager
+unbind/remove/readd/restart are covered with 1/2 shared workers and actual
+Base event post/state-lock handling through thin signal/schema registries.
 The cancellation/completion observer only chooses an interleaving; it neither
 replaces production methods nor mutates their state.
 This is not ESP/FreeRTOS, real TLS timing or Store/device acceptance.
@@ -41,7 +41,7 @@ def sources(folder):
 def lifecycle_methods(http, manager):
     text = (http / 'src/service_http.cpp').read_text()
     signatures = (
-        'bool Http::on_start()', 'void Http::on_stop()', 'void Http::on_deinit()',
+        'bool Http::on_init()', 'bool Http::on_start()', 'void Http::on_stop()', 'void Http::on_deinit()',
         'std::expected<std::shared_ptr<Http::RequestContext>, std::string> Http::submit_request(',
         'void Http::execute_request(', 'Http::HttpResponse Http::perform_request(',
         'Http::ErrorCode Http::perform_once(', 'void Http::finish_context(',
@@ -55,11 +55,14 @@ def lifecycle_methods(http, manager):
     boundary = '        close_context_transaction(*context);'
     assert result.count(boundary) == 1
     result = result.replace(boundary, boundary + '\n        if (after_cancel_snapshot) after_cancel_snapshot();')
+    result = result.replace('    cleanup_finished_requests();', '    if (before_finish_cleanup) before_finish_cleanup();\n    cleanup_finished_requests();')
     base = (manager / 'src/service/base.cpp').read_text()
     result += ''.join(method(base, signature) for signature in (
-        'bool ServiceBase::start_internal()', 'void ServiceBase::stop()',
+        'bool ServiceBase::init(', 'bool ServiceBase::init_internal(',
+        'bool ServiceBase::start()', 'bool ServiceBase::start_internal()', 'void ServiceBase::stop()',
         'void ServiceBase::Impl::stop_internal(', 'void ServiceBase::deinit()',
         'void ServiceBase::Impl::deinit_internal_locked(',
+        'bool ServiceBase::publish_event(const std::string &event_name, EventItemMap event_items, bool use_dispatch)',
     ))
     return result
 
@@ -70,6 +73,7 @@ PRELUDE = r'''
 #include "brookesia/lib_utils/check.hpp"
 #include "brookesia/lib_utils/log.hpp"
 #include <boost/thread/shared_mutex.hpp>
+#include <boost/thread/condition_variable.hpp>
 #include <atomic>
 #include <cassert>
 #include <chrono>
@@ -79,6 +83,7 @@ PRELUDE = r'''
 #include <functional>
 #include <iostream>
 #include <map>
+#include <list>
 #include <mutex>
 #include <optional>
 #include <semaphore>
@@ -90,9 +95,12 @@ namespace lib_utils = esp_brookesia::lib_utils;
 #define BROOKESIA_DESCRIBE_TO_STR(...) std::string("fixture")
 #define BROOKESIA_SERVICE_HTTP_PROGRESS_PUBLISH_INTERVAL_MS 1000
 #define BROOKESIA_SERVICE_HTTP_MAX_CONCURRENT_REQUESTS 1
+#define BROOKESIA_SERVICE_HTTP_VER_MAJOR 0
+#define BROOKESIA_SERVICE_HTTP_VER_MINOR 8
+#define BROOKESIA_SERVICE_HTTP_VER_PATCH 2
 #define BROOKESIA_SERVICE_HTTP_BUFFER_SIZE 64
 #define BROOKESIA_SERVICE_HTTP_MAX_MEMORY_BODY_SIZE 64
-std::function<void()> after_cancel_snapshot;
+std::function<void()> after_cancel_snapshot,before_finish_cleanup;
 struct Control {
  int stage=0;
  std::atomic<int> open_calls=0,read_calls=0,cancel_calls=0,destroyed=0,active=0;
@@ -129,44 +137,71 @@ namespace hal {namespace network {using HttpClientIface=HttpPort;}
  template<class T>PortHandle<T> acquire_first_interface(){return {std::make_shared<T>(T{next})};}
 }
 struct StateMachine {
- bool running=false;
+ bool running=false;bool init(){return true;}
+ template<class T>void set_time_sync_checker(T){}
+ template<class T>void set_state_changed_callback(T){}
  bool start(std::shared_ptr<lib_utils::TaskScheduler>,const std::string&){running=true;return true;}
  void stop(){running=false;}
 };
 struct Binding {void release(){}};
+using FunctionRegistry=int;
+using EventItemMap=std::map<std::string,int>;
+struct Signal {
+ int slots=0;std::atomic<int>delivered=0;
+ int num_slots()const{return slots;}
+ void operator()(const std::string&,const EventItemMap&){++delivered;}
+};
+struct EventRegistry {
+ struct Schema{bool require_scheduler=true;}schema;
+ std::shared_ptr<Signal>signal=std::make_shared<Signal>();
+ auto get_signal(const std::string&){return signal;}
+ auto get_schema(const std::string&){return &schema;}
+ bool validate_items(const std::string&,const EventItemMap&){return true;}
+};
 struct ServiceBase {
- struct Attributes {std::string name="Http";bool own=true;bool has_scheduler()const{return own;}
+ enum class SchedulerType{Main,Secondary};
+ struct Attributes {std::string name="Http",description="fixture",version="0.8.2";
+ bool bindable=true;std::vector<std::string>dependencies;SchedulerType scheduler_type=SchedulerType::Main;
+ std::optional<lib_utils::TaskScheduler::StartConfig>task_scheduler_config=lib_utils::TaskScheduler::StartConfig{};bool own=true;bool has_scheduler()const{return own;}
   lib_utils::TaskScheduler::StartConfig get_scheduler_config()const{
    lib_utils::TaskScheduler::StartConfig c;c.worker_poll_interval_ms=1;c.worker_configs.resize(2);return c;}}
  attributes;
  struct Impl {
   Attributes &attributes;explicit Impl(Attributes&a):attributes(a){}
   std::atomic<bool> is_running=false,is_initialized=true;
-  boost::shared_mutex state_mutex;boost::mutex resources_mutex;
+  boost::shared_mutex state_mutex,resources_mutex;
   std::shared_ptr<lib_utils::TaskScheduler>task_scheduler;
-  std::shared_ptr<int>function_registry=std::make_shared<int>(1),event_registry=std::make_shared<int>(1);
+  std::shared_ptr<FunctionRegistry>function_registry=std::make_shared<FunctionRegistry>();
+  std::shared_ptr<EventRegistry>event_registry=std::make_shared<EventRegistry>();
   void stop_internal(ServiceBase&,boost::unique_lock<boost::shared_mutex>*);
   void deinit_internal_locked(ServiceBase&,boost::unique_lock<boost::shared_mutex>*);
  };
  std::unique_ptr<Impl>impl_=std::make_unique<Impl>(attributes);
  virtual ~ServiceBase()=default;
- virtual bool on_start()=0;virtual void on_stop()=0;virtual void on_deinit()=0;
+ virtual bool on_init()=0;virtual bool on_start()=0;virtual void on_stop()=0;virtual void on_deinit()=0;
  bool is_running()const{return impl_->is_running;}bool is_initialized()const{return impl_->is_initialized;}
  const Attributes&get_attributes()const{return attributes;}
  auto get_task_scheduler(){return impl_->task_scheduler;}
  std::string get_call_task_group()const{return "Http_call";}std::string get_event_task_group()const{return "Http_event";}
  std::string get_request_task_group()const{return "Http_request";}
- bool start_internal();void stop();void deinit();void stop_internal(){impl_->stop_internal(*this,nullptr);}
+ auto get_function_schemas(){return std::vector<int>{};}auto get_function_handlers(){return std::vector<int>{};}
+ auto get_event_schemas(){return std::vector<int>{};}
+ bool register_functions(std::vector<int>,std::vector<int>){return true;}bool register_events(std::vector<int>){return true;}
+ bool init(std::shared_ptr<lib_utils::TaskScheduler>);bool init_internal(std::shared_ptr<lib_utils::TaskScheduler>);
+ void deinit_internal(){impl_->deinit_internal_locked(*this,nullptr);}
+ bool publish_event(const std::string&,EventItemMap,bool use_dispatch=false);
+ bool start();bool start_internal();void stop();void deinit();void stop_internal(){impl_->stop_internal(*this,nullptr);}
 };
 struct Http:ServiceBase {
  using ErrorCode=::ErrorCode;using HttpResponse=::HttpResponse;using HttpRequest=::HttpRequest;using HttpTransaction=Transaction;
  enum class RequestState {Queued,Running,Completed,Canceled,Failed};
- enum class GeneralState {Idle,Started,TimeSyncing,Stopping,Stopped};
+ enum class GeneralState {Idle,Inited,Started,TimeSyncing,Stopping,Stopped};
  struct RequestContext {
   uint64_t request_id=0;HttpRequest request;HttpResponse response;RequestState state=RequestState::Queued;
   std::atomic<uint32_t>downloaded=0,total=0;lib_utils::TaskSchedulerTaskId task_id=0;
   std::mutex transaction_mutex;std::shared_ptr<Transaction>transaction;std::atomic<bool>cancel_requested=false;
   std::shared_ptr<std::promise<HttpResponse>>response_promise;bool retain_after_finish=true;
+  std::promise<void>completion_promise;std::shared_future<void>completion_future=completion_promise.get_future().share();
  };
  struct Statistics {unsigned submitted_count=0,completed_count=0,canceled_count=0,failed_count=0;}statistics_;
  std::shared_ptr<lib_utils::TaskScheduler>scheduler_;PortHandle<HttpPort>http_iface_;Binding sntp_binding_;
@@ -174,15 +209,16 @@ struct Http:ServiceBase {
  GeneralState general_state_=GeneralState::Idle;std::mutex contexts_mutex_,pending_progress_mutex_;
  std::optional<int>pending_progress_;lib_utils::TaskSchedulerTaskId progress_emitter_task_id_=0;
  std::map<uint64_t,std::shared_ptr<RequestContext>>contexts_;unsigned running_request_count_=0;
- std::atomic<uint64_t>next_request_id_=1;std::atomic<int>started=0,finished=0;
+ bool throw_terminal_publication=false;std::atomic<uint64_t>next_request_id_=1;std::atomic<int>started=0,finished=0;
  std::map<uint64_t,int>terminals;
- bool on_start()override;void on_stop()override;void on_deinit()override;
+ bool on_init()override;bool on_start()override;void on_stop()override;void on_deinit()override;
+ bool is_time_synced(){return true;}void set_general_state_from_state_machine(GeneralState s){set_general_state(s);}
  std::string get_state_task_group(){return get_call_task_group();}
  bool start_time_sync_if_available(bool&started){started=false;return true;}
  void set_general_state(GeneralState s){general_state_=s;}void emit_pending_progress(){}
  bool validate_request(HttpRequest&,std::string&){return true;}
- void publish_request_started(const RequestContext&){++started;}
- void publish_request_finished(const RequestContext&c){std::lock_guard lock(contexts_mutex_);++terminals[c.request_id];++finished;}
+ void publish_request_started(const RequestContext&){++started;publish_event("RequestStarted",{});}
+ void publish_request_finished(const RequestContext&c){{std::lock_guard lock(contexts_mutex_);++terminals[c.request_id];++finished;}if(throw_terminal_publication)throw std::runtime_error("injected publication failure");publish_event("RequestFinished",{});}
  void publish_request_progress(const RequestContext&){}
  std::expected<std::shared_ptr<RequestContext>,std::string>submit_request(HttpRequest,std::shared_ptr<std::promise<HttpResponse>> = nullptr);
  void execute_request(std::shared_ptr<RequestContext>);HttpResponse perform_request(std::shared_ptr<RequestContext>);
@@ -197,9 +233,49 @@ bool should_retry_status(const HttpRequest&,int s){return s==503;}
 size_t get_effective_limit(size_t value,size_t fallback){return value?value:fallback;}
 '''
 
+MANAGER_PORTS = r"""
+struct ServiceBinding {
+ using UnbindCallback=std::function<void(const std::string&)>;
+ UnbindCallback unbind_callback_;std::shared_ptr<ServiceBase>service_;std::vector<ServiceBinding>dependencies_;
+ ServiceBinding()=default;
+ ServiceBinding(UnbindCallback cb,std::shared_ptr<ServiceBase>s,std::vector<ServiceBinding>d):unbind_callback_(std::move(cb)),service_(std::move(s)),dependencies_(std::move(d)){}
+ ServiceBinding(const ServiceBinding&)=delete;ServiceBinding&operator=(const ServiceBinding&)=delete;
+ ServiceBinding(ServiceBinding&&)noexcept;ServiceBinding&operator=(ServiceBinding&&)noexcept;
+ ~ServiceBinding(){release();}void release();bool is_valid()const{return service_&&service_->is_running();}
+ explicit operator bool()const{return is_valid();}
+};
+struct ServiceManager {
+ enum class ServiceState{Stopped,Starting,Running,Stopping};
+ struct RuntimeServiceInfo{size_t ref_count=0;std::shared_ptr<ServiceBase>service;ServiceState state=ServiceState::Stopped;boost::condition_variable_any transition_cv;};
+ boost::shared_mutex service_mutex_;std::map<std::string,RuntimeServiceInfo>services_;std::list<std::string>service_init_order_;
+ std::shared_ptr<lib_utils::TaskScheduler>task_scheduler_;
+ bool is_initialized()const{return true;}
+ bool add_service(std::shared_ptr<ServiceBase>);bool remove_service(const std::string&);
+ std::shared_ptr<lib_utils::TaskScheduler>get_service_task_scheduler(const ServiceBase::Attributes&);
+ ServiceBinding bind(const std::string&);void unbind(const std::string&);
+};
+"""
+
+
+def manager_methods(manager):
+    text = (manager / 'src/service/manager.cpp').read_text()
+    return ''.join(method(text, signature) for signature in (
+        'ServiceBinding::ServiceBinding(ServiceBinding &&',
+        'ServiceBinding &ServiceBinding::operator=(', 'void ServiceBinding::release()',
+        'bool ServiceManager::add_service(',
+        'std::shared_ptr<lib_utils::TaskScheduler> ServiceManager::get_service_task_scheduler(',
+        'bool ServiceManager::remove_service(', 'ServiceBinding ServiceManager::bind(',
+        'void ServiceManager::unbind(',
+    ))
+
+
 MAIN = r'''
 void start(Http&h,const std::shared_ptr<Control>&c){
- hal::next=c;h.state_machine_=std::make_unique<StateMachine>();h.impl_->is_initialized=true;
+ hal::next=c;
+ // Reinitialization must rebuild registries through the real Base lifecycle;
+ // simply flipping is_initialized after deinit is not a legal restart.
+ if(!h.is_initialized())assert(h.init(h.impl_->task_scheduler));
+ h.state_machine_=std::make_unique<StateMachine>();
  if(!h.impl_->task_scheduler)h.impl_->task_scheduler=std::make_shared<lib_utils::TaskScheduler>();
  assert(h.start_internal());
 }
@@ -297,7 +373,20 @@ void cancel_completion_race(){
  assert(h.running_request_count_==0&&h.statistics_.canceled_count==1&&c->open_calls==0);
  h.deinit();assert(h.contexts_.empty());
 }
+void admission_failures(){
+ Http h;assert(!h.submit_request({}));assert(h.contexts_.empty()&&h.running_request_count_==0);
+ auto c=std::make_shared<Control>();start(h,c);auto scheduler=h.impl_->task_scheduler;scheduler->stop();
+ assert(!h.submit_request({}));assert(h.contexts_.empty()&&h.running_request_count_==0&&h.statistics_.submitted_count==0);
+ h.deinit();
+}
+void publication_failure(){
+ Http h;auto c=std::make_shared<Control>();start(h,c);h.throw_terminal_publication=true;
+ auto p=std::make_shared<std::promise<HttpResponse>>();auto future=p->get_future();auto ctx=h.submit_request({},p);assert(ctx);
+ assert(future.wait_for(3s)==std::future_status::ready&&future.get().error==ErrorCode::Ok);
+ h.stop();assert(h.finished==1&&h.running_request_count_==0&&h.contexts_.empty());h.deinit();
+}
 int main(){
+ admission_failures();publication_failure();
  cancel_completion_race();
  for(int stage:{1,2})for(bool deinit:{false,true})active_case(stage,deinit);
  for(bool deinit:{false,true})for(bool shared:{false,true})for(bool retained:{false,true})queued_case(deinit,shared,retained);
@@ -307,9 +396,72 @@ int main(){
 '''
 
 
-def compile_harness(folder, utils, boost, text, name='lifecycle'):
+
+SHARED_MAIN = r"""
+void ready(const std::shared_future<void>&f){assert(f.wait_for(3s)==std::future_status::ready);}
+void other_owner(const std::shared_ptr<lib_utils::TaskScheduler>&scheduler){
+ std::promise<void>done;assert((scheduler->post([&]{done.set_value();},nullptr,"OtherOwner"))&&"other owner task must still be accepted");
+ assert((done.get_future().wait_for(3s)==std::future_status::ready)&&"shared scheduler must keep serving other owners");
+}
+void shared_active(int stage,int workers,bool subscribers,bool remove){
+ ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();
+ lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(workers);cfg.worker_poll_interval_ms=1;
+ assert(manager.task_scheduler_->start(cfg));
+ auto h=std::make_shared<Http>();h->attributes.own=false;h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;
+ auto c=std::make_shared<Control>();c->stage=stage;hal::next=c;
+ assert(manager.add_service(h));h->impl_->event_registry->signal->slots=subscribers?1:0;
+ auto binding=manager.bind("Http");assert(binding);
+ auto p=std::make_shared<std::promise<HttpResponse>>();auto response=p->get_future();auto ctx=h->submit_request({},p);assert(ctx);ready(c->entered);
+ // Legal final binding release, including real Manager's Stopping exclusion.
+ auto stopped=std::async(std::launch::async,[&]{binding.release();});ready(c->cancel_seen);
+ assert((stopped.wait_for(20ms)==std::future_status::timeout)&&"shared stop must drain active owner before returning");
+ assert(c->active==1&&c->destroyed==0&&manager.task_scheduler_->is_running());
+ // One real worker is deliberately occupied. With two workers, no event
+ // subscribers, another owner's task must still run while HTTP drains.
+ if(workers==2&&!subscribers)other_owner(manager.task_scheduler_);
+ c->release_promise.set_value();assert(stopped.wait_for(3s)==std::future_status::ready);stopped.get();
+ assert(response.wait_for(0s)==std::future_status::ready&&response.get().error==ErrorCode::Canceled);
+ assert(c->active==0&&c->destroyed==1&&h->running_request_count_==0&&h->finished==1);
+ assert(h->statistics_.canceled_count==1&&(*ctx)->state==Http::RequestState::Canceled);
+ other_owner(manager.task_scheduler_);
+ if(remove){assert(manager.remove_service("Http"));assert(!h->is_initialized()&&h->contexts_.empty());}
+ auto next=std::make_shared<Control>();hal::next=next;
+ if(remove)assert(manager.add_service(h));
+ auto rebound=manager.bind("Http");assert(rebound);
+ auto p2=std::make_shared<std::promise<HttpResponse>>();auto response2=p2->get_future();auto ctx2=h->submit_request({},p2);assert(ctx2);
+ assert(response2.wait_for(3s)==std::future_status::ready&&response2.get().error==ErrorCode::Ok);
+ rebound.release();assert(h->running_request_count_==0&&h->statistics_.completed_count==1&&h->statistics_.canceled_count==1);
+ assert(h->terminals[(*ctx)->request_id]==1&&h->terminals[(*ctx2)->request_id]==1);
+ assert((*ctx2)->request_id>(*ctx)->request_id&&h->finished==2);
+ assert(manager.remove_service("Http"));assert(manager.remove_service("Http"));
+ other_owner(manager.task_scheduler_);manager.task_scheduler_->stop();
+}
+void completed_tail(){
+ ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();
+ lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(2);cfg.worker_poll_interval_ms=1;assert(manager.task_scheduler_->start(cfg));
+ auto h=std::make_shared<Http>();h->attributes.own=false;h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;
+ hal::next=std::make_shared<Control>();assert(manager.add_service(h));auto binding=manager.bind("Http");assert(binding);
+ std::promise<void>entered,release;auto released=release.get_future().share();
+ before_finish_cleanup=[&]{entered.set_value();released.wait();};
+ auto p=std::make_shared<std::promise<HttpResponse>>();auto response=p->get_future();assert(h->submit_request({},p));
+ assert(entered.get_future().wait_for(3s)==std::future_status::ready&&response.wait_for(0s)==std::future_status::ready);
+ auto stopped=std::async(std::launch::async,[&]{binding.release();});
+ assert((stopped.wait_for(50ms)==std::future_status::timeout)&&"completion must include terminal cleanup tail");
+ release.set_value();assert(stopped.wait_for(3s)==std::future_status::ready);stopped.get();before_finish_cleanup={};
+ assert(h->contexts_.empty()&&h->running_request_count_==0);assert(manager.remove_service("Http"));other_owner(manager.task_scheduler_);manager.task_scheduler_->stop();
+}
+int main(){
+ completed_tail();
+ for(int stage:{1,2})for(int workers:{1,2})for(bool subscribers:{false,true})for(bool remove:{false,true})shared_active(stage,workers,subscribers,remove);
+ std::cout<<"real Manager shared active open/read/1-2workers/subscriber/unbind/remove/readd/restart PASS\n";
+}
+"""
+
+
+
+def compile_harness(folder, utils, boost, text, name='lifecycle', main=MAIN):
     cpp, binary = folder / (name + '.cpp'), folder / name
-    cpp.write_text(PRELUDE + text + MAIN)
+    cpp.write_text(PRELUDE + MANAGER_PORTS + text + main)
     b = boost / 'src'
     command = [os.environ.get('CXX', 'clang++'), '-std=c++23', '-pthread',
                '-DBOOST_NO_USER_CONFIG',
@@ -326,6 +478,36 @@ def compile_harness(folder, utils, boost, text, name='lifecycle'):
 
 
 class HttpLifecycleTest(unittest.TestCase):
+    def test_real_manager_shared_active_lifecycle(self):
+        with tempfile.TemporaryDirectory(prefix='espocket-http-manager-') as temporary:
+            folder = Path(temporary)
+            utils, boost, http, manager = sources(folder)
+            actual = lifecycle_methods(http, manager) + manager_methods(manager)
+            binary = compile_harness(folder, utils, boost, actual, 'shared_manager', SHARED_MAIN)
+            result = subprocess.run([str(binary)], text=True, capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            drain = """    for (const auto &completion : completions) {
+        completion.wait();
+    }"""
+            completion = """    lib_utils::FunctionGuard completion_guard([context]() {
+        context->completion_promise.set_value();
+    });"""
+            self.assertEqual(actual.count(drain), 1)
+            self.assertEqual(actual.count(completion), 1)
+            for name, variant, expected in (
+                ('no_owner_drain', actual.replace(drain, ''), 'completion must include terminal cleanup tail'),
+                ('early_completion', actual.replace(completion, '    context->completion_promise.set_value();'),
+                 'completion must include terminal cleanup tail'),
+                ('stop_shared_scheduler', actual.replace(drain, '    scheduler_->stop();'),
+                 'other owner task must still be accepted'),
+            ):
+                with self.subTest(counterexample=name):
+                    binary = compile_harness(folder, utils, boost, variant, name, SHARED_MAIN)
+                    result = subprocess.run([str(binary)], text=True, capture_output=True, timeout=45)
+                    self.assertNotEqual(result.returncode, 0, name)
+                    self.assertIn(expected, result.stderr, result.stdout + result.stderr)
+                    print(f'{name}: rejected (exit {result.returncode})\n{result.stderr}')
+
     def test_real_scheduler_drains_active_http_before_deinit_and_restart(self):
         with tempfile.TemporaryDirectory(prefix='espocket-http-lifecycle-') as temporary:
             folder = Path(temporary)
@@ -363,7 +545,7 @@ class HttpLifecycleTest(unittest.TestCase):
                 variants.append((name, actual.replace(removed, ''), message))
             for name, variant, message in variants:
                 with self.subTest(counterexample=name):
-                    binary = compile_harness(folder, utils, boost, variant, name)
+                    binary = compile_harness(folder, utils, boost, variant, name, MAIN.replace('admission_failures();publication_failure();', 'admission_failures();'))
                     result = subprocess.run([str(binary)], text=True, capture_output=True, timeout=30)
                     self.assertNotEqual(result.returncode, 0, name)
                     self.assertIn(message, result.stderr, result.stdout + result.stderr)
