@@ -51,6 +51,7 @@ class CIBoardConstraintsTest(unittest.TestCase):
                          hashlib.sha256(before[INPUTS[1]]).hexdigest())
         self.assertEqual(evidence['manifest_after_sha256'],
                          hashlib.sha256(manifest.encode()).hexdigest())
+        self.assertGreater(len(evidence['constraints']), 2)
         self.assertEqual(len(evidence['constraints']), 80)
         # Independently read every immutable input, without the helper's merge function.
         original = {}

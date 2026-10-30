@@ -19,11 +19,26 @@ def style_refs(value):
 
 
 class ProductThemeTest(unittest.TestCase):
+    @staticmethod
+    def component_path(name):
+        """Resolve settings to the checked-in product component when registry sources are absent.
+
+        ``espocket_settings`` intentionally overrides the registry
+        ``brookesia_app_settings`` component, which is therefore not present in
+        the lock materialized by host checks.  Tests that inspect package
+        resources must follow that same source selection.
+        """
+        if name == 'espressif__brookesia_app_settings':
+            product = ROOT / 'firmware/components/espocket_settings'
+            managed = ROOT / 'firmware/managed_components' / name
+            return managed if managed.exists() else product
+        return ROOT / 'firmware/managed_components' / name
+
     def test_official_app_styles_and_visible_control_parts(self):
         required = set()
         required_colors = set()
         for component in ['espressif__brookesia_app_settings', 'espressif__brookesia_app_store']:
-            for path in (ROOT / 'firmware/managed_components' / component / 'package/res').rglob('*.json'):
+            for path in (self.component_path(component) / 'package/res').rglob('*.json'):
                 required.update(style_refs(json.loads(path.read_text())))
                 required_colors.update(re.findall(r'\$\{color\.([^}]+)\}', path.read_text()))
         for name in ['dark', 'light']:
@@ -102,7 +117,7 @@ class ProductThemeTest(unittest.TestCase):
     def test_round_layout_keeps_entire_scroll_view_inside_screen(self):
         sys.path.insert(0, str(ROOT / 'scripts/firmware'))
         from prepare_patched_component import prepare
-        original = ROOT / 'firmware/managed_components/espressif__brookesia_app_settings'
+        original = self.component_path('espressif__brookesia_app_settings')
         def inside(layout):
             x, y, w, h = (int(layout[k][:-2]) for k in ['pageX', 'pageY', 'pageWidth', 'pageHeight'])
             return all((px-233)**2+(py-233)**2 <= 233**2 for px in [x, x+w] for py in [y, y+h])
@@ -110,6 +125,16 @@ class ProductThemeTest(unittest.TestCase):
         baseline = json.loads((original / 'package/res/constants/default.json').read_text())['data']['settings']['layout']
         baseline.update(pageWidth='450dp', pageHeight='404dp')
         self.assertFalse(inside(baseline))
+        # The product component already contains the circular-display variant;
+        # it is a checked-in replacement for the registry component and cannot
+        # be passed through the registry patch manifest (its source inventory is
+        # intentionally different).
+        if original == ROOT / 'firmware/components/espocket_settings':
+            variants = json.loads((original / 'package/res/root.json').read_text())['variants']
+            target = variants[-1]
+            self.assertEqual(target['when'], '${expr(${env.widthDp} == 466dp && ${env.heightDp} == 466dp)}')
+            self.assertTrue(inside(target['assets'][0]['data']['settings']['layout']))
+            return
         with tempfile.TemporaryDirectory(prefix='espocket-settings-layout-') as directory:
             patched = prepare(original, ROOT / 'firmware/patches/espressif__brookesia_app_settings/0.8.3/manifest.json', Path(directory) / 'patched')
             variants = json.loads((patched / 'package/res/root.json').read_text())['variants']

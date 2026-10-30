@@ -51,6 +51,7 @@ class DecoderControlsTest(unittest.TestCase):
 #define BROOKESIA_SERVICE_AUDIO_VER_MAJOR 0
 #define BROOKESIA_SERVICE_AUDIO_VER_MINOR 8
 #define BROOKESIA_SERVICE_AUDIO_VER_PATCH 2
+// Import class templates so the production Manager's CTAD remains available.
 namespace boost {using std::unique_lock;using std::shared_lock;}
 namespace helper {struct Audio {static constexpr auto DECODER_NAME_PREFIX="AudioDecoder";};struct AudioPlayback {static constexpr std::string_view get_name(){return "AudioPlayback";}};}
 std::string make_version(int,int,int){return "0.8.2";}
