@@ -125,7 +125,14 @@ bool exercise(const std::filesystem::path &root, bool preload){
  assert(emitted==1);
  auto observed=snapshot().at("actions").as_int64();bool isolated=observed==0;
  if(!isolated)std::cerr<<"FAIL stale GUI/Core action crossed Running Instance: preload_dom="<<preload<<" actions="<<observed<<" expected=0\n";
- else std::cout<<"PASS stale callbacks isolated preload_dom="<<preload<<"\n";
+ else {
+  std::cout<<"PASS stale callbacks isolated preload_dom="<<preload<<"\n";
+  require(system.gui_subscribe_action(id,"proof"));
+  gui([&]{auto handle=mock_ptr->handle_for_path("/screen/title");assert(handle.is_valid());mock_ptr->emit_event({.handle=handle,.type=EventType::Clicked,.action="proof",.payload={}});});
+  gui([]{});app([]{});
+  assert(snapshot().at("actions").as_int64()==1);
+  std::cout<<"PASS reopened-instance event control preload_dom="<<preload<<" actions=1\n";
+ }
  callbacks.clear();system.deinit();assert(!impl.task_scheduler_||!impl.task_scheduler_->is_running());
  return isolated;
 }
