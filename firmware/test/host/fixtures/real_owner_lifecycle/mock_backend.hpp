@@ -350,4 +350,3 @@ private:
     bool last_scroll_animated_ = true;
     bool debug_visual_enabled_ = false;
 };
-

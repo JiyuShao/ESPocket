@@ -139,4 +139,3 @@ bool exercise(const std::filesystem::path &root, bool preload){
 int main(int argc,char**argv){assert(argc==2);auto root=std::filesystem::canonical(argv[1]);auto &services=svc::ServiceManager::get_instance();assert(services.init());assert(services.add_service(std::make_shared<HostStorage>(root)));
  bool a=exercise(root,false);bool b=exercise(root,true);services.deinit();rt::RuntimeBackendRegistry::remove_all_plugins();return a&&b?0:1;
 }
-
