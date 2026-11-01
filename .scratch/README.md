@@ -49,6 +49,7 @@
 
 ## 当前工作入口
 
+- develop/release/main 分支迁移与持续 loop 调度：[039/07](039-parallel-delivery/issues/07-development-release-promotion.md)、[039/08](039-parallel-delivery/issues/08-continuous-loop-scheduling.md)；无设备测试体系实施：[040](040-testing-strategy/spec.md)。
 - 系统导航源码与真机验收：[007](007-m7-navigation/spec.md)。
 - Navigator、Back、Native/Runtime 绑定及 Card 实现：[014](014-app-navigation-card-contract/spec.md)。
 - Native/Runtime 回收与共同交互验收：[008](008-m8-app-contract/spec.md)。

@@ -4,6 +4,7 @@ The method body is copied verbatim; request parsing, result projection and
 Brightness remain production code. This is not cloud or physical audio evidence.
 """
 import os
+import signal
 from pathlib import Path
 import subprocess
 import tempfile
@@ -31,6 +32,7 @@ struct ServiceBinding{std::string name;ServiceBinding(std::string value):name(st
 struct ServiceManager{static ServiceManager &get_instance(){static ServiceManager value;return value;}ServiceBinding bind(const char *name){fake::io();return ServiceBinding{name};}};
 }
 struct AppDescription{const char *version="fixture";};inline const AppDescription *esp_app_get_description(){static AppDescription value;return &value;}
+#define ESP_LOGW(...)
 inline int64_t esp_timer_get_time(){return 100'000;}
 namespace esp_brookesia::service::helper {
 struct Timeout {explicit Timeout(int){}};
@@ -97,10 +99,25 @@ struct LauncherApp{std::string manifest_id,name;bool runtime=false,visible=true,
 struct FakeSettings{
  struct Manifest{std::string id="settings";};Manifest get_manifest()const{return {};}
  std::expected<void,std::string>open_page(std::string_view){return {};}
+ bool reject_back=false;
+ std::expected<void,std::string>request_back(){assert(std::this_thread::get_id()==fake::core);++fake::backs;if(reject_back)return std::unexpected("settings_back_rejected");return {};}
  static bool supports_page(std::string_view id){return id=="settings.display";}
 };using SettingsNavigationAdapter=FakeSettings;
 class System{
 public:
+ struct NavigationBackReceipt{std::shared_ptr<const BackReceipt> navigator;};
+ std::expected<NavigationBackReceipt,std::string>request_navigation_back(RunningInstanceIdentity,const PageSnapshot&,const std::shared_ptr<PageNavigator>&);
+ std::shared_ptr<PageNavigator> navigation;
+ std::optional<RunningInstanceIdentity> running=RunningInstanceIdentity{7,1};
+ bool flow_matches=true,visible=true;
+ uint32_t shell_id_=99;
+ std::atomic_bool default_back_visible_=true,edge_back_enabled_=true,edge_back_reserved_=true;
+ struct Active{uint32_t app_id;struct Manifest{bool visible;}manifest;};
+ std::optional<Active>get_active_app()const{if(!running)return {};return Active{running->app_id,{visible}};}
+ std::shared_ptr<PageNavigator>navigator_for(uint32_t)const{return navigation;}
+ bool runtime_page_matches(uint32_t)const{return flow_matches;}
+ void restore_surface(ShellSurface surface){shell_->surface=surface;}
+
  std::atomic_bool stopping_=false,display_on_=true;std::unique_ptr<FakeShell>shell_=std::make_unique<FakeShell>();
  std::unique_ptr<semantic::Brightness>brightness_;std::atomic<uint64_t>display_transition_generation_=0;
  std::atomic<uint32_t>display_power_jobs_pending_=0;
@@ -115,13 +132,14 @@ public:
  std::expected<void,std::string>publish_display_on(bool on){assert(std::this_thread::get_id()==fake::core);display_on_=on;return {};}
  std::expected<std::vector<LauncherApp>,std::string>launcher_apps(std::string_view){return std::vector<LauncherApp>{{"hello","Hello"}};}
  std::expected<PageSnapshot,std::string>foreground_page_snapshot()const{
+  if(navigation)return navigation->snapshot();
   if(fake::arrived)return PageSnapshot{"hello","root",false,false};
   return PageSnapshot{"settings","settings.display",true,false};
  }
- std::optional<RunningInstanceIdentity>current_foreground_instance()const{return RunningInstanceIdentity{7,1};}
+ std::optional<RunningInstanceIdentity>current_foreground_instance()const{return running;}
  std::expected<void,std::string>launch_app(std::string_view,ShellSurface){assert(std::this_thread::get_id()==fake::core);++fake::launches;return {};}
  std::expected<void,std::string>request_home(){assert(std::this_thread::get_id()==fake::core);++fake::homes;foreground_token_->store(0);shell_->surface=ShellSurface::WatchFace;return {};}
- void handle_back(){assert(std::this_thread::get_id()==fake::core);++fake::backs;}
+ void handle_back();
  std::unique_ptr<FakeSettings>settings_adapter_=std::make_unique<FakeSettings>();
  AssistantRuntime *assistant_=nullptr;
  struct PendingAssistantSettingsPage{uint64_t session;uint32_t app_id;std::string page_id;};std::optional<PendingAssistantSettingsPage>pending_assistant_settings_page_;
@@ -161,7 +179,7 @@ int main(){
  run("preferences.get");run("preferences.theme.set","{\"id\":\"light\"}");assert(system.gui.theme=="light");
  run("preferences.language.set","{\"id\":\"zh_CN\"}");assert(system.gui.language=="zh_CN");
  run("apps.list");run("navigation.snapshot");assert(run("app.launch","{\"manifest_id\":\"hello\"}").status==AssistantOutcome::Accepted && fake::launches==1);
- run("navigation.home");run("navigation.back");assert(fake::homes==1 && fake::backs==1);
+ run("navigation.home");assert(run("navigation.back").status==AssistantOutcome::Succeeded);assert(fake::homes==1 && fake::backs==1);
  run("settings.open_page","{\"page_id\":\"settings.display\"}");assert(system.pending_assistant_settings_page_);
  run("watchfaces.list");run("watchface.select","{\"id\":\"blue_arctic\"}");assert(system.shell_->current=="blue_arctic");
  run("cards.get");assert(run("cards.set","{\"left\":[],\"right\":[]}").status==AssistantOutcome::Succeeded);
@@ -181,19 +199,49 @@ int main(){
  system.stopping_=true;assert(!system.prepare_assistant_capability(parse_capability_arguments("device.snapshot","{}").value()));
 }
 '''
+def run_system_owner(test_body, *, expect_core_abort=False):
+    component=ROOT/'firmware/components/espocket_system'
+    with tempfile.TemporaryDirectory(prefix='espocket-system-tools-') as directory:
+        temp=Path(directory)
+        # Do not include the complete platform header graph in a host test.
+        source=(component/'src/system_assistant_capabilities.cpp').read_text()
+        source='\n'.join(line for line in source.splitlines() if not line.startswith('#include'))
+        navigation=(component/'src/system_navigation.cpp').read_text()
+        navigation=navigation[navigation.index('void System::handle_back()'):navigation.index('void System::handle_back_timeout()')]
+        navigation='namespace espocket {\n'+navigation+'\n}\n'
+        (temp/'test.cpp').write_text(FAKES+source+navigation+test_body)
+        (temp/'brookesia').mkdir();(temp/'brookesia/system_core.hpp').write_text('''#pragma once\n#include <cstdint>\n#include <functional>\nnamespace esp_brookesia::system::core {struct MessageDialogOptions{};using MessageDialogResultHandler=std::function<void()>;}\n''')
+        (temp/'boost.cpp').write_text('#include <boost/json/src.hpp>\n')
+        (temp/'runtime.cpp').write_text('#include "assistant_runtime.hpp"\nuint64_t espocket::AssistantRuntime::session_id()const{return 1;}\n')
+        binary=temp/'test'
+        subprocess.run([os.environ.get('CXX','clang++'),'-std=c++23','-pthread','-Werror=missing-field-initializers','-Werror=misleading-indentation','-DBOOST_NO_USER_CONFIG','-I',str(temp),'-I',str(component/'include'),'-I',str(component/'src'),'-I',str(ROOT/'firmware/components/espocket_navigation/include'),'-I',str(ROOT/'firmware/components/espocket_semantics/include'),'-I',str(ROOT/'firmware/components/shell_circular/include'),'-I',str(ROOT/'firmware/managed_components/espressif__esp-boost/src'),str(component/'src/assistant_capability.cpp'),str(component/'src/assistant_result.cpp'),str(ROOT/'firmware/components/espocket_semantics/src/brightness.cpp'),str(ROOT/'firmware/components/espocket_navigation/src/card_registry.cpp'),str(ROOT/'firmware/components/espocket_navigation/src/page_navigator.cpp'),str(temp/'runtime.cpp'),str(temp/'boost.cpp'),str(temp/'test.cpp'),'-o',str(binary)],check=True)
+        if expect_core_abort:
+            result=subprocess.run([str(binary)],capture_output=True,text=True,timeout=10)
+            print(f"Core guard negative fixture raw exit: {result.returncode}",flush=True)
+            print(result.stderr,end="",flush=True)
+            if result.returncode != -signal.SIGABRT or 'std::this_thread::get_id()==fake::core' not in result.stderr:
+                raise AssertionError(f"Expected the Core boundary assertion (SIGABRT), got {result.returncode}: {result.stdout}{result.stderr}")
+        else:
+            subprocess.run([str(binary)],check=True,timeout=10)
+
+# Exercise the actual production prepare/complete path from a real worker.
+# Only the doubled Settings boundary enforces this host thread contract.
+OFF_CORE_BACK_TEST=r'''
+using namespace espocket;
+int main(){
+ System system;
+ auto request=parse_capability_arguments("navigation.back","{}");assert(request);
+ auto work=system.prepare_assistant_capability(*request);assert(work && work->complete);
+ std::thread worker([&]{(void)work->complete(AssistantOwnerResult{});});
+ worker.join();
+}
+'''
+
 class SystemOwnerTest(unittest.TestCase):
     def test_production_capabilities_keep_io_off_core(self):
-        component=ROOT/'firmware/components/espocket_system'
-        with tempfile.TemporaryDirectory(prefix='espocket-system-tools-') as directory:
-            temp=Path(directory)
-            # Do not include the complete platform header graph in a host test.
-            source=(component/'src/system_assistant_capabilities.cpp').read_text()
-            source='\n'.join(line for line in source.splitlines() if not line.startswith('#include'))
-            (temp/'test.cpp').write_text(FAKES+source+TEST)
-            (temp/'brookesia').mkdir();(temp/'brookesia/system_core.hpp').write_text('''#pragma once\n#include <cstdint>\n#include <functional>\nnamespace esp_brookesia::system::core {struct MessageDialogOptions{};using MessageDialogResultHandler=std::function<void()>;}\n''')
-            (temp/'boost.cpp').write_text('#include <boost/json/src.hpp>\n')
-            (temp/'runtime.cpp').write_text('#include "assistant_runtime.hpp"\nuint64_t espocket::AssistantRuntime::session_id()const{return 1;}\n')
-            binary=temp/'test'
-            subprocess.run([os.environ.get('CXX','clang++'),'-std=c++23','-pthread','-Werror=missing-field-initializers','-Werror=misleading-indentation','-DBOOST_NO_USER_CONFIG','-I',str(temp),'-I',str(component/'include'),'-I',str(component/'src'),'-I',str(ROOT/'firmware/components/espocket_navigation/include'),'-I',str(ROOT/'firmware/components/espocket_semantics/include'),'-I',str(ROOT/'firmware/components/shell_circular/include'),'-I',str(ROOT/'firmware/managed_components/espressif__esp-boost/src'),str(component/'src/assistant_capability.cpp'),str(component/'src/assistant_result.cpp'),str(ROOT/'firmware/components/espocket_semantics/src/brightness.cpp'),str(ROOT/'firmware/components/espocket_navigation/src/card_registry.cpp'),str(ROOT/'firmware/components/espocket_navigation/src/page_navigator.cpp'),str(temp/'runtime.cpp'),str(temp/'boost.cpp'),str(temp/'test.cpp'),'-o',str(binary)],check=True)
-            subprocess.run([str(binary)],check=True,timeout=10)
+        run_system_owner(TEST)
+
+    def test_off_core_back_completion_trips_core_boundary(self):
+        run_system_owner(OFF_CORE_BACK_TEST,expect_core_abort=True)
+
 if __name__=='__main__':unittest.main()

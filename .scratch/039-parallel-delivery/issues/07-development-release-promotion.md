@@ -29,3 +29,5 @@
 2026-10-20 的初始记录仅授权文档落盘，并将 ready 描述为具备执行说明；该限制作为历史保留。当前规则以 [ADR-0026](../../../docs/adr/0026-development-integration-and-verified-release-promotion.md)和[主 Agent 协议](../../../docs/agents/coordinator.md#初始化与准入)为准：本项目 `ready-for-agent` 即用户已授权执行，默认自动创建／更新 PR，由用户合并。实际领取、远端保护、独立复验和发布／设备证据分别核对，ready 不替代验收。
 
 本源码保留该历史票的范围和验收条件；本次合并不关闭原票，也不导入其他 checkout 的日期结果或将其当作当前状态。
+
+历史远端前置与当时的等待事实见 [2026-10-24 PR 阻塞记录](../records/2026-10-24-pr-blocker.md)。

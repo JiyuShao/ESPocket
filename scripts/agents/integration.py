@@ -17,9 +17,11 @@ import platform
 import re
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
 import threading
+import uuid
 
 from state import Store, WorkflowError, canonical_json, git, new_id, now
 
@@ -149,40 +151,77 @@ def deliver(store, owner, generation, claim_id, token, commit, metadata):
     """Owner handoff is provenance, not an executable acceptance gate."""
     with store.transaction() as db:
         claim = active_claim(store, db, owner, generation, claim_id, token)
-        source, _ = clean_worktree(store, claim["worktree"], commit, claim["branch"])
-        baseline = commit_id(source, claim["baseline"])
-        ancestor(source, baseline, commit)
-        files = changed_files(source, baseline, commit)
-        if not files:
-            raise WorkflowError("A code delivery must contain an actual diff")
-        within_scope(files, claim["scopes"])
-        checks = required(metadata.get("checks"), "Owner check evidence")
-        if not isinstance(checks, list):
-            raise WorkflowError("Owner checks must be a list")
-        for check in checks:
-            commands([check.get("argv")])
-            if type(check.get("exit_code")) is not int:
-                raise WorkflowError("Owner check needs an actual exit code")
-            if not isinstance(check.get("environment"), dict) or not check["environment"]:
-                raise WorkflowError("Owner check environment is required")
-            texts(check.get("limitations"), "Owner check limitations")
-        declared = commands(claim.get("check_commands"))
-        if any(command not in [item["argv"] for item in checks] for command in declared):
-            raise WorkflowError("Owner evidence is missing a task-package check")
-        texts(metadata.get("limitations"), "handoff limitations")
-        for field in ("resource_changes", "migration", "rollback"):
-            required(metadata.get(field), field)
-        identifier = new_id("delivery")
-        revision = 1 + sum(item.get("claim_id") == claim_id for item in store.rows(db, "delivery"))
-        return store.save_record(db, "delivery", identifier, {
-            "id": identifier, "revision": revision, "created_at": now(), "claim_id": claim_id,
-            "claim_generation": claim["generation"], "author": claim["owner"],
-            "ticket": claim["ticket"], "ticket_sha256": claim.get("ticket_sha256"), "acceptance_ref": required(claim.get("acceptance_ref"), "acceptance reference"),
-            "baseline": baseline, "commit": commit, "tree": git(source, "rev-parse", commit + "^{tree}"),
-            "worktree": str(source), "branch": claim["branch"], "files": files,
-            "required_commands": declared, "metadata": metadata, "status": "submitted",
-            "deployed": False, "physical_validation": False,
+        return submit_delivery(store, db, claim, commit, metadata)
+
+
+def reconcile_delivery(store, owner, generation, claim_id, token, commit, metadata, reason, ticket_sha256):
+    """Recover fixed provenance after a delivered release, without reviving its lease."""
+    if not isinstance(reason, str) or not reason.strip():
+        raise WorkflowError("Delivery reconciliation requires a reason")
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        claim = required(store.read(db, "claim", claim_id), "claim")
+        if (claim["status"] != "released" or claim.get("result") != "delivered" or
+                not claim.get("ended_at") or claim["coordinator_generation"] != generation or claim["token"] != token):
+            raise WorkflowError("Reconciliation requires a delivered release in the current generation with its token")
+        if any(item["status"] != "released" and
+               (item["ticket"] == claim["ticket"] or item["worktree"] == claim["worktree"])
+               for item in store.rows(db, "claim")):
+            raise WorkflowError("Reconcile the active replacement claim before recovering this delivery")
+        ticket = store.root / path_name(claim["ticket"])
+        if (not ticket.is_file() or ticket.is_symlink() or not ticket.resolve().is_relative_to(store.root)
+                or digest(ticket) != ticket_sha256):
+            raise WorkflowError("Reconciliation must acknowledge the actual current ticket SHA-256")
+        existing = [item for item in store.rows(db, "delivery") if item["claim_id"] == claim_id]
+        if existing:
+            latest = immutable(store, db, "delivery", max(existing, key=lambda item: item["revision"])["id"])
+            if latest["commit"] != commit or latest["metadata"] != metadata:
+                raise WorkflowError("Released claim already has a different fixed delivery; reconcile its existing record")
+            return latest
+        return submit_delivery(store, db, claim, commit, metadata, reconciliation={
+            "reason": reason, "coordinator_owner": owner, "coordinator_generation": generation,
+            "released_at": claim["ended_at"], "original_ticket_sha256": claim.get("ticket_sha256"),
+            "current_ticket_sha256": ticket_sha256,
         })
+
+
+def submit_delivery(store, db, claim, commit, metadata, reconciliation=None):
+    """Shared fixed-input validation; callers provide the appropriate admission fence."""
+    source, _ = clean_worktree(store, claim["worktree"], commit, claim["branch"])
+    baseline = commit_id(source, claim["baseline"])
+    ancestor(source, baseline, commit)
+    files = changed_files(source, baseline, commit)
+    if not files:
+        raise WorkflowError("A code delivery must contain an actual diff")
+    within_scope(files, claim["scopes"])
+    checks = required(metadata.get("checks"), "Owner check evidence")
+    if not isinstance(checks, list):
+        raise WorkflowError("Owner checks must be a list")
+    for check in checks:
+        commands([check.get("argv")])
+        if type(check.get("exit_code")) is not int:
+            raise WorkflowError("Owner check needs an actual exit code")
+        if not isinstance(check.get("environment"), dict) or not check["environment"]:
+            raise WorkflowError("Owner check environment is required")
+        texts(check.get("limitations"), "Owner check limitations")
+    declared = commands(claim.get("check_commands"))
+    if any(command not in [item["argv"] for item in checks] for command in declared):
+        raise WorkflowError("Owner evidence is missing a task-package check")
+    texts(metadata.get("limitations"), "handoff limitations")
+    for field in ("resource_changes", "migration", "rollback"):
+        required(metadata.get(field), field)
+    identifier = new_id("delivery")
+    revision = 1 + sum(item.get("claim_id") == claim["id"] for item in store.rows(db, "delivery"))
+    return store.save_record(db, "delivery", identifier, {
+        "id": identifier, "revision": revision, "created_at": now(), "claim_id": claim["id"],
+        "claim_generation": claim["generation"], "author": claim["owner"],
+        "ticket": claim["ticket"], "ticket_sha256": claim.get("ticket_sha256"), "acceptance_ref": required(claim.get("acceptance_ref"), "acceptance reference"),
+        "baseline": baseline, "commit": commit, "tree": git(source, "rev-parse", commit + "^{tree}"),
+        "worktree": str(source), "branch": claim["branch"], "files": files,
+        "required_commands": declared, "metadata": metadata, "status": "submitted",
+        "deployed": False, "physical_validation": False,
+        **({"reconciliation": reconciliation} if reconciliation else {}),
+    })
 
 
 def environment_info(overrides):
@@ -195,6 +234,7 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
     """Capture real results, retaining interrupted failures and killing descendants."""
     result = {"argv": argv, "started_at": now(), "log_path": str(log_path), "exit_code": None}
     child = None
+    cleanup_errors = []
     main_thread = threading.current_thread() is threading.main_thread()
     previous_handler = signal.getsignal(signal.SIGTERM)
 
@@ -208,16 +248,27 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             os.killpg(child.pid, signal.SIGTERM)
         except ProcessLookupError:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"SIGTERM: {error}")
         try:
             child.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
+        except BaseException as error:
+            cleanup_errors.append(f"wait: {error}")
         # The leader may have exited while a descendant ignored SIGTERM.
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
-        child.wait()
+        except BaseException as error:
+            cleanup_errors.append(f"SIGKILL: {error}")
+        try:
+            child.wait(timeout=5)
+        except subprocess.TimeoutExpired as error:
+            cleanup_errors.append(f"final wait timeout: {error}")
+        except BaseException as error:
+            cleanup_errors.append(f"final wait: {error}")
 
     with log_path.open("xb") as stream:
         if main_thread:
@@ -239,9 +290,17 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
             result["error"] = str(error)
             stream.write(str(error).encode())
         finally:
-            stop_group()
-            if main_thread:
-                signal.signal(signal.SIGTERM, previous_handler)
+            try:
+                stop_group()
+            finally:
+                if main_thread:
+                    signal.signal(signal.SIGTERM, previous_handler)
+    if cleanup_errors:
+        # Cleanup failures are execution evidence of uncertain descendant
+        # ownership.  Preserve them separately from the command's result.
+        result["cleanup_error"] = "; ".join(cleanup_errors)
+        result["cleanup_unknown"] = True
+    # Always materialize terminal log metadata, even if cleanup was denied.
     result.update(ended_at=now(), log_sha256=digest(log_path), log_bytes=log_path.stat().st_size)
     return result
 
@@ -249,6 +308,53 @@ def execute(argv, cwd, env, log_path, timeout, *, pass_fds=()):
 def is_unified_check(argv):
     return (len(argv) >= 2 and re.fullmatch(r"python(?:3(?:\.\d+)?)?", Path(argv[0]).name) is not None
             and argv[1] == "scripts/check.py" and argv[2:] in ([], ["--diagrams"]))
+
+
+def _copy_verified_tree(origin, target, expected, key):
+    """Copy one locked tree and verify source and destination identities."""
+    origin = Path(origin); target = Path(target)
+    def inventory(root):
+        entries = []
+        for path in sorted(root.rglob("*")):
+            if path.is_symlink():
+                raise WorkflowError(f"Symlink in ignored dependency: {path}")
+            if path.is_file():
+                entries.append([path.relative_to(root).as_posix(), digest(path), path.stat().st_size])
+        return entries
+    before = inventory(origin)
+    if before != expected.get("files"):
+        raise WorkflowError(f"Ignored dependency inventory/hash mismatch: {key}")
+    manifest = hashlib.sha256()
+    for name, file_hash, size in before:
+        manifest.update(name.encode()); manifest.update(b"\0"); manifest.update(file_hash.encode()); manifest.update(b"\0")
+    if manifest.hexdigest() != expected.get("manifest_sha256"):
+        raise WorkflowError(f"Ignored dependency manifest mismatch: {key}")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(origin, target, dirs_exist_ok=True, symlinks=False)
+    after_source = inventory(origin)
+    after_target = inventory(target)
+    if after_source != before or after_target != before:
+        raise WorkflowError(f"Ignored dependency changed while copying: {key}")
+    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before)}
+
+
+def materialize_ignored_dependencies(source, snapshot):
+    """Copy versioned ignored inputs and verify both sides after the copy."""
+    lock_path = Path(__file__).with_name("ignored-dependencies.lock.json")
+    if not lock_path.is_file():
+        raise WorkflowError("Ignored dependency lock is missing")
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    copied = []
+    for relative in (Path("firmware/managed_components"), Path("firmware/components/gen_bmgr_codes")):
+        key = relative.as_posix(); expected = lock.get(key)
+        if not isinstance(expected, dict):
+            raise WorkflowError(f"Ignored dependency lock entry missing: {key}")
+        origin = Path(source) / relative
+        target = Path(snapshot) / relative
+        if not origin.is_dir() or origin.is_symlink():
+            raise WorkflowError(f"Locked ignored dependency is missing: {key}")
+        copied.append(_copy_verified_tree(origin, target, expected, key))
+    return copied
 
 
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
@@ -262,6 +368,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     overrides = {"PYTHONDONTWRITEBYTECODE": "1", **(environment or {})}
     if any(not isinstance(key, str) or not isinstance(value, str) for key, value in overrides.items()):
         raise WorkflowError("Environment overrides must map text names to text values")
+    checker_provenance = None
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         if delivery_id:
@@ -270,8 +377,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             if (source_claim and source_claim["status"] != "released"
                     and source_claim["coordinator_generation"] != generation):
                 raise WorkflowError("Reconcile the nonreleased claim from the earlier coordinator generation before recheck")
-            if checker == delivery["author"]:
-                raise WorkflowError("The delivery author cannot supply its independent recheck")
+            checker_provenance = require_independent_identity(store, db, checker, delivery, "checker")
             worktree, commit = delivery["worktree"], delivery["commit"]
             if any(item not in command_list for item in delivery["required_commands"]):
                 raise WorkflowError("Independent check is missing a declared task-package command")
@@ -283,11 +389,13 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     identifier = new_id("check")
     directory = store.runtime_dir / "artifacts" / identifier
     snapshot = store.runtime_dir / "snapshots" / identifier
-    results, error = [], None
+    results, error, ignored_dependencies = [], None, []
     try:
         directory.mkdir(parents=True, exist_ok=False)
         snapshot.parent.mkdir(parents=True, exist_ok=True)
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
+        if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
+            ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
         for index, argv in enumerate(command_list):
             results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
@@ -297,28 +405,57 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         clean_worktree(store, source, commit)
     except (WorkflowError, OSError, subprocess.SubprocessError) as failure:
         error = str(failure)
-    passed = not error and len(results) == len(command_list) and all(
-        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and not item.get("error") for item in results)
+    cleanup_unknown = any(item.get("cleanup_unknown") for item in results)
+    passed = not error and not cleanup_unknown and len(results) == len(command_list) and all(
+        item["exit_code"] == 0 and not item.get("timed_out") and not item.get("interrupted") and
+        not item.get("error") and not item.get("cleanup_error") for item in results)
+    if cleanup_unknown and not error:
+        error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
-            "id": identifier, "created_at": now(), "checker": checker, "delivery_id": delivery_id,
+            "id": identifier, "created_at": now(), "checker": checker,
+            "checker_provenance": checker_provenance, "delivery_id": delivery_id,
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
-            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides),
+            "snapshot_worktree": str(snapshot), "environment": environment_info(overrides), "ignored_dependencies": ignored_dependencies,
             "commands": command_list, "results": results, "limitations": limitations,
             "status": "passed" if passed else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
+        if cleanup_unknown:
+            operation.update(status="unknown", result={"check_id": identifier,
+                "status": "unknown", "reason": "Descendant termination was not confirmed"}, ended_at=now())
+            store.put(db, "operation", operation["id"], operation)
+            store.event(db, "operation-unknown", {"id": operation["id"], "check_id": identifier})
+        else:
+            store.finish_operation(db, operation["id"], {"check_id": identifier, "status": record["status"]})
         return record
 
 
 def verified_check(store, db, identifier, *, delivery=None, commit=None):
     attempt = immutable(store, db, "check", identifier)
     verify_logs(attempt)
+    if delivery:
+        # An alias bound after execution cannot identify the historical executor.
+        provenance = attempt.get("checker_provenance")
+        if (not isinstance(provenance, dict) or not isinstance(provenance.get("claim_id"), str)
+                or not provenance["claim_id"].strip()):
+            raise WorkflowError("Check attempt lacks execution-time checker provenance; run a fresh check")
+        current = require_independent_identity(store, db, attempt.get("checker"), delivery,
+                                               "checker", claim_id=provenance["claim_id"])
+        # Observations may refresh while the claim and native executor stay the
+        # same. Preserve that identity, and validate the original pinned evidence
+        # independently so a fresh observation cannot conceal its loss or tampering.
+        identity_fields = ("claim_id", "owner", "native_thread_id")
+        if (any(current[field] != provenance.get(field) for field in identity_fields)
+                or _native_identity(provenance) != current["native_thread_id"]):
+            raise WorkflowError("Check attempt checker provenance does not match its execution claim or historical evidence")
     if attempt["status"] != "passed" or not attempt["results"] or any(
-        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or result.get("error") for result in attempt["results"]
+        result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
+        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")
+        for result in attempt["results"]
     ):
         raise WorkflowError("A successful independently executed check attempt is required")
     if attempt.get("commands") != [result["argv"] for result in attempt["results"]]:
@@ -334,12 +471,84 @@ def verified_check(store, db, identifier, *, delivery=None, commit=None):
     return attempt
 
 
+def _native_identity(claim):
+    """Return a claim's verified native thread identity, if present."""
+    if not isinstance(claim, dict):
+        return None
+    identity = claim.get("native_thread_id")
+    evidence = claim.get("native_evidence")
+    thread = evidence.get("thread") if isinstance(evidence, dict) else None
+    try:
+        native_uuid = uuid.UUID(identity) if isinstance(identity, str) else None
+    except (AttributeError, TypeError, ValueError):
+        native_uuid = None
+    if (native_uuid is None or str(native_uuid) != identity.lower() or
+            not isinstance(thread, dict) or thread.get("id") != identity or
+            thread.get("hostId") != "local"):
+        return None
+    evidence_path = evidence.get("evidence_path") if isinstance(evidence, dict) else None
+    evidence_sha256 = evidence.get("evidence_sha256") if isinstance(evidence, dict) else None
+    observed_at = evidence.get("observed_at") if isinstance(evidence, dict) else None
+    if (not isinstance(evidence_path, str) or not evidence_path.strip() or
+            not Path(evidence_path).is_absolute() or Path(evidence_path).is_symlink() or
+            not Path(evidence_path).is_file() or not isinstance(evidence_sha256, str) or
+            not SHA.fullmatch(evidence_sha256) or not isinstance(observed_at, str) or
+            not observed_at.strip()):
+        return None
+    try:
+        if digest(evidence_path) != evidence_sha256:
+            return None
+        raw = json.loads(Path(evidence_path).read_text())
+    except (OSError, UnicodeError, ValueError):
+        return None
+    raw_thread = ((raw.get("snapshot") or {}).get("thread")
+                  if isinstance(raw, dict) else None)
+    if (not isinstance(raw_thread, dict) or raw_thread.get("id") != identity or
+            raw_thread.get("hostId") != "local"):
+        return None
+    return identity
+
+
+def require_independent_identity(store, db, identity, delivery, role, *, claim_id=None):
+    """Require an independent identity and return its execution provenance.
+
+    A free-form checker string is insufficient: an author could otherwise
+    rename itself and satisfy the independent gate.  The identity must point
+    to a released/active review or test claim with verified native evidence,
+    and its native thread must differ from the delivery author's thread.
+    A pinned claim_id must match that exact claim, not a later owner alias.
+    """
+    if not isinstance(identity, str) or not identity.strip():
+        raise WorkflowError(f"{role.capitalize()} identity is required")
+    source_claim = store.read(db, "claim", delivery.get("claim_id"))
+    source_native = _native_identity(source_claim)
+    if not source_native:
+        raise WorkflowError("Delivery author lacks verified native execution identity")
+    candidates = [item for item in store.rows(db, "claim")
+                  if item.get("owner") == identity and item.get("kind") in {"review", "test"}
+                  and item.get("status") in {"active", "released"}]
+    verified = [(item, _native_identity(item)) for item in candidates]
+    identities = {native for _, native in verified}
+    identities.discard(None)
+    if source_native in identities:
+        raise WorkflowError(f"{role.capitalize()} uses the same native execution owner as the delivery author")
+    if not identities:
+        raise WorkflowError(f"{role.capitalize()} requires a verified native reviewer identity")
+    if claim_id is not None:
+        verified = [(item, native) for item, native in verified if item.get("id") == claim_id]
+    verified = [(item, native) for item, native in verified if native]
+    if not verified:
+        raise WorkflowError("Check attempt checker provenance does not match a verified execution claim")
+    claim, native = verified[0]
+    return {"claim_id": claim["id"], "owner": claim["owner"],
+            "native_thread_id": native, "native_evidence": claim["native_evidence"]}
+
+
 def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         delivery = immutable(store, db, "delivery", delivery_id)
-        if not reviewer or reviewer == delivery["author"]:
-            raise WorkflowError("Review must identify a reviewer independent of the author")
+        require_independent_identity(store, db, reviewer, delivery, "reviewer")
         verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
         identifier = new_id("review")
         return store.save_record(db, "review", identifier, {
@@ -357,6 +566,7 @@ def accepted_delivery(store, db, identifier):
     review = reviews[-1]
     # The record key is returned as record_path; old versions are never overwritten.
     immutable(store, db, "review", Path(review["record_path"]).stem)
+    require_independent_identity(store, db, review.get("reviewer"), delivery, "reviewer")
     verified_check(store, db, review["check_id"], delivery=delivery, commit=delivery["commit"])
     return delivery
 
@@ -425,7 +635,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                     integration_fence(store, db, owner, generation, claim_id, token)
                     store.event(db, "integration-merge", {"id": identifier, "delivery_id": delivery["id"],
                                 "commit": final, "exit_code": result["exit_code"]})
-                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or result.get("error")):
+                if (result["exit_code"] != 0 or result.get("interrupted") or result.get("timed_out") or
+                        result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")):
                     status = "needs-owner-resolution"
                     break
                 clean_worktree(store, source, final, claim["branch"])
@@ -454,6 +665,126 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
             with path.open("x") as stream:
                 stream.write(canonical_json(payload) + "\n")
             return {**payload, "record_path": str(path), "record_sha256": digest(path)}
+
+
+def validate_successor(store, db, predecessors, current_id, attempt_id, *, historical=False):
+    """Revalidate explicit lineage facts; ancestry alone never creates an edge."""
+    texts(predecessors, "predecessor integration IDs")
+    if len(set(predecessors)) != len(predecessors) or current_id in predecessors:
+        raise WorkflowError("Duplicate or cyclic integration successor")
+    current = immutable(store, db, "integration", current_id)
+    older = [immutable(store, db, "integration", identifier) for identifier in predecessors]
+    for item in [*older, current]:
+        if item.get("status") != "integrated":
+            raise WorkflowError("Successful immutable integrations required")
+        claim = required(store.read(db, "claim", item.get("claim_id")), "integration writer claim")
+        released = any(json.loads(row[0]).get("id") == claim["id"] for row in
+                       db.execute("SELECT payload FROM events WHERE kind='release'"))
+        if claim.get("status") != "released" or claim.get("result") != "delivered" or not released:
+            raise WorkflowError("Integration writers must be stopped and legally released")
+        for writer in store.rows(db, "claim"):
+            if (writer.get("status") != "released" and writer.get("worktree") and
+                    Path(writer["worktree"]).resolve() == Path(item["worktree"]).resolve()):
+                raise WorkflowError("Integration workspace has an active or unknown writer")
+        for operation in store.rows(db, "operation"):
+            if (operation.get("status") != "released" and
+                    (operation.get("claim_id") == claim["id"] or
+                     operation.get("description") == "Independent check of " + item["commit"])):
+                raise WorkflowError("Integration operation remains active or unknown")
+    if historical:
+        # Replaying an immutable receipt must survive legitimate reuse of the
+        # released worktree. Validate the pinned Git object/tree instead of its
+        # present HEAD or cleanliness. New registration still uses the strict
+        # clean_worktree path below.
+        commit = commit_id(store.root, current["commit"])
+        source = Path(current["worktree"]).resolve()
+    else:
+        source, commit = clean_worktree(store, current["worktree"], current["commit"])
+    attempt = verified_check(store, db, attempt_id, commit=commit)
+    if (attempt.get("target_kind") != "integration" or attempt.get("delivery_id") or
+            attempt.get("target_id") not in {current_id, commit} or
+            Path(attempt.get("source_worktree", "")).resolve() != source or
+            attempt.get("tree") != git(store.root if historical else source, "rev-parse", commit + "^{tree}") or
+            attempt.get("cleanup_unknown") or attempt.get("error") or
+            not any(is_unified_check(argv) for argv in attempt["commands"])):
+        raise WorkflowError("Exact current combination unified check required")
+    # Inputs of the new combination must retain their independent acceptance.
+    if not current.get("delivery_ids"):
+        raise WorkflowError("Current combination requires independently accepted inputs")
+    for identifier in current["delivery_ids"]:
+        delivery = accepted_delivery(store, db, identifier)
+        ancestor(store.root if historical else source, delivery["commit"], commit)
+    for item in older:
+        ancestor(store.root if historical else source, item["commit"], commit)
+        for identifier in item.get("delivery_ids", []):
+            delivery = immutable(store, db, "delivery", identifier)
+            ancestor(store.root if historical else source, delivery["commit"], commit)
+    return current, older, attempt
+
+
+def reconcile_successor(store, owner, generation, predecessors, current_id, attempt_id,
+                        reason, confirmed_stopped=False):
+    if not confirmed_stopped or not isinstance(reason, str) or not reason.strip():
+        raise WorkflowError("Confirm stopped writers/descendants and explain explicit successor")
+    with integration_writer(store), store.transaction() as db:
+        if store.check_coordinator(db, owner, generation).get("stopping"):
+            raise WorkflowError("Coordinator stopping; successor remains unrecorded")
+        current, older, attempt = validate_successor(store, db, predecessors, current_id, attempt_id)
+        edges = {}
+        for row in store.rows(db, "integration-successor"):
+            receipt = immutable(store, db, "integration-successor", row["id"])
+            for identifier in receipt["predecessors"]:
+                edges[identifier] = receipt["current"]
+        for identifier in predecessors:
+            if identifier in edges:
+                raise WorkflowError("Predecessor already has an explicit successor")
+            seen, cursor = {identifier}, current_id
+            while cursor in edges:
+                if cursor in seen:
+                    raise WorkflowError("Cyclic integration successor")
+                seen.add(cursor)
+                cursor = edges[cursor]
+            if cursor in seen:
+                raise WorkflowError("Cyclic integration successor")
+        identifier = new_id("successor")
+        return store.save_record(db, "integration-successor", identifier, {
+            "id": identifier, "created_at": now(), "owner": owner,
+            "coordinator_generation": generation, "predecessors": predecessors,
+            "current": current_id, "check_id": attempt_id, "reason": reason,
+            "commit": current["commit"], "tree": attempt["tree"],
+            "limitations": ["Combined checks retain existing checker provenance semantics; no native identity is invented.",
+                            "Historical attempts, acceptance, publication and device gates remain separate."],
+        })
+
+
+def successor_edges(store, db):
+    """Fail closed on stale/tampered receipts, retaining every original frontier."""
+    edges, diagnostics = {}, []
+    for row in store.rows(db, "integration-successor"):
+        try:
+            receipt = immutable(store, db, "integration-successor", row["id"])
+            current, _older, attempt = validate_successor(
+                store, db, receipt["predecessors"], receipt["current"], receipt["check_id"],
+                historical=True)
+            if (receipt.get("commit") != current.get("commit") or
+                    receipt.get("tree") != attempt.get("tree")):
+                raise WorkflowError("Successor receipt Git object/tree disagrees with its immutable inputs")
+            for identifier in receipt["predecessors"]:
+                if identifier in edges:
+                    raise WorkflowError("Ambiguous successor records")
+                edges[identifier] = receipt["current"]
+        except (WorkflowError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            diagnostics.append({"receipt": row["id"], "reason": str(error)})
+    if diagnostics:
+        return {}, diagnostics
+    for identifier in edges:
+        seen, cursor = set(), identifier
+        while cursor in edges:
+            if cursor in seen:
+                return {}, [{"reason": "Cyclic successor records"}]
+            seen.add(cursor)
+            cursor = edges[cursor]
+    return edges, diagnostics
 
 
 def file_input(path, source, directory, index):
@@ -608,7 +939,8 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
     try:
         directory.mkdir(parents=True, exist_ok=False)
         result = execute(argv, source, {**os.environ, **(environment or {})}, directory / "build.log", timeout)
-        if result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted"):
+        if (result["exit_code"] != 0 or result.get("timed_out") or result.get("interrupted") or
+                result.get("error") or result.get("cleanup_error") or result.get("cleanup_unknown")):
             raise WorkflowError("Production build did not finish successfully")
         clean_worktree(store, source, batch["commit"])
         for category in ("configuration", "profiles"):
@@ -619,6 +951,7 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             raise WorkflowError("Builder archived a different original sdkconfig than the frozen batch")
     except (WorkflowError, OSError, ValueError, subprocess.SubprocessError) as failure:
         candidate, error = None, str(failure)
+    cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "build", identifier, {
@@ -626,10 +959,17 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",
             "environment": environment_info(environment or {}), "results": [result] if result else [], "candidate": candidate,
             "status": "built_candidate" if candidate else "failed", "error": error,
+            "cleanup_unknown": cleanup_unknown,
             "limitations": ["Build only; deployment, data migration and physical acceptance remain separate"],
             "deployed": False, "physical_validation": False,
         })
-        store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
+        if cleanup_unknown:
+            operation.update(status="unknown", result={"build_id": identifier,
+                "status": "unknown", "reason": "Descendant termination was not confirmed"}, ended_at=now())
+            store.put(db, "operation", operation["id"], operation)
+            store.event(db, "operation-unknown", {"id": operation["id"], "build_id": identifier})
+        else:
+            store.finish_operation(db, operation["id"], {"build_id": identifier, "status": record["status"]})
         return record
 
 
@@ -639,11 +979,16 @@ def main(argv=None):
     parser.add_argument("--owner", required=True)
     parser.add_argument("--generation", required=True, type=int)
     sub = parser.add_subparsers(dest="action", required=True)
-    p = sub.add_parser("deliver")
-    p.add_argument("--claim", required=True)
-    p.add_argument("--token", required=True)
-    p.add_argument("--commit", required=True)
-    p.add_argument("--metadata", type=Path, required=True)
+    for action in ("deliver", "reconcile-delivery"):
+        p = sub.add_parser(action)
+        p.add_argument("--claim", required=True)
+        p.add_argument("--token", required=True)
+        p.add_argument("--commit", required=True)
+        p.add_argument("--metadata", type=Path, required=True)
+        if action == "reconcile-delivery":
+            p.add_argument("--reason", required=True)
+            p.add_argument("--ticket-sha256", required=True,
+                           help="Current authoritative ticket SHA-256; acknowledge drift without changing the old claim")
     p = sub.add_parser("check")
     p.add_argument("--delivery")
     p.add_argument("--worktree", type=Path)
@@ -662,6 +1007,12 @@ def main(argv=None):
     p.add_argument("--claim", required=True)
     p.add_argument("--token", required=True)
     p.add_argument("--delivery", action="append", required=True)
+    p = sub.add_parser("reconcile-successor")
+    p.add_argument("--predecessor", action="append", required=True)
+    p.add_argument("--current", required=True)
+    p.add_argument("--attempt", required=True)
+    p.add_argument("--reason", required=True)
+    p.add_argument("--confirmed-stopped", action="store_true")
     p = sub.add_parser("freeze")
     p.add_argument("--worktree", required=True, type=Path)
     p.add_argument("--commit", required=True)
@@ -681,6 +1032,9 @@ def main(argv=None):
         load = lambda path: json.loads(path.read_text())
         if args.action == "deliver":
             record = deliver(*shared, args.claim, args.token, args.commit, load(args.metadata))
+        elif args.action == "reconcile-delivery":
+            record = reconcile_delivery(*shared, args.claim, args.token, args.commit, load(args.metadata),
+                                        args.reason, args.ticket_sha256)
         elif args.action == "check":
             record = check(*shared, args.checker, load(args.commands), args.limitation,
                            delivery_id=args.delivery, worktree=args.worktree, commit=args.commit,
@@ -689,6 +1043,9 @@ def main(argv=None):
             record = accept(*shared, args.delivery, args.attempt, args.reviewer, args.notes)
         elif args.action == "integrate":
             record = integrate(*shared, args.claim, args.token, args.delivery)
+        elif args.action == "reconcile-successor":
+            record = reconcile_successor(*shared, args.predecessor, args.current, args.attempt,
+                                         args.reason, args.confirmed_stopped)
         elif args.action == "freeze":
             record = freeze(*shared, args.worktree, args.commit, args.delivery, args.attempt, load(args.metadata))
         else:

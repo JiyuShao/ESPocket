@@ -1,0 +1,46 @@
+{
+  "cloud_ci": "user_disabled",
+  "decision_id": "disable-paid-pr-checks-20261029-01",
+  "reason": "User disabled paid cloud PR checks on 2026-10-29; re-enabling requires a new user decision.",
+  "required_checks": [
+    "validate"
+  ],
+  "conditional_checks": [
+    {
+      "name": "build",
+      "paths": [
+        "firmware/**",
+        ".github/workflows/firmware-build.yml",
+        "scripts/firmware/*patched*.py"
+      ]
+    }
+  ],
+  "required_suites": [
+    {
+      "workflow": ".github/workflows/host-check.yml",
+      "events": [
+        "push",
+        "pull_request"
+      ],
+      "checks": [
+        "validate"
+      ]
+    },
+    {
+      "workflow": ".github/workflows/firmware-build.yml",
+      "events": [
+        "push",
+        "pull_request"
+      ],
+      "checks": [
+        "build"
+      ],
+      "paths": [
+        "firmware/**",
+        ".github/workflows/firmware-build.yml",
+        "scripts/firmware/*patched*.py"
+      ]
+    }
+  ],
+  "require_integrated_publication": true
+}

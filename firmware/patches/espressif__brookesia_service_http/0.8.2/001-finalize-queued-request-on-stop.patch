@@ -1,0 +1,63 @@
+--- a/src/service_http.cpp
++++ b/src/service_http.cpp
+@@ -403,7 +403,14 @@
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+-    set_context_state(context, RequestState::Running);
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        // A queued request may have been finalized by shutdown before dispatch.
++        if (context->state != RequestState::Queued) {
++            return;
++        }
++        context->state = RequestState::Running;
++    }
+     publish_request_started(*context);
+ 
+     auto response = perform_request(context);
+@@ -868,6 +875,11 @@
+ 
+     {
+         std::lock_guard<std::mutex> lock(contexts_mutex_);
++        // Shutdown can race dispatch or the worker's terminal completion.
++        if (context->state == RequestState::Completed || context->state == RequestState::Failed ||
++                context->state == RequestState::Canceled) {
++            return;
++        }
+         context->response = response;
+         context->state = state;
+         if (state == RequestState::Completed) {
+@@ -877,10 +889,6 @@
+         } else {
+             statistics_.failed_count++;
+         }
+-    }
+-
+-    {
+-        std::lock_guard<std::mutex> lock(contexts_mutex_);
+         running_request_count_--;
+     }
+     publish_request_finished(*context);
+@@ -928,8 +936,20 @@
+     }
+ 
+     for (auto &context : contexts) {
+-        context->cancel_requested.store(true);
++        bool queued;
++        {
++            std::lock_guard<std::mutex> lock(contexts_mutex_);
++            context->cancel_requested.store(true);
++            queued = context->state == RequestState::Queued;
++        }
+         close_context_transaction(*context);
++        if (queued) {
++            // Scheduler stop may discard this callback without ever dispatching it.
++            HttpResponse response;
++            response.request_id = context->request_id;
++            response.error = ErrorCode::Canceled;
++            finish_context(context, std::move(response));
++        }
+     }
+ }
+ 

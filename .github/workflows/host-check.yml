@@ -1,14 +1,16 @@
 name: Host checks
 
+# User decision disable-paid-pr-checks-20261029-01: paid cloud execution disabled.
+# A new user decision is required to restore triggers and the job guard.
 on:
-  pull_request:
-  push:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   validate:
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     env:
       CC: clang
@@ -54,3 +56,7 @@ jobs:
           python3 scripts/firmware/prepare_host_dependencies.py
       - name: Run the shared host entry point
         run: python3 scripts/check.py --diagrams
+      - name: Verify pinned CI board configuration inputs
+        run: python3 -B -m unittest discover -s scripts/firmware/tests -p test_ci_dependency_inputs.py
+      - name: Verify protected PR API helper
+        run: python3 -B -m unittest discover -s scripts/tests -p test_github_api.py
