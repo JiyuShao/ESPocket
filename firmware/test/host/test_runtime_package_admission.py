@@ -126,10 +126,11 @@ struct Storage {
  static inline unsigned write_wait_ms = 0;
  using Timeout=helper::Timeout;
  static inline boost::json::object kv_values;
+ static inline bool fail_kv_get=false,fail_kv_set=false;
  template<class T,class V> static std::expected<T,std::string> call_function_sync(FunctionId id,const std::string&nspace,V values,Timeout){
   if(kv_guard){auto allowed=kv_guard(nspace,get_current_call_context());if(!allowed)return std::unexpected(allowed.error());}
-  if constexpr(std::is_same_v<T,void>){assert(id==FunctionId::KVSet);kv_values=values;return {};}
-  else {assert(id==FunctionId::KVGet);return kv_values;}
+  if constexpr(std::is_same_v<T,void>){assert(id==FunctionId::KVSet);if(fail_kv_set)return std::unexpected("injected KVSet failure");kv_values=values;return {};}
+  else {assert(id==FunctionId::KVGet);if(fail_kv_get)return std::unexpected("injected KVGet failure");return kv_values;}
  }
  enum class FileType {File,Directory,Other};
  struct Info {bool exists; FileType type; uint64_t size;};
@@ -257,7 +258,9 @@ CACHE_MATRIX = r'''
  using namespace esp_brookesia::system::core;
  const auto cache_root=root/"protected-apps", cached=cache_root/"test.game";
  fs::create_directories(cache_root);fs::copy(final,cached,fs::copy_options::recursive);
- RuntimePackagePolicy cp=p;cp.public_key_pem_path.clear();cp.reuse_verified_installations=true;
+ // One live Owner policy: simulated reboot replaces the same state used by Core entries.
+ System protected_system;auto &cp=protected_system.impl_->package_policy_;cp=p;
+ cp.public_key_pem_path.clear();cp.reuse_verified_installations=true;
  assert(!validate_installed_runtime_package(cached.string(),"espocket",cp));
  auto reboot=[&]{cp.validation_state.reset();assert(initialize_runtime_package_validation(cp,{cache_root.string()}));};
  auto validate=[&](bool start=true){auto result=validate_installed_runtime_package(cached.string(),"espocket",cp,start);if(!result)std::cerr<<"cache validation: "<<result.error()<<"\n";return result;};
@@ -333,7 +336,7 @@ CACHE_MATRIX = r'''
  assert(!fs::exists(seal));Storage::reset_counts();assert(validate());assert(Storage::directory_scans && Storage::binary_reads);
  // The actual transaction path still commits, updates, and rolls back with the
  // protection callback enabled; committed versions are immediately reusable.
- System protected_system;protected_system.root=cache_root;protected_system.impl_->package_policy_=cp;
+ protected_system.root=cache_root;
  PackageInstallOptions options;options.developer_confirmed=true;
  auto installed=protected_system.install_runtime_app_package((root/"update.bpk").string(),options);
  assert(installed);
@@ -476,6 +479,15 @@ int main(int argc,char**argv){
 
 class RuntimePackageAdmissionTest(unittest.TestCase):
     def test_actual_core_package_gate_and_recovery(self):
+        self.run_package_gate()
+
+    def run_package_gate(self, *, transaction_adapter=TRANSACTION_ADAPTER,
+                         additional_methods=None, cache_matrix=CACHE_MATRIX):
+        """Compile actual package/transaction code with optional observable Owner seams.
+
+        Keep the original package fixtures, assertions and compiler flags shared.
+        Additional methods are extracted from the same strictly patched component.
+        """
         sys.path.insert(0, str(ROOT / 'scripts/firmware'))
         from prepare_patched_component import prepare
         with tempfile.TemporaryDirectory(prefix='espocket-package-gate-') as directory:
@@ -532,11 +544,13 @@ class RuntimePackageAdmissionTest(unittest.TestCase):
             methods=(core/'src/app/app.cpp').read_text()
             helpers=methods[methods.index('std::expected<void, std::string> remove_path_tree_if_exists('):methods.index('std::expected<std::filesystem::path, std::string> get_default_install_app_root(')]
             transaction=methods[methods.index('std::expected<AppId, std::string> System::install_runtime_app_package('):methods.index('std::expected<void, std::string> System::write_runtime_app_member(')]
+            if additional_methods is not None:
+                transaction += additional_methods(core)
             prefix='#include \"private/app/package_validation.hpp\"\n#include <optional>\n#include <chrono>\n#include "private/utils.hpp"\n#include "brookesia/system_core/package.hpp"\n#include "brookesia/service_helper/system/storage.hpp"\n'
             prefix += '#include "private/filesystem.hpp"\n'
             removal=''
-            combined=prefix+TRANSACTION_ADAPTER+removal+helpers+transaction+'}\n'+HARNESS
-            combined=combined.replace(' // Explicit built-in allowlist',TRANSACTION_MATRIX+CACHE_MATRIX+'\n // Explicit built-in allowlist')
+            combined=prefix+transaction_adapter+removal+helpers+transaction+'}\n'+HARNESS
+            combined=combined.replace(' // Explicit built-in allowlist',TRANSACTION_MATRIX+cache_matrix+'\n // Explicit built-in allowlist')
             harness=root/'harness.cpp';harness.write_text(combined)
             binary=root/'gate'
             command=[os.environ.get('CXX','clang++'),'-std=c++23','-DESP_PLATFORM','-DBOOST_NO_USER_CONFIG','-I'+str(stubs),'-I'+str(core/'include'),'-I'+str(core/'src'),'-I'+str(ROOT/'firmware/managed_components/espressif__esp-boost/src'),str(core/'src/app/package.cpp'),str(core/'src/app/package_validation.cpp'),str(harness),'-lz',*crypto_flags,'-o',str(binary)]
