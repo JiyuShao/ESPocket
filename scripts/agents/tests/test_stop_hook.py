@@ -82,6 +82,125 @@ class StopHookTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM objects WHERE kind IN ('progress','queue')").fetchone()[0], 0)
             self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone()[0], 0)
 
+    def old_failure(self, retry_at='2026-10-24T23:59:00+00:00'):
+        self.put('recovery', 'orchestrator:2', dict(
+            failures=1, last_turn_id='failed-turn', last_failure_turn_id='failed-turn',
+            retry_at=retry_at, seen_turns=['failed-turn'],
+            native_evidence={'finished_turn': {'id': 'failed-turn', 'status': 'failed'}}))
+
+    def test_current_stop_turn_exposes_completed_ready_and_external_frontiers(self):
+        self.old_failure()
+        for status, blocker, action in (
+                ('resolved', 'None.', None),
+                ('ready-for-agent', 'None.', 'dispatch'),
+                ('ready-for-agent', 'User physical acceptance.', None)):
+            with self.subTest(status=status, blocker=blocker):
+                self.ticket.write_text(f'# Work\n**Status:** {status}\n**Blocked by:** {blocker}\n')
+                before = self.digest()
+                result = self.call()
+                if action:
+                    self.assertEqual(result.get('decision'), 'block')
+                    self.assertIn(action, result['reason'])
+                else:
+                    self.assertNotIn('decision', result)
+                self.assertEqual(self.digest(), before)
+
+    def assert_readonly_failure(self, callback):
+        before = self.digest()
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            rows = db.execute('SELECT * FROM objects ORDER BY kind,id').fetchall()
+            events = db.execute('SELECT * FROM events ORDER BY seq').fetchall()
+        try:
+            return callback()
+        finally:
+            self.assertEqual(self.digest(), before)
+            with contextlib.closing(sqlite3.connect(self.db)) as db:
+                self.assertEqual(db.execute('SELECT * FROM objects ORDER BY kind,id').fetchall(), rows)
+                self.assertEqual(db.execute('SELECT * FROM events ORDER BY seq').fetchall(), events)
+
+    def test_current_stop_context_preserves_pause_unknown_device_and_capacity(self):
+        self.old_failure(retry_at='2026-10-25T00:10:00+00:00')
+        self.put('ticket-control', '.scratch/001-work/issues/01-work.md',
+                 dict(state='paused', reason='user pause'))
+        self.put('device', 'unknown-device', dict(id='unknown-device', state='recovery'))
+        plan, _ = self.assert_readonly_failure(lambda: stop_hook.readonly_plan(
+            self.root, self.binding, '2026-10-25T00:00:00+00:00', self.event))
+        self.assertEqual([a['action'] for a in plan['actions']], ['reconcile_device'])
+        self.assertTrue(plan['waiting'])
+        self.assertNotIn('decision', self.assert_readonly_failure(self.call))
+        self.put('ticket-control', '.scratch/001-work/issues/01-work.md',
+                 dict(state='running', reason='resumed'))
+        self.put('control', 'budget', dict(workers=0, runtime_limit=4, cpu=0,
+                 memory_mb=0, disk_mb=0, builds=1, integration=1))
+        result = self.assert_readonly_failure(self.call)
+        self.assertEqual(result.get('decision'), 'block')
+        self.assertIn('reconcile_capacity', result['reason'])
+        self.assertNotIn('resume_coordinator', result['reason'])
+
+    def test_no_context_and_failed_turn_keep_original_retry_gate(self):
+        for retry, action in (('2026-10-24T23:59:00+00:00', 'resume_coordinator'),
+                              ('2026-10-25T00:10:00+00:00', 'wait_retry')):
+            with self.subTest(action=action):
+                self.old_failure(retry_at=retry)
+                for event in (None, {**self.event, 'turn_id': 'failed-turn'}):
+                    plan, _ = self.assert_readonly_failure(lambda: stop_hook.readonly_plan(
+                        self.root, self.binding, '2026-10-25T00:00:00+00:00', event))
+                    self.assertEqual([a['action'] for a in plan['actions']], [action])
+                result = self.assert_readonly_failure(lambda: self.call(turn_id='failed-turn'))
+                if action == 'resume_coordinator':
+                    self.assertIn(action, result['reason'])
+                else:
+                    self.assertNotIn('decision', result)
+
+    def test_planner_rejects_mismatched_projection_context_and_last_failure_turn(self):
+        self.old_failure()
+        for context in (('wrong', 2, 'orchestrator', 'new-turn'),
+                        ('owner', 3, 'orchestrator', 'new-turn'),
+                        ('owner', 2, 'other', 'new-turn'),
+                        ('owner', 2, 'orchestrator', ''),
+                        ('owner', 2, 'orchestrator', 'failed-turn')):
+            with self.subTest(context=context):
+                projection = stop_hook.ReadOnlyProjection(self.root)
+                projection._stop_turn_context = context
+                plan = self.assert_readonly_failure(lambda: stop_hook.control.plan(
+                    projection, 'owner', 2, 'orchestrator', at='2026-10-25T00:00:00+00:00'))
+                self.assertEqual([a['action'] for a in plan['actions']], ['resume_coordinator'])
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            recovery = json.loads(db.execute(
+                "SELECT payload FROM objects WHERE kind='recovery'").fetchone()[0])
+        recovery['last_turn_id'] = 'later-ended-turn'
+        self.put('recovery', 'orchestrator:2', recovery)
+        result = self.assert_readonly_failure(lambda: self.call(turn_id='failed-turn'))
+        self.assertIn('resume_coordinator', result['reason'])
+
+    def test_invalid_stop_context_cannot_suppress_recovery(self):
+        self.old_failure()
+        for changes in ({'session_id': 'other'}, {'hook_event_name': 'SubagentStop'},
+                        {'cwd': '/tmp'}, {'turn_id': None}, {'turn_id': ''}):
+            with self.subTest(changes=changes):
+                result = self.assert_readonly_failure(lambda: self.call(**changes))
+                self.assertNotIn('decision', result)
+                with self.assertRaises((ValueError, subprocess.SubprocessError)):
+                    self.assert_readonly_failure(lambda: stop_hook.readonly_plan(
+                        self.root, self.binding, '2026-10-25T00:00:00+00:00',
+                        {**self.event, **changes}))
+        self.put('control', 'coordinator', dict(owner='replacement', generation=3,
+                 stopping=False, efforts=['.scratch/001-work']))
+        plan, _ = self.assert_readonly_failure(lambda: stop_hook.readonly_plan(
+            self.root, self.binding, '2026-10-25T00:00:00+00:00', self.event))
+        self.assertIsNone(plan)
+
+    def test_planner_failure_with_current_context_keeps_recovery_and_memo(self):
+        self.old_failure()
+        self.call()
+        path = stop_hook.memo_path(self.root, self.binding)
+        previous = path.read_bytes()
+        with patch.object(stop_hook.control, 'plan', side_effect=ValueError('actual planner failure')):
+            result = self.assert_readonly_failure(lambda: self.call(turn_id='next-turn'))
+        self.assertIn('actual planner failure', result['systemMessage'])
+        self.assertEqual(path.read_bytes(), previous)
+        self.assertEqual(self.invocation()['status'], 'failed')
+
     def test_completed_and_external_wait_allow_stop(self):
         self.ticket.write_text('# Work\n**Status:** resolved\n**Blocked by:** None.\n')
         self.assertNotIn('decision', self.call())
