@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "reference_lock_sha256": "e051e9a5f613590da4f10c7450c7c529f1276d4c3c408fd9f08d506bb359ef1c",
+  "components": {
+    "espressif__brookesia_service_device": {
+      "component_hash": "c2439f25fcdb6a4ef556d5537fd4aa89a5bcdda28eb8a08b983168db2662511d",
+      "checksums_sha256": "5b09ca91a30ce8dc9b1ddde3959c32705e296a70943fdce5350b848b07781122",
+      "version": "0.8.2"
+    }
+  }
+}
