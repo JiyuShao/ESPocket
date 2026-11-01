@@ -93,6 +93,21 @@ int main(){
 }
 ''', sources=('orbit_motion.cpp',))
 
+    def test_center_radial_drag_has_near_zero_lean(self):
+        run(r'''
+#include <cassert>
+#include <cmath>
+#include "espocket/orbit_renderer.hpp"
+using namespace espocket::orbit;
+int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();
+ motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
+ const auto radial=motion.attitude();
+ assert(radial.longitude!=entry.longitude && radial.tilt!=0 && radial.moving);
+ // A center-to-edge vector has no tangential component; tolerate float rounding.
+ assert(std::fabs(radial.lean)<1e-6f);
+}
+''',sources=('orbit_motion.cpp',))
+
     def test_renderer_bounds_each_kind_orientation_and_cancel(self):
         run(r'''
 #include <cassert>

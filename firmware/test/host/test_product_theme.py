@@ -122,6 +122,10 @@ class ProductThemeTest(unittest.TestCase):
             # checkouts that still materialize the upstream component.
             self.assertEqual(source_layout['pageWidth'], '${expr(${env.widthDp} - 16dp)}')
             self.assertEqual(source_layout['pageHeight'], '${expr(${env.heightDp} - 62dp)}')
+            variants = json.loads((original / 'package/res/root.json').read_text())['variants']
+            target = variants[-1]
+            self.assertEqual(target['when'], '${expr(${env.widthDp} == 466dp && ${env.heightDp} == 466dp)}')
+            self.assertTrue(inside(target['assets'][0]['data']['settings']['layout']))
             return
         with tempfile.TemporaryDirectory(prefix='espocket-settings-layout-') as directory:
             patched = prepare(original, ROOT / 'firmware/patches/espressif__brookesia_app_settings/0.8.3/manifest.json', Path(directory) / 'patched')
