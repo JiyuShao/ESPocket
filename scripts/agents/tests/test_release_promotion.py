@@ -71,7 +71,8 @@ class ReleaseTest(unittest.TestCase):
         builder.write_text(BUILDER)
         policy = self.root / 'scripts/agents/pr-check-policy.json'
         policy.parent.mkdir(parents=True)
-        policy.write_text(json.dumps({'cloud_ci': 'user_disabled'}))
+        policy.write_text(json.dumps({'cloud_ci': 'user_disabled', 'decision_id': 'SIMULATED-USER-DECISION',
+                                      'reason': 'Offline fixture only', 'required_checks': ['host-check']}))
         git(self.root, 'add', '.')
         git(self.root, 'commit', '-qm', 'Explicit simulated release acceptance fixture')
         self.batch_metadata['data'] = {'mode': 'preserve', 'backup': 'fixture-backup', 'rollback': 'fixture-rollback'}
@@ -124,7 +125,7 @@ class ReleaseTest(unittest.TestCase):
                               partition_table_sha256='fixture-partition', deployed_artifact_sha256=request['candidate']['sha256'])
             if stage == 'restore':
                 report.update({k: True for k in device.FINAL_CHECKS})
-            path = self.directory / (fixed['id'] + '-' + stage + '.json')
+            path = self.directory / (fixed['id'] + '-' + str(lease['generation']) + '-' + stage + '.json')
             command = [sys.executable, '-c', "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")"]
             result = manager.run('fixture-board', lease['token'], lease['generation'], command,
                                  stage=stage, report_path=path, port_check=lambda _: None, timeout=10)
@@ -170,6 +171,86 @@ class ReleaseTest(unittest.TestCase):
             (self.root / (name + '.txt')).write_text(name)
             git(self.root, 'add', '.')
             git(self.root, 'commit', '-qm', 'develop ' + name)
+
+    def test_invalid_disabled_policy_cannot_freeze_or_publish(self):
+        policy = self.root / 'scripts/agents/pr-check-policy.json'
+        valid = json.loads(policy.read_text())
+        invalid = [{'cloud_ci': 'user_disabled'}]
+        for key in ('decision_id', 'reason'):
+            invalid.extend([{k: v for k, v in valid.items() if k != key}, {**valid, key: '  '}])
+        invalid.extend({**valid, **update} for update in (
+            {'required_checks': []}, {'required_checks': 'host-check'},
+            {'conditional_checks': [{'name': 'bad', 'paths': []}]},
+            {'required_suites': {}}, {'required_suites': [{'workflow': 'host', 'events': ['invalid'], 'checks': ['host']}]},
+            {'accepted_conclusions': {'host': ['failure']}}, {'require_integrated_publication': 'yes'}))
+        for value in invalid:
+            with self.subTest(policy=value):
+                policy.write_text(json.dumps(value))
+                with self.assertRaises(ValueError):
+                    release.freeze(self.store, 'main', 1, self.batch['id'], self.build['id'], self.release_tree,
+                                   'release/A', 'o/r', self.baseline, self.root / 'profile.json')
+                self.assertEqual(self.writes, [])
+        policy.write_text(json.dumps(valid))
+
+    def test_legacy_invalid_frozen_policy_blocks_real_plan_and_publish(self):
+        # Model a legacy immutable freeze made before full policy validation.
+        # Its observations still come from real managed children, not PASS flags.
+        policy = self.root / 'scripts/agents/pr-check-policy.json'
+        valid = json.loads(policy.read_text())
+        for index, value in enumerate(({'cloud_ci': 'user_disabled'}, {**valid, 'reason': ' '},
+                                       {**valid, 'required_suites': [{'workflow': 'host'}]})):
+            with self.subTest(policy=value):
+                policy.write_text(json.dumps(value))
+                legacy = {k: v for k, v in self.fixed.items() if k not in ('record_path', 'record_sha256', 'binding')}
+                legacy.update(id='release-legacy-invalid-' + str(index), policy_sha256=flow.digest(policy))
+                legacy['binding'] = release.fingerprint(legacy)
+                with self.store.transaction() as db:
+                    fixed = self.store.save_record(db, 'release', legacy['id'], legacy)
+                refs = self.managed_evidence(fixed)
+                decision = release.publish(self.store, 'main', 1, fixed['id'], refs, self.api, 'Fixture', 'Fixture')
+                self.assertEqual(decision['status'], 'blocked', decision)
+                self.assertFalse(decision['ci_passed'])
+                self.assertEqual(self.writes, [])
+        policy.write_text(json.dumps(valid))
+
+    def test_missing_or_tampered_old_closure_blocks_publication(self):
+        attempt = self.store.get('device_attempt', self.refs[0]['attempt'])
+        key = device.closure_id(attempt['device_id'], attempt['lease_generation'])
+        closure = self.store.get('device-closure', key)
+        path = Path(closure['record_path']); original = path.read_bytes()
+        for content in (None, b'{"status":"PASS"}'):
+            with self.subTest(content=content):
+                if content is None:
+                    path.unlink()
+                else:
+                    path.write_bytes(content)
+                decision = release.publish(self.store, 'main', 1, self.fixed['id'], self.refs, self.api, 'Fixture', 'Fixture')
+                self.assertEqual(decision['status'], 'blocked', decision)
+                self.assertEqual(self.writes, [])
+                path.write_bytes(original)
+        with self.store.transaction() as db:
+            db.execute('DELETE FROM objects WHERE kind=? AND id=?', ('device-closure', key))
+        self.assertEqual(self.decision()['status'], 'blocked')
+        self.assertEqual(self.writes, [])
+
+    def test_A_acceptance_survives_later_B_acceptance_and_release(self):
+        self.assertEqual(self.decision()['status'], 'ready')
+        self.advance()
+        commit = git(self.root, 'rev-parse', 'HEAD')
+        check = flow.check(self.store, 'main', 1, 'integration-checker', [self.argv], ['Simulated B'],
+                           worktree=self.root, commit=commit)
+        batch = flow.freeze(self.store, 'main', 1, self.root, commit, [self.delivered['id']], check['id'], self.batch_metadata)
+        build = self.build_batch(batch, self.root)
+        source = self.directory / 'release-B'
+        git(self.root, 'worktree', 'add', '-qb', 'release/B', str(source), commit)
+        fixed = release.freeze(self.store, 'main', 1, batch['id'], build['id'], source,
+                               'release/B', 'o/r', self.baseline, self.root / 'profile.json')
+        self.managed_evidence(fixed)
+        self.assertNotEqual(self.store.get('device', 'fixture-board')['batch'], self.fixed['batch_id'])
+        decision = self.decision()
+        self.assertEqual(decision['status'], 'ready', decision)
+        self.assertFalse(decision['ci_passed'])
+        self.assertEqual(self.writes, [])
 
     def test_freeze_A_develop_B_C_promotes_only_A_and_reuses_same_PR(self):
         self.advance()

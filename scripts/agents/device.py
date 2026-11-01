@@ -43,6 +43,12 @@ os.execvpe(sys.argv[2],sys.argv[2:],os.environ)
 """
 
 
+def closure_id(device_id, generation):
+    """Stable key for one finalized generation in the existing immutable journal."""
+    identity = json.dumps([device_id, generation], separators=(",", ":")).encode()
+    return "device-closure-" + hashlib.sha256(identity).hexdigest()
+
+
 def _required(value, key):
     if not value.get(key):
         raise WorkflowError(f"Missing {key}")
@@ -929,10 +935,32 @@ class DeviceManager:
     def release(self, device_id, token, generation):
         with self._lock(device_id), self.store.transaction() as db:
             lease = self._lease(db, device_id, token, generation)
-            if lease["command"] or not lease["restore_ok"]:
-                raise WorkflowError("Verified final restore and no active command are required")
+            if lease["command"] or not lease["restore_ok"] or lease.get("historical_execution_unknown"):
+                raise WorkflowError("Verified final restore and no active command or UNKNOWN history are required")
+            try:
+                from . import integration
+            except ImportError:
+                import integration
+            attempts = {key: integration.immutable(self.store, db, "device_attempt", key)
+                        for key in lease["attempts"]}
+            final = attempts.get(lease["attempts"][-1]) if lease["attempts"] else None
+            if (not final or final.get("stage") != "restore" or final.get("status") != "RECORDED"
+                    or final.get("returncode") != 0 or final.get("cleanup_ok") is not True
+                    or final.get("device_id") != device_id or final.get("lease_generation") != generation
+                    or final.get("coordinator_generation") != self.coordinator_generation
+                    or final.get("report") != lease.get("final_state")):
+                raise WorkflowError("Final managed restore attempt is required before release")
+            content = Path(final["report_path"]).read_bytes()
+            if hashlib.sha256(content).hexdigest() != final.get("report_sha256") or json.loads(content) != final["report"]:
+                raise WorkflowError("Final managed restore report changed before release")
+            self._report(lease, "restore", final["report"])
             lease.update(state="released", released_at=now(), updated_at=now())
             self.store.finish_operation(db, lease["operation_id"], {"status": "released"})
+            identifier = closure_id(device_id, generation)
+            self.store.save_record(db, "device-closure", identifier,
+                {"id": identifier, "lease": lease, "operation": self.store.read(db, "operation", lease["operation_id"]),
+                 "attempts": {key: value["record_sha256"] for key, value in attempts.items()},
+                 "physical_verified": False})
             self.store.put(db, "device", device_id, lease)
             self.store.event(db, "device-released", {"device_id": device_id, "generation": generation})
             return lease

@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 import integration as flow
+import pr_checks
 from state import WorkflowError, canonical_json, git, new_id, now
 
 
@@ -108,6 +109,7 @@ def freeze(store, owner, generation, batch_id, build_id, worktree, branch, repos
             flow.ancestor(source, old['commit'], commit)
             if commit == old['commit']:
                 raise WorkflowError('Repair requires a new fixed release commit')
+        pr_checks.validate_policy(json.loads((store.root / 'scripts/agents/pr-check-policy.json').read_text()))
         payload = {'id': new_id('release'), 'created_at': now(), 'repository': repository,
                    'batch_id': batch_id, 'build_id': build_id, 'worktree': str(source), 'branch': branch,
                    'commit': commit, 'tree': batch['tree'], 'main_base': main_base,
@@ -179,18 +181,33 @@ def evidence_for(store, db, release, references):
         if device_identity is not None and identity != device_identity:
             raise WorkflowError('Acceptance evidence mixes device reservations')
         device_identity = identity
-        lease = store.read(db, 'device', attempt['device_id'])
-        if (not lease or attempt['id'] not in lease.get('attempts', []) or lease.get('state') != 'released'
+        from device import closure_id
+        closure = flow.immutable(store, db, 'device-closure', closure_id(attempt['device_id'], attempt['lease_generation']))
+        lease = closure['lease']
+        current = store.read(db, 'device', attempt['device_id'])
+        operation = store.read(db, 'operation', (current or {}).get('operation_id'))
+        # Historical acceptance remains fixed when the board is reserved again.
+        # A currently unresolved reservation still blocks promotion independently.
+        if (not current or current.get('state') != 'released' or current.get('command')
+                or current.get('historical_execution_unknown') or current.get('restore_ok') is not True
+                or current.get('identity') != report['device_identity']
+                or current.get('generation', 0) < attempt['lease_generation']
+                or not operation or operation.get('status') != 'released'):
+            raise WorkflowError('Current device reservation restoration/release is unproven or UNKNOWN')
+        if (attempt['id'] not in lease.get('attempts', []) or lease.get('state') != 'released'
                 or lease.get('generation') != attempt['lease_generation'] or lease.get('restore_ok') is not True
                 or lease.get('coordinator_generation') != attempt['coordinator_generation']
                 or lease.get('batch') != release['batch_id'] or lease.get('build_id') != release['build_id']
                 or lease.get('identity') != report['device_identity'] or lease.get('expected_image') != expected_image
                 or lease.get('candidate') != candidate
+                or closure.get('attempts', {}).get(attempt['id']) != attempt['record_sha256']
+                or closure.get('operation', {}).get('id') != lease.get('operation_id')
+                or closure.get('operation', {}).get('status') != 'released'
                 or lease.get('historical_execution_unknown') or lease.get('command')):
             raise WorkflowError('Device reservation restoration/release is unproven or UNKNOWN')
         if kind == 'restore':
             from device import FINAL_CHECKS
-            operation = store.read(db, 'operation', lease.get('operation_id'))
+            operation = closure['operation']
             if (any(report.get(k) is not True for k in FINAL_CHECKS) or lease.get('final_state') != report
                     or lease.get('attempts', [None])[-1] != attempt['id']
                     or not operation or operation.get('status') != 'released'):
@@ -198,7 +215,8 @@ def evidence_for(store, db, release, references):
         if not any(p['sha256'] == attempt.get('profile', {}).get('sha256') for p in
                    flow.immutable(store, db, 'batch', release['batch_id'])['profiles']):
             raise WorkflowError('Managed evidence profile differs from frozen profile')
-        records.append({'criterion': list(key), 'kind': kind, 'record_sha256': attempt['record_sha256']})
+        records.append({'criterion': list(key), 'kind': kind, 'record_sha256': attempt['record_sha256'],
+                        'closure_sha256': closure['record_sha256']})
     return records
 
 
@@ -283,7 +301,8 @@ def plan(store, owner, generation, release_id, references, api):
         if flow.digest(policy_path) != release['policy_sha256']:
             raise WorkflowError('Original PR policy changed since release freeze')
         policy = json.loads(policy_path.read_text())
-        if policy.get('cloud_ci') != 'user_disabled':
+        disabled = pr_checks.validate_policy(policy)
+        if not disabled:
             raise WorkflowError('This gate requires explicit user_disabled CI policy; ordinary CI needs its full PR policy adapter')
         result.update(status='ready', binding=release['binding'], commit=release['commit'], tree=release['tree'],
                       main_base=release['main_base'], evidence=receipts, observation=observation,

@@ -230,6 +230,54 @@ class DeviceTests(unittest.TestCase):
             self.manager.acquire(request)
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_release_preserves_immutable_managed_closure_across_reacquire(self):
+        self.acquire()
+        self.command()
+        restored = self.command('restore')
+        released = self.manager.release('board-01', self.lease['token'], 1)
+        key = device.closure_id('board-01', 1)
+        closure = self.store.get('device-closure', key)
+        self.assertEqual(closure['lease'], released)
+        self.assertEqual(closure['lease']['attempts'][-1], restored['id'])
+        self.assertEqual(closure['attempts'][restored['id']], restored['record_sha256'])
+        self.assertEqual(closure['operation']['status'], 'released')
+        self.assertFalse(closure['physical_verified'])
+        original = Path(closure['record_path']).read_bytes()
+        self.acquire()
+        self.assertEqual(self.lease['generation'], 2)
+        self.assertEqual(self.store.get('device-closure', key), closure)
+        self.assertEqual(Path(closure['record_path']).read_bytes(), original)
+        self.assertIsNone(self.store.get('device-closure', device.closure_id('board-01', 2)))
+        self.command(); self.command('restore')
+        self.manager.release('board-01', self.lease['token'], 2)
+        self.assertEqual(Path(closure['record_path']).read_bytes(), original)
+        self.assertEqual(len(self.store.list('device-closure')), 2)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_failed_unrestored_unknown_or_changed_report_cannot_create_closure(self):
+        self.acquire(); self.command()
+        with self.assertRaises(WorkflowError):
+            self.manager.release('board-01', self.lease['token'], 1)
+        restore = self.command('restore')
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'board-01')
+            self.store.put(db, 'device', 'board-01', {**lease, 'historical_execution_unknown': True})
+        with self.assertRaisesRegex(WorkflowError, 'UNKNOWN'):
+            self.manager.release('board-01', self.lease['token'], 1)
+        with self.store.transaction() as db:
+            self.store.put(db, 'device', 'board-01', lease)
+        Path(restore['report_path']).write_text('{"status":"PASS"}')
+        with self.assertRaisesRegex(WorkflowError, 'changed'):
+            self.manager.release('board-01', self.lease['token'], 1)
+        self.assertEqual(self.store.list('device-closure'), [])
+        failed = self.command('restore', code='raise SystemExit(7)')
+        self.assertEqual(failed['status'], 'FAIL')
+        with self.assertRaises(WorkflowError):
+            self.manager.release('board-01', self.lease['token'], 1)
+        self.assertEqual(self.store.list('device-closure'), [])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
     def test_guard_enforces_process_group_image_profile_and_owner(self):
         self.acquire()
         code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");from device import require_managed;"
