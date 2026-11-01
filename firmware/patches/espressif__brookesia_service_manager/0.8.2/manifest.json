@@ -91,6 +91,10 @@
     {
       "file": "001-native-nonpreemptive-playback-policy.patch",
       "sha256": "eb9fd1bfba34008d293323bfdbe3e28444077a6ae5622d18886bb929630cd9fa"
+    },
+    {
+      "file": "002-event-callback-lifetime.patch",
+      "sha256": "a8a0a922ea1b806dfce6e54111d54f5ae4d221e533a21120838edc17dbbbe3cc"
     }
   ],
   "issue": ".scratch/036-assistant-system-capabilities/issues/02-design-invocation-contract.md",
@@ -145,7 +149,7 @@
     "src/private/static_schema.cpp": "c45d7e4be52cf6126298387dda1590cbe7451c14ad97a3c05d38d39b6e25a9bf",
     "src/private/utils.cpp": "17fb5521bdf019c81dfd6fee509cbff2aa503aae433bbc81e7a76a1f72b51a3d",
     "src/private/utils.hpp": "abedd19d4c750196c9fd949f734408efc10ca4205be63df37ff3d93cea946495",
-    "src/service/base.cpp": "9e251b94df4b172d9452f36f8233cd2caa70bc03ab47ded807dea1ccbcd0685e",
+    "src/service/base.cpp": "2271e2d263287b69a63b25542eca8aea76aa85db425605035582b5f4a11c26ab",
     "src/service/call_context.cpp": "934a87fa72bb6abb38575d464c6e437de547614874388300cec11db24bae800e",
     "src/service/dataflow_operation.cpp": "fc25effa577efdd56977b32acf5eaf978cddb2cb6c9fa2ba8bf3b3cafea7be15",
     "src/service/dataflow_registry.cpp": "d9092e766c7b2b77457e46525e744a73d5a1a10d88756a216373bd7f4b501a5c",
@@ -178,5 +182,10 @@
     "test_apps/sdkconfig.defaults": "a9fc83aaf7773ff5e13d92696b72b4516f93052895b58ea9b4d908dd049f3f48",
     "test_apps/sdkconfig.defaults.esp32p4": "05a5f1761ca0abb9d73e774dc8abdc3323d1cbce06b10dff4a69655c850db3f0",
     "test_apps/sdkconfig.defaults.esp32s3": "936edc1c336b7c0666b16ec9040bc79406228ce9358ef4129f84af2fa2054eab"
+  },
+  "event_callback_lifetime": {
+    "issue": ".scratch/039-parallel-delivery/issues/07-development-release-promotion.md",
+    "regression": "firmware/test/host/test_http_lifecycle.py: dispatched event destruction and stop/restart scheduling gates, plus complete existing HTTP lifecycle suite",
+    "remove_when": "Upstream ServiceBase event callbacks retain only their safe private state and reject events from retired runs; deterministic dispatched destruction/restart and full HTTP lifecycle regressions pass."
   }
 }
