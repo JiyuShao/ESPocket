@@ -108,3 +108,10 @@ if __name__ == '__main__':
         # The default host setup also prepares its declared crypto test inputs.
         from prepare_host_crypto_dependencies import prepare
         prepare(ROOT)
+        # Lifecycle checks use the same exact registry bytes; they compile their
+        # own task-local native libraries and never install dependencies in checks.
+        import runpy
+        native_inputs = runpy.run_path(str(
+            ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle/input_preparation.py'))
+        native_inputs['verify_inputs'](ROOT)
+        print('Locked real-owner lifecycle inputs ready')

@@ -325,3 +325,10 @@ Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShe
 ### 离线可靠性测试入口
 
 独立构建可显式传入 `--reliability-fixture <mode>`，在冻结输入前注入生命周期协调或选定故障；普通构建不注入。模式、操作边界和仍需物理证据的限制见 [Reliability fixture](test/device/fixtures/reliability/README.md)。测试候选不得当作普通固件部署，不改设备 NVS 来制造主题故障，也不使用 fresh LittleFS 覆盖用户数据。
+
+
+### 真实 Core / QuickJS / GUI Host 生命周期
+
+`python3 -B -m unittest -v firmware.test.host.test_real_owner_lifecycle` 使用完整真实 Core、Runtime、QuickJS-ng 0.14.0、GUIInterface、ServiceManager、Storage/HAL 与 Boost.JSON 编译单元，串行 `-j1` 构建独立 native 测试。先按上面的统一 Host 入口运行 `python3 scripts/firmware/prepare_host_dependencies.py`；组件清单和 CHECKSUMS 的固定摘要位于 `test/host/fixtures/real_owner_lifecycle/inputs.lock.json`，crypto 复用现有 Host crypto 锁。检查阶段只读已准备输入，缺失或改变时明确失败，不下载、不跳过。需要 CMake、主机 C/C++23 编译器及系统 zlib。
+
+[生命周期夹具](test/host/fixtures/real_owner_lifecycle/README.md)通过测试专用 bootstrap 装配真实 Core Owner，并调用公开生命周期入口；Core 自己调用 JS entry 与 hooks。检查 Running Instance／activity epoch、正常与抛错停止、`preload_dom` 保留与卸载策略、真实 Promise 和排队旧 GUI action。硬件边界使用上游已交付的 `IBackend` MockBackend；文件 provider 只允许访问本次临时目录。它不证明包安装／签名准入、正式 `System::init` 装配、LVGL 像素、ESP/RTOS、250ms 或物理输入。每次运行打印独立证据目录并保留原始命令、退出、日志及 hash，失败不会覆盖前次 attempt。
