@@ -251,6 +251,30 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(decision['status'], 'ready', decision)
         self.assertFalse(decision['ci_passed'])
         self.assertEqual(self.writes, [])
+        # A later diagnostic reservation must also retain its closure when
+        # finalized through the existing managed recovery-restore consumer.
+        current = self.store.get('device', 'fixture-board')
+        keys = ('device_id', 'identity', 'port', 'holder', 'expected_image', 'candidate',
+                'profile', 'data_conditions', 'recovery_conditions')
+        request = {key: current[key] for key in keys}
+        request.update(purpose='diagnostic', diagnostic_reason='SIMULATED later recovery fixture', batch='diagnostic-C')
+        manager = device.DeviceManager(self.store, 'main', 1)
+        lease = manager.acquire(request)
+        self.assertEqual(self.decision()['status'], 'blocked')
+        manager.run('fixture-board', lease['token'], lease['generation'], [sys.executable, '-c', 'raise SystemExit(7)'],
+                    stage='preflight', report_path=self.directory / 'C-failed.json', port_check=lambda _: None, timeout=10)
+        self.assertEqual(self.decision()['status'], 'blocked')
+        report = self.directory / 'C-restored.json'
+        command = [sys.executable, '-c', "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" +
+                   repr(json.dumps(current['final_state'])) + ")"]
+        restored = manager.run('fixture-board', lease['token'], lease['generation'], command,
+                    stage='restore', recovery=True, confirmed_stopped=True, report_path=report,
+                    port_check=lambda _: None, timeout=10)
+        self.assertEqual(restored['status'], 'RECORDED', restored)
+        manager.recover('fixture-board', attempt_id=restored['id'])
+        self.assertEqual(self.decision()['status'], 'ready')
+        self.assertFalse(restored['acceptance_eligible'])
+        self.assertEqual(self.writes, [])
 
     def test_freeze_A_develop_B_C_promotes_only_A_and_reuses_same_PR(self):
         self.advance()

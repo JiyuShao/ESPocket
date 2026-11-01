@@ -932,6 +932,24 @@ class DeviceManager:
                                                                        "status": result["status"]})
             return reference
 
+    def _save_closure(self, db, lease, restore_attempt):
+        """Both legal finalizers retain the same per-generation provenance."""
+        try:
+            from . import integration
+        except ImportError:
+            import integration
+        operation = self.store.read(db, "operation", lease["operation_id"])
+        if (lease.get("state") != "released" or lease.get("command") or not lease.get("restore_ok")
+                or lease.get("historical_execution_unknown") or not operation or operation.get("status") != "released"):
+            raise WorkflowError("Finalized lease closure is unproven or UNKNOWN")
+        attempts = {key: integration.immutable(self.store, db, "device_attempt", key)
+                    for key in lease["attempts"]}
+        identifier = closure_id(lease["device_id"], lease["generation"])
+        return self.store.save_record(db, "device-closure", identifier,
+            {"id": identifier, "lease": lease, "operation": operation, "restore_attempt": restore_attempt,
+             "attempts": {key: value["record_sha256"] for key, value in attempts.items()},
+             "physical_verified": False})
+
     def release(self, device_id, token, generation):
         with self._lock(device_id), self.store.transaction() as db:
             lease = self._lease(db, device_id, token, generation)
@@ -956,11 +974,7 @@ class DeviceManager:
             self._report(lease, "restore", final["report"])
             lease.update(state="released", released_at=now(), updated_at=now())
             self.store.finish_operation(db, lease["operation_id"], {"status": "released"})
-            identifier = closure_id(device_id, generation)
-            self.store.save_record(db, "device-closure", identifier,
-                {"id": identifier, "lease": lease, "operation": self.store.read(db, "operation", lease["operation_id"]),
-                 "attempts": {key: value["record_sha256"] for key, value in attempts.items()},
-                 "physical_verified": False})
+            self._save_closure(db, lease, final["id"])
             self.store.put(db, "device", device_id, lease)
             self.store.event(db, "device-released", {"device_id": device_id, "generation": generation})
             return lease
@@ -1062,6 +1076,8 @@ class DeviceManager:
             lease = self.store.read(db, "device", device_id)
             if not lease or lease["state"] != "recovery":
                 raise WorkflowError("A recovery lease and managed restore attempt are required")
+            if lease.get("historical_execution_unknown"):
+                raise WorkflowError("Historical execution remains UNKNOWN; reconcile before finalization")
             if lease.get("command"):
                 raise WorkflowError("Old or failed command remains; run managed recovery restore first")
             if not attempt_id:
@@ -1092,6 +1108,7 @@ class DeviceManager:
             lease.update(state="released", command=None, released_at=now(), updated_at=now())
             lease["attempts"].append(recovery_id)
             self.store.finish_operation(db, lease["operation_id"], {"status": "recovered", "restore_attempt": attempt_id})
+            self._save_closure(db, lease, attempt_id)
             self.store.put(db, "device", device_id, lease)
             self.store.event(db, "device-recovered", {"device_id": device_id, "attempt": recovery_id})
             return lease

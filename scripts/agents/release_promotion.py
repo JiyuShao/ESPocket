@@ -210,6 +210,7 @@ def evidence_for(store, db, release, references):
             operation = closure['operation']
             if (any(report.get(k) is not True for k in FINAL_CHECKS) or lease.get('final_state') != report
                     or lease.get('attempts', [None])[-1] != attempt['id']
+                    or closure.get('restore_attempt') != attempt['id']
                     or not operation or operation.get('status') != 'released'):
                 raise WorkflowError('Final restoration evidence is incomplete')
         if not any(p['sha256'] == attempt.get('profile', {}).get('sha256') for p in
