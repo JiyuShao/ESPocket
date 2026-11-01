@@ -198,6 +198,19 @@ python3 scripts/check.py
 
 准备命令使用官方 Component Manager 合并 `dependencies.lock` 的 registry 组件、supplemental 锁定输入、production 补丁及历史回归 fixture 的上游输入，校验版本、hash 和补丁 manifest 的源码 inventory；不改写版本锁，也不替代固件依赖解析。旧上游 Settings 只按现有 patch manifest 的精确身份提供历史回归与文档 fixture，不加入产品依赖。已有组件校验失败时拒绝继续，不覆盖本地改动。使用 `CHECKSUMS.json` 且旧目录 hash 校验不适用的组件，另取全新官方 registry reference，核对 reference hash、双方文件校验及 inventory 一致性。`--destination <新目录>` 将锁定输入独立物化，目标已存在时拒绝；默认目录继续严格检查已有输入。
 
+默认准备命令还物化 `firmware/build/host-crypto/` 中的 Host 专用密码输入；显式 `--destination` 仍只准备 registry staging，不改变其目录或校验语义。版本化 [Host crypto lock](../scripts/firmware/host-crypto-dependencies.lock.json) 固定 ESP-IDF 6.0.1 的 mbedTLS 源码 revision `582ff482038db6e4010dbf6f943d97b05ad06ea5`（mbedTLS 4.0.0／TF-PSA-Crypto 1.0.0）的逐文件 SHA-256，以及 Hello 原始 npm lock 对应的官方 `@brookesia/packager` 0.1.7 和全部已安装的非可选运行文件。它们只用于 Host 回归，不新增产品依赖或改变 SDK／固件锁。准备器优先读取 `IDF_PATH` 或常规 `~/.espressif/v6.0.1/esp-idf` 的源码，并按固定 inventory 复制；无本地 SDK 时下载该精确 revision 的官方源码归档，同样逐文件核对。指定的本地输入不匹配时失败，不回退其他来源或修改 SDK。
+
+此回归另需本机 C++23 编译器与 C 编译器、CMake、zlib 开发头／库、Node.js 20+、npm 和 `nm`；macOS 使用 `otool`，Linux 命令分支使用 `ldd` 检查动态链接；当前实际运行证据为 macOS ARM，其他平台须独立执行后才能报告通过。macOS 可安装 `cmake node` 并使用 Xcode Command Line Tools 的 zlib；Linux 在已有 Clang／libc++ 环境中另安装 `cmake zlib1g-dev nodejs npm binutils`。准备器使用原始 package.json／package-lock 的独立副本执行 `npm ci --omit=optional --ignore-scripts --no-audit --no-fund`，允许联网并复用 npm 默认内容下载缓存，不修改用户全局配置。Host 签名路径不使用工具链的图像转换模块，因此省略其按 OS／CPU 选择的可选原生依赖；原 lock、官方 packager 及完整性校验保持原值，其余实际安装文件仍全部固定哈希。正式检查不下载、不安装、不跳过缺失输入。首次准备后可单独运行：
+
+```bash
+python3 -B -m unittest -v firmware.test.host.test_core_package_release_crypto
+python3 scripts/check.py
+```
+
+缓存的源码、npm 文件、版本化 lock 或 Hello npm 输入发生漂移时，检查明确失败并给出准备命令；先检查本地变更，再仅删除失效的 `firmware/build/host-crypto/` 并重新准备。不得复用其他 checkout 或未声明临时目录的输入。测试在唯一临时目录中串行构建真实密码库和三个完整 Core translation units，通过官方打包器产生临时 RSA-PSS 身份，验证正式签名包在开发者模式关闭时准入、发布者 identity 精确等于公钥 SHA-256，以及错误公钥、签名／成员篡改、未签名和开发者模式下不回退的七项条件；结束或失败均清理临时私钥。逐文件 inventory、选定宏、真实链接符号与闭包及每个命令输出摘要随回归输出，原始失败保留在该次检查日志中。
+
+Host 密码库使用锁定源码的 standalone 默认配置，只增加原始 builtin private header 的路径别名和不定义 ESP DS 硬件宏的主机 `sdkconfig.h`；不修改密码算法或 Core verifier。回归明确核对真实生产 PSA RSA-PSS 分支及能力宏。此证据不等于 ESP-IDF 生成配置、硬件加速／熵源／FreeRTOS 的二进制等价，也不证明安装、发现、启动、持久凭据或真机验收。
+
 固件 CI 先调用 `configure_ci_board`，在四个 IDF 配置／Board Manager 命令前固定精确依赖，逐次核对 registry 身份；成功后恢复原 manifest／lock 的精确字节，失败保留诊断并阻止 staging。HAL 配置可能原地修改 `media_lib_sal`，随后使用 `--destination` 准备独立 pristine 输入，并以 `build_patched_firmware.py --managed-components` 送入隔离 staging，保留完整 hash 校验。独立 `prepare_patched_board_constraints.py` CLI 仍支持只生成固定约束，其身份、冲突与幂等性测试保留。
 
 普通 `python3` 若未安装 Component Manager，需将 `IDF_PYTHON_ENV_PATH` 指向已有 SDK Python 环境；Host 依赖完整性测试会转交该环境实际运行，不跳过官方校验。
