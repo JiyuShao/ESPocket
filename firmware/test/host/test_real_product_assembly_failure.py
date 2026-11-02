@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +18,10 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
 REFERENCE = ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle'
+sys.path.insert(0, str(FIXTURE))
+from process_control import process_table, spawn_command, stop_command
+from interruption_control import run_controls
+
 sys.path.insert(0, str(REFERENCE))
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
 import input_preparation
@@ -50,6 +53,18 @@ def digest(path):
 
 
 class RealProductAssemblyFailureTest(unittest.TestCase):
+    def test_00_managed_inheritance_and_internal_stop(self):
+        evidence_root = os.environ.get('ESPOCKET_PRODUCT_ASSEMBLY_EVIDENCE_ROOT')
+        if evidence_root:
+            Path(evidence_root).mkdir(parents=True, exist_ok=True)
+        attempt = Path(tempfile.mkdtemp(prefix='espocket-product-interruption-', dir=evidence_root))
+        print('Product interruption evidence: ' + str(attempt), flush=True)
+        environment = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        compiler = environment.get('CXX') or shutil.which('c++')
+        self.assertTrue(compiler, 'A real C++ compiler is required')
+        result = run_controls(attempt/'control', compiler, environment)
+        self.assertEqual(result['result'], 'passed')
+
     def test_actual_product_assembly_unwinds_before_destruction(self):
         pristine = input_preparation.verify_inputs(ROOT)
         crypto_source = crypto_dependencies.verify_prepared(ROOT) / 'mbedtls'
@@ -91,11 +106,12 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
             record = {'argv': argv, 'cwd': str(attempt), 'timeout_seconds': timeout,
                       'log': str(log), 'state': 'starting', 'compiler': environment.get('CXX')}
             commands.append(record); save(); guard_disk()
-            start = time.monotonic(); peak = 0; seen = {}; failure = None
+            start = time.monotonic(); peak = 0; seen = {}; failure = None; cleanup = None
             with log.open('wb') as stream:
-                child = subprocess.Popen(argv, cwd=attempt, env=environment,
-                    stdout=stream, stderr=subprocess.STDOUT, start_new_session=True)
-                record.update(pid=child.pid, pgid=child.pid, started_unix_ns=time.time_ns(), state='running')
+                child = spawn_command(argv, cwd=attempt, env=environment,
+                    stdout=stream, stderr=subprocess.STDOUT)
+                record.update(pid=child.pid, pgid=os.getpgrp(), started_unix_ns=time.time_ns(),
+                              observed_start_identity=process_table().get(child.pid), state='running')
                 save()
                 try:
                     while child.poll() is None:
@@ -119,15 +135,15 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
                         record.update(peak_tree_rss_kib=peak, seen_processes=seen, guard_failure=failure)
                         save()
                         if failure:
-                            os.killpg(child.pid, signal.SIGKILL); break
+                            cleanup = stop_command(child); break
                         time.sleep(.2)
                 finally:
                     if child.poll() is None:
-                        os.killpg(child.pid, signal.SIGKILL)
+                        cleanup = stop_command(child)
                     code = child.wait()
                     record.update(exit_code=code, waited=True, state='complete',
                                   elapsed_seconds=time.monotonic()-start, peak_tree_rss_kib=peak,
-                                  seen_processes=seen, guard_failure=failure)
+                                  seen_processes=seen, guard_failure=failure, cleanup=cleanup)
             record['log_sha256'] = digest(log); save()
             self.assertIsNone(failure, f'{failure}; evidence {attempt}')
             self.assertEqual(code, 0, f'exit {code}; evidence {attempt}\n{log.read_text()[-12000:]}')
