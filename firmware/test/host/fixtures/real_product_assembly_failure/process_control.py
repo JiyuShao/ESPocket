@@ -5,6 +5,8 @@ detach from it. Internal timeout cleanup targets only the command's descendants;
 it never signals the inherited group containing the unittest runner itself.
 """
 import os
+from pathlib import Path
+import re
 import signal
 import subprocess
 import time
@@ -12,10 +14,34 @@ import time
 
 def process_table():
     output = subprocess.check_output(
-        ['/bin/ps', '-axo', 'pid=,ppid=,pgid=,stat=,lstart='], text=True)
+        ['/bin/ps', '-axo', 'pid=,ppid=,pgid=,stat=,lstart=,comm='], text=True)
     return {int(v[0]): {'ppid': int(v[1]), 'pgid': int(v[2]), 'state': v[3],
-                       'started': ' '.join(v[4:9])}
-            for line in output.splitlines() if len(v := line.split()) == 9}
+                       'started': ' '.join(v[4:9]), 'executable': v[9]}
+            for line in output.splitlines() if len(v := line.split(None, 9)) == 10}
+
+
+def cmake_group_options():
+    # Ninja's default jobs create their own groups even when Ninja inherits.
+    # Console jobs inherit the managed group; -j1 still bounds concurrency.
+    return ['-DCMAKE_JOB_POOL_COMPILE=console', '-DCMAKE_JOB_POOL_LINK=console',
+            '-DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=CMAKE_JOB_POOL_COMPILE;CMAKE_JOB_POOL_LINK']
+
+
+def verify_ninja_console_jobs(build):
+    jobs = []
+    for block in re.split(r'(?=^build )', (Path(build)/'build.ninja').read_text(), flags=re.M):
+        if not block.startswith('build ') or ': ' not in block.splitlines()[0]:
+            continue
+        rule = block.splitlines()[0].split(': ', 1)[1].split()[0]
+        if '_COMPILER__' not in rule and '_LINKER__' not in rule:
+            continue
+        pool = re.search(r'^  pool = (\S+)$', block, flags=re.M)
+        if not pool or pool[1] != 'console':
+            raise RuntimeError(f'Ninja compile/link job can escape managed group: {rule}')
+        jobs.append({'edge': block.splitlines()[0], 'rule': rule, 'pool': pool[1]})
+    if not jobs:
+        raise RuntimeError('No real Ninja compiler/linker jobs were verified')
+    return jobs
 
 
 def spawn_command(argv, **kwargs):

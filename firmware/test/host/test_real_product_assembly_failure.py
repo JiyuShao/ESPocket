@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
 REFERENCE = ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle'
 sys.path.insert(0, str(FIXTURE))
-from process_control import process_table, spawn_command, stop_command
+from process_control import cmake_group_options, process_table, spawn_command, stop_command, verify_ninja_console_jobs
 from interruption_control import run_controls
 
 sys.path.insert(0, str(REFERENCE))
@@ -194,7 +194,8 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
              f'-DREFERENCE_FIXTURE={reference}', f'-DPRODUCT_ROOT={product}',
              f'-DINPUT_ROOT={inputs}', f'-DCRYPTO_ROOT={crypto}', '-DCMAKE_BUILD_TYPE=Debug',
              '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g0', '-DCMAKE_C_FLAGS_DEBUG=-O0 -g0',
-             f'-DCMAKE_C_FLAGS=-I{overlay.parent}'], 120)
+             f'-DCMAKE_C_FLAGS=-I{overlay.parent}', *cmake_group_options()], 120)
+        report['ninja_managed_jobs'] = verify_ninja_console_jobs(attempt/'build'); save()
         run(['cmake', '--build', attempt/'build', '--target', 'native_proof', '-j1'], 1200)
         binary = attempt/'build/native_proof'
         report.update(binary_sha256=digest(binary), production_translation_units=json.loads((attempt/'build/compile_commands.json').read_text()),
