@@ -344,7 +344,15 @@
      std::lock_guard lock(mutex_);
      app_manifests_.erase(id);
  }
-@@ -804,7 +1069,13 @@
+@@ -761,6 +1026,7 @@
+             .app_id = app_id.value(),
+             .binding = std::move(binding),
+             .service = std::move(service),
++            .async_start = {},
+         });
+         app_services_[app_id.value()].insert(handle);
+         service_record_count = services_.size();
+@@ -804,7 +1070,13 @@
              return std::unexpected("Service handle does not belong to current app");
          }
          app_services_[it->second.app_id].erase(handle);
@@ -359,7 +367,7 @@
          services_.erase(it);
      }
      return make_success();
-@@ -1618,6 +1889,13 @@
+@@ -1618,6 +1890,13 @@
              .async_function = nullptr,
          },
          {
@@ -373,7 +381,7 @@
              .name = "start_service",
              .function = [this](const NativeArgs & args)
              {
-@@ -1810,6 +2088,11 @@
+@@ -1810,6 +2089,11 @@
      return impl_->consume_app_finish_request(id);
  }
  

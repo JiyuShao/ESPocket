@@ -211,7 +211,7 @@
     },
     {
       "file": "031-acquire-chat-services-on-serial-lane.patch",
-      "sha256": "b5f3978fcebf43d05014b69bb816a7bd282ba2d71f27091a2f57fc0bbfdd63b0",
+      "sha256": "980300d30b5d06343d7f926fe744c71e396d3ede9938e8e7b4d1f8dc4d5b874f",
       "issue": ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md",
       "removed_when": "Upstream provides equivalent Owner-committed async acquisition with serial provider cleanup and lifecycle regression coverage."
     }
@@ -295,7 +295,7 @@
     "src/private/service/utils.hpp": "53257540a5b2161c5efd76112148903dcb444bfc2b46d207b8966699b3d6b3b3",
     "src/private/system/impl.hpp": "334495532db8f3b30369b765b8f61dce640f67da9d7900dce1c8e1b6f201c93e",
     "src/private/utils.hpp": "cd13e446fb0aaa67564087eec7e38e21e97a9a32cf6f7069582b9a20bff005b9",
-    "src/runtime/host_bridge.cpp": "95cb41683acc29000c5191f93c40ca7a28a72b150097beb4e70dd4f15c9ad2bb",
+    "src/runtime/host_bridge.cpp": "7423c479deca5e14f66444e1cce8b6a2f66cb93230a25396867c5ecf80568fbe",
     "src/runtime/runtime.cpp": "86d43ab44ae96442b91669ea8970a65bf5054e93668eb57649f9e17d9862f309",
     "src/service/gui.cpp": "f0f98651067fdd7a060e6653250b2177280558d813b67b8141c0e3cb9710ceda",
     "src/service/system.cpp": "cd18637c9d7b6e8c8d2b9561ec01aaa17dcb48e60b75a16d6a31c922b86e0ea3",
