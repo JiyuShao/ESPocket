@@ -1025,12 +1025,48 @@ def main(argv=None):
     p.add_argument("--sdkconfig", type=Path, required=True)
     p.add_argument("--environment", type=Path)
     p.add_argument("--timeout", type=float, default=7200)
+    p = sub.add_parser("release-freeze")
+    for name in ("batch", "build", "worktree", "branch", "repository", "main-base", "profile"):
+        p.add_argument("--" + name, required=True)
+    p.add_argument("--predecessor")
+    for name in ("release-plan", "release-publish"):
+        p = sub.add_parser(name)
+        p.add_argument("--release", required=True)
+        p.add_argument("--evidence", required=True, type=Path, help="JSON criterion references to immutable attempts")
+        if name == "release-publish":
+            p.add_argument("--title", required=True)
+            p.add_argument("--body-file", required=True, type=Path)
+    p = sub.add_parser("release-observe")
+    p.add_argument("--publication", required=True)
     args = parser.parse_args(argv)
     try:
         store = Store(args.root)
         shared = (store, args.owner, args.generation)
         load = lambda path: json.loads(path.read_text())
-        if args.action == "deliver":
+        if args.action.startswith("release-"):
+            import release_promotion
+            if args.action == "release-freeze":
+                record = release_promotion.freeze(*shared, args.batch, args.build, args.worktree,
+                    args.branch, args.repository, args.main_base, args.profile, predecessor=args.predecessor)
+            else:
+                # The API remains the repository's sole REST transport; no second client.
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                from github_api import GitHubAPI
+                with store.transaction() as db:
+                    if args.action == "release-observe":
+                        publication = immutable(store, db, "release-publication", args.publication)
+                        release = immutable(store, db, "release", publication["release_id"])
+                    else:
+                        release = immutable(store, db, "release", args.release)
+                api = GitHubAPI(*release["repository"].split("/"))
+                if args.action == "release-observe":
+                    record = release_promotion.observe_merge(*shared, args.publication, api)
+                elif args.action == "release-plan":
+                    record = release_promotion.plan(*shared, args.release, load(args.evidence), api)
+                else:
+                    record = release_promotion.publish(*shared, args.release, load(args.evidence), api,
+                        args.title, args.body_file.read_text())
+        elif args.action == "deliver":
             record = deliver(*shared, args.claim, args.token, args.commit, load(args.metadata))
         elif args.action == "reconcile-delivery":
             record = reconcile_delivery(*shared, args.claim, args.token, args.commit, load(args.metadata),
@@ -1052,7 +1088,7 @@ def main(argv=None):
             record = build(*shared, args.batch, args.workspace, args.sdkconfig, timeout=args.timeout,
                            environment=load(args.environment) if args.environment else None)
         print(json.dumps(record, ensure_ascii=False, indent=2))
-        return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced") else 0
+        return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced", "blocked") else 0
     except (WorkflowError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Integration admission failed: {error}\n")
 
