@@ -1,0 +1,528 @@
+"""Offline real-CLI/Store tests. USB enumeration is an explicit hardware seam.
+
+Synthetic approved policy hashes bind only temporary fixtures, never the live
+device/ledger. Real ps/lsof and managed subprocess/lock/transaction code execute.
+"""
+import contextlib
+import concurrent.futures
+import copy
+from datetime import datetime, timedelta, timezone
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import device
+import device_accepted_release as accepted
+
+
+def digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+class AcceptedReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.store = device.Store(self.root)
+        with self.store.transaction() as db:
+            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 2})
+            self.store.put(db, 'control', 'budget', dict(workers=4, runtime_limit=5, cpu=4,
+                memory_mb=2048, disk_mb=2048, builds=1, integration=1))
+            for thread in ('coordinator', 'operator'):
+                self.store.put(db, 'instruction', thread, {'coordinator_owner': 'main',
+                    'coordinator_generation': 2, 'instruction': {'target_thread_id': thread}})
+        self.manager = device.DeviceManager(self.store, 'main', 2)
+        self.candidate = self.root / 'candidate';self.candidate.write_text('test candidate')
+        self.profile = self.root / 'profile';self.profile.write_text('test profile')
+        self.port = self.root / 'offline-serial';self.port.touch()
+        self.request = dict(purpose='diagnostic', diagnostic_reason='Offline fixture only',
+            device_id=accepted.DEVICE_ID, identity={'usb_serial': 'fixture', 'vid': '12346', 'pid': '4097'},
+            port=str(self.port), holder='device-operator', batch='fixture-batch',
+            expected_image='fixture-image', candidate=self.ref(self.candidate), profile=self.ref(self.profile),
+            data_conditions={'mode': 'preserve', 'backup': 'fixture', 'rollback': 'fixture'},
+            recovery_conditions={'final_image': 'fixture-image'})
+        self.lease = self.manager.acquire(self.request)
+        self.backup = self.root / 'backup';self.backup.write_bytes(b'offline-backup-bytes')
+        self.evidence = {}
+        # Exercise the existing real managed runner; reports remain isolated.
+        for kind in ('backup', 'verify'):
+            report = {**self.ref(self.backup), 'bytes': self.backup.stat().st_size,
+                'partition_table_sha256': 'fixture-partition', 'backup_sha256': digest(self.backup),
+                'backup_bytes': self.backup.stat().st_size, 'readback_sha256': digest(self.backup),
+                'digest_matched': True, 'status': 'PASS', 'device_identity': self.request['identity']}
+            attempt = self.command(kind, report)
+            self.evidence[kind + '_evidence'] = {**report, 'kind': kind, 'attempt_id': attempt['id'],
+                'device_id': accepted.DEVICE_ID, 'lease_generation': 1, 'coordinator_generation': 2,
+                'cleanup_ok': True, 'report_path': attempt['report_path'], 'report_sha256': attempt['report_sha256']}
+        final_report = dict(status='PASS', device_identity=self.request['identity'], hello_image='fixture-image',
+            physical_verified=False, **{key: True for key in device.FINAL_CHECKS})
+        original = device.new_id
+        with patch.object(device, 'new_id', side_effect=lambda prefix: accepted.RESTORE_ID if prefix == 'device-attempt' else original(prefix)):
+            self.final = self.command('restore', final_report)
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', accepted.DEVICE_ID)
+            historical = []
+            for index in range(79):
+                identifier = 'old-attempt-' + str(index)
+                row = {'id': identifier, 'status': 'FAIL', 'stage': 'monitor',
+                    'device_id': accepted.DEVICE_ID, 'lease_generation': 1,
+                    'report_path': str(self.root / ('missing-report-' + str(index))),
+                    'command': ['python3', 'old-device-worker.py'], 'process_group': 99000 + index,
+                    'ended_at': '2026-10-01T00:00:00+00:00'}
+                self.store.save_record(db, 'device_attempt', identifier, row);historical.append(identifier)
+            lease.update(self.evidence, state='held', historical_execution_unknown=True)
+            lease['attempts'] = historical + lease['attempts']
+            self.store.put(db, 'device', accepted.DEVICE_ID, lease)
+            self.lease = lease
+        self.assertEqual(len(self.lease['attempts']), 82)
+        approval = self.root / accepted.DECISION_PATH;approval.parent.mkdir(parents=True);approval.write_text('Explicit synthetic offline approval; no live authorization.\n')
+        self.freeze_history()
+        self.policy = {'FROZEN_HISTORY_REFERENCE': self.frozen_reference, 'DECISION_SHA256': digest(approval), 'OPERATION_ID': self.lease['operation_id'],
+            'RESTORE_RECORD_SHA256': self.final['record_sha256'], 'RESTORE_REPORT_SHA256': self.final['report_sha256']}
+        self.patches = patch.multiple(accepted, **self.policy);self.patches.start();self.addCleanup(self.patches.stop)
+        # A fake serial module supplies only passive USB identity; no port opens.
+        modules = self.root / 'modules';tools = modules / 'serial/tools';tools.mkdir(parents=True)
+        (modules / 'serial/__init__.py').write_text('')
+        (tools / '__init__.py').write_text('')
+        (tools / 'list_ports.py').write_text("import json,os\ndef comports():\n return [type('Port',(),p)() for p in json.loads(os.environ['FIXTURE_PORTS'])]\n")
+        (tools / 'list_ports_osx.py').write_text('def GetIOServicesByType(kind): return []\n')
+        self.endpoints = [{'device': self.request['port'], 'vid': 12346, 'pid': 4097,
+                           'serial_number': 'fixture', 'location': 'offline'}]
+        self.env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': str(modules),
+                    'FIXTURE_PORTS': json.dumps(self.endpoints)}
+
+    def freeze_history(self):
+        """Construct the synthetic preapproval anchor, never called by CLI."""
+        items = []
+        for identifier in self.lease['attempts'][:-1]:
+            row = self.store.get('device_attempt', identifier)
+            report = Path(row['report_path']) if row.get('report_path') else None
+            items.append({'id': identifier, 'record_sha256': row['record_sha256'],
+                'report_path': row.get('report_path'), 'report_available': bool(report and report.is_file()),
+                'report_sha256': digest(report) if report and report.is_file() else None})
+        path = self.root / 'approved-history81.json'
+        path.write_text(json.dumps({'attempt_ids': self.lease['attempts'][:-1], 'attempts': items}))
+        self.frozen_reference = self.ref(path)
+        if hasattr(self, 'policy'):
+            self.policy['FROZEN_HISTORY_REFERENCE'] = self.frozen_reference
+            accepted.FROZEN_HISTORY_REFERENCE = self.frozen_reference
+
+    def approve_fixture_history_row(self, row):
+        """An explicit synthetic setup step before the mutation under test."""
+        path = Path(row['record_path'])
+        payload = {key: value for key, value in row.items() if key not in ('record_path', 'record_sha256')}
+        path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n')
+        row = {**payload, 'record_path': str(path), 'record_sha256': digest(path)}
+        with self.store.transaction() as db:self.store.put(db, 'device_attempt', row['id'], row)
+        self.freeze_history()
+
+    def ref(self, path):
+        return {'path': str(path), 'sha256': digest(path)}
+
+    def command(self, stage, report):
+        path = self.root / (stage + '.json')
+        argv = [sys.executable, '-c', "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")"]
+        result = self.manager.run(accepted.DEVICE_ID, self.lease['token'], 1, argv,
+            stage=stage, recovery=True, confirmed_stopped=True, report_path=path, port_check=lambda _: None)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        return result
+
+    def cli(self, action, *, extra=(), policy=None, env=None):
+        argv = ['--root', str(self.root), '--owner', 'main', '--coordinator-generation', '2', action,
+            '--device-id', accepted.DEVICE_ID, '--token', self.lease['token'], '--generation', '1',
+            '--thread-id', 'coordinator', '--operator-thread-id', 'operator', '--probe-python', sys.executable,
+            *map(str, extra)]
+        # Real CLI parser in a subprocess; only fixed policy identities are
+        # synthetic. No production environment switch or probe bypass exists.
+        code = ("import sys;sys.path.insert(0," + repr(str(Path(device.__file__).parent)) + ");"
+            "import device,device_accepted_release as a;from unittest.mock import patch;"
+            "p=patch.multiple(a,**" + repr(self.policy if policy is None else policy) + ");p.start();"
+            "raise SystemExit(device.main(" + repr(argv) + "))")
+        return subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, env=env or self.env)
+
+    def prepare(self):
+        collected = self.cli('accepted-release-input');self.assertEqual(collected.returncode, 0, collected.stderr)
+        self.report = self.root / 'operator.json';self.report.write_text(collected.stdout)
+        report = json.loads(collected.stdout)
+        self.authorization = self.root / 'authorization.json';self.authorization.write_text(json.dumps(report['authorization']))
+        self.native = self.root / 'native.json'
+        native = {'observed_at': device.now(), 'snapshot': {'thread': {'id': 'operator', 'hostId': 'local',
+            'cwd': str(self.root), 'status': {'type': 'idle'}}, 'turns': [{'id': 'done', 'status': 'completed',
+            'startedAt': 1, 'completedAt': 2, 'items': [{'type': 'commandExecution', 'status': 'completed',
+            'exitCode': 0, 'output': {'text': 'ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256=' + digest(self.report)}}]}]}}
+        self.native.write_text(json.dumps(native))
+        self.bind_references()
+        self.extra = ['--request', self.authorization, '--native', self.native, '--operator-report', self.report]
+        return report
+
+    def bind_references(self):
+        report = json.loads(self.report.read_text())
+        request = {**report['authorization'], 'native': accepted._file(self.native),
+                   'operator_report': accepted._file(self.report)}
+        self.authorization.write_text(json.dumps(request))
+
+    def release(self, **kwargs):
+        return self.cli('accepted-release', extra=self.extra, **kwargs)
+
+    def state(self):
+        return {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt', accepted.KIND, 'device-closure')}
+
+    def test_real_cli_release_retains_unknown_and_next_admission(self):
+        self.prepare();before = self.state();result = self.release()
+        self.assertEqual(result.returncode, 0, result.stderr);receipt = json.loads(result.stdout)
+        lease = self.store.get('device', accepted.DEVICE_ID)
+        self.assertEqual(lease['state'], 'released');self.assertTrue(lease['historical_execution_unknown'])
+        self.assertEqual(lease['attempts'], self.lease['attempts']);self.assertEqual(self.store.list('device_attempt'), before['device_attempt'])
+        self.assertFalse(receipt['physical_verified']);self.assertFalse(receipt['acceptance_eligible'])
+        self.assertEqual(receipt['execution_closure'], 'unknown');self.assertEqual(self.store.list('device-closure'), [])
+        self.assertEqual(self.store.get('operation', lease['operation_id'])['result']['status'], 'user_accepted_release')
+        after = self.state();replay = self.release();self.assertEqual(replay.returncode, 0, replay.stderr)
+        self.assertEqual(json.loads(replay.stdout), receipt);self.assertEqual(after, self.state())
+        new = self.manager.acquire(self.request);self.assertEqual(new['generation'], 2)
+        self.assertNotEqual(new['token'], lease['token']);self.assertEqual(len(self.store.list(accepted.KIND)), 1)
+        self.assertEqual(self.release().returncode, 2)
+
+    def test_default_finalizers_stay_strict(self):
+        with self.assertRaises(device.WorkflowError):self.manager.release(accepted.DEVICE_ID, self.lease['token'], 1)
+        with self.assertRaises(device.WorkflowError):self.manager.recover(accepted.DEVICE_ID, attempt_id=accepted.RESTORE_ID)
+        self.assertFalse(self.store.list('device-closure'))
+
+    def test_no_approval_and_wrong_decision_cannot_write(self):
+        self.prepare();before = self.state();self.authorization.write_text('{}')
+        self.assertEqual(self.release().returncode, 2);self.assertEqual(before, self.state())
+        (self.root / accepted.DECISION_PATH).write_text('not approved')
+        self.assertEqual(self.cli('accepted-release-input').returncode, 2);self.assertEqual(before, self.state())
+
+    def test_wrong_identity_token_generation_owner_and_unbound_thread(self):
+        self.prepare();before = self.state()
+        for flag,value in [('--token','wrong'),('--generation','2'),('--coordinator-generation','3'),
+                           ('--owner','wrong'),('--thread-id','unbound'),('--operator-thread-id','coordinator')]:
+            with self.subTest(flag=flag):
+                self.assertEqual(self.cli('accepted-release', extra=[*self.extra,flag,value]).returncode, 2)
+                self.assertEqual(before, self.state())
+
+    def test_history_command_state_and_operation_drift_rejected(self):
+        self.prepare();original = self.store.get('device', accepted.DEVICE_ID)
+        for change in ({'command': {'argv':['still-active']}}, {'identity': {'usb_serial':'changed'}},
+                       {'restore_ok': False}, {'historical_execution_unknown': False},
+                       {'attempts': original['attempts'][:-1]}, {'state':'released'}):
+            with self.subTest(change=change), self.store.transaction() as db:
+                self.store.put(db,'device',accepted.DEVICE_ID,{**original,**change})
+            before=self.state();self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+        with self.store.transaction() as db:
+            self.store.put(db,'device',accepted.DEVICE_ID,original)
+            row=self.store.read(db,'device_attempt','old-attempt-0');row['error']='changed history'
+            self.store.put(db,'device_attempt',row['id'],row)
+        before=self.state();self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+
+    def test_new_history_file_appearance_is_drift(self):
+        self.prepare();before=self.state();(self.root/'missing-report-0').write_text('new historical bytes')
+        self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+
+    def test_old_success_not_final_and_unapproved_final_hash(self):
+        self.prepare();before=self.state()
+        for key in ('RESTORE_RECORD_SHA256','RESTORE_REPORT_SHA256','OPERATION_ID'):
+            with self.subTest(key=key):
+                self.assertEqual(self.release(policy={**self.policy,key:'unapproved'}).returncode,2)
+                self.assertEqual(before,self.state())
+
+    def test_final_reports_backup_candidate_and_native_tamper_rejected(self):
+        self.prepare()
+        for path in (Path(self.final['report_path']),self.backup,self.candidate,self.profile,self.report,self.native):
+            with self.subTest(path=path):
+                old=path.read_bytes();before=self.state();path.write_bytes(old+b' ')
+                self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state());path.write_bytes(old)
+        final=Path(self.final['report_path']);old=final.read_bytes();final.unlink()
+        self.assertEqual(self.release().returncode,2);final.write_bytes(old)
+
+    def test_endpoint_drift_and_serial_connection_lock_rejected(self):
+        self.prepare();before=self.state()
+        env={**self.env,'FIXTURE_PORTS':json.dumps([{**self.endpoints[0],'serial_number':'changed'}])}
+        self.assertEqual(self.release(env=env).returncode,2);self.assertEqual(before,self.state())
+        for prefix in ('', 'connection-'):
+            path=self.store.runtime_dir/(prefix+hashlib.sha256(accepted.DEVICE_ID.encode()).hexdigest()+'.lock')
+            with path.open('a+b') as lock:
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+        # A real unrelated process holding the emulated serial file is denied.
+        holder = subprocess.Popen([sys.executable,'-c',
+            "import sys,time;f=open(sys.argv[1]);print('held',flush=True);time.sleep(30)",str(self.port)],
+            stdout=subprocess.PIPE,text=True)
+        try:
+            self.assertEqual(holder.stdout.readline().strip(),'held')
+            self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+        finally:
+            holder.terminate();holder.wait(timeout=5);holder.stdout.close()
+
+    def test_concurrent_cli_release_finishes_operation_once(self):
+        self.prepare()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(lambda _:self.release(),range(2)))
+        self.assertTrue(any(result.returncode==0 for result in results))
+        self.assertTrue(all(result.returncode in (0,2) for result in results))
+        self.assertEqual(len(self.store.list(accepted.KIND)),1)
+        ends=[event for event in self.store.events(1000) if event['kind']=='operation-end']
+        self.assertEqual(len(ends),1)
+
+    def test_native_stale_active_and_newer_ledger_observation_rejected(self):
+        self.prepare();original=json.loads(self.native.read_text());before=self.state()
+        stale=copy.deepcopy(original);stale['observed_at']=(datetime.now(timezone.utc)-timedelta(seconds=301)).isoformat()
+        active=copy.deepcopy(original);active['snapshot']['thread']['status']['type']='active'
+        active_turn=copy.deepcopy(original);active_turn['snapshot']['turns'].append({'id':'new','status':'inProgress','startedAt':3})
+        for value in (stale,active,active_turn):
+            self.native.write_text(json.dumps(value));self.bind_references()
+            self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+        self.native.write_text(json.dumps(original))
+        self.bind_references()
+        with self.store.transaction() as db:
+            self.store.put(db,'recovery','new-native',{'native_evidence':{'thread':{'id':'operator'},
+                'observed_at':device.now(),'evidence_sha256':'changed'}})
+        self.assertEqual(self.release().returncode,2)
+
+    def test_atomic_rollback_orphan_is_not_a_receipt_and_retry_once(self):
+        self.prepare();before=self.state();original=self.store.save_record
+        def failure(db,kind,key,payload):
+            result=original(db,kind,key,payload)
+            if kind==accepted.KIND:raise RuntimeError('Injected after immutable file/index write')
+            return result
+        with patch.object(self.store,'save_record',side_effect=failure),patch.dict(os.environ,self.env):
+            with self.assertRaisesRegex(RuntimeError,'Injected'):
+                accepted.release(self.manager,accepted.DEVICE_ID,self.lease['token'],1,'coordinator','operator',
+                    request_path=self.authorization,native_path=self.native,operator_report=self.report)
+        self.assertEqual(before,self.state())
+        orphans=list((self.store.runtime_dir/'records'/accepted.KIND).glob('*.json'));self.assertEqual(len(orphans),1)
+        self.assertEqual(self.release().returncode,0);self.assertEqual(len(self.store.list(accepted.KIND)),1)
+        self.assertEqual(len(list((self.store.runtime_dir/'records'/accepted.KIND).glob('*.json'))),2)
+
+    def test_replay_rechecks_fingerprints_and_blocks_next_admission_drift(self):
+        self.prepare();self.assertEqual(self.release().returncode,0);before=self.state();self.backup.write_bytes(b'changed')
+        self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
+        with self.assertRaises(device.WorkflowError):self.manager.acquire(self.request)
+
+    def test_probe_process_identity_reuse_and_unrelated_rows(self):
+        lease=self.lease;endpoint={**self.endpoints[0],'provider':None}
+        def raw(ps,ports=None,holder=''):
+            return [{'argv':[],'exit_code':0,'stderr':'','stdout':json.dumps(ports or [endpoint])},
+                    {'argv':[],'exit_code':0,'stderr':'','stdout':ps},
+                    {'argv':[],'exit_code':1,'stderr':'','stdout':holder}]
+        rows=[{'process_group':42,'ended_at':'2026-10-01T00:00:00+00:00','command':['device-worker-binary']}]
+        for ps in ('1 0 1 S init\n','1 0 1 S init\n99 1 99 S unrelated\n'):
+            with patch.object(accepted,'_run',side_effect=raw(ps)),patch.object(device,'_process_stamp',return_value=None):
+                proof=accepted.current_probe(lease,rows,sys.executable);self.assertEqual(proof['identity']['known_process_stamps'],{'42':None})
+        for ps,stamp in [('42 1 42 S worker\n','Wed Sep 30 12:00:00 2026'),
+                         ('1 0 1 S init\n55 1 42 S child\n',None),
+                         ('1 0 1 S init\n55 1 55 S device-worker-binary\n',None)]:
+            with patch.object(accepted,'_run',side_effect=raw(ps)),patch.object(device,'_process_stamp',return_value=stamp),self.assertRaises(device.WorkflowError):
+                accepted.current_probe(lease,rows,sys.executable)
+        with patch.object(accepted,'_run',side_effect=raw('42 1 42 S unrelated\n')),patch.object(device,'_process_stamp',return_value='Fri Oct 02 12:00:00 2026'):
+            self.assertEqual(accepted.current_probe(lease,rows,sys.executable)['identity']['known_process_stamps']['42'],'Fri Oct 02 12:00:00 2026')
+
+    def test_probe_never_exempts_known_executor_in_audit_ancestry(self):
+        rows=[{'process_group':os.getpid(),'ended_at':'2099-01-01T00:00:00+00:00','command':['device-worker-binary']}]
+        ps=f'{os.getpid()} 1 {os.getpid()} S device-worker-binary\n'
+        output=[{'stdout':json.dumps([{**self.endpoints[0],'provider':None}]),'stderr':'','exit_code':0},
+                {'stdout':ps,'stderr':'','exit_code':0},{'stdout':'','stderr':'','exit_code':1}]
+        with patch.object(accepted,'_run',side_effect=output),patch.object(device,'_process_stamp',return_value='Fri Oct 02 12:00:00 2026'),self.assertRaises(device.WorkflowError):
+            accepted.current_probe(self.lease,rows,sys.executable)
+
+    def test_nested_known_descendants_are_audited_before_collect(self):
+        with self.store.transaction() as db:
+            row=self.store.read(db,'device_attempt','old-attempt-0')
+            row['report']={'known_descendants':[{'pid':os.getpid(),'start_stamp':device._process_stamp(os.getpid())}]}
+        self.approve_fixture_history_row(row)
+        before=self.state();result=self.cli('accepted-release-input')
+        self.assertEqual(result.returncode,2);self.assertIn('still active',result.stderr)
+        self.assertEqual(before,self.state())
+
+    def test_bound_historical_observer_known_descendants_are_audited(self):
+        report=self.root/'old-operator-report.json'
+        report.write_text(json.dumps({'observed_at':device.now(),
+            'known_descendants':[{'pid':os.getpid(),'start_stamp':device._process_stamp(os.getpid())}]}))
+        with self.store.transaction() as db:
+            self.store.save_record(db,'device-historical-unknown-wait','old-observer',
+                {'id':'old-observer','device_id':accepted.DEVICE_ID,
+                 'binding':{'operation_id':self.lease['operation_id']},
+                 'operator_report':{**self.ref(report),'bytes':report.stat().st_size}})
+        before=self.state();result=self.cli('accepted-release-input')
+        self.assertEqual(result.returncode,2);self.assertIn('still active',result.stderr)
+        self.assertEqual(before,self.state())
+
+    def historical_observer(self, *, active=True):
+        report = self.root / 'old-operator-report.json'
+        report.write_text(json.dumps({'observed_at': device.now(), 'known_descendants':
+            [{'pid': os.getpid(), 'start_stamp': device._process_stamp(os.getpid())}] if active else []}))
+        with self.store.transaction() as db:
+            receipt = self.store.save_record(db, 'device-historical-unknown-wait', 'old-observer',
+                {'id': 'old-observer', 'device_id': accepted.DEVICE_ID,
+                 'binding': {'operation_id': self.lease['operation_id']},
+                 'operator_report': {**self.ref(report), 'bytes': report.stat().st_size}})
+        return report, receipt
+
+    def precollect_observer_drift(self, *, missing):
+        report, receipt = self.historical_observer()
+        immutable = Path(receipt['record_path']).read_bytes()
+        original_stamp = device._process_stamp(os.getpid())
+        if missing:report.unlink()
+        else:report.write_text('{}')
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Required release input missing or changed', result.stderr)
+        self.assertEqual(before, self.state())
+        self.assertEqual(Path(receipt['record_path']).read_bytes(), immutable)
+        self.assertEqual(device._process_stamp(os.getpid()), original_stamp)
+        self.assertEqual(self.store.get('device', accepted.DEVICE_ID)['state'], 'held')
+        self.assertEqual(self.store.get('operation', self.lease['operation_id'])['status'], 'active')
+
+    def test_changed_bound_observer_report_before_collect_is_rejected(self):
+        self.precollect_observer_drift(missing=False)
+
+    def test_missing_bound_observer_report_before_collect_is_rejected(self):
+        self.precollect_observer_drift(missing=True)
+
+    def test_bound_observer_report_after_collect_is_rejected(self):
+        report, _ = self.historical_observer(active=False)
+        self.prepare();before = self.state();report.write_text('{}')
+        result = self.release()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Required release input missing or changed', result.stderr)
+        self.assertEqual(before, self.state())
+
+    def test_historical_observer_immutable_record_and_index_integrity(self):
+        _, receipt = self.historical_observer(active=False)
+        record = Path(receipt['record_path']);original = record.read_bytes()
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:record.unlink()
+                else:record.write_bytes(original + b' ')
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('Immutable device-historical-unknown-wait', result.stderr)
+                self.assertEqual(before, self.state());record.write_bytes(original)
+        for change in ({'reason': 'changed index'}, {'device_id': 'another-device'},
+                       {'binding': {'operation_id': 'another-operation'}}):
+            with self.subTest(change=change):
+                with self.store.transaction() as db:
+                    self.store.put(db, 'device-historical-unknown-wait', receipt['id'], {**receipt, **change})
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('disagrees with immutable bytes', result.stderr)
+                self.assertEqual(before, self.state())
+
+    def observer_index_redirection(self, *, clone):
+        report, receipt = self.historical_observer(active=True)
+        record = Path(receipt['record_path']);original = record.read_bytes();report_bytes = report.read_bytes()
+        stamp = device._process_stamp(os.getpid())
+        intact = self.cli('accepted-release-input')
+        self.assertEqual(intact.returncode, 2);self.assertIn('still active', intact.stderr)
+        with self.store.transaction() as db:
+            other = self.store.save_record(db, 'device-historical-unknown-wait', 'other-observer',
+                {'id': 'other-observer', 'device_id': 'other-device', 'binding': {'operation_id': 'other-operation'}})
+            changed = dict(other) if clone else {**receipt, 'id': other['id']}
+            self.store.put(db, 'device-historical-unknown-wait', receipt['id'], changed)
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2);self.assertIn('database key/index identity', result.stderr)
+        self.assertEqual(before, self.state());self.assertEqual(record.read_bytes(), original)
+        self.assertEqual(report.read_bytes(), report_bytes);self.assertEqual(device._process_stamp(os.getpid()), stamp)
+
+    def test_observer_payload_id_alias_cannot_hide_known_executor(self):
+        self.observer_index_redirection(clone=False)
+
+    def test_observer_complete_payload_clone_cannot_hide_known_executor(self):
+        self.observer_index_redirection(clone=True)
+
+    def test_deleted_observer_index_cannot_hide_known_executor(self):
+        report, receipt = self.historical_observer(active=True)
+        original = Path(receipt['record_path']).read_bytes();report_bytes = report.read_bytes()
+        intact = self.cli('accepted-release-input')
+        self.assertEqual(intact.returncode, 2);self.assertIn('still active', intact.stderr)
+        with self.store.transaction() as db:
+            db.execute('DELETE FROM objects WHERE kind=? AND id=?', ('device-historical-unknown-wait', receipt['id']))
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2);self.assertIn('index/event membership', result.stderr)
+        self.assertEqual(before, self.state());self.assertEqual(Path(receipt['record_path']).read_bytes(), original)
+        self.assertEqual(report.read_bytes(), report_bytes)
+
+    def test_missing_report_descendant_deletion_cannot_change_approved_history(self):
+        row = self.store.get('device_attempt', 'old-attempt-0')
+        stamp = device._process_stamp(os.getpid())
+        row['report'] = {'known_descendants': [{'pid': os.getpid(), 'start_stamp': stamp}]}
+        self.approve_fixture_history_row(row)  # Construct trusted fixture before the tested deletion.
+        original_anchor = Path(self.frozen_reference['path']).read_bytes()
+        intact = self.cli('accepted-release-input')
+        self.assertEqual(intact.returncode, 2);self.assertIn('still active', intact.stderr)
+        row = self.store.get('device_attempt', row['id']);self.assertFalse(Path(row['report_path']).exists())
+        with self.store.transaction() as db:self.store.put(db, 'device_attempt', row['id'], {**row, 'report': {}})
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2);self.assertIn('disagrees with immutable bytes', result.stderr)
+        self.assertEqual(before, self.state());self.assertEqual(device._process_stamp(os.getpid()), stamp)
+        self.assertEqual(Path(self.frozen_reference['path']).read_bytes(), original_anchor)
+
+    def test_valid_preapproved_anchor_allows_release_and_preserves_missing_reports(self):
+        original = Path(self.frozen_reference['path']).read_bytes()
+        report = self.prepare()
+        self.assertEqual(report['authorization']['binding']['files']['approved_history']['sha256'], self.frozen_reference['sha256'])
+        self.assertEqual(self.release().returncode, 0)
+        self.assertEqual(Path(self.frozen_reference['path']).read_bytes(), original)
+        self.assertFalse((self.root / 'missing-report-0').exists())
+        self.assertTrue(self.store.get('device', accepted.DEVICE_ID)['historical_execution_unknown'])
+
+    def test_missing_or_changed_approved_anchor_fails_closed(self):
+        anchor = Path(self.frozen_reference['path']);original = anchor.read_bytes()
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:anchor.unlink()
+                else:anchor.write_bytes(original + b' ')
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2);self.assertEqual(before, self.state());anchor.write_bytes(original)
+
+    def test_missing_or_changed_committed_observer_event_fails_closed(self):
+        _, receipt = self.historical_observer(active=False)
+        kind = 'device-historical-unknown-wait'
+        with self.store.transaction() as db:
+            event = dict(db.execute('SELECT * FROM events WHERE kind=?', (kind,)).fetchone())
+        for payload in (None, json.dumps({'id': receipt['id'], 'record_path': '/different-record'})):
+            with self.subTest(payload=payload):
+                with self.store.transaction() as db:
+                    if payload is None:db.execute('DELETE FROM events WHERE seq=?', (event['seq'],))
+                    else:db.execute('UPDATE events SET payload=? WHERE seq=?', (payload, event['seq']))
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2);self.assertEqual(before, self.state())
+                with self.store.transaction() as db:
+                    db.execute('INSERT OR REPLACE INTO events(seq,at,kind,payload) VALUES(?,?,?,?)',
+                        (event['seq'], event['at'], event['kind'], event['payload']))
+
+    def test_rolled_back_observer_orphan_is_not_committed_membership(self):
+        with self.assertRaisesRegex(RuntimeError, 'rollback'):
+            with self.store.transaction() as db:
+                self.store.save_record(db, 'device-historical-unknown-wait', 'orphan-observer',
+                    {'id': 'orphan-observer', 'device_id': accepted.DEVICE_ID,
+                     'binding': {'operation_id': self.lease['operation_id']},
+                     'known_descendants': [{'pid': os.getpid(), 'start_stamp': device._process_stamp(os.getpid())}]})
+                raise RuntimeError('rollback')
+        self.assertTrue((self.store.runtime_dir / 'records/device-historical-unknown-wait/orphan-observer.json').exists())
+        self.prepare();self.assertEqual(self.release().returncode, 0)
+
+    def test_fresh_native_bound_report_known_descendant_is_audited(self):
+        report=self.prepare()
+        report['known_descendants']=[{'pid':os.getpid(),'start_stamp':device._process_stamp(os.getpid())}]
+        self.report.write_text(json.dumps(report))
+        native=json.loads(self.native.read_text())
+        native['snapshot']['turns'][0]['items'][0]['output']['text']='ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256='+digest(self.report)
+        self.native.write_text(json.dumps(native));self.bind_references()
+        before=self.state();result=self.release()
+        self.assertEqual(result.returncode,2);self.assertIn('still active',result.stderr)
+        self.assertEqual(before,self.state())
+
+
+if __name__ == '__main__':
+    unittest.main()
