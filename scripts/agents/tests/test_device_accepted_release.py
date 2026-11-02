@@ -332,6 +332,67 @@ class AcceptedReleaseTests(unittest.TestCase):
         self.assertEqual(result.returncode,2);self.assertIn('still active',result.stderr)
         self.assertEqual(before,self.state())
 
+    def historical_observer(self, *, active=True):
+        report = self.root / 'old-operator-report.json'
+        report.write_text(json.dumps({'observed_at': device.now(), 'known_descendants':
+            [{'pid': os.getpid(), 'start_stamp': device._process_stamp(os.getpid())}] if active else []}))
+        with self.store.transaction() as db:
+            receipt = self.store.save_record(db, 'device-historical-unknown-wait', 'old-observer',
+                {'id': 'old-observer', 'device_id': accepted.DEVICE_ID,
+                 'binding': {'operation_id': self.lease['operation_id']},
+                 'operator_report': {**self.ref(report), 'bytes': report.stat().st_size}})
+        return report, receipt
+
+    def precollect_observer_drift(self, *, missing):
+        report, receipt = self.historical_observer()
+        immutable = Path(receipt['record_path']).read_bytes()
+        original_stamp = device._process_stamp(os.getpid())
+        if missing:report.unlink()
+        else:report.write_text('{}')
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Required release input missing or changed', result.stderr)
+        self.assertEqual(before, self.state())
+        self.assertEqual(Path(receipt['record_path']).read_bytes(), immutable)
+        self.assertEqual(device._process_stamp(os.getpid()), original_stamp)
+        self.assertEqual(self.store.get('device', accepted.DEVICE_ID)['state'], 'held')
+        self.assertEqual(self.store.get('operation', self.lease['operation_id'])['status'], 'active')
+
+    def test_changed_bound_observer_report_before_collect_is_rejected(self):
+        self.precollect_observer_drift(missing=False)
+
+    def test_missing_bound_observer_report_before_collect_is_rejected(self):
+        self.precollect_observer_drift(missing=True)
+
+    def test_bound_observer_report_after_collect_is_rejected(self):
+        report, _ = self.historical_observer(active=False)
+        self.prepare();before = self.state();report.write_text('{}')
+        result = self.release()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('Required release input missing or changed', result.stderr)
+        self.assertEqual(before, self.state())
+
+    def test_historical_observer_immutable_record_and_index_integrity(self):
+        _, receipt = self.historical_observer(active=False)
+        record = Path(receipt['record_path']);original = record.read_bytes()
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:record.unlink()
+                else:record.write_bytes(original + b' ')
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('Immutable device-historical-unknown-wait', result.stderr)
+                self.assertEqual(before, self.state());record.write_bytes(original)
+        for change in ({'reason': 'changed index'}, {'device_id': 'another-device'},
+                       {'binding': {'operation_id': 'another-operation'}}):
+            with self.subTest(change=change):
+                with self.store.transaction() as db:
+                    self.store.put(db, 'device-historical-unknown-wait', receipt['id'], {**receipt, **change})
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('disagrees with immutable bytes', result.stderr)
+                self.assertEqual(before, self.state())
+
     def test_fresh_native_bound_report_known_descendant_is_audited(self):
         report=self.prepare()
         report['known_descendants']=[{'pid':os.getpid(),'start_stamp':device._process_stamp(os.getpid())}]

@@ -135,18 +135,22 @@ def _inputs(manager, db, lease):
         raise WorkflowError('Backup and independent readback differ')
     observations, observed_reports = [], []
     for receipt in manager.store.rows(db, 'device-historical-unknown-wait'):
+        # Authenticate before selecting relevance: a changed index must not
+        # hide a previously bound observer by changing its device/operation.
+        receipt = integration.immutable(manager.store, db, 'device-historical-unknown-wait', receipt['id'])
         if (receipt.get('device_id') != DEVICE_ID or
                 receipt.get('binding', {}).get('operation_id') != operation['id']):
             continue
+        # Collection must not adopt drift as a new baseline and thereby lose
+        # known executors. Validate the bound bytes before deriving audit rows.
+        reference = receipt.get('operator_report')
+        report_file = _reference(reference)
         evidence = {'id': receipt['id'], 'row_sha256': _digest(receipt),
-            'files': {key: _file(receipt[key]['path']) for key in ('native', 'operator_report') if receipt.get(key)}}
-        if receipt.get('record_path'):
-            evidence['files']['record'] = _file(receipt['record_path'])
+            'files': {'operator_report': report_file, 'record': _file(receipt['record_path'])}}
+        if receipt.get('native'):
+            evidence['files']['native'] = _reference(receipt['native'])
         observations.append(evidence)
-        reference = receipt.get('operator_report') or {}
-        actual = evidence['files'].get('operator_report', {})
-        if actual.get('state') == 'file' and actual.get('sha256') == reference.get('sha256'):
-            observed_reports.append(json.loads(Path(reference['path']).read_text()))
+        observed_reports.append(json.loads(Path(reference['path']).read_text()))
     binding = {'device_id': DEVICE_ID, 'lease_generation': lease['generation'],
         'coordinator_owner': manager.owner, 'coordinator_generation': manager.coordinator_generation,
         'lease_sha256': _digest(lease), 'token_sha256': hashlib.sha256(lease['token'].encode()).hexdigest(),
