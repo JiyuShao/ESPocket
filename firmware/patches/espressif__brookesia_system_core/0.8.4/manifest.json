@@ -208,6 +208,12 @@
       "sha256": "ddc77a3fde08b98091220b46a15c8b09dbf26fa148cc1917152b3650d8a22d2c",
       "issue": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
       "removed_when": "Equivalent upstream GUI-to-Core queued actions carry originating Running Instance identity and pass both retained/unloaded DOM stop/reopen and positive original/current instance controls."
+    },
+    {
+      "file": "031-acquire-chat-services-on-serial-lane.patch",
+      "sha256": "b5f3978fcebf43d05014b69bb816a7bd282ba2d71f27091a2f57fc0bbfdd63b0",
+      "issue": "Chat cold service acquisition must yield the App Owner and fence late bindings to their registration epoch.",
+      "removed_when": "Upstream provides equivalent Owner-committed async acquisition with serial provider cleanup and lifecycle regression coverage."
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/07-isolate-runtime-keyboard-results.md",
@@ -282,14 +288,14 @@
     "src/private/heap_trace.hpp": "44c577424b24914db197cc1dd67a9597dd3ef12277179622b30d334d32b65707",
     "src/private/runtime/call_context.hpp": "b24c8fd2501fdd2145e518462e795695cb954c27f181c36119f2eab614ae489c",
     "src/private/runtime/dataflow_cleanup.hpp": "7381cfcbe130e3faa82e72fda226a11f7bac66b98eeac26db14d5bd69aab3f9c",
-    "src/private/runtime/host_bridge.hpp": "3c6d02fd45fabbcc63d8011e8dd54255396916653c3b4e4f1f90efb3846809db",
+    "src/private/runtime/host_bridge.hpp": "5ee923e1ff681267c663c0b7b9bf3e2d9d38c15823689bb5ccab6bf29586226a",
     "src/private/runtime/service_json.hpp": "2f885d4a72c2a5011886a6f637f60da8d2245fa55040f273922451056a0feb8e",
     "src/private/service/static_schema.cpp": "34ca3ca4ad9cb8c28d075052014144f3498b17d747cd6d805d2069b5b4e04e04",
     "src/private/service/static_schema.hpp": "e89861292222172646f03ff7e756adf43cdd0b83cc9793c4f428c4ad4c39e1e3",
     "src/private/service/utils.hpp": "53257540a5b2161c5efd76112148903dcb444bfc2b46d207b8966699b3d6b3b3",
     "src/private/system/impl.hpp": "334495532db8f3b30369b765b8f61dce640f67da9d7900dce1c8e1b6f201c93e",
     "src/private/utils.hpp": "cd13e446fb0aaa67564087eec7e38e21e97a9a32cf6f7069582b9a20bff005b9",
-    "src/runtime/host_bridge.cpp": "be70a3f9dfd0889dbe3ca3cde16a05111f6dfa21170a41194511d2b5a270a156",
+    "src/runtime/host_bridge.cpp": "95cb41683acc29000c5191f93c40ca7a28a72b150097beb4e70dd4f15c9ad2bb",
     "src/runtime/runtime.cpp": "86d43ab44ae96442b91669ea8970a65bf5054e93668eb57649f9e17d9862f309",
     "src/service/gui.cpp": "f0f98651067fdd7a060e6653250b2177280558d813b67b8141c0e3cb9710ceda",
     "src/service/system.cpp": "cd18637c9d7b6e8c8d2b9561ec01aaa17dcb48e60b75a16d6a31c922b86e0ea3",
@@ -299,7 +305,7 @@
     "src/system/gui.cpp": "56d17e69fd52657002b395db4a06af2722646e5759afaa515ee7a58d5527440d",
     "src/system/gui_access.cpp": "cffe7aa6bc55c18cbf82381f01b66ec746324bd9dd1a7068b79d1cf9b2c60407",
     "src/system/gui_preferences.cpp": "9279442fb20aebdca56765e24da218420f0564ae08c6df9a06e2a4cd1579587c",
-    "src/system/lifecycle.cpp": "7a886fda5748881f679e80a0791a495bbd7615ff477dce99ae6930c65f19056b",
+    "src/system/lifecycle.cpp": "2a1df815cd6a4c094bcbabf38dba0c116be00f95fe5f955e54a5f54597db7266",
     "src/system/overlay.cpp": "cb05bfdc1362db2e910c850f84e6b672235563648ba1a64e30df49f679f40e26",
     "src/system/resources.cpp": "b062841e12697b4d17e5037ee3ed8dfaf8cd93f0f915765c63c672d7a1e32bd8",
     "src/system/storage.cpp": "15b3514e368d826043f8034eaaf0921c5996e74abd53a857c173072eb985ec51",
