@@ -76,18 +76,18 @@ class AcceptedReleaseTests(unittest.TestCase):
                 identifier = 'old-attempt-' + str(index)
                 row = {'id': identifier, 'status': 'FAIL', 'stage': 'monitor',
                     'device_id': accepted.DEVICE_ID, 'lease_generation': 1,
-                    'record_path': str(self.root / ('missing-' + str(index))), 'record_sha256': '0'*64,
                     'report_path': str(self.root / ('missing-report-' + str(index))),
                     'command': ['python3', 'old-device-worker.py'], 'process_group': 99000 + index,
                     'ended_at': '2026-10-01T00:00:00+00:00'}
-                self.store.put(db, 'device_attempt', identifier, row);historical.append(identifier)
+                self.store.save_record(db, 'device_attempt', identifier, row);historical.append(identifier)
             lease.update(self.evidence, state='held', historical_execution_unknown=True)
             lease['attempts'] = historical + lease['attempts']
             self.store.put(db, 'device', accepted.DEVICE_ID, lease)
             self.lease = lease
         self.assertEqual(len(self.lease['attempts']), 82)
         approval = self.root / accepted.DECISION_PATH;approval.parent.mkdir(parents=True);approval.write_text('Explicit synthetic offline approval; no live authorization.\n')
-        self.policy = {'DECISION_SHA256': digest(approval), 'OPERATION_ID': self.lease['operation_id'],
+        self.freeze_history()
+        self.policy = {'FROZEN_HISTORY_REFERENCE': self.frozen_reference, 'DECISION_SHA256': digest(approval), 'OPERATION_ID': self.lease['operation_id'],
             'RESTORE_RECORD_SHA256': self.final['record_sha256'], 'RESTORE_REPORT_SHA256': self.final['report_sha256']}
         self.patches = patch.multiple(accepted, **self.policy);self.patches.start();self.addCleanup(self.patches.stop)
         # A fake serial module supplies only passive USB identity; no port opens.
@@ -100,6 +100,31 @@ class AcceptedReleaseTests(unittest.TestCase):
                            'serial_number': 'fixture', 'location': 'offline'}]
         self.env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': str(modules),
                     'FIXTURE_PORTS': json.dumps(self.endpoints)}
+
+    def freeze_history(self):
+        """Construct the synthetic preapproval anchor, never called by CLI."""
+        items = []
+        for identifier in self.lease['attempts'][:-1]:
+            row = self.store.get('device_attempt', identifier)
+            report = Path(row['report_path']) if row.get('report_path') else None
+            items.append({'id': identifier, 'record_sha256': row['record_sha256'],
+                'report_path': row.get('report_path'), 'report_available': bool(report and report.is_file()),
+                'report_sha256': digest(report) if report and report.is_file() else None})
+        path = self.root / 'approved-history81.json'
+        path.write_text(json.dumps({'attempt_ids': self.lease['attempts'][:-1], 'attempts': items}))
+        self.frozen_reference = self.ref(path)
+        if hasattr(self, 'policy'):
+            self.policy['FROZEN_HISTORY_REFERENCE'] = self.frozen_reference
+            accepted.FROZEN_HISTORY_REFERENCE = self.frozen_reference
+
+    def approve_fixture_history_row(self, row):
+        """An explicit synthetic setup step before the mutation under test."""
+        path = Path(row['record_path'])
+        payload = {key: value for key, value in row.items() if key not in ('record_path', 'record_sha256')}
+        path.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n')
+        row = {**payload, 'record_path': str(path), 'record_sha256': digest(path)}
+        with self.store.transaction() as db:self.store.put(db, 'device_attempt', row['id'], row)
+        self.freeze_history()
 
     def ref(self, path):
         return {'path': str(path), 'sha256': digest(path)}
@@ -201,7 +226,7 @@ class AcceptedReleaseTests(unittest.TestCase):
         before=self.state();self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
 
     def test_new_history_file_appearance_is_drift(self):
-        self.prepare();before=self.state();(self.root/'missing-0').write_text('new historical bytes')
+        self.prepare();before=self.state();(self.root/'missing-report-0').write_text('new historical bytes')
         self.assertEqual(self.release().returncode,2);self.assertEqual(before,self.state())
 
     def test_old_success_not_final_and_unapproved_final_hash(self):
@@ -314,7 +339,7 @@ class AcceptedReleaseTests(unittest.TestCase):
         with self.store.transaction() as db:
             row=self.store.read(db,'device_attempt','old-attempt-0')
             row['report']={'known_descendants':[{'pid':os.getpid(),'start_stamp':device._process_stamp(os.getpid())}]}
-            self.store.put(db,'device_attempt',row['id'],row)
+        self.approve_fixture_history_row(row)
         before=self.state();result=self.cli('accepted-release-input')
         self.assertEqual(result.returncode,2);self.assertIn('still active',result.stderr)
         self.assertEqual(before,self.state())
@@ -392,6 +417,100 @@ class AcceptedReleaseTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 2)
                 self.assertIn('disagrees with immutable bytes', result.stderr)
                 self.assertEqual(before, self.state())
+
+    def observer_index_redirection(self, *, clone):
+        report, receipt = self.historical_observer(active=True)
+        record = Path(receipt['record_path']);original = record.read_bytes();report_bytes = report.read_bytes()
+        stamp = device._process_stamp(os.getpid())
+        intact = self.cli('accepted-release-input')
+        self.assertEqual(intact.returncode, 2);self.assertIn('still active', intact.stderr)
+        with self.store.transaction() as db:
+            other = self.store.save_record(db, 'device-historical-unknown-wait', 'other-observer',
+                {'id': 'other-observer', 'device_id': 'other-device', 'binding': {'operation_id': 'other-operation'}})
+            changed = dict(other) if clone else {**receipt, 'id': other['id']}
+            self.store.put(db, 'device-historical-unknown-wait', receipt['id'], changed)
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2);self.assertIn('database key/index identity', result.stderr)
+        self.assertEqual(before, self.state());self.assertEqual(record.read_bytes(), original)
+        self.assertEqual(report.read_bytes(), report_bytes);self.assertEqual(device._process_stamp(os.getpid()), stamp)
+
+    def test_observer_payload_id_alias_cannot_hide_known_executor(self):
+        self.observer_index_redirection(clone=False)
+
+    def test_observer_complete_payload_clone_cannot_hide_known_executor(self):
+        self.observer_index_redirection(clone=True)
+
+    def test_deleted_observer_index_cannot_hide_known_executor(self):
+        report, receipt = self.historical_observer(active=True)
+        original = Path(receipt['record_path']).read_bytes();report_bytes = report.read_bytes()
+        intact = self.cli('accepted-release-input')
+        self.assertEqual(intact.returncode, 2);self.assertIn('still active', intact.stderr)
+        with self.store.transaction() as db:
+            db.execute('DELETE FROM objects WHERE kind=? AND id=?', ('device-historical-unknown-wait', receipt['id']))
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2);self.assertIn('index/event membership', result.stderr)
+        self.assertEqual(before, self.state());self.assertEqual(Path(receipt['record_path']).read_bytes(), original)
+        self.assertEqual(report.read_bytes(), report_bytes)
+
+    def test_missing_report_descendant_deletion_cannot_change_approved_history(self):
+        row = self.store.get('device_attempt', 'old-attempt-0')
+        stamp = device._process_stamp(os.getpid())
+        row['report'] = {'known_descendants': [{'pid': os.getpid(), 'start_stamp': stamp}]}
+        self.approve_fixture_history_row(row)  # Construct trusted fixture before the tested deletion.
+        original_anchor = Path(self.frozen_reference['path']).read_bytes()
+        intact = self.cli('accepted-release-input')
+        self.assertEqual(intact.returncode, 2);self.assertIn('still active', intact.stderr)
+        row = self.store.get('device_attempt', row['id']);self.assertFalse(Path(row['report_path']).exists())
+        with self.store.transaction() as db:self.store.put(db, 'device_attempt', row['id'], {**row, 'report': {}})
+        before = self.state();result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 2);self.assertIn('disagrees with immutable bytes', result.stderr)
+        self.assertEqual(before, self.state());self.assertEqual(device._process_stamp(os.getpid()), stamp)
+        self.assertEqual(Path(self.frozen_reference['path']).read_bytes(), original_anchor)
+
+    def test_valid_preapproved_anchor_allows_release_and_preserves_missing_reports(self):
+        original = Path(self.frozen_reference['path']).read_bytes()
+        report = self.prepare()
+        self.assertEqual(report['authorization']['binding']['files']['approved_history']['sha256'], self.frozen_reference['sha256'])
+        self.assertEqual(self.release().returncode, 0)
+        self.assertEqual(Path(self.frozen_reference['path']).read_bytes(), original)
+        self.assertFalse((self.root / 'missing-report-0').exists())
+        self.assertTrue(self.store.get('device', accepted.DEVICE_ID)['historical_execution_unknown'])
+
+    def test_missing_or_changed_approved_anchor_fails_closed(self):
+        anchor = Path(self.frozen_reference['path']);original = anchor.read_bytes()
+        for missing in (False, True):
+            with self.subTest(missing=missing):
+                if missing:anchor.unlink()
+                else:anchor.write_bytes(original + b' ')
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2);self.assertEqual(before, self.state());anchor.write_bytes(original)
+
+    def test_missing_or_changed_committed_observer_event_fails_closed(self):
+        _, receipt = self.historical_observer(active=False)
+        kind = 'device-historical-unknown-wait'
+        with self.store.transaction() as db:
+            event = dict(db.execute('SELECT * FROM events WHERE kind=?', (kind,)).fetchone())
+        for payload in (None, json.dumps({'id': receipt['id'], 'record_path': '/different-record'})):
+            with self.subTest(payload=payload):
+                with self.store.transaction() as db:
+                    if payload is None:db.execute('DELETE FROM events WHERE seq=?', (event['seq'],))
+                    else:db.execute('UPDATE events SET payload=? WHERE seq=?', (payload, event['seq']))
+                before = self.state();result = self.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2);self.assertEqual(before, self.state())
+                with self.store.transaction() as db:
+                    db.execute('INSERT OR REPLACE INTO events(seq,at,kind,payload) VALUES(?,?,?,?)',
+                        (event['seq'], event['at'], event['kind'], event['payload']))
+
+    def test_rolled_back_observer_orphan_is_not_committed_membership(self):
+        with self.assertRaisesRegex(RuntimeError, 'rollback'):
+            with self.store.transaction() as db:
+                self.store.save_record(db, 'device-historical-unknown-wait', 'orphan-observer',
+                    {'id': 'orphan-observer', 'device_id': accepted.DEVICE_ID,
+                     'binding': {'operation_id': self.lease['operation_id']},
+                     'known_descendants': [{'pid': os.getpid(), 'start_stamp': device._process_stamp(os.getpid())}]})
+                raise RuntimeError('rollback')
+        self.assertTrue((self.store.runtime_dir / 'records/device-historical-unknown-wait/orphan-observer.json').exists())
+        self.prepare();self.assertEqual(self.release().returncode, 0)
 
     def test_fresh_native_bound_report_known_descendant_is_audited(self):
         report=self.prepare()

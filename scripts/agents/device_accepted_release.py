@@ -33,6 +33,13 @@ RESTORE_REPORT_SHA256 = 'f01cb35ef24846559c53e8f5fe93fd4294e780a4137a25b8d82d2ad
 OPERATION_ID = 'operation-132028f47b84476b850bc4820c779c76'
 ATTEMPT_COUNT = 82
 KIND = 'device-user-accepted-release'
+# Already reviewed before this release decision: parent collection fecdbaa5...
+# binds final restore 9d570735... and final-B evidence 1e8f9fb0..., whose
+# history reference is this exact ordered 81-record manifest. Never refreeze it
+# from current indexes. The one final successor is independently pinned above.
+FROZEN_HISTORY_REFERENCE = {
+    'path': '/private/tmp/espocket-pet-retention-recovery-20261102/final-B-after-reader-20261102/history81.json',
+    'sha256': 'bfea80727a89db00e699de515e9db360d6ed9e1186a19af116725939db028f61'}
 
 
 def _digest(value):
@@ -76,18 +83,72 @@ def _approval(store):
 
 
 def _history(store, db, lease):
+    anchor = _reference(FROZEN_HISTORY_REFERENCE)
+    approved = json.loads(Path(anchor['path']).read_text())
+    ids, items = approved.get('attempt_ids'), approved.get('attempts')
+    if (not isinstance(ids, list) or len(ids) != ATTEMPT_COUNT - 1
+            or len(set(ids)) != len(ids) or not isinstance(items, list)
+            or [item.get('id') for item in items] != ids
+            or lease.get('attempts') != ids + [RESTORE_ID]):
+        raise WorkflowError('Complete approved ordered attempt history required')
     rows, fingerprints = [], []
-    ids = lease.get('attempts')
-    if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
-        raise WorkflowError('Complete ordered attempt history required')
-    for identifier in ids:
-        item = store.read(db, 'device_attempt', identifier)
-        if not item or item.get('id') != identifier:
-            raise WorkflowError('Complete indexed device history required')
+    for expected in items + [{'id': RESTORE_ID, 'record_sha256': RESTORE_RECORD_SHA256}]:
+        identifier = expected['id']
+        # The lookup uses the anchored key, never a mutable payload's id/path.
+        item = integration.immutable(store, db, 'device_attempt', identifier)
+        path = store.runtime_dir / 'records' / 'device_attempt' / (identifier + '.json')
+        if (item.get('id') != identifier or item.get('record_path') != str(path)
+                or item.get('record_sha256') != expected.get('record_sha256')):
+            raise WorkflowError('Approved immutable attempt identity drifted')
+        if identifier != RESTORE_ID:
+            report = _file(item['report_path']) if item.get('report_path') else None
+            if (item.get('report_path') != expected.get('report_path')
+                    or (expected.get('report_available') is True and
+                        (not report or report.get('state') != 'file'
+                         or report.get('sha256') != expected.get('report_sha256')))
+                    or (expected.get('report_available') is False and report is not None
+                        and report.get('state') != 'missing')
+                    or type(expected.get('report_available')) is not bool):
+                raise WorkflowError('Approved historical report availability/bytes drifted')
         rows.append(item)
         fingerprints.append({'id': identifier, 'row_sha256': _digest(item),
             'files': {key: _file(item[key]) for key in ('record_path', 'report_path') if item.get(key)}})
-    return rows, fingerprints
+    return rows, fingerprints, anchor
+
+
+def _observers(store, db):
+    """Committed journal membership, authenticated against actual index keys.
+
+    save_record commits its event and index in the same transaction; rolled-back
+    orphan files have neither membership event nor index and are never scanned.
+    The coordinator journal is trusted as committed membership, not as proof of
+    payload contents: every event/key/path must agree with immutable bytes.
+    """
+    kind = 'device-historical-unknown-wait'
+    indexed = {row['id']: json.loads(row['payload']) for row in db.execute(
+        'SELECT id,payload FROM objects WHERE kind=? ORDER BY id', (kind,))}
+    members = {}
+    for event in db.execute('SELECT seq,payload FROM events WHERE kind=? ORDER BY seq', (kind,)):
+        value = json.loads(event['payload'])
+        if not isinstance(value, dict):
+            raise WorkflowError('Committed observer membership event is malformed')
+        identifier = value.get('id')
+        if (not isinstance(identifier, str) or identifier in members
+                or value != {'id': identifier, 'record_path': str(
+                    store.runtime_dir / 'records' / kind / (identifier + '.json'))}):
+            raise WorkflowError('Committed observer membership event is malformed or duplicated')
+        members[identifier] = {'seq': event['seq'], 'payload': value}
+    if set(indexed) != set(members):
+        raise WorkflowError('Complete committed observer index/event membership required')
+    result = []
+    for identifier, payload in indexed.items():
+        if (not isinstance(payload, dict) or payload.get('id') != identifier
+                or ('kind' in payload and payload['kind'] != kind)
+                or payload.get('record_path') != members[identifier]['payload']['record_path']):
+            raise WorkflowError('Observer database key/index identity drifted')
+        receipt = integration.immutable(store, db, kind, identifier)
+        result.append((receipt, members[identifier]))
+    return result
 
 
 def _inputs(manager, db, lease):
@@ -104,7 +165,7 @@ def _inputs(manager, db, lease):
             or operation.get('coordinator_generation') != manager.coordinator_generation
             or operation.get('description') != 'device:' + DEVICE_ID):
         raise WorkflowError('Matching device operation required')
-    rows, history = _history(manager.store, db, lease)
+    rows, history, anchor = _history(manager.store, db, lease)
     if len(rows) != ATTEMPT_COUNT or lease['attempts'][-1] != RESTORE_ID:
         raise WorkflowError('The approved successful restore must remain final')
     final = integration.immutable(manager.store, db, 'device_attempt', RESTORE_ID)
@@ -124,7 +185,7 @@ def _inputs(manager, db, lease):
         raise WorkflowError('Final managed restore report differs from indexed evidence')
     manager._report(dict(lease), 'restore', final['report'])
     files = {'candidate': _reference(lease['candidate']), 'profile': _reference(lease['profile']),
-             'final_report': restore_report, 'decision': _approval(manager.store)}
+             'final_report': restore_report, 'decision': _approval(manager.store), 'approved_history': anchor}
     for kind in ('backup', 'verify'):
         value = lease.get(kind + '_evidence')
         checked = device._managed_read_only_evidence(value, kind=kind, lease=lease, store=manager.store, db=db)
@@ -134,10 +195,7 @@ def _inputs(manager, db, lease):
             or lease['backup_evidence']['bytes'] != lease['verify_evidence']['bytes']):
         raise WorkflowError('Backup and independent readback differ')
     observations, observed_reports = [], []
-    for receipt in manager.store.rows(db, 'device-historical-unknown-wait'):
-        # Authenticate before selecting relevance: a changed index must not
-        # hide a previously bound observer by changing its device/operation.
-        receipt = integration.immutable(manager.store, db, 'device-historical-unknown-wait', receipt['id'])
+    for receipt, membership in _observers(manager.store, db):
         if (receipt.get('device_id') != DEVICE_ID or
                 receipt.get('binding', {}).get('operation_id') != operation['id']):
             continue
@@ -145,7 +203,7 @@ def _inputs(manager, db, lease):
         # known executors. Validate the bound bytes before deriving audit rows.
         reference = receipt.get('operator_report')
         report_file = _reference(reference)
-        evidence = {'id': receipt['id'], 'row_sha256': _digest(receipt),
+        evidence = {'id': receipt['id'], 'row_sha256': _digest(receipt), 'membership': membership,
             'files': {'operator_report': report_file, 'record': _file(receipt['record_path'])}}
         if receipt.get('native'):
             evidence['files']['native'] = _reference(receipt['native'])
