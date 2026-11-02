@@ -1,9 +1,9 @@
-"""One actual Core init allocation after GUI acquisition, with real owners.
+"""Eight actual Core init allocation boundaries, with real owners.
 
 The test-only global allocator identifies the nested RuntimeFunctionBridge
 make_shared by the allocator stack and real System::init caller. Complete Core,
 GUI Runtime, Scheduler, Runtime/QuickJS and crypto translation units are built.
-This is one of eight allocation boundaries, not physical/ticket acceptance.
+Each boundary runs in its own process; this is not physical/ticket acceptance.
 """
 import json
 import os
@@ -79,15 +79,31 @@ class RealCoreInitAllocationTest(unittest.TestCase):
         (overlay.parent/'sdkconfig.h').write_text('#pragma once\n')
         for header in sorted((crypto/'tf-psa-crypto/drivers/builtin/include/mbedtls/private').glob('*.h')):
             (overlay/header.name).symlink_to(header)
+        init_source=inputs/'brookesia_system_core/src/system/lifecycle.cpp'
+        text=init_source.read_text()
+        expressions={
+            'task_scheduler':'impl_->task_scheduler_ = std::make_shared<lib_utils::TaskScheduler>();',
+            'gui_runtime':'impl_->gui_runtime_ = std::make_unique<gui::Runtime>(',
+            'host_bridge':'impl_->host_bridge_ = std::make_shared<SystemHostBridge>(',
+            'function_bridge':'std::make_shared<runtime::RuntimeFunctionBridge>(),',
+            'runtime':'impl_->runtime_ = std::make_unique<runtime::Runtime>(impl_->host_bridge_);',
+            'system_service':'impl_->system_service_ = std::make_shared<SystemService>(*this);',
+            'gui_service':'impl_->gui_service_ = std::make_shared<GuiService>(*this);',
+            'timer_service':'impl_->timer_service_ = std::make_shared<TimerService>(*this);',
+        }
+        source_sites=[]
+        for name,expression in expressions.items():
+            self.assertEqual(text.count(expression),1)
+            source_sites.append({'name':name,'expression':expression,'line':text[:text.index(expression)].count('\n')+1})
         records=[]
         environment={'PATH':os.environ.get('PATH','/usr/bin:/bin'),'HOME':os.environ['HOME'],
                      'TMPDIR':tempfile.gettempdir(),'LC_ALL':'C','CMAKE_BUILD_PARALLEL_LEVEL':'1'}
         if 'CXX' in os.environ:
             environment['CXX']=os.environ['CXX']
-        report={'commands':records,'fixture':inventory(frozen),'reference':inventory(reference),
+        report={'source_sites':source_sites,'complete_init_sha256':input_preparation.sha256(init_source),'commands':records,'fixture':inventory(frozen),'reference':inventory(reference),
                 'raw':inventory(raw),'patches':inventory(patches),'prepared':inventory(inputs),
                 'crypto':inventory(crypto),'source_lock_sha256':input_preparation.sha256(reference/'inputs.lock.json'),
-                'limitations':['One actual nested RuntimeFunctionBridge allocation; remaining seven allocations untested.',
+                'limitations':['Eight actual Core allocation boundaries, not physical or whole-ticket acceptance.',
                                'Hardware mock and host POSIX transport; actual Core FunctionGuard/Scheduler/GUI Runtime, no physical acceptance.',
                                'No same-object retry, callback/GUI contention, production build, devices or ticket closure.']}
         def save():
@@ -117,15 +133,24 @@ class RealCoreInitAllocationTest(unittest.TestCase):
         binary=attempt/'build/native_proof'
         report['binary_sha256']=input_preparation.sha256(binary)
         report['production_translation_units']=json.loads((attempt/'build/compile_commands.json').read_text());save()
-        for mode in ('positive','bad_alloc'):
+        modes=('positive','bad_alloc','bad_alloc_task_scheduler','bad_alloc_gui_runtime',
+               'bad_alloc_host_bridge','bad_alloc_runtime','bad_alloc_system_service',
+               'bad_alloc_gui_service','bad_alloc_timer_service')
+        for mode in modes:
             case=attempt/mode;case.mkdir()
             output=run([binary,case,mode],30)
-            self.assertIn('TARGET actual RuntimeFunctionBridge make_shared allocation; GUI acquired; real scheduler running',output)
+            self.assertIn('SITE exact allocation=',output)
+            self.assertIn('live_owner=1',output)
+            if mode in ('positive','bad_alloc'):
+                self.assertIn('TARGET actual RuntimeFunctionBridge make_shared allocation; GUI acquired; real scheduler running',output)
             self.assertIn('PASS real Core init allocation mode='+mode,output)
-            if mode=='bad_alloc':
+            if mode.startswith('bad_alloc'):
                 self.assertIn('OBSERVE bad_alloc propagated after actual FunctionGuard cleanup',output)
+                selected='function_bridge' if mode=='bad_alloc' else mode.removeprefix('bad_alloc_')
+                self.assertIn('RESOURCE allocation='+selected+' hits=1 allocated=0 freed=0 live_owner=1',output)
         self.assertEqual(inventory(inputs),report['prepared'])
         input_preparation.verify_inputs(ROOT)
         verify_extra()
         crypto_dependencies.verify_prepared(ROOT)
-        report['result']='PASS real Core init allocation positive and bad_alloc cleanup';save()
+        report['modes']=modes
+        report['result']='PASS real Core eight-boundary init allocation matrix';save()
