@@ -212,7 +212,7 @@
     {
       "file": "031-acquire-chat-services-on-serial-lane.patch",
       "sha256": "b5f3978fcebf43d05014b69bb816a7bd282ba2d71f27091a2f57fc0bbfdd63b0",
-      "issue": "Chat cold service acquisition must yield the App Owner and fence late bindings to their registration epoch.",
+      "issue": ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md",
       "removed_when": "Upstream provides equivalent Owner-committed async acquisition with serial provider cleanup and lifecycle regression coverage."
     }
   ],
