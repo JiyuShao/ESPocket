@@ -119,7 +119,7 @@ class AsyncServiceBindingLifecycleTest(unittest.TestCase):
         output=run([binary,attempt],60)
         for marker in ('PASS lifecycle revoke reuse timeout dependencies shared-ref bounded-deinit',
                        'PASS real provider Device', 'PASS real provider AgentManager',
-                       'PASS real provider AudioPlayback', 'PASS real partial success HAL.open failure', 'PASS real System Owner poll QuickJS Promise', 'PASS async service binding lifecycle native'):
+                       'PASS real provider AudioPlayback', 'PASS real partial success HAL.open failure', 'PASS real System Owner poll QuickJS Promise', 'PASS actual System deinit late lane cleanup', 'PASS async service binding lifecycle native'):
             self.assertIn(marker,output)
         for directory,key in [(inputs,'prepared'),(raw,'raw'),(patches,'patches'),
                               (frozen,'fixture'),(reference,'reference'),(crypto,'crypto')]:

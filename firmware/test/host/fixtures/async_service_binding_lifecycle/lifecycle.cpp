@@ -204,4 +204,20 @@ static void actual_owner_and_js(const std::filesystem::path &root){
  system.process_timers();assert(snapshot()==0);bridge->release_app_resources(id);until([&]{return !device->is_running();});assert(runtime.stop_app(id));assert(runtime.unload_app(id));runtime.deinit();impl.host_bridge_.reset();bridge.reset();impl.task_scheduler_.reset();manager.remove_service("Device");manager.remove_service("Storage");
  std::cout<<"PASS real System Owner poll QuickJS Promise; off-Owner/stopped-scheduler no caller fallback; cleanup drained\n";
 }
-int main(int argc,char **argv){assert(argc==2);auto &manager=svc::ServiceManager::get_instance();assert(manager.init()&&manager.start());lifecycle_controls();real_providers();actual_owner_and_js(std::filesystem::canonical(argv[1]));manager.deinit();rt::RuntimeBackendRegistry::remove_all_plugins();std::cout<<"PASS async service binding lifecycle native\n";}
+static void actual_core_deinit(){
+ // Controlled bootstrap, as in the real Owner fixtures: real scheduler groups,
+ // bridge and complete System::deinit, without installing a hardware GUI/App.
+ auto &manager=svc::ServiceManager::get_instance();auto device=std::make_shared<Controlled>("Device");device->block=true;assert(manager.add_service(device));
+ core::System system;auto &impl=*system.impl_;impl.task_scheduler_=std::make_shared<utils::TaskScheduler>();
+ utils::TaskScheduler::StartConfig config;config.worker_configs.resize(1);assert(impl.task_scheduler_->start(config));assert(impl.configure_task_groups());
+ impl.host_bridge_=std::make_shared<core::SystemHostBridge>(std::make_shared<rt::RuntimeFunctionBridge>(),impl.task_scheduler_);
+ impl.host_bridge_->register_app_manifest(7,manifest());Result pending;
+ auto admitted=impl.run_task_sync<std::expected<void,std::string>>(core::SYSTEM_APP_TASK_GROUP,[&]{acquire(*impl.host_bridge_,"Device",pending);return std::expected<void,std::string>{};},std::unexpected("Owner admission rejected"));assert(admitted);device->entered.wait();
+ auto before=std::chrono::steady_clock::now();system.deinit();auto elapsed=std::chrono::steady_clock::now()-before;
+ assert(elapsed>=90ms&&elapsed<500ms&&!impl.host_bridge_&&!impl.task_scheduler_&&pending.calls==0&&device->stops==0&&manager.is_running());
+ std::cout<<"OBSERVE actual System::deinit returned with cleanup ownership retained; ServiceManager still running; callback revoked\n";
+ device->leave.signal();until([&]{return device->stops==1&&!device->is_running();});assert(pending.calls==0&&device->start_thread==device->stop_thread&&manager.is_running());
+ system.process_timers();assert(pending.calls==0);manager.remove_service("Device");
+ std::cout<<"PASS actual System deinit late lane cleanup before ServiceManager deinit; no captured Impl\n";
+}
+int main(int argc,char **argv){assert(argc==2);auto &manager=svc::ServiceManager::get_instance();assert(manager.init()&&manager.start());lifecycle_controls();real_providers();actual_owner_and_js(std::filesystem::canonical(argv[1]));actual_core_deinit();manager.deinit();rt::RuntimeBackendRegistry::remove_all_plugins();std::cout<<"PASS async service binding lifecycle native\n";}
