@@ -3,6 +3,7 @@
 Synthetic approved policy hashes bind only temporary fixtures, never the live
 device/ledger. Real ps/lsof and managed subprocess/lock/transaction code execute.
 """
+import builtins
 import contextlib
 import concurrent.futures
 import copy
@@ -77,8 +78,10 @@ class AcceptedReleaseTests(unittest.TestCase):
                 row = {'id': identifier, 'status': 'FAIL', 'stage': 'monitor',
                     'device_id': accepted.DEVICE_ID, 'lease_generation': 1,
                     'report_path': str(self.root / ('missing-report-' + str(index))),
-                    'command': ['python3', 'old-device-worker.py'], 'process_group': 99000 + index,
-                    'ended_at': '2026-10-01T00:00:00+00:00'}
+                    # Reuse our genuinely stopped managed executor identity.
+                    # Invented PGIDs can name an unrelated leaderless group.
+                    'command': ['python3', 'old-device-worker.py'],
+                    'process_group': self.final['process_group'], 'ended_at': self.final['ended_at']}
                 self.store.save_record(db, 'device_attempt', identifier, row);historical.append(identifier)
             lease.update(self.evidence, state='held', historical_execution_unknown=True)
             lease['attempts'] = historical + lease['attempts']
@@ -522,6 +525,67 @@ class AcceptedReleaseTests(unittest.TestCase):
         before=self.state();result=self.release()
         self.assertEqual(result.returncode,2);self.assertIn('still active',result.stderr)
         self.assertEqual(before,self.state())
+
+
+class FixtureProcessIsolationTests(unittest.TestCase):
+    @contextlib.contextmanager
+    def leaderless_group(self):
+        # Both processes are our direct children, so even after the leader
+        # exits we can stop and wait every process without adopting an orphan.
+        leader = subprocess.Popen([sys.executable, '-B', '-c',
+            "import sys;print('ready',flush=True);sys.stdin.read(1)"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, process_group=0)
+        worker = None
+        try:
+            self.assertEqual(leader.stdout.readline().strip(), 'ready')
+            worker = subprocess.Popen([sys.executable, '-B', '-c',
+                "import time;print('ready',flush=True);time.sleep(60)"],
+                stdout=subprocess.PIPE, text=True, process_group=leader.pid)
+            self.assertEqual(worker.stdout.readline().strip(), 'ready')
+            leader.stdin.close();leader.wait(timeout=5)
+            self.assertIsNone(device._process_stamp(leader.pid))
+            self.assertEqual(os.getpgid(worker.pid), leader.pid)
+            yield leader.pid, worker
+        finally:
+            if leader.poll() is None:leader.terminate()
+            leader.wait(timeout=5)
+            if worker is not None:
+                if worker.poll() is None:worker.terminate()
+                worker.wait(timeout=5);worker.stdout.close()
+            if not leader.stdin.closed:leader.stdin.close()
+            leader.stdout.close()
+
+    @contextlib.contextmanager
+    def prepared_fixture(self, indices=None):
+        case = AcceptedReleaseTests('test_history_command_state_and_operation_drift_rejected')
+        def fixture_range(*args):
+            return indices if indices is not None and args == (79,) else builtins.range(*args)
+        try:
+            # Only vary the fixture's historical indices, never production
+            # process inspection. This deterministically collides the old
+            # 99000+index expression with a real unrelated leaderless group.
+            with patch.object(sys.modules[AcceptedReleaseTests.__module__], 'range', fixture_range, create=True):
+                case.setUp()
+            yield case
+        finally:
+            case.doCleanups()
+
+    def test_fixture_history_ignores_unrelated_leaderless_group(self):
+        with self.leaderless_group() as (pgid, worker):
+            with self.prepared_fixture(builtins.range(pgid - 99000, pgid - 99000 + 79)) as case:
+                case.prepare()
+                self.assertIsNone(worker.poll())
+
+    def test_real_known_leaderless_group_is_still_rejected(self):
+        with self.leaderless_group() as (pgid, worker):
+            with self.prepared_fixture() as case:
+                row = case.store.get('device_attempt', 'old-attempt-0')
+                row['process_group'] = pgid
+                case.approve_fixture_history_row(row)
+                before = case.state();result = case.cli('accepted-release-input')
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('Known executor group remains', result.stderr)
+                self.assertEqual(before, case.state());self.assertIsNone(worker.poll())
 
 
 if __name__ == '__main__':
