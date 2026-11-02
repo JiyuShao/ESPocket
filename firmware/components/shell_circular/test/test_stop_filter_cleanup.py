@@ -13,6 +13,17 @@ COMPONENT = Path(__file__).resolve().parents[1]
 SUPPORT = COMPONENT / 'test/support/stop_filter_cleanup'
 
 
+def method(source, signature):
+    begin = source.index(signature)
+    brace = source.index('{', begin)
+    depth = 1
+    end = brace + 1
+    while depth:
+        depth += (source[end] == '{') - (source[end] == '}')
+        end += 1
+    return source[begin:end]
+
+
 def real_methods():
     overlay = (COMPONENT / 'src/shell_overlay.cpp').read_text()
     status = (COMPONENT / 'src/shell_status.cpp').read_text()
@@ -24,7 +35,12 @@ def real_methods():
     close_controls = controls[controls.index('void CircularShell::close_quick_controls()'):controls.rindex('} // namespace espocket')]
     callbacks = start[start.index('    launcher_connection_ = context.gui().subscribe_action('):start.index('    launcher_generation_ = UINT64_MAX;')]
     gesture = navigation[navigation.index('    gesture_connection_ = display.connect_touch_gesture('):navigation.index('    if (!gesture_connection_.connected())')]
-    return '\n'.join((stop, stop_status, close_controls,
+    input_methods = [method(navigation, signature) for signature in [
+        'std::expected<void, std::string> CircularShell::handle_gesture(',
+        'std::expected<void, std::string> CircularShell::inject_synthetic_touch(',
+        'std::expected<void, std::string> CircularShell::finish_synthetic_touch(',
+        'void CircularShell::cancel_gesture_input()']]
+    return '\n'.join((*input_methods, stop, stop_status, close_controls,
         'std::expected<void, std::string> CircularShell::capture_callbacks(core::AppContext &context) {\n' + callbacks + 'return {};\n}',
         'void CircularShell::capture_gesture(DisplayService &display) {\nOutput output_value; auto *output = &output_value;\n' + gesture + '}'))
 
@@ -58,3 +74,9 @@ class StopFilterCleanupTest(unittest.TestCase):
 
     def test_independent_overlay_failure_keeps_its_diagnostic(self):
         self.run_case('overlay')
+
+    def test_inflight_provider_drains_before_owner_revocation(self):
+        self.run_case('barrier')
+
+    def test_late_synthetic_cleanup_cannot_readmit_input(self):
+        self.run_case('synthetic')

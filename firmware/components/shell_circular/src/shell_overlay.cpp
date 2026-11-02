@@ -598,11 +598,30 @@ std::expected<void, std::string> CircularShell::on_stop(
 )
 {
     (void)context;
+    const auto revoke_callbacks = [this]() {
+        if (callback_state_) {
+            std::lock_guard lock(callback_state_->mutex);
+            callback_state_->owner = nullptr;
+        }
+    };
+    if (home_gesture_state_) {
+        // Drain an admitted gesture/provider before revoking its Owner. Match
+        // the input_mutex -> CallbackState::mutex order in gesture admission.
+        std::lock_guard input_lock(home_gesture_state_->input_mutex);
+        revoke_callbacks();
+        reset_shell_gesture(*home_gesture_state_, true);
+    } else {
+        revoke_callbacks();
+    }
+    bool pointer_filter_cleanup_pending = false;
     if (pointer_click_filters_) {
         LvglLock lock;
-        if (!lock) return std::unexpected("Unable to remove pointer click filter");
-        pointer_click_filters_->remove();
-        pointer_click_filters_.reset();
+        if (lock) {
+            pointer_click_filters_->remove();
+            pointer_click_filters_.reset();
+        } else {
+            pointer_filter_cleanup_pending = true;
+        }
     }
     bool overlay_cleanup_pending = false;
     if (quick_settings_open() || quick_settings_cleanup_pending_) {
@@ -663,11 +682,16 @@ std::expected<void, std::string> CircularShell::on_stop(
         (void)context.timer().stop(home_intent_timer_id_);
     }
     home_intent_timer_id_ = esp_brookesia::system::core::INVALID_TIMER_ID;
-    home_gesture_state_.reset();
+    // The installed filter has a raw pointer to this backing state. A failed
+    // GUI removal must retain both until a later successful cleanup attempt.
+    if (!pointer_click_filters_) home_gesture_state_.reset();
     stop_status();
     quick_brightness_connection_.disconnect();
     display_binding_.release();
     context_ = nullptr;
+    if (pointer_filter_cleanup_pending) {
+        return std::unexpected("Unable to remove pointer click filter");
+    }
     if (overlay_cleanup_pending) {
         // All input/subscriptions/bindings are already stopped, even on GUI failure.
         // Keep identities revoked and report incomplete resource cleanup.

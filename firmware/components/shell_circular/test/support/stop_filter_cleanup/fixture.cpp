@@ -2,6 +2,10 @@
 #include <cmath>
 #include <expected>
 #include <functional>
+#include <future>
+#include <condition_variable>
+#include <chrono>
+#include <thread>
 #include <iostream>
 #include <memory>
 #include <mutex>
@@ -12,6 +16,11 @@
 #include "pointer_click_filter.hpp"
 
 bool gui_available = true;
+constexpr int ESP_OK = 0;
+int input_resets = 0;
+int esp_lv_adapter_lock(int) { return gui_available ? ESP_OK : -1; }
+void esp_lv_adapter_unlock() {}
+void lv_indev_reset(void *, void *) { ++input_resets; }
 struct LvglLock { explicit operator bool() const { return gui_available; } };
 struct Connection {
     bool active = true;
@@ -68,6 +77,22 @@ constexpr bool has_gesture_area(uint8_t value, DisplayHelper::TouchGestureArea a
 struct BackUi { bool edge_enabled = false, edge_reserved = false; };
 struct Output { std::string name = "controlled pointer"; };
 struct DisplayService {
+    static inline DisplayService *current = nullptr;
+    DisplayService() { current = this; }
+    static DisplayService &get_instance() { return *current; }
+    struct TouchPoint {};
+    std::mutex mutex;
+    int injections = 0, clears = 0;
+    bool injected = false;
+    // Match the checked locked Display implementation: snapshot mutation only,
+    // no inline signal emission. Touch gesture dispatch occurs after its lock.
+    std::expected<void, std::string> inject_touch(std::string_view, std::vector<TouchPoint>) {
+        std::lock_guard lock(mutex); ++injections; injected = true; return {};
+    }
+    std::expected<void, std::string> inject_touch(std::string_view name, int, int) { return inject_touch(name, {}); }
+    std::expected<void, std::string> clear_injected_touch(std::string_view) {
+        std::lock_guard lock(mutex); ++clears; injected = false; return {};
+    }
     struct TouchGestureInfo {
         DisplayHelper::TouchGestureEventType event_type = DisplayHelper::TouchGestureEventType::Press;
         DisplayHelper::TouchGestureDirection direction = DisplayHelper::TouchGestureDirection::None;
@@ -93,6 +118,8 @@ struct CircularShell {
         std::function<void(bool, bool)> quick_settings_display;
     } host_;
     core::AppContext *context_ = nullptr;
+    std::string touch_output_name_ = "controlled pointer";
+    ShellTouchTracker synthetic_touch_tracker_;
     std::shared_ptr<PointerClickFilters> pointer_click_filters_;
     std::shared_ptr<HomeGestureState> home_gesture_state_;
     std::shared_ptr<CallbackState> callback_state_;
@@ -121,6 +148,10 @@ struct CircularShell {
     std::expected<void, std::string> on_stop(core::AppContext &);
     std::expected<void, std::string> capture_callbacks(core::AppContext &);
     void capture_gesture(DisplayService &);
+    std::expected<void, std::string> handle_gesture(const ShellGestureEvent &);
+    std::expected<void, std::string> inject_synthetic_touch(int32_t, int32_t, bool, bool);
+    std::expected<void, std::string> finish_synthetic_touch(bool);
+    void cancel_gesture_input();
 };
 // REAL_METHODS
 }
@@ -154,6 +185,25 @@ int main(int argc, char **argv) {
     shell.callback_state_->owner = &shell;
     const std::weak_ptr gesture_weak = shell.home_gesture_state_;
     const std::weak_ptr callback_weak = shell.callback_state_;
+    std::mutex provider_mutex;
+    std::condition_variable provider_condition;
+    bool provider_entered = false, provider_release = false;
+    std::atomic_int provider_calls{0};
+    shell.host_.display_on = [&]() {
+        // Providers can themselves use callback-related state: admission must
+        // release CallbackState::mutex before calling them.
+        assert(shell.callback_state_->mutex.try_lock());
+        shell.callback_state_->mutex.unlock();
+        assert(shell.context_ == &context);
+        ++provider_calls;
+        if (scenario == "barrier") {
+            std::unique_lock lock(provider_mutex);
+            provider_entered = true;
+            provider_condition.notify_all();
+            provider_condition.wait(lock, [&] { return provider_release; });
+        }
+        return true;
+    };
     shell.capture_gesture(display);
     assert(shell.capture_callbacks(context));
     auto callback_state = shell.callback_state_; // Observe real owner revocation, release before final weak assertion.
@@ -168,8 +218,34 @@ int main(int argc, char **argv) {
         shell.pointer_click_filters_.reset();
         shell.quick_settings_cleanup_pending_ = context.g.fail_overlay = true;
     }
-    auto result = shell.on_stop(context);
-    if (scenario == "refusal") assert(!result && result.error() == "Unable to remove pointer click filter");
+    if (scenario == "synthetic") {
+        assert(shell.inject_synthetic_touch(10, 10, true, true));
+        assert(display.injected && display.injections == 1);
+    }
+    auto stop = [&]() { return shell.on_stop(context); };
+    std::expected<void, std::string> result;
+    if (scenario == "barrier") {
+        auto callback = std::async(std::launch::async, [&] { display.saved("controlled pointer", {}); });
+        {
+            std::unique_lock lock(provider_mutex);
+            assert(provider_condition.wait_for(lock, std::chrono::seconds(2), [&] { return provider_entered; }));
+        }
+        std::promise<void> stop_started;
+        auto stop_entered = stop_started.get_future();
+        auto stopped = std::async(std::launch::async, [&] { stop_started.set_value(); return stop(); });
+        stop_entered.get();
+        assert(stopped.wait_for(std::chrono::milliseconds(30)) == std::future_status::timeout);
+        {
+            std::lock_guard lock(provider_mutex);
+            provider_release = true;
+        }
+        provider_condition.notify_all();
+        callback.get();
+        result = stopped.get();
+        assert(provider_calls == 1);
+    } else result = stop();
+    const bool pending_filter = scenario == "refusal" || scenario == "barrier" || scenario == "synthetic";
+    if (pending_filter) assert(!result && result.error() == "Unable to remove pointer click filter");
     else if (scenario == "overlay") assert(!result && result.error() == "Shell Overlay GUI cleanup pending");
     else assert(result);
     resources_stopped(shell, context);
@@ -178,14 +254,24 @@ int main(int argc, char **argv) {
     context.g.brightness({"/quick_settings/brightness_action/slider", 80});
     context.g.launcher({"/launcher/retired", {}});
     assert(shell.quick_brightness_intent_ == -1 && shell.launcher_intent_.empty());
-    if (scenario == "refusal") {
+    if (pending_filter) {
         assert(shell.pointer_click_filters_ && shell.home_gesture_state_ && !gesture_weak.expired());
         assert(input.read != read_sample && input.read_changes == 1 && input.events.size() == 1);
         const auto descriptor = input.events.front();
         const auto filtered_read = input.read;
         const auto generation = shell.home_gesture_state_->activity_generation.load();
+        const auto providers_before = provider_calls.load();
+        if (scenario == "synthetic") {
+            assert(shell.finish_synthetic_touch(false)); // Cleanup remains allowed after Owner revocation.
+            assert(!display.injected && display.clears == 1);
+            assert(!shell.home_gesture_state_->synthetic_input_active);
+            assert(!shell.inject_synthetic_touch(10, 10, true, true));
+            assert(!shell.handle_gesture({}));
+            assert(display.injections == 1 && shell.home_gesture_state_->click_suppressed);
+        }
         display.saved("controlled pointer", {}); // Actual captured gesture callback, after disconnect.
         assert(shell.home_gesture_state_->activity_generation == generation);
+        assert(provider_calls == providers_before);
         lv_event_t event{LV_EVENT_CLICKED, descriptor.user_data};
         descriptor.callback(&event); // Actual filter callback with raw retained State/gesture.
         assert(input.stopped);
