@@ -67,10 +67,10 @@ int main(int argc,char **argv){
  storage->before_rename=[&](const fs::path&from,const fs::path&to){
   if(from==current&&to==root/"apps/.rollback/test.game"){
    ++precommit;assert(!system.app_execution_state(old));assert(!impl.runtime_function_bridge_->attach_context(old_token));
-   auto &r=impl.apps_.at(old);assert(!r.runtime_started&&r.timers.empty());
+   auto &r=impl.apps_.at(old);assert(!r.runtime_started&&r.timers.empty()&&r.action_connections.empty());
    callbacks[1](rt::NativeValue(int64_t(2)));assert(marks==before);
    assert(HostStorage::read(current/"data/private")=="preserved-private");
-   std::cout<<"BOUNDARY before-directory-commit old-instance/token/Promise/timer revoked preload="<<preload<<std::endl;
+   std::cout<<"BOUNDARY before-directory-commit old-instance/token/Promise/timer revoked GUI-subscriptions=0 preload="<<preload<<std::endl;
   }
   if(to==current&&from.string().find("/.installing/")!=std::string::npos&&fs::is_directory(from)){
    ++promotions;assert(!impl.apps_.contains(old));assert(!system.app_execution_state(old));assert(!impl.runtime_function_bridge_->attach_context(old_token));
@@ -83,6 +83,7 @@ int main(int argc,char **argv){
   emit(old);assert(impl.task_scheduler_->get_group_task_count(core::SYSTEM_APP_INPUT_TASK_GROUP)>0);
   auto queued=require(system.timer_start_delayed(old,"stale",1));(void)queued;
   eventually([&]{return impl.task_scheduler_->get_group_task_count(core::SYSTEM_APP_TASK_GROUP)>1;});
+  std::cout<<"QUEUE gate preload="<<preload<<" old_app="<<old<<" old_instance="<<old_state->instance<<" pending_AppInput="<<impl.task_scheduler_->get_group_task_count(core::SYSTEM_APP_INPUT_TASK_GROUP)<<" pending_App="<<impl.task_scheduler_->get_group_task_count(core::SYSTEM_APP_TASK_GROUP)<<" stale_timer="<<queued<<std::endl;
   auto result=system.install_runtime_app_package((root/"v2.bpk").string(),options);
   assert(precommit==1&&promotions==1);
   if(fault){assert(!result&&result.error().find("injected staging promotion rename failure")!=std::string::npos);assert(storage->injected==1&&restorations==1);next=impl.manifest_id_to_app_.at("test.game");}
