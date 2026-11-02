@@ -94,6 +94,7 @@ int main(int argc,char **argv){
   auto admitted=require(core::validate_installed_runtime_package(current.string(),system.get_system_type(),policy,false));assert(admitted.manifest.version==(fault?"1.0.0":"2.0.0"));
   require(system.start_app(next));auto fresh=system.app_execution_state(next);assert(fresh&&fresh->instance!=old_state->instance);
   assert(std::get<int64_t>(call(next,"token"))!=old_token);assert(snap(next).at("entries").as_int64()==1);
+  assert(snap(next).at("version").as_string()==(fault?"1.0.0":"2.0.0"));
   assert(snap(next).at("actions").as_int64()==0&&snap(next).at("timers").as_int64()==0&&snap(next).at("completed").as_int64()==0);
  });
  // Drain the queued old GUI event/timer after a new execution is live.
@@ -104,7 +105,7 @@ int main(int argc,char **argv){
  call(next,"begin");assert(callbacks.size()==3);callbacks[2](rt::NativeValue(int64_t(4)));assert(snap(next).at("completed").as_int64()==1);
  require(system.timer_start_delayed(next,"fresh",1));eventually([&]{app([]{});return snap(next).at("timers").as_int64()==1;});
  assert(marks==before+3);
- std::cout<<"PASS actual live package update preload="<<preload<<" mode="<<(fault?"fault":"success")<<" old_app="<<old<<" new_app="<<next<<" old_instance="<<old_state->instance<<" new_instance="<<system.app_execution_state(next)->instance<<" old-token/Promise/timer/GUI-isolated private-data-preserved fresh-positive-controls=3"<<std::endl;
+ std::cout<<"PASS actual live package update preload="<<preload<<" mode="<<(fault?"fault":"success")<<" old_app="<<old<<" new_app="<<next<<" old_instance="<<old_state->instance<<" new_instance="<<system.app_execution_state(next)->instance<<" runtime_version="<<snap(next).at("version").as_string()<<" old-token/Promise/timer/GUI-isolated private-data-preserved fresh-positive-controls=3"<<std::endl;
  storage->before_rename={};callbacks.clear();system.deinit();assert(!impl.task_scheduler_||!impl.task_scheduler_->is_running());
  svc::Storage::get_instance().set_file_system_mutation_guard({});svc::Storage::get_instance().set_key_value_access_guard({});services.deinit();rt::RuntimeBackendRegistry::remove_all_plugins();
 }

@@ -43,7 +43,7 @@ globalThis.brookesia_app={
 
 def packages(case,preload):
     for version in ('1.0.0','2.0.0'):
-        manifest={'package':{'id':'test.game','name':'Live package proof','version':version,'systems':['espocket']},
+        manifest={'package':{'id':'test.game','name':{'en':'Live package proof'},'version':version,'systems':['espocket']},
                   'runtime':{'type':'JavaScript','entry':'app/app.js','resource_dir':'res'}}
         profile={'root':'root.json','preload_dom':preload,'screen_flows':[{'screen_flow':'main','layer':'AppDefault'}]}
         with zipfile.ZipFile(case/('v1.bpk' if version=='1.0.0' else 'v2.bpk'),'w',zipfile.ZIP_DEFLATED) as z:
