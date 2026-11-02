@@ -33,6 +33,16 @@ class FakeOpener:
 
 
 class GitHubAPITests(unittest.TestCase):
+    def test_main_adapter_cannot_bypass_release_gate(self):
+        for base in ("main", "heads/main", "refs/heads/main"):
+            opener = FakeOpener()
+            api = GitHubAPI("o", "r", token="test", opener=opener)
+            with self.assertRaises(GitHubAPIError) as failure:
+                api.protected_pr(base=base, head="release/A", base_sha="a" * 40,
+                    head_sha="b" * 40, batch="A", title="A", body="A", write=True)
+            self.assertEqual(failure.exception.category, "release_gate")
+            self.assertEqual(opener.requests, [])
+
     def test_missing_token_is_classified_without_request(self):
         api = GitHubAPI("o", "r", token="", opener=FakeOpener())
         with self.assertRaisesRegex(GitHubAPIError, "GITHUB_TOKEN") as ctx:
@@ -93,7 +103,7 @@ class GitHubAPITests(unittest.TestCase):
         ])
         api = GitHubAPI("o", "r", token="x", opener=opener)
         with self.assertRaises(GitHubAPIError) as ctx:
-            api.protected_pr(base="main", head="feature", base_sha="a" * 40,
+            api.protected_pr(base="develop", head="feature", base_sha="a" * 40,
                              head_sha="h" * 40, batch="b1", title="t", body="body", write=True)
         self.assertEqual(ctx.exception.category, "version_drift")
         self.assertEqual(len(opener.requests), 2)
@@ -102,15 +112,15 @@ class GitHubAPITests(unittest.TestCase):
         marker = "<!-- espocket-batch:b1 -->"
         common = [{"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}}]
         existing = [{"number": 7, "body": marker, "state": "open", "merged": False, "draft": False,
-                     "base": {"ref": "main", "sha": "a" * 40},
+                     "base": {"ref": "develop", "sha": "a" * 40},
                      "head": {"ref": "feature", "sha": "h" * 40},
-                     "base": {"ref": "main", "sha": "a" * 40,
+                     "base": {"ref": "develop", "sha": "a" * 40,
                               "repo": {"full_name": "o/r"}},
                      "head": {"ref": "feature", "sha": "h" * 40,
                               "repo": {"full_name": "o/r"}}}]
         opener = FakeOpener(common + [existing] + common + [{"number": 7, "body": marker, "draft": False}])
         api = GitHubAPI("o", "r", token="x", opener=opener)
-        result = api.protected_pr(base="main", head="feature", base_sha="a" * 40,
+        result = api.protected_pr(base="develop", head="feature", base_sha="a" * 40,
                                   head_sha="h" * 40, batch="b1", title="t", body="body", write=True)
         self.assertEqual(result["number"], 7)
         self.assertEqual(opener.requests[-1].method, "PATCH")
@@ -118,41 +128,41 @@ class GitHubAPITests(unittest.TestCase):
         conflict_opener = FakeOpener(common + [[{"number": 1, "body": marker}, {"number": 2, "body": marker}]])
         with self.assertRaisesRegex(GitHubAPIError, "multiple"):
             GitHubAPI("o", "r", token="x", opener=conflict_opener).protected_pr(
-                base="main", head="feature", base_sha="a" * 40, head_sha="h" * 40,
+                base="develop", head="feature", base_sha="a" * 40, head_sha="h" * 40,
                 batch="b1", title="t", body="body", write=True)
 
     def test_open_unmarked_same_head_is_conflict(self):
         opener = FakeOpener([
             {"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}},
-            [{"number": 3, "state": "open", "body": "other", "base": {"ref": "main"}, "head": {"ref": "feature"}}],
+            [{"number": 3, "state": "open", "body": "other", "base": {"ref": "develop"}, "head": {"ref": "feature"}}],
         ])
         with self.assertRaisesRegex(GitHubAPIError, "already uses"):
             GitHubAPI("o", "r", token="x", opener=opener).protected_pr(
-                base="main", head="feature", base_sha="a" * 40, head_sha="h" * 40,
+                base="develop", head="feature", base_sha="a" * 40, head_sha="h" * 40,
                 batch="b1", title="t", body="body", write=True)
 
     def test_batch_marker_is_exact(self):
         opener = FakeOpener([
             {"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}},
             [{"number": 3, "state": "open", "body": "<!-- espocket-batch:b10 -->",
-              "base": {"ref": "main"}, "head": {"ref": "feature"}}],
+              "base": {"ref": "develop"}, "head": {"ref": "feature"}}],
         ])
         with self.assertRaisesRegex(GitHubAPIError, "already uses"):
             GitHubAPI("o", "r", token="x", opener=opener).protected_pr(
-                base="main", head="feature", base_sha="a" * 40, head_sha="h" * 40,
+                base="develop", head="feature", base_sha="a" * 40, head_sha="h" * 40,
                 batch="b1", title="t", body="body", write=True)
 
     def test_explicit_sha_is_required(self):
         api = GitHubAPI("o", "r", token="x", opener=FakeOpener())
         with self.assertRaises(ValueError):
-            api.protected_pr(base="main", head="feature", base_sha="", head_sha="h" * 40,
+            api.protected_pr(base="develop", head="feature", base_sha="", head_sha="h" * 40,
                              batch="b1", title="t", body="body")
 
     def test_create_payload_carries_draft_flag(self):
         common = [{"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}}]
         opener = FakeOpener(common + [[]] + common + [{"number": 9, "draft": True}])
         api = GitHubAPI("o", "r", token="x", opener=opener)
-        api.protected_pr(base="main", head="feature", base_sha="a" * 40,
+        api.protected_pr(base="develop", head="feature", base_sha="a" * 40,
                          head_sha="h" * 40, batch="b1", title="t", body="body",
                          write=True, draft=True)
         self.assertEqual(json.loads(opener.requests[-1].data)["draft"], True)
@@ -161,11 +171,11 @@ class GitHubAPITests(unittest.TestCase):
         marker = "<!-- espocket-batch:b1 -->"
         common = [{"object": {"sha": "a" * 40}}, {"object": {"sha": "h" * 40}}]
         existing = [{"number": 7, "body": marker, "state": "open", "merged": False, "draft": False,
-                     "base": {"ref": "main", "sha": "a" * 40, "repo": {"full_name": "o/r"}},
+                     "base": {"ref": "develop", "sha": "a" * 40, "repo": {"full_name": "o/r"}},
                      "head": {"ref": "feature", "sha": "h" * 40, "repo": {"full_name": "o/r"}}}]
         opener = FakeOpener(common + [existing] + common + [{"number": 7, "draft": False}])
         api = GitHubAPI("o", "r", token="x", opener=opener)
-        api.protected_pr(base="main", head="feature", base_sha="a" * 40,
+        api.protected_pr(base="develop", head="feature", base_sha="a" * 40,
                          head_sha="h" * 40, batch="b1", title="t", body="body", write=True)
         self.assertNotIn("draft", json.loads(opener.requests[-1].data))
 

@@ -85,6 +85,9 @@ def lifecycle_methods(http, manager):
         'void ServiceBase::Impl::deinit_internal_locked(',
         'bool ServiceBase::publish_event(const std::string &event_name, EventItemMap event_items, bool use_dispatch)',
     ))
+    event_start = result.index('    auto emit_signal_task = ')
+    event_body = result.index('() {\n', event_start) + len('() {\n')
+    result = result[:event_body] + '        if (before_event_lock) before_event_lock();\n' + result[event_body:]
     return result
 
 
@@ -121,7 +124,7 @@ namespace lib_utils = esp_brookesia::lib_utils;
 #define BROOKESIA_SERVICE_HTTP_VER_PATCH 2
 #define BROOKESIA_SERVICE_HTTP_BUFFER_SIZE 64
 #define BROOKESIA_SERVICE_HTTP_MAX_MEMORY_BODY_SIZE 64
-std::function<void()> after_cancel_snapshot,before_finish_cleanup,after_dispatch_claim,after_running_transition,before_dispatch_gate,before_request_admission,after_request_registration,after_stop_snapshot,after_owner_drain;
+std::function<void()> before_event_lock,after_cancel_snapshot,before_finish_cleanup,after_dispatch_claim,after_running_transition,before_dispatch_gate,before_request_admission,after_request_registration,after_stop_snapshot,after_owner_drain;
 struct Control {
  int stage=0;
  std::atomic<int> open_calls=0,read_calls=0,cancel_calls=0,destroyed=0,active=0;
@@ -189,8 +192,10 @@ struct ServiceBase {
  attributes;
  struct Impl {
   Attributes &attributes;explicit Impl(Attributes&a):attributes(a){}
-  std::atomic<bool> is_running=false,is_initialized=true;
-  boost::shared_mutex state_mutex,resources_mutex;
+  struct EventState{boost::shared_mutex state_mutex;std::atomic<bool>is_running=false;std::atomic<size_t>epoch=0;};
+  std::shared_ptr<EventState>event_state=std::make_shared<EventState>();
+  std::atomic<bool>&is_running=event_state->is_running;std::atomic<bool>is_initialized=true;
+  boost::shared_mutex&state_mutex=event_state->state_mutex;boost::shared_mutex resources_mutex;
   std::shared_ptr<lib_utils::TaskScheduler>task_scheduler;
   std::shared_ptr<FunctionRegistry>function_registry=std::make_shared<FunctionRegistry>();
   std::shared_ptr<EventRegistry>event_registry=std::make_shared<EventRegistry>();
@@ -586,6 +591,38 @@ void callback_exception_before_execute(){
 """
 
 
+EVENT_MAIN = r"""
+struct StartFailureHttp:Http{bool fail_start=false;bool on_start()override{return !fail_start&&Http::on_start();}};
+void event_run_lifetime(int workers,bool dispatch,int retirement){
+ ServiceManager manager;manager.task_scheduler_=std::make_shared<lib_utils::TaskScheduler>();
+ auto scheduler=manager.task_scheduler_;lib_utils::TaskScheduler::StartConfig cfg;cfg.worker_configs.resize(workers);assert(scheduler->start(cfg));
+ auto h=std::make_shared<StartFailureHttp>();h->attributes.own=false;h->attributes.task_scheduler_config.reset();h->impl_->is_initialized=false;
+ hal::next=std::make_shared<Control>();assert(manager.add_service(h));auto binding=manager.bind("Http");assert(binding);
+ auto signal=h->impl_->event_registry->signal;signal->slots=1;auto group=h->get_event_task_group();
+ std::promise<void>entered_p,release_p;auto entered=entered_p.get_future();auto release=release_p.get_future().share();std::atomic<bool>first=true;
+ before_event_lock=[&]{if(first.exchange(false)){entered_p.set_value();release.wait();}};
+ assert(h->publish_event("old_run",{},dispatch));assert(entered.wait_for(3s)==std::future_status::ready);
+ // This callback is already dispatched, so cancel_group cannot remove it.
+ binding.release();assert(scheduler->is_running());
+ if(retirement==1){auto restarted=manager.bind("Http");assert(restarted);binding=std::move(restarted);}
+ if(retirement==2){assert(manager.remove_service("Http"));h.reset();}
+ if(retirement==3){assert(manager.remove_service("Http"));assert(!h->is_initialized());assert(manager.add_service(h));auto restarted=manager.bind("Http");assert(restarted);binding=std::move(restarted);h->impl_->event_registry->signal->slots=1;}
+ if(retirement==4){h->fail_start=true;assert(!h->start());assert(!h->is_running());}
+ release_p.set_value();std::promise<void>fence;assert(scheduler->post([&]{fence.set_value();},nullptr,group));assert(fence.get_future().wait_for(3s)==std::future_status::ready);
+ assert((signal->delivered==0)&&"retired run must not emit after stop/restart/destruction");before_event_lock={};
+ if(h){
+  if(retirement==1||retirement==3){auto current_signal=h->impl_->event_registry->signal;assert(h->publish_event("new_run",{}));std::promise<void>new_fence;assert(scheduler->post([&]{new_fence.set_value();},nullptr,group));assert(new_fence.get_future().wait_for(3s)==std::future_status::ready);assert(current_signal->delivered==1);if(retirement==3)assert(signal->delivered==0);binding.release();}
+  // Non-scheduler schemas keep their original synchronous stopped behavior.
+  signal=h->impl_->event_registry->signal;h->impl_->event_registry->schema.require_scheduler=false;int delivered=signal->delivered;assert(h->publish_event("sync_stopped",{}));assert(signal->delivered==delivered+1);
+  assert(manager.remove_service("Http"));h.reset();
+ }
+ std::promise<void>other;assert(scheduler->post([&]{other.set_value();},nullptr,"OtherOwner"));assert(other.get_future().wait_for(3s)==std::future_status::ready);
+ std::weak_ptr<lib_utils::TaskScheduler>weak=scheduler;scheduler->stop();scheduler.reset();manager.task_scheduler_.reset();assert((weak.expired())&&"event state must not retain its scheduler");
+}
+int main(){for(int workers:{1,2})for(bool dispatch:{false,true})for(int retirement:{0,1,2,3,4})event_run_lifetime(workers,dispatch,retirement);}
+"""
+
+
 def compile_harness(folder, utils, boost, text, name='lifecycle', main=MAIN):
     cpp, binary = folder / (name + '.cpp'), folder / name
     prelude = PRELUDE
@@ -610,6 +647,23 @@ def compile_harness(folder, utils, boost, text, name='lifecycle', main=MAIN):
 
 
 class HttpLifecycleTest(unittest.TestCase):
+    def test_dispatched_event_run_lifetime(self):
+        with tempfile.TemporaryDirectory(prefix='espocket-event-lifetime-') as temporary:
+            folder = Path(temporary)
+            utils, boost, http, manager = sources(folder)
+            actual = lifecycle_methods(http, manager) + manager_methods(manager)
+            binary = compile_harness(folder, utils, boost, actual, 'event_lifetime', EVENT_MAIN)
+            result = subprocess.run([str(binary)], text=True, capture_output=True, timeout=45)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            # Compile the real translation unit and real public header as well:
+            # the thin runtime ports above cannot prove their declaration match.
+            command = [os.environ.get('CXX', 'clang++'), '-std=c++23', '-pthread',
+                       '-DBOOST_NO_USER_CONFIG', '-DBOOST_THREAD_DONT_USE_ATOMIC',
+                       '-I' + str(utils / 'include'), '-I' + str(boost / 'src'),
+                       '-I' + str(manager / 'include'), '-I' + str(manager / 'src'),
+                       '-c', str(manager / 'src/service/base.cpp'), '-o', str(folder / 'base.o')]
+            subprocess.run(command, check=True, timeout=120)
+
     def test_real_manager_shared_active_lifecycle(self):
         with tempfile.TemporaryDirectory(prefix='espocket-http-manager-') as temporary:
             folder = Path(temporary)
