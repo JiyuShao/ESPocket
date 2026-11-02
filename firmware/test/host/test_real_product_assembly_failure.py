@@ -75,7 +75,8 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
         print('Actual Product assembly evidence: ' + str(attempt), flush=True)
         commands = []
         environment = dict(os.environ)
-        environment.update(LC_ALL='C', CMAKE_BUILD_PARALLEL_LEVEL='1', PYTHONDONTWRITEBYTECODE='1')
+        environment.update(LC_ALL='C', CMAKE_BUILD_PARALLEL_LEVEL='1', PYTHONDONTWRITEBYTECODE='1',
+                           ESPOCKET_PRODUCT_MANAGED_PGID=str(os.getpgrp()))
         report = {
             'result': 'incomplete', 'attempt': str(attempt), 'commands': commands,
             'limits': [
@@ -190,12 +191,22 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
         report.update(raw_input_inventory=raw_identity, frozen_input_inventory=frozen,
                       compiler_environment={k:environment[k] for k in ('PATH','CC','CXX','LC_ALL','CMAKE_BUILD_PARALLEL_LEVEL','PYTHONDONTWRITEBYTECODE') if k in environment})
         save()
-        run(['cmake', '-S', fixture, '-B', attempt/'build', '-G', 'Ninja',
+        run(['cmake', '--debug-trycompile', '-S', fixture, '-B', attempt/'build', '-G', 'Ninja',
              f'-DREFERENCE_FIXTURE={reference}', f'-DPRODUCT_ROOT={product}',
              f'-DINPUT_ROOT={inputs}', f'-DCRYPTO_ROOT={crypto}', '-DCMAKE_BUILD_TYPE=Debug',
              '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g0', '-DCMAKE_C_FLAGS_DEBUG=-O0 -g0',
              f'-DCMAKE_C_FLAGS=-I{overlay.parent}', *cmake_group_options()], 120)
-        report['ninja_managed_jobs'] = verify_ninja_console_jobs(attempt/'build'); save()
+        report['ninja_managed_jobs'] = verify_ninja_console_jobs(attempt/'build', 'native_proof')
+        report['try_compile_ninja_jobs'] = {str(path.parent): verify_ninja_console_jobs(path.parent)
+            for path in (attempt/'build/CMakeFiles/CMakeScratch').glob('TryCompile-*/build.ninja')}
+        report['generator_processes'] = {name: json.loads((attempt/'build/generated'/(name+'-process.json')).read_text())
+            for name in ('resource', 'texture')}
+        self.assertTrue(report['try_compile_ninja_jobs'], 'Real compiler probes must be retained and audited')
+        for process in report['generator_processes'].values():
+            self.assertEqual(process['pgid'], os.getpgrp())
+            self.assertEqual(process['exit_code'], 0)
+            self.assertTrue(process['waited'])
+        save()
         run(['cmake', '--build', attempt/'build', '--target', 'native_proof', '-j1'], 1200)
         binary = attempt/'build/native_proof'
         report.update(binary_sha256=digest(binary), production_translation_units=json.loads((attempt/'build/compile_commands.json').read_text()),

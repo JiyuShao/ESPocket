@@ -11,12 +11,16 @@ set(H ${CMAKE_CURRENT_SOURCE_DIR}/hardware)
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/generated)
 file(CREATE_LINK ${INPUT_ROOT}/lvgl__lvgl ${CMAKE_BINARY_DIR}/generated/lvgl SYMBOLIC)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
-execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_resources.py
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/process_control.py
+    --generator-group-receipt ${CMAKE_BINARY_DIR}/generated/resource-process.json
+    ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_resources.py
     ${PRODUCT_ROOT} ${CMAKE_BINARY_DIR}/generated COMMAND_ERROR_IS_FATAL ANY)
 set(PROJECT_DIR ${P})
 include(${CMAKE_BINARY_DIR}/generated/builtin-policy.cmake)
 configure_file(${CMAKE_CURRENT_BINARY_DIR}/espocket_builtin_packages.hpp ${CMAKE_BINARY_DIR}/generated/espocket_builtin_packages.hpp COPYONLY)
-execute_process(COMMAND ${Python3_EXECUTABLE} ${P}/native_apps/solar_system/tools/pack_textures.py
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/process_control.py
+    --generator-group-receipt ${CMAKE_BINARY_DIR}/generated/texture-process.json
+    ${Python3_EXECUTABLE} ${P}/native_apps/solar_system/tools/pack_textures.py
     --upstream ${P}/native_apps/badge/upstream --lock ${P}/native_apps/badge/upstream.lock.json
     --output ${CMAKE_BINARY_DIR}/generated/orbit_texture_data.hpp
     --report ${CMAKE_BINARY_DIR}/generated/orbit_texture_data.json COMMAND_ERROR_IS_FATAL ANY)

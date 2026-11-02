@@ -5,6 +5,9 @@ detach from it. Internal timeout cleanup targets only the command's descendants;
 it never signals the inherited group containing the unittest runner itself.
 """
 import os
+import hashlib
+import json
+import sys
 from pathlib import Path
 import re
 import signal
@@ -27,21 +30,34 @@ def cmake_group_options():
             '-DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=CMAKE_JOB_POOL_COMPILE;CMAKE_JOB_POOL_LINK']
 
 
-def verify_ninja_console_jobs(build):
-    jobs = []
-    for block in re.split(r'(?=^build )', (Path(build)/'build.ninja').read_text(), flags=re.M):
+def verify_ninja_console_jobs(build, target='all'):
+    build = Path(build)
+    graph = subprocess.check_output(['ninja', '-C', str(build), '-t', 'graph', target], text=True)
+    labels = set(re.findall(r'\[label="([^"]+)"', graph))
+    jobs, other = [], []
+    for block in re.split(r'(?=^build )', (build/'build.ninja').read_text(), flags=re.M):
         if not block.startswith('build ') or ': ' not in block.splitlines()[0]:
             continue
-        rule = block.splitlines()[0].split(': ', 1)[1].split()[0]
-        if '_COMPILER__' not in rule and '_LINKER__' not in rule:
+        header = block.splitlines()[0]
+        outputs, rest = header[6:].split(': ', 1)
+        rule = rest.split()[0]
+        if rule == 'phony':
             continue
         pool = re.search(r'^  pool = (\S+)$', block, flags=re.M)
-        if not pool or pool[1] != 'console':
-            raise RuntimeError(f'Ninja compile/link job can escape managed group: {rule}')
-        jobs.append({'edge': block.splitlines()[0], 'rule': rule, 'pool': pool[1]})
+        reachable = any(output in labels for output in outputs.split() if output != '|')
+        record = {'edge': header, 'rule': rule, 'pool': pool[1] if pool else None,
+                  'reachable_target': reachable}
+        compile_link = '_COMPILER__' in rule or '_LINKER__' in rule
+        # CMake executes glob verification/regeneration before the target DAG.
+        must_inherit = compile_link or reachable or rule in ('VERIFY_GLOBS', 'RERUN_CMAKE')
+        if must_inherit and record['pool'] != 'console':
+            raise RuntimeError(f'Ninja executable job can escape managed group: {rule}')
+        (jobs if compile_link else other).append(record)
     if not jobs:
         raise RuntimeError('No real Ninja compiler/linker jobs were verified')
-    return jobs
+    return {'target': target, 'compile_link_jobs': jobs, 'other_jobs': other,
+            'reachable_custom_jobs': [job for job in other if job['reachable_target']],
+            'target_graph_sha256': hashlib.sha256(graph.encode()).hexdigest()}
 
 
 def spawn_command(argv, **kwargs):
@@ -98,3 +114,28 @@ def stop_command(child):
         time.sleep(.02)
     return {'identities': identities, 'exit_code': code, 'waited': True,
             'remaining_live': {}, 'caller_pgid': os.getpgrp()}
+
+
+def run_generator(receipt, argv):
+    """Observe and wait the actual unchanged generator command in the same group."""
+    expected = int(os.environ['ESPOCKET_PRODUCT_MANAGED_PGID'])
+    child = spawn_command(argv)
+    record = {'argv': argv, 'pid': child.pid, 'ppid': os.getpid(),
+              'pgid': os.getpgid(child.pid), 'managed_pgid': expected,
+              'started_unix_ns': time.time_ns(), 'identity': process_table().get(child.pid)}
+    Path(receipt).write_text(json.dumps(record, indent=2)+'\n')
+    try:
+        if record['pgid'] != expected or os.getpgrp() != expected:
+            raise RuntimeError('Generator escaped managed group')
+        code = child.wait(timeout=60)
+    finally:
+        if child.poll() is None:
+            record['cleanup'] = stop_command(child)
+        record.update(exit_code=child.wait(), waited=True, ended_unix_ns=time.time_ns())
+        Path(receipt).write_text(json.dumps(record, indent=2)+'\n')
+    return code
+
+
+if __name__ == '__main__':
+    assert sys.argv[1] == '--generator-group-receipt'
+    sys.exit(run_generator(sys.argv[2], sys.argv[3:]))
