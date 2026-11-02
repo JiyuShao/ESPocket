@@ -1,0 +1,402 @@
+--- a/src/private/runtime/host_bridge.hpp
++++ b/src/private/runtime/host_bridge.hpp
+@@ -50,6 +50,7 @@
+     bool consume_app_finish_request(runtime::AppId id) override;
+     void release_app_resources(runtime::AppId id) override;
+     void release_all_app_resources() override;
++    void poll_service_starts();
+     void register_app_manifest(runtime::AppId id, AppManifest manifest);
+     void unregister_app_manifest(runtime::AppId id);
+ 
+--- a/src/runtime/host_bridge.cpp
++++ b/src/runtime/host_bridge.cpp
+@@ -16,6 +16,8 @@
+ 
+ #include <algorithm>
+ #include <chrono>
++#include <condition_variable>
++#include <thread>
+ #include <cstddef>
+ #include <cstdint>
+ #include <limits>
+@@ -214,10 +216,35 @@
+ 
+ class SystemHostBridge::Impl {
+ public:
++    // Worker ownership is independent of Impl. Only the App Owner reads callbacks.
++    struct ServiceStart {
++        uint64_t id = 0;
++        uint64_t epoch = 0;
++        RuntimeAppId app_id = runtime::INVALID_APP_ID;
++        std::string name;
++        std::chrono::steady_clock::time_point deadline;
++        NativeAsyncCallback callback;
++        service::ServiceBinding binding;
++        bool started = false;
++        bool ready = false;
++        bool release = false;
++        bool committed = false;
++        std::string error;
++    };
++
++    struct ServiceLane {
++        std::mutex mutex;
++        std::condition_variable wake;
++        std::vector<std::shared_ptr<ServiceStart>> requests;
++        bool closing = false;
++        bool stopped = false;
++    };
++
+     struct ServiceRecord {
+         RuntimeAppId app_id = runtime::INVALID_APP_ID;
+         service::ServiceBinding binding;
+         std::shared_ptr<service::ServiceBase> service;
++        std::shared_ptr<ServiceStart> async_start;
+     };
+ 
+     struct SubscriptionRecord {
+@@ -268,6 +295,11 @@
+         }
+     }
+ 
++    ~Impl();
++    void start_service_async(const NativeArgs &args, NativeAsyncCallback callback);
++    void poll_service_starts();
++    void revoke_service_starts(RuntimeAppId id);
++    void ensure_service_lane();
+     NativeModule make_brookesia_module();
+     NativeResult service_available(const NativeArgs &args);
+     NativeResult start_service(const NativeArgs &args);
+@@ -331,7 +363,227 @@
+     std::set<RuntimeAppId> finish_requests_;
+     int64_t next_handle_id_ = 1;
+     uint64_t next_async_call_id_ = 1;
++    uint64_t next_service_start_id_ = 1;
++    uint64_t next_registration_epoch_ = 1;
++    std::map<RuntimeAppId, uint64_t> registration_epochs_;
++    std::map<uint64_t, std::shared_ptr<ServiceStart>> service_starts_;
++    std::shared_ptr<ServiceLane> service_lane_ = std::make_shared<ServiceLane>();
++    std::thread service_worker_;
+ };
++
++void SystemHostBridge::Impl::ensure_service_lane()
++{
++    if (service_worker_.joinable()) return;
++    auto lane = service_lane_;
++    service_worker_ = std::thread([lane] {
++        for (;;) {
++            std::shared_ptr<ServiceStart> request;
++            bool release = false;
++            {
++                std::unique_lock lock(lane->mutex);
++                lane->wake.wait(lock, [&] {
++                    return lane->closing || std::any_of(lane->requests.begin(), lane->requests.end(),
++                        [](const auto &item) { return item->release || !item->started; });
++                });
++                if (lane->closing) {
++                    for (auto &item : lane->requests) item->release = true;
++                }
++                auto it = std::find_if(lane->requests.begin(), lane->requests.end(),
++                    [](const auto &item) { return item->release || !item->started; });
++                if (it == lane->requests.end()) {
++                    if (lane->closing) break;
++                    continue;
++                }
++                request = *it;
++                release = request->release;
++                request->started = true;
++                if (release) lane->requests.erase(it);
++            }
++            if (release) {
++                // Final provider stop must run on this serial lane, outside every mutex.
++                request->binding = {};
++                continue;
++            }
++            service::ServiceBinding binding;
++            std::string error;
++            try {
++                if (std::chrono::steady_clock::now() >= request->deadline) {
++                    error = "Service acquisition timed out before execution: " + request->name;
++                } else {
++                    binding = service::ServiceManager::get_instance().bind(request->name);
++                }
++                if (!binding && error.empty()) error = "Failed to start service: " + request->name;
++            } catch (const std::exception &exception) {
++                error = exception.what();
++            } catch (...) {
++                error = "Service acquisition threw";
++            }
++            {
++                std::lock_guard lock(lane->mutex);
++                request->binding = std::move(binding);
++                request->error = std::move(error);
++                request->ready = true;
++            }
++            // No callback or RuntimeJS access here, including failed Owner dispatch.
++        }
++        BROOKESIA_LOGI("Async service acquisition lane drained");
++        {
++            std::lock_guard lock(lane->mutex);
++            lane->stopped = true;
++        }
++        lane->wake.notify_all();
++    });
++}
++
++SystemHostBridge::Impl::~Impl()
++{
++    release_all_app_resources();
++    auto lane = service_lane_;
++    {
++        std::lock_guard lock(lane->mutex);
++        lane->closing = true;
++    }
++    lane->wake.notify_all();
++    if (service_worker_.joinable()) {
++        std::unique_lock lock(lane->mutex);
++        const bool drained = lane->wake.wait_for(lock, std::chrono::milliseconds(100),
++                                                [&] { return lane->stopped; });
++        const auto remaining = lane->requests.size();
++        lock.unlock();
++        if (drained) {
++            service_worker_.join();
++        } else {
++            // The standalone state owns every remaining binding until the hook returns.
++            BROOKESIA_LOGW("Async service drain pending after 100ms: requests(%1%); provider lane retains cleanup ownership", remaining);
++            service_worker_.detach();
++        }
++    }
++}
++
++void SystemHostBridge::Impl::revoke_service_starts(RuntimeAppId id)
++{
++    // Called by the App Owner before any app cleanup or registration replacement.
++    std::lock_guard host_lock(mutex_);
++    registration_epochs_[id] = next_registration_epoch_++;
++    std::lock_guard lane_lock(service_lane_->mutex);
++    for (auto it = service_starts_.begin(); it != service_starts_.end();) {
++        auto request = it->second;
++        if (request->app_id != id) { ++it; continue; }
++        request->callback = nullptr;
++        request->release = true;
++        it = service_starts_.erase(it);
++    }
++    service_lane_->wake.notify_all();
++}
++
++void SystemHostBridge::Impl::start_service_async(const NativeArgs &args, NativeAsyncCallback callback)
++{
++    auto id = function_bridge_->get_current_app_id();
++    std::string name;
++    uint32_t timeout_ms = 0;
++    if (!id || !get_string_arg(args, 0, name) || args.size() != 2 ||
++        !native_value_to_timeout_ms(args[1], timeout_ms) || timeout_ms == 0) {
++        callback(std::unexpected("start_service_async requires name and positive timeout_ms"));
++        return;
++    }
++    if (name != "Device" && name != "AgentManager" && name != "AudioPlayback") {
++        callback(std::unexpected("Service does not support asynchronous acquisition: " + name));
++        return;
++    }
++    auto &manager = service::ServiceManager::get_instance();
++    auto access = check_service_access(*id, name, manager);
++    if (!access) { callback(std::unexpected(format_service_access_failure(access.error()))); return; }
++    if (!manager.is_running()) {
++        callback(std::unexpected("Service manager is not running"));
++        return;
++    }
++    auto request = std::make_shared<ServiceStart>();
++    request->app_id = *id;
++    request->name = std::move(name);
++    request->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
++    request->callback = std::move(callback);
++    // Worker creation failure rejects on the submitting Owner, before queue ownership.
++    try {
++        ensure_service_lane();
++    } catch (...) {
++        request->callback(std::unexpected("Failed to create service acquisition lane"));
++        return;
++    }
++    // Admission bounds unresolved and cancelled work, including hooks still in flight.
++    // Committed real handles retain the ordinary ServiceManager reference semantics.
++    bool admitted = false;
++    {
++        std::lock_guard host_lock(mutex_);
++        std::lock_guard lane_lock(service_lane_->mutex);
++        constexpr size_t MAX_PENDING_SERVICE_STARTS = 32;
++        const auto pending = std::count_if(service_lane_->requests.begin(), service_lane_->requests.end(),
++                                          [](const auto &item) { return !item->committed; });
++        if (pending < MAX_PENDING_SERVICE_STARTS) {
++            request->id = next_service_start_id_++;
++            request->epoch = registration_epochs_.at(*id);
++            service_starts_.emplace(request->id, request);
++            service_lane_->requests.push_back(request);
++            admitted = true;
++        }
++    }
++    if (!admitted) {
++        request->callback(std::unexpected("Too many pending service acquisitions"));
++        return;
++    }
++    service_lane_->wake.notify_all();
++}
++
++void SystemHostBridge::Impl::poll_service_starts()
++{
++    // A stopped/rejecting scheduler must never turn Owner completion into a
++    // caller-thread RuntimeJS fallback. Pending bindings retain lane ownership.
++    if (task_scheduler_ && (!task_scheduler_->is_running() ||
++        !task_scheduler_->is_current_thread_in_group("SystemApp"))) return;
++    // Production System::process_timers calls this on the original App Owner.
++    std::vector<std::shared_ptr<ServiceStart>> pending;
++    {
++        std::lock_guard lock(mutex_);
++        for (const auto &[_, request] : service_starts_) pending.push_back(request);
++    }
++    for (auto &request : pending) {
++        auto access = check_service_access(request->app_id, request->name,
++                                          service::ServiceManager::get_instance());
++        NativeAsyncCallback callback;
++        NativeResult result = std::unexpected("Service acquisition cancelled");
++        {
++            std::lock_guard host_lock(mutex_);
++            std::lock_guard lane_lock(service_lane_->mutex);
++            const auto current = service_starts_.find(request->id);
++            if (current == service_starts_.end() || current->second != request) continue;
++            const bool expired = std::chrono::steady_clock::now() >= request->deadline;
++            const bool valid = access && registration_epochs_[request->app_id] == request->epoch;
++            if (!request->ready && valid && !expired) continue;
++            if (expired) result = std::unexpected("Service acquisition timed out: " + request->name);
++            else if (!access) result = std::unexpected(format_service_access_failure(access.error()));
++            else if (!request->error.empty()) result = std::unexpected(request->error);
++            else if (valid && !request->release && request->binding) {
++                auto handle = next_handle_id_++;
++                services_.emplace(handle, ServiceRecord{
++                    .app_id = request->app_id,
++                    .binding = {},
++                    .service = request->binding.get_service(),
++                    .async_start = request,
++                });
++                app_services_[request->app_id].insert(handle);
++                request->committed = true;
++                result = NativeValue{handle};
++            }
++            if (!request->committed) request->release = true;
++            callback = std::move(request->callback);
++            service_starts_.erase(current);
++        }
++        service_lane_->wake.notify_all();
++        if (callback) {
++            auto context = function_bridge_->make_app_context_guard(request->app_id);
++            callback(std::move(result));
++        }
++    }
++}
+ 
+ std::shared_ptr<SystemHostBridge::Impl::AsyncCallRecord> SystemHostBridge::Impl::create_async_call(
+     RuntimeAppId app_id, NativeAsyncCallback callback
+@@ -389,6 +641,7 @@
+ 
+ void SystemHostBridge::Impl::release_app_resources(RuntimeAppId id)
+ {
++    revoke_service_starts(id);
+     std::vector<service::EventRegistry::SignalConnection> subscriptions;
+     std::vector<service::ServiceBinding> services;
+     std::vector<std::shared_ptr<AsyncCallRecord>> async_records;
+@@ -412,7 +665,13 @@
+             for (auto handle : service_it->second) {
+                 auto it = services_.find(handle);
+                 if (it != services_.end()) {
+-                    services.push_back(std::move(it->second.binding));
++                    if (it->second.async_start) {
++                        std::lock_guard lane_lock(service_lane_->mutex);
++                        it->second.async_start->release = true;
++                        service_lane_->wake.notify_all();
++                    } else {
++                        services.push_back(std::move(it->second.binding));
++                    }
+                     services_.erase(it);
+                 }
+             }
+@@ -460,6 +719,10 @@
+                 app_ids.push_back(id);
+             }
+         }
++        for (const auto &[_, request] : service_starts_) {
++            if (std::find(app_ids.begin(), app_ids.end(), request->app_id) == app_ids.end())
++                app_ids.push_back(request->app_id);
++        }
+         for (const auto &[_, record] : async_calls_) {
+             if (record && (std::find(app_ids.begin(), app_ids.end(), record->app_id) == app_ids.end())) {
+                 app_ids.push_back(record->app_id);
+@@ -476,12 +739,14 @@
+ 
+ void SystemHostBridge::Impl::register_app_manifest(RuntimeAppId id, AppManifest manifest)
+ {
++    revoke_service_starts(id);
+     std::lock_guard lock(mutex_);
+     app_manifests_.insert_or_assign(id, std::move(manifest));
+ }
+ 
+ void SystemHostBridge::Impl::unregister_app_manifest(RuntimeAppId id)
+ {
++    revoke_service_starts(id);
+     std::lock_guard lock(mutex_);
+     app_manifests_.erase(id);
+ }
+@@ -804,7 +1069,13 @@
+             return std::unexpected("Service handle does not belong to current app");
+         }
+         app_services_[it->second.app_id].erase(handle);
+-        binding.emplace(std::move(it->second.binding));
++        if (it->second.async_start) {
++            std::lock_guard lane_lock(service_lane_->mutex);
++            it->second.async_start->release = true;
++            service_lane_->wake.notify_all();
++        } else {
++            binding.emplace(std::move(it->second.binding));
++        }
+         services_.erase(it);
+     }
+     return make_success();
+@@ -1618,6 +1889,13 @@
+             .async_function = nullptr,
+         },
+         {
++            .name = "start_service_async",
++            .function = nullptr,
++            .async_function = [this](const NativeArgs &args, NativeAsyncCallback callback) {
++                start_service_async(args, std::move(callback));
++            },
++        },
++        {
+             .name = "start_service",
+             .function = [this](const NativeArgs & args)
+             {
+@@ -1810,6 +2088,11 @@
+     return impl_->consume_app_finish_request(id);
+ }
+ 
++void SystemHostBridge::poll_service_starts()
++{
++    impl_->poll_service_starts();
++}
++
+ void SystemHostBridge::release_app_resources(runtime::AppId id)
+ {
+     impl_->release_app_resources(id);
+--- a/src/system/lifecycle.cpp
++++ b/src/system/lifecycle.cpp
+@@ -576,10 +576,12 @@
+     if (impl_->should_schedule_app_task()) {
+         (void)impl_->run_task_sync<std::expected<void, std::string>>(
+             SYSTEM_APP_TASK_GROUP, [this]() -> std::expected<void, std::string> {
++                if (impl_->host_bridge_) impl_->host_bridge_->poll_service_starts();
+                 impl_->advance_app_starts(); impl_->drain_deferred_timers(); return {};
+             }, std::unexpected("Failed to post lifecycle progress"));
+         return;
+     }
++    if (impl_->host_bridge_) impl_->host_bridge_->poll_service_starts();
+     impl_->advance_app_starts();
+     impl_->drain_deferred_timers();
+ }
