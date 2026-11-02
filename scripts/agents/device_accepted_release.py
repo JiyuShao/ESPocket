@@ -335,7 +335,9 @@ def current_probe(lease, rows, interpreter):
         argv = row.get('command') or []
         if not isinstance(argv, list) or any(not isinstance(arg, str) for arg in argv):
             raise WorkflowError('Historical command identity malformed')
-        if argv and not re.fullmatch(r'python(?:[0-9.]+)?|sh|bash|zsh|env', Path(argv[0]).name):
+        # A failed historical invocation may begin with an option, not an executable.
+        if argv and not argv[0].startswith('-') and not re.fullmatch(
+                r'python(?:[0-9.]+)?|sh|bash|zsh|env', Path(argv[0]).name):
             signatures.add(Path(argv[0]).name)
         signatures.update(arg for arg in argv[1:] if not arg.startswith('-') and
                           (arg.endswith(('.py', '.sh')) or '/' in arg) and len(arg) < 4096)

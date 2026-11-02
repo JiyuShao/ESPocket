@@ -588,5 +588,86 @@ class FixtureProcessIsolationTests(unittest.TestCase):
                 self.assertEqual(before, case.state());self.assertIsNone(worker.poll())
 
 
+class HistoricalCommandSignatureTests(unittest.TestCase):
+    prepared_fixture = FixtureProcessIsolationTests.prepared_fixture
+
+    @contextlib.contextmanager
+    def worker(self, root):
+        script = root / 'unrelated-host-worker.py'
+        script.write_text("import sys;print('ready',flush=True);sys.stdin.read(1)\n")
+        process = subprocess.Popen([sys.executable, '-B', str(script)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self.assertEqual(process.stdout.readline().strip(), 'ready')
+            yield process, script
+        finally:
+            process.stdin.close()
+            process.wait(timeout=5)
+            process.stdout.close()
+
+    def option_history(self, case, script):
+        row = case.store.get('device_attempt', 'old-attempt-0')
+        row['command'] = ['-B', str(script)]
+        case.approve_fixture_history_row(row)
+        return row
+
+    def test_option_argv0_allows_unrelated_python_and_real_cli_release(self):
+        with self.prepared_fixture() as case, self.worker(case.root) as (process, script):
+            self.option_history(case, case.root / 'stopped-device-monitor.py')
+            case.prepare()
+            result = case.release()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIsNone(process.poll())
+
+    def test_option_argv0_keeps_real_historical_script_rejection(self):
+        with self.prepared_fixture() as case, self.worker(case.root) as (process, script):
+            self.option_history(case, script)
+            before = case.state();result = case.cli('accepted-release-input')
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('Possible current device executor remains', result.stderr)
+            self.assertEqual(before, case.state());self.assertIsNone(process.poll())
+
+    def test_option_argv0_keeps_real_known_pid_rejection(self):
+        with self.prepared_fixture() as case, self.worker(case.root) as (process, script):
+            row = self.option_history(case, case.root / 'stopped-device-monitor.py')
+            row['known_descendants'] = [{'pid': process.pid,
+                'start_stamp': device._process_stamp(process.pid)}]
+            case.approve_fixture_history_row(row)
+            before = case.state();result = case.cli('accepted-release-input')
+            self.assertEqual(result.returncode, 2)
+            self.assertIn('Known descendant/executor is still active', result.stderr)
+            self.assertEqual(before, case.state());self.assertIsNone(process.poll())
+
+    def test_option_argv0_captured_guardian_uuid_and_host_python(self):
+        # Faithful relevant rows from the actual passive prepare denial. Only
+        # hardware/OS observations are replayed; current_probe is unchanged.
+        with self.prepared_fixture() as case:
+            rows = [{'command': ['-B', '/historical/stopped-device-monitor.py']}]
+            commands = [
+                '/Applications/CUALockScreenGuardian CC4B6B2C-1C90-49AF-89E3-B23A7F73B9FB',
+                '/opt/homebrew/Python -B -m unittest discover -s /host/tests',
+            ]
+            for command in commands:
+                observed = [
+                    {'exit_code': 0, 'stderr': '', 'stdout': json.dumps(case.endpoints)},
+                    {'exit_code': 0, 'stderr': '', 'stdout': '1 0 1 S init\n99999 1 99999 S ' + command + '\n'},
+                    {'exit_code': 1, 'stderr': '', 'stdout': ''},
+                ]
+                with self.subTest(command=command), patch.object(accepted, '_run', side_effect=observed):
+                    proof = accepted.current_probe(case.lease, rows, sys.executable)
+                    self.assertEqual(proof['identity']['known_process_stamps'], {})
+
+    def test_true_executable_basename_remains_a_signature(self):
+        with self.prepared_fixture() as case:
+            observed = [
+                {'exit_code': 0, 'stderr': '', 'stdout': json.dumps(case.endpoints)},
+                {'exit_code': 0, 'stderr': '', 'stdout': '1 0 1 S init\n99999 1 99999 S /runtime/device-monitor-binary --quiet\n'},
+                {'exit_code': 1, 'stderr': '', 'stdout': ''},
+            ]
+            with patch.object(accepted, '_run', side_effect=observed), self.assertRaisesRegex(
+                    device.WorkflowError, 'Possible current device executor remains'):
+                accepted.current_probe(case.lease, [{'command': ['/historical/device-monitor-binary']}], sys.executable)
+
+
 if __name__ == '__main__':
     unittest.main()
