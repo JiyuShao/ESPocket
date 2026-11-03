@@ -118,6 +118,15 @@
       "png_sha256": "294d2c69991a8e645e43cdc9866a6a27aefec6331f8f07373528f8806df0be6a",
       "width": 64,
       "height": 64
+    },
+    {
+      "name": "calculator",
+      "svg": "firmware/runtime_apps/calculator/resources/launcher/source/calculator.svg",
+      "svg_sha256": "805780ecc602ec292e84855cf8c29103eda664a97a4171d573005621e78f95d0",
+      "png": "firmware/runtime_apps/calculator/src/res/images/launcher_icon.png",
+      "png_sha256": "eb65d2acc8f73ccb0d3bebfeac422b98259f8eceed6560f2a0a20a803b03b8a6",
+      "width": 64,
+      "height": 64
     }
   ],
   "header": "firmware/components/shell_circular/src/launcher_icons_generated.hpp",
