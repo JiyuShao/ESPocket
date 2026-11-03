@@ -15,7 +15,7 @@ idf_component_register(
     PRIV_REQUIRES
         hello bubble_wrap brick_breaker pinball water solar_system gravity_maze ble_remote nes_mario espocket_imu espocket_hid espocket_test_adapter shell_circular esp_lvgl_adapter lvgl
         espocket_settings brookesia_app_store brookesia_gui_lvgl
-        brookesia_service_display brookesia_service_helper brookesia_lib_utils brookesia_hal_adaptor brookesia_emulation_nes brookesia_mcp_utils
+        brookesia_service_display brookesia_service_helper brookesia_lib_utils brookesia_hal_adaptor brookesia_emulation_nes brookesia_mcp_utils weather
         esp_driver_gpio esp_timer esp_app_format brookesia_runtime_manager nvs_flash
 )
 

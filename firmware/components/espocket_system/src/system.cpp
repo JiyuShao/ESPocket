@@ -340,6 +340,13 @@ std::expected<void, std::string> System::on_init()
         });
     if (!water_result) return std::unexpected("Failed to install Water: " + water_result.error());
 
+    auto weather = std::make_shared<WeatherApp>();
+    auto weather_result = install_navigated_app(weather, weather->get_page_declaration(),
+        [weak = std::weak_ptr<WeatherApp>(weather)](std::string_view from, std::string_view to) {
+            auto app = weak.lock(); return app && app->present_page(from, to);
+        });
+    if (!weather_result) return std::unexpected("Failed to install Weather: " + weather_result.error());
+
     auto solar = std::make_shared<SolarSystemApp>();
     auto solar_result = install_navigated_app(solar, solar->get_page_declaration(),
         [weak = std::weak_ptr<SolarSystemApp>(solar)](std::string_view from, std::string_view to) {
