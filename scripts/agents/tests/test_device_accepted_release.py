@@ -527,6 +527,296 @@ class AcceptedReleaseTests(unittest.TestCase):
         self.assertEqual(before,self.state())
 
 
+class SingleMissingAcceptedReleaseTests(unittest.TestCase):
+    """New policy pins are synthetic; all real entry/lock/probe code remains."""
+    def setUp(self):
+        self.case = AcceptedReleaseTests()
+        self.case.setUp()
+        self.addCleanup(self.case.doCleanups)
+        c = self.case
+        kind = 'device-historical-unknown-wait'
+        self.missing = c.root / 'single-missing-report.json'
+        self.identifier = 'device-historical-unknown-ef1a5b31125b4690bc88b62c5bb4eeb5'
+        self.members = []
+        self.reports = []
+        with c.store.transaction() as db:
+            for i in range(84):
+                identifier = self.identifier if i == 0 else 'fixture-observer-%03d' % i
+                path = self.missing if i == 0 else c.root / ('observer-%03d.json' % i)
+                value = {'observed_at': c.final['ended_at'], 'known_descendants': []}
+                path.write_text(json.dumps(value))
+                native = c.root / ('observer-native-%03d.json' % i)
+                native.write_text(json.dumps({'fixture': i}))
+                row = c.store.save_record(db, kind, identifier, {'id': identifier,
+                    'device_id': accepted.DEVICE_ID, 'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()},
+                    'operator_report': {**c.ref(path), 'bytes': path.stat().st_size},
+                    'native': {**c.ref(native), 'bytes': native.stat().st_size}})
+                event = dict(db.execute('SELECT seq,payload FROM events WHERE kind=? AND json_extract(payload,"$.id")=?',
+                    (kind, identifier)).fetchone())
+                self.members.append({'id': identifier, 'membership': {'seq': event['seq'], 'payload': json.loads(event['payload'])},
+                    'row_sha256': device._digest(row), 'record': {**c.ref(row['record_path']), 'bytes': Path(row['record_path']).stat().st_size, 'state': 'file'},
+                    'native_expected': row['native'], 'native_actual': {**row['native'], 'state': 'file'},
+                    'report_expected': row['operator_report'], 'report_actual': {**row['operator_report'], 'state': 'file'}})
+                if i: self.reports.append(value)
+            attempts = [accepted.integration.immutable(c.store, db, 'device_attempt', i) for i in c.lease['attempts']]
+        self.missing.unlink()
+        self.members[0]['report_actual'] = {'path': str(self.missing), 'state': 'missing'}
+        self.members.sort(key=lambda v: v['id'])
+        member = next(v for v in self.members if v['id'] == self.identifier)
+        command = {'argv': c.final['command'], 'attempt': c.final['id'],
+            'manager_pid': c.final['process_group'], 'manager_stamp': 'Sat Oct 24 22:38:43 2026',
+            'pgid': c.final['process_group'], 'process_stamp': 'Sat Oct 24 22:38:43 2026',
+            'recovery': True, 'stage': 'restore', 'started_at': c.final['started_at']}
+        fields = {'observed_at': c.final['ended_at'], 'known_descendants': [], 'retained_command': command}
+        baseline = accepted._known_processes(attempts + self.reports)
+        projection = {'not_original_report': True, 'original_report_state': 'missing',
+            'original_report_reference': member['report_expected'], 'source_derived_fields': fields,
+            'projection_known_processes': accepted._known_processes([fields]),
+            'baseline_known_processes': baseline, 'augmented_known_processes': accepted._known_processes(attempts + self.reports + [fields]),
+            'added_numeric_pids': [], 'baseline_known_pid_count': len(baseline),
+            'augmented_known_pid_count': len(baseline), 'all_baseline_pids_retained': True}
+        def write(name, value):
+            path = c.root / name;path.write_text(json.dumps(value))
+            return {**c.ref(path), 'bytes': path.stat().st_size}
+        inputs = [{'id': a['id'], 'row_sha256': device._digest(a),
+            'record': {**c.ref(a['record_path']), 'bytes': Path(a['record_path']).stat().st_size, 'state': 'file'},
+            'known_processes': accepted._known_processes([a]), 'command': a.get('command'), 'ended_at': a.get('ended_at')}
+            for a in attempts]
+        self.exception = {'operation_id': c.lease['operation_id'], 'decision_id': 'accept-single-missing-observer-release-20261103-01',
+            'decision': write('single-missing-decision', 'Synthetic approved single exception'),
+            'member': member, 'membership': write('members84.json', self.members),
+            'approved_attempts': write('attempts82.json', inputs), 'projection': write('projection.json', projection),
+            'sources': {'diagnosis': write('diagnosis.json', {'fixture': 'diagnosis'}),
+                'builder': write('builder.py', 'fixed fixture builder'),
+                'original_module': write('original.py', 'fixed fixture module'),
+                'source_native': write('source-native.jsonl', 'fixed fixture native'),
+                'command_events': write('source-events.json', 'fixed fixture events'),
+                'reconstruction_script': write('reconstruct.py', 'fixed fixture reconstruction'),
+                'restored_current_activation': write('sibling-current.json', {'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()}, 'retained_command': command}),
+                'restored_http': write('sibling-http.json', {'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()}, 'retained_command': command})}}
+        c.policy['SINGLE_MISSING_POLICY'] = self.exception
+        c.cli = self.cli
+
+    def cli(self, action, *, extra=(), policy=None, env=None):
+        c = self.case
+        argv = ['--root', str(c.root), '--owner', 'main', '--coordinator-generation', '2', action,
+            '--device-id', accepted.DEVICE_ID, '--token', c.lease['token'], '--generation', '1',
+            '--thread-id', 'coordinator', '--operator-thread-id', 'operator', '--probe-python', sys.executable, *map(str, extra)]
+        code = ("import sys;sys.path.insert(0," + repr(str(Path(device.__file__).parent)) + ");"
+            "import device,device_accepted_release as a;from unittest.mock import patch;"
+            "p=patch.multiple(a,create=True,**" + repr(c.policy if policy is None else policy) + ");p.start();"
+            "raise SystemExit(device.main(" + repr(argv) + "))")
+        return subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, env=env or c.env)
+
+    def test_single_missing_real_cli_release_replay_and_next_acquire(self):
+        c = self.case
+        collected = c.prepare()
+        self.assertEqual(len(collected['authorization']['binding']['observations']), 84)
+        self.assertEqual(len(collected['authorization']['binding']['history']), 82)
+        before = c.state();result = c.release()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.missing.exists())
+        receipt = json.loads(result.stdout)
+        self.assertEqual(receipt['execution_closure'], 'unknown')
+        self.assertFalse(receipt['physical_verified']);self.assertFalse(receipt['acceptance_eligible'])
+        self.assertEqual(before['device_attempt'], c.state()['device_attempt'])
+        self.assertEqual(json.loads(c.release().stdout), receipt)
+        with patch.object(accepted, 'SINGLE_MISSING_POLICY', self.exception, create=True):
+            new = c.manager.acquire(c.request)
+        self.assertEqual(new['generation'], 2)
+        self.assertNotEqual(new['token'], c.lease['token'])
+
+
+    def denied(self, action='accepted-release-input', **kwargs):
+        c = self.case;before = c.state()
+        result = self.cli('accepted-release', extra=kwargs.pop('extra', c.extra), **kwargs) if action == 'release' else self.cli(action, **kwargs)
+        self.assertEqual(result.returncode, 2, result.stdout)
+        self.assertEqual(c.state(), before)
+        return result
+
+    def test_single_missing_wrong_decision_and_operation_denied(self):
+        for field in ('decision_id', 'operation_id'):
+            original = self.exception[field]
+            self.exception[field] = 'wrong'
+            self.denied()
+            self.exception[field] = original
+        path = Path(self.exception['decision']['path']);original = path.read_bytes()
+        path.write_bytes(b'wrong approval');self.denied();path.write_bytes(original)
+
+    def test_single_missing_fixed_sources_native_and_baselines_cannot_drift(self):
+        refs = [self.exception[k] for k in ('membership', 'approved_attempts', 'projection')]
+        refs += list(self.exception['sources'].values())
+        refs += [self.exception['member']['native_expected'], self.exception['member']['record']]
+        for ref in refs:
+            with self.subTest(path=ref['path']):
+                path = Path(ref['path']);original = path.read_bytes()
+                path.write_bytes(original + b' ');self.denied();path.write_bytes(original)
+                path.unlink();self.denied();path.write_bytes(original)
+
+    def test_single_missing_report_appearance_files_directories_and_links_denied(self):
+        target = self.case.root / 'target';target.write_text('file')
+        for kind in ('file', 'directory', 'symlink', 'dangling'):
+            with self.subTest(kind=kind):
+                if kind == 'file': self.missing.write_text('new report')
+                elif kind == 'directory': self.missing.mkdir()
+                else: self.missing.symlink_to(target if kind == 'symlink' else self.case.root / 'absent-target')
+                result = self.denied();self.assertIn('path appeared', result.stderr)
+                if kind == 'directory': self.missing.rmdir()
+                else: self.missing.unlink()
+
+    def test_single_missing_other_report_loss_or_drift_denied(self):
+        report = next(m for m in self.members if m['id'] != self.identifier)['report_expected']
+        path = Path(report['path']);original = path.read_bytes()
+        path.unlink();self.denied();path.write_bytes(original)
+        path.write_text('{}');self.denied();path.write_bytes(original)
+
+    def test_single_missing_member_and_committed_event_removal_cannot_fall_back(self):
+        c = self.case;kind = 'device-historical-unknown-wait'
+        with c.store.transaction() as db:
+            db.execute('DELETE FROM objects WHERE kind=? AND id=?', (kind, self.identifier))
+            db.execute('DELETE FROM events WHERE kind=? AND json_extract(payload,"$.id")=?', (kind, self.identifier))
+        result = self.denied();self.assertIn('complete84', result.stderr)
+
+    def test_single_missing_wrong_event_or_member_and_added_member_denied(self):
+        c = self.case;kind = 'device-historical-unknown-wait'
+        with c.store.transaction() as db:
+            event = dict(db.execute('SELECT * FROM events WHERE kind=? AND json_extract(payload,"$.id")=?', (kind, self.identifier)).fetchone())
+            db.execute('UPDATE events SET seq=? WHERE seq=?', (event['seq'] + 100000, event['seq']))
+        self.denied()
+        with c.store.transaction() as db:
+            db.execute('UPDATE events SET seq=? WHERE seq=?', (event['seq'], event['seq'] + 100000))
+            c.store.save_record(db, kind, 'extra-member', {'id': 'extra-member', 'device_id': accepted.DEVICE_ID,
+                'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()}})
+        self.denied()
+
+    def rewrite_projection(self, mutate):
+        path = Path(self.exception['projection']['path'])
+        value = json.loads(path.read_text());mutate(value)
+        path.write_text(json.dumps(value))
+        self.exception['projection'] = {**self.case.ref(path), 'bytes': path.stat().st_size}
+
+    def test_single_missing_unknown_projection_fields_and_coverage_loss_denied(self):
+        original = Path(self.exception['projection']['path']).read_bytes()
+        mutations = [lambda p: p.update(unknown_executor={'pid': 123}),
+            lambda p: p['source_derived_fields'].update(unrecognized_processes=[123]),
+            lambda p: p['source_derived_fields']['retained_command'].update(unknown_pid=123),
+            lambda p: p['source_derived_fields']['retained_command'].update(manager_pid=True),
+            lambda p: p['source_derived_fields']['retained_command'].update(manager_stamp=None),
+            lambda p: p['baseline_known_processes'].clear(),
+            lambda p: p['augmented_known_processes'].clear(),
+            lambda p: p['projection_known_processes'].clear(),
+            lambda p: p.update(all_baseline_pids_retained=False)]
+        for mutate in mutations:
+            with self.subTest(mutation=mutate):
+                path = Path(self.exception['projection']['path']);path.write_bytes(original)
+                self.rewrite_projection(mutate);self.denied()
+
+    def test_single_missing_source_command_mapping_mismatch_denied(self):
+        key = 'restored_http';path = Path(self.exception['sources'][key]['path'])
+        sibling = json.loads(path.read_text());sibling['retained_command']['argv'] = ['different.py']
+        path.write_text(json.dumps(sibling))
+        self.exception['sources'][key] = {**self.case.ref(path), 'bytes': path.stat().st_size}
+        result = self.denied();self.assertIn('source-to-executor mapping', result.stderr)
+
+    def test_single_missing_release_and_replay_recheck_absence_and_next_acquire(self):
+        c = self.case;c.prepare();self.missing.mkdir();self.denied('release');self.missing.rmdir()
+        self.assertEqual(c.release().returncode, 0)
+        self.missing.symlink_to(c.root / 'dangling');self.denied('release')
+        with patch.object(accepted, 'SINGLE_MISSING_POLICY', self.exception):
+            with self.assertRaises(device.WorkflowError):c.manager.acquire(c.request)
+
+    def test_single_missing_atomic_recheck_rejects_post_probe_appearance(self):
+        c = self.case;c.prepare();before = c.state();probe = accepted.current_probe
+        def appearance(*args):
+            value = probe(*args);self.missing.mkdir();return value
+        with patch.multiple(accepted, **c.policy), patch.object(accepted, 'current_probe', side_effect=appearance), patch.dict(os.environ, c.env):
+            with self.assertRaisesRegex(device.WorkflowError, 'path appeared'):
+                accepted.release(c.manager, accepted.DEVICE_ID, c.lease['token'], 1, 'coordinator', 'operator',
+                    request_path=c.authorization, native_path=c.native, operator_report=c.report)
+        self.assertEqual(c.state(), before)
+
+    def test_single_missing_atomic_rollback_keeps_held_state_and_retry_once(self):
+        c = self.case;c.prepare();before = c.state();save = c.store.save_record
+        def failure(db, kind, key, payload):
+            value = save(db, kind, key, payload)
+            if kind == accepted.KIND: raise RuntimeError('single-missing atomic failure')
+            return value
+        with patch.multiple(accepted, **c.policy), patch.object(c.store, 'save_record', side_effect=failure), patch.dict(os.environ, c.env):
+            with self.assertRaisesRegex(RuntimeError, 'atomic failure'):
+                accepted.release(c.manager, accepted.DEVICE_ID, c.lease['token'], 1, 'coordinator', 'operator',
+                    request_path=c.authorization, native_path=c.native, operator_report=c.report)
+        self.assertEqual(before, c.state());result = c.release()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(c.store.list(accepted.KIND)), 1)
+
+    def test_single_missing_wrong_tokens_generation_and_stale_native_stay_denied(self):
+        c = self.case;c.prepare()
+        for flag, value in [('--token', 'wrong'), ('--generation', '2'), ('--coordinator-generation', '3'),
+                            ('--owner', 'wrong'), ('--thread-id', 'unbound')]:
+            self.denied('release', extra=[*c.extra, flag, value])
+        native = json.loads(c.native.read_text())
+        native['observed_at'] = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
+        c.native.write_text(json.dumps(native));c.bind_references();self.denied('release')
+
+
+    def approve_fixture_executor(self, changes):
+        """Synthetic preapproval setup only; production never refreezes inputs."""
+        c = self.case
+        projected = json.loads(Path(self.exception['projection']['path']).read_text())
+        command = projected['source_derived_fields']['retained_command'];command.update(changes)
+        item = next(m for m in self.members if m['id'] != self.identifier)
+        report_path = Path(item['report_expected']['path'])
+        report = {'observed_at': c.final['ended_at'], 'manager_pid': command['manager_pid'],
+            'process_group': command['pgid'], 'known_descendants': [
+                {'pid': command['manager_pid'], 'start_stamp': command['manager_stamp']},
+                {'pid': command['pgid'], 'start_stamp': command['process_stamp']}]}
+        report_path.write_text(json.dumps(report));reference = {**c.ref(report_path), 'bytes': report_path.stat().st_size}
+        with c.store.transaction() as db:
+            row = c.store.read(db, 'device-historical-unknown-wait', item['id'])
+            row['operator_report'] = reference
+            payload = {k: v for k, v in row.items() if k not in ('record_path', 'record_sha256')}
+            record = Path(row['record_path']);record.write_text(json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(',', ':')) + '\n')
+            row['record_sha256'] = digest(record)
+            c.store.put(db, 'device-historical-unknown-wait', item['id'], row)
+            attempts = [accepted.integration.immutable(c.store, db, 'device_attempt', i) for i in c.lease['attempts']]
+        item.update(row_sha256=device._digest(row), record={**c.ref(record), 'bytes': record.stat().st_size, 'state': 'file'},
+            report_expected=reference, report_actual={**reference, 'state': 'file'})
+        reports = [json.loads(Path(m['report_expected']['path']).read_text()) for m in self.members if m['id'] != self.identifier]
+        def known(rows):return json.loads(json.dumps(accepted._known_processes(rows)))
+        fields = projected['source_derived_fields'];baseline = known(attempts + reports)
+        projected.update(baseline_known_processes=baseline, projection_known_processes=known([fields]),
+            augmented_known_processes=known(attempts + reports + [fields]), baseline_known_pid_count=len(baseline),
+            augmented_known_pid_count=len(baseline))
+        for key, value in [('membership', self.members), ('projection', projected)]:
+            path = Path(self.exception[key]['path']);path.write_text(json.dumps(value))
+            self.exception[key] = {**c.ref(path), 'bytes': path.stat().st_size}
+        for key in ('restored_current_activation', 'restored_http'):
+            path = Path(self.exception['sources'][key]['path'])
+            sibling = json.loads(path.read_text());sibling['retained_command'] = command;path.write_text(json.dumps(sibling))
+            self.exception['sources'][key] = {**c.ref(path), 'bytes': path.stat().st_size}
+
+    def test_single_missing_projected_current_pid_is_never_exempted(self):
+        self.approve_fixture_executor({'manager_pid': os.getpid(), 'manager_stamp': device._process_stamp(os.getpid())})
+        result = self.denied();self.assertIn('still active', result.stderr)
+
+    def test_single_missing_projected_leaderless_group_rejected(self):
+        helper = FixtureProcessIsolationTests()
+        with helper.leaderless_group() as (pgid, worker):
+            self.approve_fixture_executor({'pgid': pgid})
+            result = self.denied();self.assertIn('group remains', result.stderr)
+            self.assertIsNone(worker.poll())
+
+
+    def test_single_missing_cannot_adopt_changed_row_and_matching_new_token(self):
+        c = self.case
+        with c.store.transaction() as db:
+            row = c.store.read(db, 'device', accepted.DEVICE_ID)
+            row['token'] = 'coordinated-new-token'
+            c.store.put(db, 'device', accepted.DEVICE_ID, row)
+        c.lease['token'] = row['token']
+        result = self.denied();self.assertIn('approved lease token', result.stderr)
+
+
 class FixtureProcessIsolationTests(unittest.TestCase):
     @contextlib.contextmanager
     def leaderless_group(self):
