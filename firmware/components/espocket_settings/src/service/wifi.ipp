@@ -1048,8 +1048,9 @@ std::expected<void, std::string> SettingsApp::refresh_wifi_summary_state(system:
                            BROOKESIA_DESCRIBE_TO_STR(WifiHelper::GeneralState::Connected) &&
                            !wifi_ui_state_.connected_ssid.empty();
     connected_wifi_ssid_ = connected ? wifi_ui_state_.connected_ssid : "";
-    const std::string summary = connected ? connected_wifi_ssid_ :
-                                localized_text(current_locale_, "wifi_not_connected");
+    const std::string summary = settings_preparing_ ? "Preparing..." :
+                                settings_preparation_failed_ ? "Unavailable" :
+                                connected ? connected_wifi_ssid_ : localized_text(current_locale_, "wifi_not_connected");
     std::vector<gui::BindingValueUpdate> updates;
     add_binding_update(updates, HOME_WIFI_VALUE_PATH, "labelProps.text", summary);
     return context.gui().set_binding_values(updates);

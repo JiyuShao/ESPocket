@@ -213,20 +213,24 @@ private:
         system::core::AppContext &context,
         std::string_view timezone
     );
-    DebugUiState load_debug_preferences();
+    std::expected<DebugUiState, std::string> decode_debug_preferences(const boost::json::object &values);
     std::expected<void, std::string> save_debug_preference(std::string_view key, bool value);
     std::expected<void, std::string> save_debug_preference(std::string_view key, int value);
     std::expected<void, std::string> refresh_debug_state(system::core::AppContext &context);
-    std::expected<void, std::string> push_debug_config_to_utils();
+    std::expected<void, std::string> push_debug_config_to_utils(bool asynchronous = false);
     void handle_debug_switch_event(const gui::Event &event);
     void handle_debug_slider_event(const gui::Event &event);
     std::expected<void, std::string> refresh_product_state(system::core::AppContext &context);
     void begin_settings_preparation(system::core::AppContext &context);
+    void cancel_settings_preparation(system::core::AppContext &context);
+    void submit_settings_preparation_read(system::core::AppContext &context);
+    void poll_settings_preparation(system::core::AppContext &context);
     void apply_settings_preparation_result(
         system::core::AppContext &context,
         uint64_t generation,
         bool success,
         bool wifi_enabled,
+        DebugUiState debug,
         std::string error
     );
     std::expected<void, std::string> refresh_settings_preparation_ui(system::core::AppContext &context);

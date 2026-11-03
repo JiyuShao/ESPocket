@@ -48,11 +48,6 @@ struct DebugSliderSpec {
     bool thread_only;
 };
 
-struct SettingsDebugStorageEntries {
-    std::string nspace;
-    std::unordered_set<std::string> keys;
-};
-
 static constexpr int DEBUG_THREAD_SAMPLING_DURATION_INTERVAL_GAP_MS = 100;
 
 static constexpr std::array<DebugSliderSpec, 9> DEBUG_SLIDER_SPECS = {{
@@ -276,83 +271,6 @@ void add_debug_slider_binding_updates(
     }
 }
 
-std::optional<SettingsDebugStorageEntries> list_debug_storage_entries()
-{
-    if (!StorageHelper::is_running()) {
-        return std::nullopt;
-    }
-
-    auto nspace = make_settings_kv_namespace(SETTINGS_STORAGE_NAMESPACE);
-    if (!nspace) {
-        BROOKESIA_LOGD("Failed to resolve Settings debug namespace: %1%", nspace.error());
-        return std::nullopt;
-    }
-
-    auto result = StorageHelper::call_function_sync<boost::json::array>(
-                      StorageHelper::FunctionId::KVList,
-                      *nspace,
-                      service::helper::Timeout(SETTINGS_STORAGE_TIMEOUT_MS)
-                  );
-    if (!result) {
-        BROOKESIA_LOGD("Failed to list Settings debug preferences; use defaults: %1%", result.error());
-        return SettingsDebugStorageEntries{
-            .nspace = std::move(*nspace),
-            .keys = {},
-        };
-    }
-
-    std::vector<StorageHelper::EntryInfo> entries;
-    if (!BROOKESIA_DESCRIBE_FROM_JSON(result.value(), entries)) {
-        BROOKESIA_LOGD("Failed to parse Settings debug preference list; use defaults");
-        return SettingsDebugStorageEntries{
-            .nspace = std::move(*nspace),
-            .keys = {},
-        };
-    }
-
-    SettingsDebugStorageEntries storage_entries{
-        .nspace = std::move(*nspace),
-        .keys = {},
-    };
-    storage_entries.keys.reserve(entries.size());
-    for (const auto &entry : entries) {
-        storage_entries.keys.insert(entry.key);
-    }
-    return storage_entries;
-}
-
-template <typename T>
-T load_debug_storage_value(
-    std::string_view raw_key,
-    T default_value,
-    const std::optional<SettingsDebugStorageEntries> &storage_entries
-)
-{
-    if (!storage_entries.has_value()) {
-        return default_value;
-    }
-
-    auto key = make_settings_kv_key(raw_key);
-    if (!key) {
-        BROOKESIA_LOGD("Failed to resolve Settings debug key '%1%': %2%", raw_key, key.error());
-        return default_value;
-    }
-    if (storage_entries->keys.find(*key) == storage_entries->keys.end()) {
-        return default_value;
-    }
-
-    auto result = StorageHelper::get_key_value<T>(
-                      storage_entries->nspace,
-                      *key,
-                      SETTINGS_STORAGE_TIMEOUT_MS
-                  );
-    if (!result) {
-        BROOKESIA_LOGD("Settings debug key '%1%' is not stored; use default: %2%", raw_key, result.error());
-        return default_value;
-    }
-    return *result;
-}
-
 } // namespace
 
 void SettingsApp::bind_utils_debug_service()
@@ -412,7 +330,7 @@ void SettingsApp::refresh_utils_debug_capabilities()
         utils_debug_capabilities_.thread_debug_supported && is_platform_thread_debug_supported();
 }
 
-std::expected<void, std::string> SettingsApp::push_debug_config_to_utils()
+std::expected<void, std::string> SettingsApp::push_debug_config_to_utils(bool asynchronous)
 {
     bind_utils_debug_service();
     if (!utils_debug_service_binding_.is_valid()) {
@@ -436,6 +354,20 @@ std::expected<void, std::string> SettingsApp::push_debug_config_to_utils()
         .thread_stack_high_water_mark_threshold_bytes =
             static_cast<uint32_t>(debug_ui_state_.thread_stack_high_water_mark_threshold_bytes),
     };
+    if (asynchronous) {
+        // The Utils service queue preserves submission order. No completion captures this App.
+        const bool thread_enabled = debug_ui_state_.thread_enabled &&
+            utils_debug_capabilities_.thread_debug_supported && is_platform_thread_debug_supported();
+        if (!UtilsHelper::call_function_async(UtilsHelper::FunctionId::SetDebugConfig,
+                BROOKESIA_DESCRIBE_TO_JSON(config).as_object()) ||
+            !UtilsHelper::call_function_async(debug_ui_state_.memory_enabled
+                ? UtilsHelper::FunctionId::StartMemoryDebug : UtilsHelper::FunctionId::StopMemoryDebug) ||
+            !UtilsHelper::call_function_async(thread_enabled
+                ? UtilsHelper::FunctionId::StartThreadDebug : UtilsHelper::FunctionId::StopThreadDebug)) {
+            return std::unexpected("Failed to submit Utils debug configuration");
+        }
+        return {};
+    }
     auto result = UtilsHelper::set_debug_config(config, UTILS_DEBUG_SERVICE_TIMEOUT_MS);
     if (!result) {
         return std::unexpected(result.error());
@@ -459,74 +391,69 @@ std::expected<void, std::string> SettingsApp::push_debug_config_to_utils()
     return {};
 }
 
-SettingsApp::DebugUiState SettingsApp::load_debug_preferences()
+std::expected<SettingsApp::DebugUiState, std::string> SettingsApp::decode_debug_preferences(const boost::json::object &values)
 {
-    bind_storage_service();
-
-    const auto storage_entries = list_debug_storage_entries();
-    DebugUiState state;
-    state.memory_enabled = load_debug_storage_value(
-                               DEBUG_KEY_MEMORY_ENABLED,
-                               state.memory_enabled,
-                               storage_entries
-                           );
-    state.thread_enabled = load_debug_storage_value(
-                               DEBUG_KEY_THREAD_ENABLED,
-                               state.thread_enabled,
-                               storage_entries
-                           );
-    state.gui_view_debug_enabled = load_debug_storage_value(
-                                       DEBUG_KEY_GUI_VIEW_DEBUG_ENABLED,
-                                       state.gui_view_debug_enabled,
-                                       storage_entries
-                                   );
-
-    auto set_slider_value = [&state](DebugSliderId id, int value) {
-        switch (id) {
-        case DebugSliderId::MemorySampleInterval:
-            state.memory_sample_interval_ms = value;
-            break;
-        case DebugSliderId::MemoryInternalFreePercent:
-            state.memory_internal_free_percent_threshold = value;
-            break;
-        case DebugSliderId::MemoryInternalLargestFreeBlock:
-            state.memory_internal_largest_free_block_threshold_kb = value;
-            break;
-        case DebugSliderId::MemoryExternalFreePercent:
-            state.memory_external_free_percent_threshold = value;
-            break;
-        case DebugSliderId::MemoryExternalLargestFreeBlock:
-            state.memory_external_largest_free_block_threshold_kb = value;
-            break;
-        case DebugSliderId::ThreadProfilingInterval:
-            state.thread_profiling_interval_ms = value;
-            break;
-        case DebugSliderId::ThreadSamplingDuration:
-            state.thread_sampling_duration_ms = value;
-            break;
-        case DebugSliderId::ThreadIdleCpuPercent:
-            state.thread_idle_cpu_percent_threshold = value;
-            break;
-        case DebugSliderId::ThreadStackHighWaterMark:
-            state.thread_stack_high_water_mark_threshold_bytes = value;
-            break;
-        }
+    const auto boolean = [&values](const char *key, bool fallback) {
+        const auto *value = values.if_contains(key);
+        return value ? value->as_bool() : fallback;
     };
+    const auto number = [&values](std::string_view key, int fallback) {
+        const auto *value = values.if_contains(key);
+        return value ? boost::json::value_to<int>(*value) : fallback;
+    };
+    try {
+        DebugUiState state;
+        state.memory_enabled = boolean(DEBUG_KEY_MEMORY_ENABLED, state.memory_enabled);
+        state.thread_enabled = boolean(DEBUG_KEY_THREAD_ENABLED, state.thread_enabled);
+        state.gui_view_debug_enabled = boolean(DEBUG_KEY_GUI_VIEW_DEBUG_ENABLED, state.gui_view_debug_enabled);
 
-    for (const auto &spec : DEBUG_SLIDER_SPECS) {
-        const int loaded_value = load_debug_storage_value(spec.storage_key, spec.default_value, storage_entries);
-        set_slider_value(spec.id, clamp_debug_int(loaded_value, spec.min_value, spec.max_value));
-    }
+        auto set_slider_value = [&state](DebugSliderId id, int value) {
+            switch (id) {
+            case DebugSliderId::MemorySampleInterval:
+                state.memory_sample_interval_ms = value;
+                break;
+            case DebugSliderId::MemoryInternalFreePercent:
+                state.memory_internal_free_percent_threshold = value;
+                break;
+            case DebugSliderId::MemoryInternalLargestFreeBlock:
+                state.memory_internal_largest_free_block_threshold_kb = value;
+                break;
+            case DebugSliderId::MemoryExternalFreePercent:
+                state.memory_external_free_percent_threshold = value;
+                break;
+            case DebugSliderId::MemoryExternalLargestFreeBlock:
+                state.memory_external_largest_free_block_threshold_kb = value;
+                break;
+            case DebugSliderId::ThreadProfilingInterval:
+                state.thread_profiling_interval_ms = value;
+                break;
+            case DebugSliderId::ThreadSamplingDuration:
+                state.thread_sampling_duration_ms = value;
+                break;
+            case DebugSliderId::ThreadIdleCpuPercent:
+                state.thread_idle_cpu_percent_threshold = value;
+                break;
+            case DebugSliderId::ThreadStackHighWaterMark:
+                state.thread_stack_high_water_mark_threshold_bytes = value;
+                break;
+            }
+        };
 
-    if (const auto *duration_spec = find_debug_slider_spec_by_id(DebugSliderId::ThreadSamplingDuration);
-            duration_spec != nullptr) {
-        state.thread_sampling_duration_ms = clamp_debug_slider_value(
-                                                *duration_spec,
-                                                state.thread_sampling_duration_ms,
-                                                state.thread_profiling_interval_ms
-                                            );
-    }
-    return state;
+        for (const auto &spec : DEBUG_SLIDER_SPECS) {
+            const int loaded_value = number(spec.storage_key, spec.default_value);
+            set_slider_value(spec.id, clamp_debug_int(loaded_value, spec.min_value, spec.max_value));
+        }
+
+        if (const auto *duration_spec = find_debug_slider_spec_by_id(DebugSliderId::ThreadSamplingDuration);
+                duration_spec != nullptr) {
+            state.thread_sampling_duration_ms = clamp_debug_slider_value(
+                                                    *duration_spec,
+                                                    state.thread_sampling_duration_ms,
+                                                    state.thread_profiling_interval_ms
+                                                );
+        }
+        return state;
+    } catch (const std::exception &error) { return std::unexpected(error.what()); }
 }
 
 std::expected<void, std::string> SettingsApp::save_debug_preference(std::string_view key, bool value)

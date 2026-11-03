@@ -17,7 +17,14 @@ SettingsApp::SettingsApp(ProductSettingsBridge bridge)
     product_bridge_ = std::move(bridge);
 }
 
-SettingsApp::~SettingsApp() = default;
+SettingsApp::~SettingsApp()
+{
+    if (settings_preparation_) {
+        std::lock_guard lock(settings_preparation_->mutex);
+        settings_preparation_->live = false;
+        settings_preparation_->result.reset();
+    }
+}
 
 #include "app/lifecycle.ipp"
 

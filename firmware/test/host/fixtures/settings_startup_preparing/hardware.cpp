@@ -29,6 +29,7 @@ std::atomic<int> gpio_level{0};std::atomic<int64_t> recognized_us{0};
 std::atomic<unsigned> storage_gate_ms{0},storage_gate_hits{0};
 std::atomic<bool> storage_gate_entered{false};
 std::atomic<bool> storage_fail{false};
+std::atomic<unsigned> settings_reads{0},settings_lists{0},settings_writes{0};
 }
 struct HostTask {std::thread thread;std::mutex mutex;std::condition_variable changed;unsigned notifications=0;};
 struct HostQueue {size_t capacity,width;std::mutex mutex;std::condition_variable changed;std::deque<std::vector<unsigned char>> entries;};
@@ -203,12 +204,13 @@ public:FileSystem(){info_list_.push_back({.fs_type=FileSystemType::LittleFS,.med
 class KeyValue final:public esp_brookesia::hal::storage::KeyValueIface {
  std::map<std::string,KeyValueMap> data_;std::mutex mutex_;
 public:bool init()override{return true;}void deinit()override{}
- bool list(const std::string &ns,std::vector<EntryInfo>&entries)override{std::lock_guard lock(mutex_);entries.clear();for(auto &[key,value]:data_[ns])entries.push_back({ns,key,static_cast<ValueType>(value.index())});return true;}
- bool set(const std::string &ns,const KeyValueMap &values)override{std::lock_guard lock(mutex_);for(auto &[k,v]:values)data_[ns][k]=v;return true;}
+ bool list(const std::string &ns,std::vector<EntryInfo>&entries)override{if(ns=="app.settings")++settings_lists;std::lock_guard lock(mutex_);entries.clear();for(auto &[key,value]:data_[ns])entries.push_back({ns,key,static_cast<ValueType>(value.index())});return true;}
+ bool set(const std::string &ns,const KeyValueMap &values)override{if(ns=="app.settings")++settings_writes;std::lock_guard lock(mutex_);for(auto &[k,v]:values)data_[ns][k]=v;return true;}
  bool get(const std::string &ns,const std::vector<std::string>&keys,KeyValueMap &values)override{
- const auto delay=storage_gate_ms.exchange(0);
+ if(ns=="app.settings")++settings_reads;
+ const auto delay=ns=="app.settings"?storage_gate_ms.exchange(0):0;
  if(delay){++storage_gate_hits;storage_gate_entered=true;std::fprintf(stderr,"HOST_BOUNDARY KV get namespace=%s injected_ms=%u\n",ns.c_str(),delay);std::this_thread::sleep_for(std::chrono::milliseconds(delay));}
- if(storage_fail.exchange(false)){std::fprintf(stderr,"HOST_BOUNDARY KV get injected failure namespace=%s\n",ns.c_str());return false;}
+ if(ns=="app.settings" && storage_fail.exchange(false)){std::fprintf(stderr,"HOST_BOUNDARY KV get injected failure namespace=%s\n",ns.c_str());return false;}
  std::lock_guard lock(mutex_);values.clear();for(auto &[k,v]:data_[ns])if(keys.empty()||std::find(keys.begin(),keys.end(),k)!=keys.end())values[k]=v;return true;}
  bool erase(const std::string &ns,const std::vector<std::string>&keys)override{std::lock_guard lock(mutex_);if(keys.empty())data_.erase(ns);else for(auto &key:keys)data_[ns].erase(key);return true;}
 };

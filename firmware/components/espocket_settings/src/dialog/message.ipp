@@ -41,6 +41,7 @@ void SettingsApp::ensure_message_dialog(
     auto request_id = context.system_service().show_message_dialog(
                           std::move(options),
     [this](const system::core::MessageDialogResult & result) {
+        if (message_dialog_request_id_ != result.request_id) return;
         const auto prompt_kind = restart_prompt_kind_;
         if (message_dialog_request_id_ == result.request_id) {
             message_dialog_request_id_ = system::core::INVALID_MESSAGE_DIALOG_REQUEST_ID;
@@ -53,12 +54,6 @@ void SettingsApp::ensure_message_dialog(
         } else if (context_ != nullptr && settings_preparation_dialog_active_) {
             settings_preparation_dialog_active_ = false;
             if (result.reason == system::core::MessageDialogCloseReason::Button && result.button_index == 0) {
-                settings_preparation_failed_ = false;
-                settings_preparation_error_.clear();
-                settings_preparing_ = true;
-                ++settings_preparation_generation_;
-                settings_preparation_live_ = std::make_shared<std::atomic_bool>(true);
-                (void)refresh_settings_preparation_ui(*context_);
                 begin_settings_preparation(*context_);
             } else {
                 (void)context_->system_service().request_close_app(context_->app_id());
