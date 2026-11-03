@@ -42,6 +42,70 @@ FROZEN_HISTORY_REFERENCE = {
     'sha256': 'bfea80727a89db00e699de515e9db360d6ed9e1186a19af116725939db028f61'}
 
 
+# One approved absent report, never a general missing-file policy. These anchors
+# predate this code and must never be rebuilt from mutable current indexes.
+SINGLE_MISSING_POLICY = {'operation_id': 'operation-132028f47b84476b850bc4820c779c76',
+ 'decision_id': 'accept-single-missing-observer-release-20261103-01',
+ 'decision': {'path': '.scratch/039-parallel-delivery/records/2026-11-03-single-missing-observer-release-user-decision.md',
+              'sha256': '4a922a862f58e0b044970aed5b21418b329aa1b57a6b78968f6f3edcf39a171e'},
+ 'member': {'id': 'device-historical-unknown-ef1a5b31125b4690bc88b62c5bb4eeb5',
+            'membership': {'seq': 3384,
+                           'payload': {'id': 'device-historical-unknown-ef1a5b31125b4690bc88b62c5bb4eeb5',
+                                       'record_path': '/Users/jiyu/Code/personal/@projects/ESPocket/.agent-runtime/records/device-historical-unknown-wait/device-historical-unknown-ef1a5b31125b4690bc88b62c5bb4eeb5.json'}},
+            'row_sha256': '28363fe85fb10b687ff6dfe5d7c1418f4d74da3e552cc19d65417163c41fd3a2',
+            'record': {'path': '/Users/jiyu/Code/personal/@projects/ESPocket/.agent-runtime/records/device-historical-unknown-wait/device-historical-unknown-ef1a5b31125b4690bc88b62c5bb4eeb5.json',
+                       'bytes': 137520,
+                       'sha256': '280bd5599db51a413af47c0bb32f5bd600f8bab4af3cb8f6acc2b40094fcb7f8',
+                       'state': 'file'},
+            'native_expected': {'bytes': 15110,
+                                'path': '/Users/jiyu/Code/personal/@projects/ESPocket/.agent-runtime/supervision/device-post-bc20-build-completed-native-20261029.json',
+                                'sha256': '357dfef31e8936088c4ed01092075f77aa3b4c1d55ac587afb3784a388222b20'},
+            'report_expected': {'bytes': 7899,
+                                'path': '/private/tmp/device-unknown-passive-observation-20261029-post-bc20-build/report.json',
+                                'sha256': '5c65f2d9b2a2c2f6c0bb6b3651970f5042d15da8de9722154e95bb913cc4baca'}},
+ 'membership': {'path': '/private/tmp/espocket-post-observer-release-admission-diagnosis-20261103/committed-observers-and-reference-state.json',
+                'bytes': 153919,
+                'sha256': 'b68e80fe627b3917ddfd9762b8c3241210ede0577309ad175d5c0d1d80a024ef',
+                'state': 'file'},
+ 'approved_attempts': {'path': '/private/tmp/espocket-post-observer-release-admission-diagnosis-20261103/approved-attempts-executor-inputs.json',
+                       'bytes': 76376,
+                       'sha256': '46964a9b10519798c867cfe9177e2783fe565a047e6c6e2733868caea2ae6589',
+                       'state': 'file'},
+ 'projection': {'path': '/private/tmp/espocket-post-observer-release-admission-diagnosis-20261103/source-derived-executor-projection.json',
+                'bytes': 21807,
+                'sha256': 'e9445b7ef3b68cadd47294c8a752ab389bdb954487b4b330dd1f1886bf127731',
+                'state': 'file'},
+ 'sources': {'diagnosis': {'path': '/private/tmp/espocket-post-observer-release-admission-diagnosis-20261103/diagnosis.json',
+                           'sha256': 'b98247ad10cd45d7b9b0e110e24842d8082a62be7759bd193f87a8b6e44db4df'},
+             'original_module': {'path': '/Users/jiyu/Code/personal/@projects/ESPocket/.agent-runtime/worktrees/authorized-pr6-9-review-20261101/scripts/agents/device.py',
+                                 'bytes': 78125,
+                                 'sha256': '2cc8ef1b8d1597900310b9af51d790450e8f8f143881e25385dd0e884a5bf643',
+                                 'state': 'file'},
+             'source_native': {'path': '/Users/jiyu/.codex/archived_sessions/rollout-2026-10-29T12-08-43-01a185d8-8b65-7920-9845-17223de51876.jsonl',
+                               'bytes': 995515,
+                               'sha256': 'a716cc86d6e210618d43ceb185d5a0122008c81729a099fa950eb65b2d43c32d',
+                               'state': 'file'},
+             'command_events': {'path': '/private/tmp/espocket-post-observer-release-admission-diagnosis-20261103/original-source-command-events.json',
+                                'bytes': 46106,
+                                'sha256': '56aff294c926e6738bbf2a357c0aa541df818eda7414cf14524f6d9489ccde64',
+                                'state': 'file'},
+             'builder': {'path': '/private/tmp/espocket-observer-byte-recovery-operator-20261103/post-build-report.py',
+                         'bytes': 6375,
+                         'sha256': '1e8a9fa638929729b3d043f69ea295d5fa82b2c2165e2b57245751630d85c12b',
+                         'state': 'file'},
+             'reconstruction_script': {'path': '/private/tmp/espocket-observer-byte-recovery-operator-20261103/recover-post-inputs.py',
+                                       'bytes': 2411,
+                                       'sha256': '15ff2c9a0b7f5237efb629b9c39c22e5b961b3f4d4e43d4829699d3dee275162',
+                                       'state': 'file'},
+             'restored_current_activation': {'path': '/private/tmp/device-unknown-passive-observation-20261029-current-activation/report.json',
+                                             'bytes': 7712,
+                                             'sha256': '528b6d4fbd551a4c3cd30c40ba6e8ccafc0827e4f705c37c541980df9e2957c9',
+                                             'state': 'file'},
+             'restored_http': {'path': '/private/tmp/device-unknown-passive-observation-20261029-http-completion-recovery/report.json',
+                               'bytes': 8089,
+                               'sha256': 'daa24f4164afdff5e4cd6f94256e9dd2143d4cc3446d9258765651f70dc141fb',
+                               'state': 'file'}}}
+
 def _digest(value):
     return device._digest(value)
 
@@ -151,6 +215,126 @@ def _observers(store, db):
     return result
 
 
+def _single_missing_inputs(store, observers, rows, operation_id, lease):
+    """Authenticate the one absent member and add trusted executor constraints.
+
+    The projection is not a report or closure proof. All current process/USB,
+    lock, freshness and atomic checks remain the ordinary release path.
+    """
+    policy = SINGLE_MISSING_POLICY
+    member = policy['member']
+    if operation_id != policy['operation_id']:
+        if any(receipt['id'] == member['id'] for receipt, _ in observers):
+            raise WorkflowError('Single-missing operation identity differs')
+        return None
+    if policy['decision_id'] != 'accept-single-missing-observer-release-20261103-01':
+        raise WorkflowError('Exact single-missing decision required')
+    references = {'decision': _reference({**policy['decision'],
+        'path': str(store.root / policy['decision']['path'])})}
+    for key in ('membership', 'approved_attempts', 'projection'):
+        references[key] = _reference(policy[key])
+    for key, reference in policy['sources'].items():
+        references['source_' + key] = _reference(reference)
+    baseline = json.loads(Path(references['membership']['path']).read_text())
+    if (not isinstance(baseline, list) or len(baseline) != 84
+            or [item['id'] for item in baseline] != sorted(set(item['id'] for item in baseline))
+            or [receipt['id'] for receipt, _ in observers] != [item['id'] for item in baseline]):
+        raise WorkflowError('Fixed complete84 observer membership required')
+    expected_member = next((item for item in baseline if item['id'] == member['id']), None)
+    if (expected_member is None or {k: expected_member[k] for k in member} != member
+            or expected_member['report_actual'] != {'path': member['report_expected']['path'], 'state': 'missing'}):
+        raise WorkflowError('Pinned single-missing member/event/row identity differs')
+    for (receipt, membership), expected in zip(observers, baseline):
+        if (membership != expected['membership'] or _digest(receipt) != expected['row_sha256']
+                or receipt.get('operator_report') != expected['report_expected']
+                or receipt.get('native') != expected['native_expected']):
+            raise WorkflowError('Approved84 observer member/event/row drifted')
+        _reference(expected['record'])
+        _reference(expected['native_expected'])
+        if receipt['id'] == member['id']:
+            # _file classifies directories as missing; lexists deliberately does
+            # not. Even exact recovered bytes need separate reconciliation.
+            if os.path.lexists(member['report_expected']['path']):
+                raise WorkflowError('Approved absent report path appeared; reconcile first')
+        else:
+            _reference(expected['report_expected'])
+    approved = json.loads(Path(references['approved_attempts']['path']).read_text())
+    if (not isinstance(approved, list) or len(approved) != ATTEMPT_COUNT
+            or [item['id'] for item in approved] != [row['id'] for row in rows]):
+        raise WorkflowError('Fixed complete82 attempt projection required')
+    for row, expected in zip(rows, approved):
+        if (expected['row_sha256'] != _digest(row) or expected['command'] != row.get('command')
+                or expected['ended_at'] != row.get('ended_at')
+                or expected['known_processes'] != json.loads(json.dumps(_known_processes([row])))):
+            raise WorkflowError('Approved attempt executor identity drifted')
+        _reference(expected['record'])
+    projection = json.loads(Path(references['projection']['path']).read_text())
+    keys = {'not_original_report', 'original_report_state', 'original_report_reference',
+        'source_derived_fields', 'projection_known_processes', 'baseline_known_processes',
+        'augmented_known_processes', 'added_numeric_pids', 'baseline_known_pid_count',
+        'augmented_known_pid_count', 'all_baseline_pids_retained'}
+    if (set(projection) != keys or projection['not_original_report'] is not True
+            or projection['original_report_state'] != 'missing'
+            or projection['original_report_reference'] != member['report_expected']):
+        raise WorkflowError('Exact source-derived executor projection required')
+    fields = projection['source_derived_fields']
+    if (not isinstance(fields, dict) or set(fields) != {'observed_at', 'known_descendants', 'retained_command'}
+            or fields['known_descendants'] != []):
+        raise WorkflowError('Unknown or incomplete projected executor fields')
+    instant(fields['observed_at'])
+    command = fields['retained_command']
+    if (not isinstance(command, dict) or set(command) != {'argv', 'attempt', 'manager_pid', 'manager_stamp',
+            'pgid', 'process_stamp', 'recovery', 'stage', 'started_at'}
+            or any(type(command[key]) is not int or command[key] <= 0 for key in ('manager_pid', 'pgid'))
+            or not isinstance(command['argv'], list) or not command['argv']
+            or any(not isinstance(arg, str) for arg in command['argv'])
+            or type(command['recovery']) is not bool or not isinstance(command['stage'], str)
+            or command['attempt'] not in [row['id'] for row in rows]):
+        raise WorkflowError('Malformed or unknown retained executor identity')
+    instant(command['started_at'])
+    try:
+        for key in ('manager_stamp', 'process_stamp'):
+            datetime.strptime(command[key], '%a %b %d %H:%M:%S %Y')
+    except (ValueError, TypeError) as error:
+        raise WorkflowError('Projected executor start identity is malformed') from error
+    observed = [json.loads(Path(item['report_expected']['path']).read_text())
+                for item in baseline if item['id'] != member['id']]
+    original = rows + observed
+    def known(value):
+        return json.loads(json.dumps(_known_processes(value)))
+    if (projection['baseline_known_processes'] != known(original)
+            or projection['projection_known_processes'] != known([fields])
+            or projection['augmented_known_processes'] != known(original + [fields])
+            or projection['baseline_known_pid_count'] != len(known(original))
+            or projection['augmented_known_pid_count'] != len(known(original + [fields]))
+            or projection['added_numeric_pids'] != [] or projection['all_baseline_pids_retained'] is not True
+            or known(original) != known(original + [fields])):
+        raise WorkflowError('Projected executor coverage or constraints differ')
+    # Bind the original helper/builder/native hashes above. The two exactly
+    # recovered sibling reports additionally authenticate the same retained
+    # lease command; no missing output or arbitrary nested data is executed.
+    missing_receipt = next(row for row, _ in observers if row['id'] == member['id'])
+    # Historical nested binding uses device._absence_binding's JSON digest.
+    # Its distinct top-level token_sha256 remains a raw UTF-8 digest.
+    if missing_receipt['binding'].get('token_sha256') != device._digest(lease['token']):
+        raise WorkflowError('Single-missing approved lease token identity differs')
+    for key in ('restored_current_activation', 'restored_http'):
+        sibling = json.loads(Path(references['source_' + key]['path']).read_text())
+        if sibling.get('binding') != missing_receipt['binding'] or sibling.get('retained_command') != command:
+            raise WorkflowError('Original source-to-executor mapping differs')
+    # Explicitly add all known command constraints, including pgid and stamps
+    # that the historical recursive extractor did not recognize as such.
+    audit = {'observed_at': fields['observed_at'], 'command': command['argv'],
+        'manager_pid': command['manager_pid'], 'process_group': command['pgid'],
+        'known_executors': [{'pid': command['manager_pid'], 'start_stamp': command['manager_stamp']},
+                            {'pid': command['pgid'], 'start_stamp': command['process_stamp']}]}
+    tightened = known(original + [fields, audit])
+    if set(tightened) != set(known(original)):
+        raise WorkflowError('Projected executor coverage differs from approved baseline')
+    return {'member': member, 'references': references, 'audit': audit, 'projection': fields,
+            'executor_constraints': tightened}
+
+
 def _inputs(manager, db, lease):
     """No old missing proof is upgraded; only final restore must be intact."""
     if (lease.get('device_id') != DEVICE_ID or type(lease.get('generation')) is not int
@@ -195,20 +379,29 @@ def _inputs(manager, db, lease):
             or lease['backup_evidence']['bytes'] != lease['verify_evidence']['bytes']):
         raise WorkflowError('Backup and independent readback differ')
     observations, observed_reports = [], []
-    for receipt, membership in _observers(manager.store, db):
+    observers = _observers(manager.store, db)
+    exception = _single_missing_inputs(manager.store, observers, rows, operation['id'], lease)
+    if exception:
+        files['single_missing_exception'] = exception
+    for receipt, membership in observers:
         if (receipt.get('device_id') != DEVICE_ID or
                 receipt.get('binding', {}).get('operation_id') != operation['id']):
             continue
         # Collection must not adopt drift as a new baseline and thereby lose
         # known executors. Validate the bound bytes before deriving audit rows.
         reference = receipt.get('operator_report')
-        report_file = _reference(reference)
+        absent = exception and receipt['id'] == exception['member']['id']
+        report_file = ({'path': reference['path'], 'state': 'missing', 'expected': reference,
+                        'meaning': 'Approved absence; not a valid original report'} if absent else _reference(reference))
         evidence = {'id': receipt['id'], 'row_sha256': _digest(receipt), 'membership': membership,
             'files': {'operator_report': report_file, 'record': _file(receipt['record_path'])}}
         if receipt.get('native'):
             evidence['files']['native'] = _reference(receipt['native'])
         observations.append(evidence)
-        observed_reports.append(json.loads(Path(reference['path']).read_text()))
+        if not absent:
+            observed_reports.append(json.loads(Path(reference['path']).read_text()))
+    if exception:
+        observed_reports.extend([exception['projection'], exception['audit']])
     binding = {'device_id': DEVICE_ID, 'lease_generation': lease['generation'],
         'coordinator_owner': manager.owner, 'coordinator_generation': manager.coordinator_generation,
         'lease_sha256': _digest(lease), 'token_sha256': hashlib.sha256(lease['token'].encode()).hexdigest(),
