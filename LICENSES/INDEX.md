@@ -220,13 +220,13 @@ A declaration without a supplied document is recorded as such; it is not rewritt
 ## Local adaptations and references
 
 - [local/firmware/components/espocket_imu/upstream/license.txt](local/firmware/components/espocket_imu/upstream/license.txt)
-- [local/firmware/components/espocket_settings/license.txt](local/firmware/components/espocket_settings/license.txt)
 - [local/firmware/components/espocket_system/resources/fonts/OFL.txt](local/firmware/components/espocket_system/resources/fonts/OFL.txt)
 - [local/firmware/native_apps/badge/upstream/LICENSE](local/firmware/native_apps/badge/upstream/LICENSE)
 - [local/firmware/native_apps/badge/upstream/NOTICE](local/firmware/native_apps/badge/upstream/NOTICE)
 - [local/firmware/native_apps/brick_breaker/LICENSE](local/firmware/native_apps/brick_breaker/LICENSE)
 - [local/firmware/native_apps/bubble_wrap/LICENSE](local/firmware/native_apps/bubble_wrap/LICENSE)
 - [local/firmware/native_apps/pinball/LICENSE](local/firmware/native_apps/pinball/LICENSE)
+- [local/firmware/native_apps/settings/license.txt](local/firmware/native_apps/settings/license.txt)
 - [local/firmware/native_apps/solar_system/LICENSE](local/firmware/native_apps/solar_system/LICENSE)
 - [local/firmware/native_apps/solar_system/NOTICE](local/firmware/native_apps/solar_system/NOTICE)
 - [local/firmware/native_apps/water/LICENSE](local/firmware/native_apps/water/LICENSE)

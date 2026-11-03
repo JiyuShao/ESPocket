@@ -16,7 +16,7 @@ spec = importlib.util.spec_from_file_location('actual_check_resources', firmware
 checker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(checker)
 apps = re.search(r'set\(espocket_builtin_apps\s+([^)]*)\)', (firmware / 'runtime_apps/builtin_apps.cmake').read_text()).group(1).split()
-packages = [(firmware / 'components/espocket_settings/package', 'brookesia.general.settings', False),
+packages = [(firmware / 'native_apps/settings/package', 'brookesia.general.settings', False),
             (inputs / 'brookesia_app_store/package', 'brookesia.general.app_store', False)]
 for app in apps:
     root = firmware / 'runtime_apps' / app / 'src'

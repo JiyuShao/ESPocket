@@ -214,12 +214,16 @@
       "sha256": "980300d30b5d06343d7f926fe744c71e396d3ede9938e8e7b4d1f8dc4d5b874f",
       "issue": ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md",
       "removed_when": "Upstream provides equivalent Owner-committed async acquisition with serial provider cleanup and lifecycle regression coverage."
+    },
+    {
+      "file": "033-preserve-javascript-lifecycle-exceptions.patch",
+      "sha256": "66deea4f2f5c6d8b1ac093535a527ae71e62d436c623cf85ea70d9e06dfdd47e"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/07-isolate-runtime-keyboard-results.md",
   "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-03-core-failed-stop.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Core owner-scoped keyboard delivery and unconditional failed-stop cleanup pass equivalent regressions and remaining queued-instance gates. Embedded-theme loading must also have an equivalent public System GUI seam. Runtime package admission, developer exceptions, receipt validation and recoverable update must retain equivalent regressions. Same-domain strand sharing and ordered image source backpressure must preserve worker progress, bounded tasks and original-package device regressions. Equivalent partial initialization and failed GUI cleanup regressions pass. Equivalent Owner request identity queries pass revocation and scheduling failure regressions. Runtime staging removes stale members and passes edit/add/delete integrity checks. Periodic callbacks retain at most one queued due callback while executing serially and pass stop/post-failure and original-package timer regressions. Timer instrumentation publishes bounded immutable samples outside the App callback gate and preserves wake/queue/callback metrics and observable report loss. ESP timer diagnostic samples must not preempt drawing; worker priority is restored after output and original-package metrics pass. Image source submissions retain upstream asynchronous acceptance with bounded FIFO commands/bytes and queued-task count; stop, retained-document restart and scheduling failures revoke stale work. Private seeds remain verified at install and user data preserved during updates. Allocation failures return errors; package writes retain bounded waits. GUI borrowers must be destroyed under the backend guard before product fonts, including rejected cleanup posts; foreign services and worker self-join remain protected.; remove the native-content extension after equivalent upstream App-scoped native mounts and cancellable pointer delivery pass the same regression tests",
+  "remove_when": "Core owner-scoped keyboard delivery and unconditional failed-stop cleanup pass equivalent regressions and remaining queued-instance gates. Embedded-theme loading must also have an equivalent public System GUI seam. Runtime package admission, developer exceptions, receipt validation and recoverable update must retain equivalent regressions. Same-domain strand sharing and ordered image source backpressure must preserve worker progress, bounded tasks and original-package device regressions. Equivalent partial initialization and failed GUI cleanup regressions pass. Equivalent Owner request identity queries pass revocation and scheduling failure regressions. Runtime staging removes stale members and passes edit/add/delete integrity checks. Periodic callbacks retain at most one queued due callback while executing serially and pass stop/post-failure and original-package timer regressions. Timer instrumentation publishes bounded immutable samples outside the App callback gate and preserves wake/queue/callback metrics and observable report loss. ESP timer diagnostic samples must not preempt drawing; worker priority is restored after output and original-package metrics pass. Image source submissions retain upstream asynchronous acceptance with bounded FIFO commands/bytes and queued-task count; stop, retained-document restart and scheduling failures revoke stale work. Private seeds remain verified at install and user data preserved during updates. Allocation failures return errors; package writes retain bounded waits. GUI borrowers must be destroyed under the backend guard before product fonts, including rejected cleanup posts; foreign services and worker self-join remain protected.; remove the native-content extension after equivalent upstream App-scoped native mounts and cancellable pointer delivery pass the same regression tests JavaScript standard lifecycle absence must be distinguished by the backend engine from script exceptions without Core substring success coercion.",
   "related_issues": [
     ".scratch/004-m4-device-capabilities/issues/05-fix-settings-controls-rendering.md",
     ".scratch/005-m5-application-ecosystem/issues/03-enforce-core-package-trust.md",
@@ -234,7 +238,8 @@
     ".scratch/005-m5-application-ecosystem/issues/12-storage-round-display-and-runtime-usability.md",
     ".scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md",
     ".scratch/028-badge-native-app-migration/issues/10-native-content-and-pointer-seam.md",
-    ".scratch/028-badge-native-app-migration/issues/03-system-lifecycle-and-activity.md"
+    ".scratch/028-badge-native-app-migration/issues/03-system-lifecycle-and-activity.md",
+    ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md"
   ],
   "patched_files": {
     ".component_hash": "63f95854db7ae1a1fad3cd229aa6bd55772e696aaaf55db5a3cd559e9daf8d67",
@@ -296,7 +301,7 @@
     "src/private/system/impl.hpp": "334495532db8f3b30369b765b8f61dce640f67da9d7900dce1c8e1b6f201c93e",
     "src/private/utils.hpp": "cd13e446fb0aaa67564087eec7e38e21e97a9a32cf6f7069582b9a20bff005b9",
     "src/runtime/host_bridge.cpp": "7423c479deca5e14f66444e1cce8b6a2f66cb93230a25396867c5ecf80568fbe",
-    "src/runtime/runtime.cpp": "86d43ab44ae96442b91669ea8970a65bf5054e93668eb57649f9e17d9862f309",
+    "src/runtime/runtime.cpp": "ee2a5d3212b19bf7a2a5236e276a976d6dcca5d97a11868217445c795779de82",
     "src/service/gui.cpp": "f0f98651067fdd7a060e6653250b2177280558d813b67b8141c0e3cb9710ceda",
     "src/service/system.cpp": "cd18637c9d7b6e8c8d2b9561ec01aaa17dcb48e60b75a16d6a31c922b86e0ea3",
     "src/service/timer.cpp": "1db681b8b123ed2b0649f02497d1bc3661fc42e29c87916b7eccd2846a998e1a",

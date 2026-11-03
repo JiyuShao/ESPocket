@@ -28,6 +28,10 @@ std::expected<void, std::string> CircularShell::show_surface(ShellSurface surfac
             if (host_.quick_settings_display) (void)host_.quick_settings_display(false, true);
             return opened;
         }
+        if (loading_state_) {
+            std::lock_guard lock(loading_state_->mutex);
+            (void)loading_state_->launch.close(context_->gui());
+        }
         quick_settings_return_surface_ = current_surface();
         home_gesture_state_->input_epoch.fetch_add(1, std::memory_order_acq_rel);
         home_gesture_state_->surface.store(ShellSurface::QuickSettings, std::memory_order_release);
@@ -53,6 +57,12 @@ std::expected<void, std::string> CircularShell::show_surface(ShellSurface surfac
     case ShellSurface::RightAppCard: action = "open_app_card"; break;
     }
     auto result = context_->gui().trigger_screen_flow(PAGE_FLOW, action);
+    if (result && surface == ShellSurface::WatchFace && loading_state_) {
+        std::lock_guard lock(loading_state_->mutex);
+        // Home revokes visual launch work immediately. Core still owns any
+        // accepted operation and its result; animation never cancels that work.
+        (void)loading_state_->launch.close(context_->gui());
+    }
     if (result && home_gesture_state_) {
         home_gesture_state_->surface.store(surface, std::memory_order_release);
         home_gesture_state_->activity_generation.fetch_add(1, std::memory_order_acq_rel);
@@ -184,11 +194,25 @@ void CircularShell::hide_keyboard(
 
 void CircularShell::hide_loading(esp_brookesia::system::core::AppId app_id, bool startup)
 {
+    hide_loading_with_context(app_id, startup, context_);
+}
+
+void CircularShell::hide_loading_with_context(
+    esp_brookesia::system::core::AppId app_id, bool startup,
+    esp_brookesia::system::core::AppContext *cleanup_context)
+{
     if (!loading_state_) return;
     {
         std::lock_guard state_lock(loading_state_->mutex);
-        if (loading_state_->app_id != app_id || !loading_state_->overlay) return;
+        if (loading_state_->app_id != app_id) return;
         (startup ? loading_state_->startup : loading_state_->app_wait) = false;
+        if (!loading_state_->startup && loading_state_->launch.active() &&
+                (!cleanup_context || !loading_state_->launch.close(cleanup_context->gui()))) {
+            // Retain both view identity and its icon lease until GUI deletion
+            // succeeds. Revocation never clears a distinct App wait reason.
+            loading_state_->invalidated = !loading_state_->app_wait;
+            return;
+        }
         if (loading_state_->startup || loading_state_->app_wait) return;
         loading_state_->invalidated = true;
     }
@@ -397,6 +421,8 @@ void CircularShell::prepare_overlay_input()
         {
             std::lock_guard lock(loading_state_->mutex);
             app = loading_state_->app_id; retry = loading_state_->invalidated;
+            if (context_ && loading_state_->launch.cleanup_pending())
+                (void)loading_state_->launch.close(context_->gui());
         }
         if (retry) hide_loading(app);
     }
@@ -597,7 +623,6 @@ std::expected<void, std::string> CircularShell::on_stop(
     esp_brookesia::system::core::AppContext &context
 )
 {
-    (void)context;
     const auto revoke_callbacks = [this]() {
         if (callback_state_) {
             std::lock_guard lock(callback_state_->mutex);
@@ -635,10 +660,13 @@ std::expected<void, std::string> CircularShell::on_stop(
     if (loading_state_) {
         esp_brookesia::system::core::AppId app;
         { std::lock_guard lock(loading_state_->mutex); app = loading_state_->app_id; }
-        hide_loading(app, true);
-        hide_loading(app);
+        // Interactive context_ remains revoked after a failed stop. Core's
+        // current stop context is still valid for retrying owned GUI cleanup.
+        hide_loading_with_context(app, true, &context);
+        hide_loading_with_context(app, false, &context);
         std::lock_guard lock(loading_state_->mutex);
-        overlay_cleanup_pending |= loading_state_->overlay != nullptr;
+        overlay_cleanup_pending |= loading_state_->overlay != nullptr ||
+            loading_state_->launch.active() || loading_state_->launch.cleanup_pending();
     }
     if (keyboard_state_) {
         esp_brookesia::system::core::AppId app_id =

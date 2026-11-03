@@ -132,6 +132,14 @@ std::expected<void, std::string> System::init()
         .theme_id = "dark",
     };
     config.system_type = "espocket";
+    // Super has a separate startup document and Shell launch presentation;
+    // disabling Core's optional App transition does not disable either path.
+    config.startup_overlay.enabled = true;
+    config.startup_overlay.root_path = "circular/startup.json";
+    config.startup_overlay.screen_path = "/startup";
+    config.startup_overlay.target = {.display_id = {}, .layer = esp_brookesia::gui::GuiLayer::System};
+    config.startup_overlay.min_present_ms = 0;
+    config.app_launch_transition.enabled = false;
     config.app_presentation = round_app_presentation;
     config.native_pointer_access = [this](esp_brookesia::system::core::AppId app_id) -> std::optional<uint64_t> {
         if (stopping_.load(std::memory_order_acquire) || !shell_ ||
@@ -339,6 +347,13 @@ std::expected<void, std::string> System::on_init()
             auto app = weak.lock(); return app && app->present_page(from, to);
         });
     if (!water_result) return std::unexpected("Failed to install Water: " + water_result.error());
+
+    auto weather = std::make_shared<WeatherApp>();
+    auto weather_result = install_navigated_app(weather, weather->get_page_declaration(),
+        [weak = std::weak_ptr<WeatherApp>(weather)](std::string_view from, std::string_view to) {
+            auto app = weak.lock(); return app && app->present_page(from, to);
+        });
+    if (!weather_result) return std::unexpected("Failed to install Weather: " + weather_result.error());
 
     auto solar = std::make_shared<SolarSystemApp>();
     auto solar_result = install_navigated_app(solar, solar->get_page_declaration(),

@@ -1,0 +1,210 @@
+{
+  "version": "0.1.0",
+  "assets": [
+    {
+      "type": "viewScreen",
+      "id": "root",
+      "commonProps": {
+        "scrollable": false
+      },
+      "style": {
+        "padding": 0,
+        "bgColor": "${color.bg.base}",
+        "bgOpa": 255
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "city",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "18sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "Weather",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "123dp",
+            "y": "32dp",
+            "width": "220dp",
+            "height": "35dp"
+          }
+        },
+        {
+          "type": "image",
+          "id": "icon",
+          "commonProps": {
+            "clickable": false
+          },
+          "imageProps": {
+            "innerAlign": "contain",
+            "recolorOpacity": 0
+          },
+          "bindings": {
+            "imageProps.src": "imageProps.src"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "193dp",
+            "y": "80dp",
+            "width": "80dp",
+            "height": "75dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "temperature",
+          "style": {
+            "font": "${font.zh_CN}",
+            "fontSize": "48sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "--°",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "162dp",
+            "width": "300dp",
+            "height": "66dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "range",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "18sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "最高 --°  最低 --°",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "248dp",
+            "width": "300dp",
+            "height": "36dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "humidity",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "18sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "湿度 --%",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "290dp",
+            "width": "300dp",
+            "height": "32dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "status",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "16sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "准备天气数据…",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "346dp",
+            "width": "300dp",
+            "height": "55dp"
+          }
+        }
+      ]
+    },
+    {
+      "type": "screenFlow",
+      "id": "main",
+      "screens": [
+        "root"
+      ],
+      "initial": "root",
+      "transitions": []
+    },
+    {
+      "type": "imageSet",
+      "images": [
+        {
+          "id": "icon_clear",
+          "src": "weather/icon_clear.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_partly_cloudy",
+          "src": "weather/icon_partly_cloudy.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_overcast",
+          "src": "weather/icon_overcast.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_rain",
+          "src": "weather/icon_rain.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_snow",
+          "src": "weather/icon_snow.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_thunder",
+          "src": "weather/icon_thunder.png",
+          "width": 30,
+          "height": 30
+        }
+      ]
+    }
+  ]
+}

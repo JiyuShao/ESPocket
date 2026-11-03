@@ -1,5 +1,7 @@
 """Execute the production endpoint worker with only the HAL interface doubled."""
 import os
+import json
+import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,10 +13,17 @@ class BoardEndpointTest(unittest.TestCase):
     def test_async_open_pause_release_stale_session_and_stop_during_start(self):
         with tempfile.TemporaryDirectory(prefix='hid-endpoint-test-') as directory:
             d=Path(directory);patched=d/'hal'
-            subprocess.run(['python3',str(REPO/'scripts/firmware/prepare_patched_component.py'),
-                            '--source',str(ROOT.parent.parent/'managed_components/espressif__brookesia_hal_adaptor'),
-                            '--manifest',str(ROOT.parent.parent/'patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
-                            '--output',str(patched)],check=True,stdout=subprocess.DEVNULL)
+            readonly = os.environ.get('ESPOCKET_HID_HAL_ROOT')
+            if readonly:
+                patched=Path(readonly)
+                relative='include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp'
+                manifest=json.loads((REPO/'firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json').read_text())
+                self.assertEqual(hashlib.sha256((patched/relative).read_bytes()).hexdigest(),manifest['patched_files'][relative])
+            else:
+                subprocess.run(['python3',str(REPO/'scripts/firmware/prepare_patched_component.py'),
+                                '--source',str(ROOT.parent.parent/'managed_components/espressif__brookesia_hal_adaptor'),
+                                '--manifest',str(ROOT.parent.parent/'patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
+                                '--output',str(patched)],check=True,stdout=subprocess.DEVNULL)
             source=d/'test.cpp';source.write_text(r'''
 #include <cassert>
 #include <atomic>
@@ -79,6 +88,19 @@ int main(){
  // Failed close is reported; retry retains the same Owner instead of opening a second host.
  mouse=std::make_shared<Mouse>();hal::test_interface=mouse;endpoint=create_board_endpoint();assert(endpoint->start());until([&]{return endpoint->snapshot().phase==Phase::advertising;});
  mouse->fail_close=true;assert(!endpoint->stop()&&mouse->opened);mouse->fail_close=false;assert(endpoint->start());until([&]{return endpoint->snapshot().phase==Phase::advertising;});assert(endpoint->stop()&&!mouse->opened);
+ // Retry after an asynchronously failed open must reap the completed worker without an explicit stop.
+ mouse=std::make_shared<Mouse>();mouse->fail_open=true;hal::test_interface=mouse;endpoint=create_board_endpoint();
+ assert(endpoint->start());until([&]{return endpoint->snapshot().phase==Phase::failed;});
+ {std::lock_guard l(mouse->mutex);mouse->fail_open=false;}
+ assert(endpoint->start());until([&]{return endpoint->snapshot().phase==Phase::advertising;});
+ // Owner failures remain observable and a subsequent Pair really runs.
+ {std::lock_guard l(mouse->mutex);mouse->fail_disconnect=true;}
+ assert(endpoint->pair());until([&]{return endpoint->snapshot().error==Error::io;});
+ {std::lock_guard l(mouse->mutex);mouse->fail_disconnect=false;}
+ assert(endpoint->pair());until([&]{return endpoint->snapshot().phase==Phase::pairing&&!endpoint->snapshot().error;});
+ assert(!endpoint->select_peer("unknown-peer"));assert(endpoint->select_peer("0:11:22:33:44:55:66"));
+ until([&]{return endpoint->snapshot().phase==Phase::advertising;});
+ assert(endpoint->forget("0:11:22:33:44:55:66"));assert(endpoint->stop());
 }
 ''')
             binary=d/'test'

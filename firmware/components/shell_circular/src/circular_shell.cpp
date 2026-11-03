@@ -30,7 +30,10 @@ std::expected<void, std::string> CircularShell::on_start(
     // Never overwrite it with a new Running Instance's state.
     if (loading_state_) {
         std::lock_guard lock(loading_state_->mutex);
-        if (loading_state_->overlay) return std::unexpected("Previous Loading cleanup pending");
+        if (loading_state_->overlay || loading_state_->launch.active() ||
+                loading_state_->launch.cleanup_pending()) {
+            return std::unexpected("Previous Loading cleanup pending");
+        }
     }
     if (keyboard_state_) {
         std::lock_guard lock(keyboard_state_->mutex);
