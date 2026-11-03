@@ -18,7 +18,7 @@ struct ControlledSource final : espocket::weather::Source {
         changed.notify_all();
         changed.wait(lock, [&] {return released >= call;});
         if(failed)return std::unexpected("weather_http_status_503");
-        return espocket::weather::Snapshot{.city="City " + std::to_string(call), .condition="雨", .icon="☂",
+        return espocket::weather::Snapshot{.city="City " + std::to_string(call), .condition="雨", .icon="icon_rain",
             .temperature_c=13,.high_c=19,.low_c=4,.humidity_percent=81};
     }
     void wait(int count) {
@@ -52,7 +52,7 @@ int main()
     assert(context.gui_.labels.at("/root/range") == "最高 19°  最低 4°");
     assert(context.gui_.labels.at("/root/temperature") == "13°");
     assert(context.gui_.labels.at("/root/humidity") == "湿度 81%");
-    assert(context.gui_.labels.at("/root/icon") == "☂");
+    assert(context.gui_.labels.at("/root/icon") == "icon_rain");
     const auto updates=context.gui_.updates;
     for(int i=0;i<20;++i) assert(app.on_timer(context,99,"weather.tick"));
     assert(context.gui_.updates == updates); // no repeated redraw of one completed result.

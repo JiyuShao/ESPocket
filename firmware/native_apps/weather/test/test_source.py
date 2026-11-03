@@ -80,10 +80,12 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(root['style']['bgColor'], '${color.bg.base}')
         labels = {node['id']: node for node in root['children']}
         self.assertEqual(set(labels), {'city', 'icon', 'temperature', 'range', 'humidity', 'status'})
-        for key, size in {'city': 18, 'icon': 48, 'temperature': 48, 'range': 18,
+        self.assertEqual(labels['icon']['type'], 'image')
+        self.assertEqual(labels['icon']['bindings'], {'imageProps.src': 'imageProps.src'})
+        for key, size in {'city': 18, 'temperature': 48, 'range': 18,
                           'humidity': 18, 'status': 16}.items():
             self.assertEqual(labels[key]['style']['fontSize'], f'{size}sp')
-            self.assertEqual(labels[key]['style']['font'], '${font.default}')
+            self.assertEqual(labels[key]['style']['font'], '${font.zh_CN}' if key == 'temperature' else '${font.default}')
             self.assertEqual(labels[key]['style']['textColor'], '${color.text.default}')
             self.assertEqual(labels[key]['bindings'], {'labelProps.text': 'labelProps.text'})
 

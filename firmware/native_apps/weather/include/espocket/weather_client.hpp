@@ -12,7 +12,7 @@ namespace espocket::weather {
 struct Snapshot {
     std::string city;
     std::string condition;
-    std::string icon;
+    std::string icon; // Original Weather image resource ID (e.g. icon_rain).
     int temperature_c = 0;
     int high_c = 0;
     int low_c = 0;

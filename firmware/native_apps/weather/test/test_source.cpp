@@ -18,10 +18,12 @@ int main()
     assert(result && "valid fragmented JSON with unit metadata must succeed");
     assert(result->temperature_c == 13 && result->humidity_percent == 81);
     assert(result->high_c == 19 && result->low_c == 4);
-    assert(result->icon != "☀" && result->condition == "雨");
+    assert(result->icon == "icon_rain" && result->condition == "雨");
+    assert(result->city == "上海");
     assert(transport::offset == response.size() && transport::closed && transport::cleaned);
     assert(transport::tls);
     assert(transport::url.find("forecast_days=1") != std::string::npos);
+    assert(transport::url.find("latitude=31.2304&longitude=121.4737") != std::string::npos);
 
     auto fails = [&source](const char *error) {
         const auto failed = source->fetch();
@@ -54,5 +56,17 @@ int main()
     transport::reset(replace(response, "\"weather_code\":63", "\"weather_code\":95"));
     result = source->fetch(); assert(result && result->condition == "雷暴");
     transport::reset(replace(response, "\"weather_code\":63", "\"weather_code\":999"));
-    result = source->fetch(); assert(result && result->condition == "未知天气" && result->icon == "?");
+    result = source->fetch(); assert(result && result->condition == "未知天气" && result->icon == "icon_partly_cloudy");
+    for (const auto &[code, icon] : {
+        std::pair{0, "icon_clear"}, {1, "icon_partly_cloudy"}, {2, "icon_partly_cloudy"},
+        {3, "icon_overcast"}, {45, "icon_overcast"}, {48, "icon_overcast"},
+        {51, "icon_rain"}, {53, "icon_rain"}, {55, "icon_rain"}, {56, "icon_rain"}, {57, "icon_rain"},
+        {61, "icon_rain"}, {63, "icon_rain"}, {65, "icon_rain"}, {66, "icon_rain"}, {67, "icon_rain"},
+        {71, "icon_snow"}, {73, "icon_snow"}, {75, "icon_snow"}, {77, "icon_snow"},
+        {80, "icon_rain"}, {81, "icon_rain"}, {82, "icon_rain"},
+        {85, "icon_snow"}, {86, "icon_snow"}, {95, "icon_thunder"}, {96, "icon_thunder"}, {99, "icon_thunder"},
+    }) {
+        transport::reset(replace(response, "\"weather_code\":63", "\"weather_code\":" + std::to_string(code)));
+        result = source->fetch(); assert(result && result->icon == icon);
+    }
 }

@@ -38,34 +38,31 @@
           }
         },
         {
-          "type": "label",
+          "type": "image",
           "id": "icon",
-          "style": {
-            "font": "${font.default}",
-            "fontSize": "48sp",
-            "textColor": "${color.text.default}",
-            "textAlign": "center"
+          "commonProps": {
+            "clickable": false
           },
-          "labelProps": {
-            "text": "--",
-            "longMode": "wrap"
+          "imageProps": {
+            "innerAlign": "contain",
+            "recolorOpacity": 0
           },
           "bindings": {
-            "labelProps.text": "labelProps.text"
+            "imageProps.src": "imageProps.src"
           },
           "placement": {
             "mode": "absolute",
-            "x": "83dp",
-            "y": "85dp",
-            "width": "300dp",
-            "height": "65dp"
+            "x": "193dp",
+            "y": "80dp",
+            "width": "80dp",
+            "height": "75dp"
           }
         },
         {
           "type": "label",
           "id": "temperature",
           "style": {
-            "font": "${font.default}",
+            "font": "${font.zh_CN}",
             "fontSize": "48sp",
             "textColor": "${color.text.default}",
             "textAlign": "center"
@@ -167,6 +164,47 @@
       ],
       "initial": "root",
       "transitions": []
+    },
+    {
+      "type": "imageSet",
+      "images": [
+        {
+          "id": "icon_clear",
+          "src": "weather/icon_clear.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_partly_cloudy",
+          "src": "weather/icon_partly_cloudy.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_overcast",
+          "src": "weather/icon_overcast.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_rain",
+          "src": "weather/icon_rain.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_snow",
+          "src": "weather/icon_snow.png",
+          "width": 30,
+          "height": 30
+        },
+        {
+          "id": "icon_thunder",
+          "src": "weather/icon_thunder.png",
+          "width": 30,
+          "height": 30
+        }
+      ]
     }
   ]
 }

@@ -53,26 +53,26 @@ std::expected<Snapshot, std::string> parse_response(std::string_view body)
         std::string_view(time->as_string().data(), 10) != std::string_view(date->as_string()))
         return std::unexpected("weather_fields_missing");
     Snapshot result;
-    result.city = "Beijing";
+    result.city = "上海";
     result.temperature_c = static_cast<int>(std::lround(*temperature));
     result.high_c = static_cast<int>(std::lround(*high));
     result.low_c = static_cast<int>(std::lround(*low));
     result.humidity_percent = static_cast<int>(std::lround(*humidity));
     // WMO interpretation codes from the requested Open-Meteo current observation.
-    // These glyphs are a fallback until the original package assets are recovered.
+    // Resource IDs match Weather 0.2.0 weatherVisual; retain its colored PNG artwork.
     const auto wmo = static_cast<int>(*code);
-    if (wmo == 0) { result.condition = "晴"; result.icon = "☀"; }
-    else if (wmo == 1 || wmo == 2) { result.condition = "多云"; result.icon = "⛅"; }
-    else if (wmo == 3) { result.condition = "阴"; result.icon = "☁"; }
-    else if (wmo == 45 || wmo == 48) { result.condition = "雾"; result.icon = "≋"; }
+    if (wmo == 0) { result.condition = "晴"; result.icon = "icon_clear"; }
+    else if (wmo == 1 || wmo == 2) { result.condition = "多云"; result.icon = "icon_partly_cloudy"; }
+    else if (wmo == 3) { result.condition = "阴"; result.icon = "icon_overcast"; }
+    else if (wmo == 45 || wmo == 48) { result.condition = "雾"; result.icon = "icon_overcast"; }
     else if (wmo == 51 || wmo == 53 || wmo == 55 || wmo == 56 || wmo == 57) {
-        result.condition = "毛毛雨"; result.icon = "☂";
+        result.condition = "毛毛雨"; result.icon = "icon_rain";
     } else if (wmo == 61 || wmo == 63 || wmo == 65 || wmo == 66 || wmo == 67 ||
-               wmo == 80 || wmo == 81 || wmo == 82) { result.condition = "雨"; result.icon = "☂"; }
+               wmo == 80 || wmo == 81 || wmo == 82) { result.condition = "雨"; result.icon = "icon_rain"; }
     else if (wmo == 71 || wmo == 73 || wmo == 75 || wmo == 77 || wmo == 85 || wmo == 86) {
-        result.condition = "雪"; result.icon = "❄";
-    } else if (wmo == 95 || wmo == 96 || wmo == 99) { result.condition = "雷暴"; result.icon = "ϟ"; }
-    else { result.condition = "未知天气"; result.icon = "?"; }
+        result.condition = "雪"; result.icon = "icon_snow";
+    } else if (wmo == 95 || wmo == 96 || wmo == 99) { result.condition = "雷暴"; result.icon = "icon_thunder"; }
+    else { result.condition = "未知天气"; result.icon = "icon_partly_cloudy"; }
     return result;
 }
 #endif
@@ -82,9 +82,9 @@ public:
     std::expected<Snapshot, std::string> fetch() override
     {
 #ifdef ESP_PLATFORM
-        // The original package's city/cache contract is not present in this tree. Keep a
-        // documented default city and use the same Open-Meteo endpoint found in the audit.
-        constexpr char url[] = "https://api.open-meteo.com/v1/forecast?latitude=39.9042&longitude=116.4074&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
+        // Weather 0.2.0 defaults to Shanghai (lifecycle.js currentCityId).
+        // Persisted city selection and cache migration remain owned by tickets 04/07.
+        constexpr char url[] = "https://api.open-meteo.com/v1/forecast?latitude=31.2304&longitude=121.4737&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
         constexpr size_t maximum_body = 16 * 1024;
         esp_http_client_config_t config{};
         config.url = url;

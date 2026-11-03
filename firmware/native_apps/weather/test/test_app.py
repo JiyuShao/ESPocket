@@ -35,7 +35,7 @@ struct Gui {
  std::map<std::string,std::string> labels; int updates=0; bool fail=false;
  std::expected<void,std::string> set_binding_value(std::string_view path, std::string_view key, std::string value) {
    if (fail) return std::unexpected("binding failed");
-   if(key != "labelProps.text") return std::unexpected("bad binding");
+   if(key != "labelProps.text" && !(path == "/root/icon" && key == "imageProps.src")) return std::unexpected("bad binding");
    labels[std::string(path)]=std::move(value); ++updates; return {};
  }
 };

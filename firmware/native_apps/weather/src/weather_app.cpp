@@ -32,10 +32,11 @@ std::expected<void, std::string> WeatherApp::on_start(core::AppContext &context)
     if (!state) return std::unexpected("Running instance unavailable");
     instance_ = state->instance;
     presented_ = false;
-    for (const auto *id : {"city", "icon", "temperature", "range", "humidity"}) {
+    for (const auto *id : {"city", "temperature", "range", "humidity"}) {
         auto cleared = context.gui().set_binding_value(std::string("/root/") + id, "labelProps.text", "--");
         if (!cleared) return cleared;
     }
+    if (auto cleared = context.gui().set_binding_value("/root/icon", "imageProps.src", ""); !cleared) return cleared;
     if (auto status = show_status(context, "正在获取天气…"); !status) return status;
     auto timer = context.timer().start_periodic("weather.tick", 100);
     if (!timer) return std::unexpected(timer.error());
@@ -97,7 +98,7 @@ std::expected<void, std::string> WeatherApp::show_status(core::AppContext &conte
 std::expected<void, std::string> WeatherApp::show_snapshot(core::AppContext &context, const weather::Snapshot &snapshot)
 {
     const std::pair<const char *, std::string> fields[] = {
-        {"city", snapshot.city}, {"icon", snapshot.icon},
+        {"city", snapshot.city},
         {"temperature", std::to_string(snapshot.temperature_c) + "°"},
         {"range", "最高 " + std::to_string(snapshot.high_c) + "°  最低 " + std::to_string(snapshot.low_c) + "°"},
         {"humidity", "湿度 " + std::to_string(snapshot.humidity_percent) + "%"},
@@ -107,6 +108,6 @@ std::expected<void, std::string> WeatherApp::show_snapshot(core::AppContext &con
         auto result = context.gui().set_binding_value(std::string("/root/") + id, "labelProps.text", text);
         if (!result) return result;
     }
-    return {};
+    return context.gui().set_binding_value("/root/icon", "imageProps.src", snapshot.icon);
 }
 }
