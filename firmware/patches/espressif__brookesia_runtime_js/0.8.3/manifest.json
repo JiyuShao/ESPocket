@@ -45,13 +45,23 @@
     {
       "file": "002-read-module-source-into-final-buffer.patch",
       "sha256": "9154b655872a5f208df6be925a638e6018e1f3903cea83e0b1fe60a16996600c"
+    },
+    {
+      "file": "003-shared-startup-deadline.patch",
+      "sha256": "80b5fe686e5778eea526490c0b77ab586b2c35b2f979daf6288f8184d47c431b"
     }
   ],
   "issue": "../../../../.scratch/008-m8-app-contract/issues/04-resolve-runtime-async-stack-overflow.md",
   "upstream_report": "../../../../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Upstream exposes an equivalent async stack budget and cache-safe source loading without full-size Storage result copies; remove after apps, loader failure cleanup and resource regressions pass.",
+  "remove_when": "Upstream provides equivalent async stack/cache-safe loading and a per-instance shared absolute startup deadline, trusted timeout cause and stale async epoch rejection; remove after owner lifecycle, startup deadline, loader cleanup and resource regressions pass.",
   "related_issues": [
-    ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md"
-  ]
+    ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md",
+    ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md"
+  ],
+  "patched_files": {
+    "Kconfig": "882a09fd95f699fa2ea6e00f12b9bd33f5a1e5c5fd140badf8fb5379e5704e07",
+    "include/brookesia/runtime_js/macro_configs.h": "7a6c7d8423e70030718756311a2ba11a4a2e05864357ca92677213f88b183843",
+    "src/backend.cpp": "4b4561ac54f34945d20462976c782837e3ddae298914ae0d7468695ec7c2f730"
+  }
 }
