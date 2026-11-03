@@ -314,7 +314,9 @@ def _single_missing_inputs(store, observers, rows, operation_id, lease):
     # recovered sibling reports additionally authenticate the same retained
     # lease command; no missing output or arbitrary nested data is executed.
     missing_receipt = next(row for row, _ in observers if row['id'] == member['id'])
-    if missing_receipt['binding'].get('token_sha256') != hashlib.sha256(lease['token'].encode()).hexdigest():
+    # Historical nested binding uses device._absence_binding's JSON digest.
+    # Its distinct top-level token_sha256 remains a raw UTF-8 digest.
+    if missing_receipt['binding'].get('token_sha256') != device._digest(lease['token']):
         raise WorkflowError('Single-missing approved lease token identity differs')
     for key in ('restored_current_activation', 'restored_http'):
         sibling = json.loads(Path(references['source_' + key]['path']).read_text())
