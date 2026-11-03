@@ -247,7 +247,7 @@
           "type": "label",
           "id": "hint",
           "labelProps": {
-            "text": "  Home"
+            "text": "\uf053  Home"
           },
           "styleRefs": [
             "shell.caption"
@@ -400,7 +400,7 @@
           "type": "label",
           "id": "hint",
           "labelProps": {
-            "text": "Home  "
+            "text": "Home  \uf054"
           },
           "styleRefs": [
             "shell.caption"
@@ -541,7 +541,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf1eb"
               },
               "styleRefs": [
                 "shell.text"
@@ -659,7 +659,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf028"
               },
               "styleRefs": [
                 "shell.text"
@@ -994,7 +994,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf013"
               },
               "styleRefs": [
                 "shell.text"
@@ -1048,7 +1048,7 @@
             "scrollable": false
           },
           "labelProps": {
-            "text": ""
+            "text": "\uf077"
           },
           "styleRefs": [
             "shell.hint"
@@ -2600,6 +2600,159 @@
           "to": "assistant_status_closed"
         }
       ]
+    },
+    {
+      "type": "viewTemplate",
+      "id": "startup_launch",
+      "node": {
+        "type": "container",
+        "commonProps": {
+          "clickable": false,
+          "scrollable": false,
+          "hidden": true
+        },
+        "style": {
+          "padding": 0,
+          "borderWidth": 0
+        },
+        "placement": {
+          "mode": "absolute",
+          "x": 0,
+          "y": 0,
+          "width": "${env.widthDp}",
+          "height": "${env.heightDp}"
+        },
+        "bindings": {
+          "commonProps.hidden": "hidden"
+        },
+        "children": [
+          {
+            "type": "container",
+            "id": "surface",
+            "commonProps": {
+              "clickable": false,
+              "scrollable": false
+            },
+            "style": {
+              "padding": 0,
+              "borderWidth": 0,
+              "radius": "999dp"
+            },
+            "placement": {
+              "mode": "absolute",
+              "x": 0,
+              "y": 0,
+              "width": "72dp",
+              "height": "72dp"
+            },
+            "bindings": {
+              "placement.x": "x",
+              "placement.y": "y",
+              "placement.width": "width",
+              "placement.height": "height"
+            },
+            "styleRefs": [
+              "shell.page"
+            ]
+          },
+          {
+            "type": "container",
+            "id": "icon_box",
+            "commonProps": {
+              "clickable": false,
+              "scrollable": false
+            },
+            "style": {
+              "padding": 0,
+              "borderWidth": 0
+            },
+            "placement": {
+              "mode": "absolute",
+              "x": 0,
+              "y": 0,
+              "width": "72dp",
+              "height": "72dp"
+            },
+            "bindings": {
+              "placement.x": "x",
+              "placement.y": "y",
+              "placement.width": "width",
+              "placement.height": "height"
+            },
+            "children": [
+              {
+                "type": "image",
+                "id": "image",
+                "commonProps": {
+                  "clickable": false,
+                  "scrollable": false,
+                  "hidden": true
+                },
+                "imageProps": {
+                  "innerAlign": "contain"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center",
+                  "width": "100%",
+                  "height": "100%"
+                },
+                "bindings": {
+                  "imageProps.src": "src",
+                  "commonProps.hidden": "hidden"
+                }
+              },
+              {
+                "type": "image",
+                "id": "fallback",
+                "commonProps": {
+                  "clickable": false,
+                  "scrollable": false
+                },
+                "imageProps": {
+                  "src": "${image.espocket.shell.circular.launcher.fallback}",
+                  "innerAlign": "contain"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center",
+                  "width": "100%",
+                  "height": "100%"
+                },
+                "bindings": {
+                  "commonProps.hidden": "hidden"
+                }
+              }
+            ]
+          },
+          {
+            "type": "label",
+            "id": "title",
+            "commonProps": {
+              "clickable": false,
+              "scrollable": false
+            },
+            "labelProps": {
+              "text": ""
+            },
+            "styleRefs": [
+              "shell.text"
+            ],
+            "style": {
+              "fontSize": "20sp",
+              "textAlign": "center"
+            },
+            "placement": {
+              "mode": "relative",
+              "align": "center",
+              "x": 0,
+              "y": "96dp",
+              "width": "240dp",
+              "height": "32dp"
+            }
+          }
+        ]
+      }
     }
   ]
 }

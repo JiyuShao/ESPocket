@@ -1,6 +1,7 @@
 #pragma once
 
 #include "espocket/circular_shell.hpp"
+#include "launch_feedback.hpp"
 #include <algorithm>
 #include <array>
 #include <cinttypes>
@@ -85,6 +86,7 @@ struct CircularShell::LoadingState {
     esp_brookesia::system::core::AppId app_id = esp_brookesia::system::core::INVALID_APP_ID;
     lv_obj_t *overlay = nullptr;
     bool invalidated = false;
+    LaunchFeedback launch;
 };
 
 struct CircularShell::KeyboardState {

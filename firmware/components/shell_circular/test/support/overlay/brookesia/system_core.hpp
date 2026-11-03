@@ -6,8 +6,16 @@
 #include <vector>
 #include <map>
 #include <set>
+#include <optional>
 namespace esp_brookesia {
-namespace gui {struct ScopedConnection {void disconnect(){}}; struct BindingValueUpdate {std::string absolute_path,key,value;};}
+namespace gui {
+struct ScopedConnection {void disconnect(){}}; struct BindingValueUpdate {std::string absolute_path,key,value;};
+using SubscriptionId=uint64_t;
+enum class AnimationProperty {X,Y,Width,Height};
+enum class AnimationValueMode {Absolute,Current};
+struct Animation {AnimationProperty property=AnimationProperty::X;AnimationValueMode from_mode=AnimationValueMode::Absolute;int32_t to=0,duration=0;};
+struct ViewFrame {int32_t x=0,y=0,width=466,height=466;};
+}
 namespace system::core {
 using AppId=uint32_t;using TimerId=uint32_t;using MessageDialogRequestId=uint64_t;using KeyboardRequestId=uint64_t;
 constexpr AppId INVALID_APP_ID=0;constexpr TimerId INVALID_TIMER_ID=0;
@@ -29,6 +37,17 @@ int frame_writes=0;
 bool fail_bindings=false;
 int source_slots=-1;
 bool fail_destroy=false;
+bool fail_preload=false,fail_animation=false,fail_release=false;
+int next_animation=1,animation_starts=0;
+std::map<std::string,int> image_leases;
+std::map<int,std::string> animations;
+std::map<std::string,gui::ViewFrame> frames{{"/overlay",{0,0,466,466}}};
+std::string get_language(){return "en";}
+std::optional<gui::ViewFrame> get_view_frame(std::string_view path){auto i=frames.find(std::string(path));return i==frames.end()?std::nullopt:std::optional(i->second);}
+std::expected<void,std::string> preload_image(std::string_view id){if(fail_preload)return std::unexpected("missing image");++image_leases[std::string(id)];return {};}
+std::expected<void,std::string> release_preloaded_image(std::string_view id){if(fail_release)return std::unexpected("release failed");--image_leases[std::string(id)];return {};}
+std::expected<gui::SubscriptionId,std::string> start_view_animation_with_id(std::string_view path,const gui::Animation&){++animation_starts;if(fail_animation)return std::unexpected("animation unavailable");auto id=next_animation++;animations[id]=path;return id;}
+bool stop_animation(gui::SubscriptionId id){return animations.erase(id);}
 std::expected<int,std::string> create_view(std::string_view,std::string_view parent,std::string_view id){
  if(fail)return std::unexpected("create failed");std::string p=std::string(parent)+"/"+std::string(id);
  if(!views.insert(p).second)return std::unexpected("duplicate");return 1;

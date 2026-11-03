@@ -28,6 +28,10 @@ std::expected<void, std::string> CircularShell::show_surface(ShellSurface surfac
             if (host_.quick_settings_display) (void)host_.quick_settings_display(false, true);
             return opened;
         }
+        if (loading_state_) {
+            std::lock_guard lock(loading_state_->mutex);
+            (void)loading_state_->launch.close(context_->gui());
+        }
         quick_settings_return_surface_ = current_surface();
         home_gesture_state_->input_epoch.fetch_add(1, std::memory_order_acq_rel);
         home_gesture_state_->surface.store(ShellSurface::QuickSettings, std::memory_order_release);
@@ -53,6 +57,12 @@ std::expected<void, std::string> CircularShell::show_surface(ShellSurface surfac
     case ShellSurface::RightAppCard: action = "open_app_card"; break;
     }
     auto result = context_->gui().trigger_screen_flow(PAGE_FLOW, action);
+    if (result && surface == ShellSurface::WatchFace && loading_state_) {
+        std::lock_guard lock(loading_state_->mutex);
+        // Home revokes visual launch work immediately. Core still owns any
+        // accepted operation and its result; animation never cancels that work.
+        (void)loading_state_->launch.close(context_->gui());
+    }
     if (result && home_gesture_state_) {
         home_gesture_state_->surface.store(surface, std::memory_order_release);
         home_gesture_state_->activity_generation.fetch_add(1, std::memory_order_acq_rel);
@@ -189,6 +199,12 @@ void CircularShell::hide_loading(esp_brookesia::system::core::AppId app_id, bool
         std::lock_guard state_lock(loading_state_->mutex);
         if (loading_state_->app_id != app_id || !loading_state_->overlay) return;
         (startup ? loading_state_->startup : loading_state_->app_wait) = false;
+        if (!loading_state_->startup && context_ && !loading_state_->launch.close(context_->gui())) {
+            // Retain both view identity and its icon lease until GUI deletion
+            // succeeds. Revocation never clears a distinct App wait reason.
+            loading_state_->invalidated = !loading_state_->app_wait;
+            return;
+        }
         if (loading_state_->startup || loading_state_->app_wait) return;
         loading_state_->invalidated = true;
     }
@@ -397,6 +413,8 @@ void CircularShell::prepare_overlay_input()
         {
             std::lock_guard lock(loading_state_->mutex);
             app = loading_state_->app_id; retry = loading_state_->invalidated;
+            if (context_ && loading_state_->launch.cleanup_pending())
+                (void)loading_state_->launch.close(context_->gui());
         }
         if (retry) hide_loading(app);
     }
