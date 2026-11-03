@@ -31,11 +31,11 @@ class RuntimeStartupDeadlineTest(unittest.TestCase):
         cls.binaries={b:cls.build.binary(b) for b in (100,200,0)}
         cls.case_count=0
 
-    def run_case(self,source,budget=100,timeout=True,min_ms=0,max_ms=None,restart=False,**expected):
+    def run_case(self,source,budget=100,timeout=True,min_ms=0,max_ms=None,restart=False,probe_running=False,missing_controls=False,**expected):
         type(self).case_count+=1
         case=self.output/f'case-{self.case_count:02d}';case.mkdir()
         path=case/'source.js';path.write_text(source)
-        out=self.build.run([self.binaries[budget],case,path,"restart" if restart else "normal"],case,8)
+        out=self.build.run([self.binaries[budget],case,path,"restart" if restart else "probe" if probe_running else "controls" if missing_controls else "normal"],case,8)
         self.assertIn('EPOCH same_id_isolation=1',out)
         row=next(x for x in out.splitlines() if x.startswith('RESULT '))
         data=dict(re.findall(r'(\w+)=([^ ]+)',row))
@@ -50,6 +50,44 @@ class RuntimeStartupDeadlineTest(unittest.TestCase):
         else:self.assertEqual(data['armed'],'0',out)
         for key,value in expected.items():self.assertEqual(data[key],str(value),out)
         return out
+
+    def p2_exception_source(self,body,getter=False):
+        after="globalThis.post_start={callback(){probe.caught();return true;},fresh(){return probe.defer().then(()=>probe.commit());}};"
+        if getter:
+            return script(entry="let reads=0;Object.defineProperty(brookesia_app,'on_start',{get(){if(++reads>1){"+body+"}return ()=>true;}});"+after)
+        return script("probe.defer().then(()=>probe.commit());"+body,entry=after)
+
+    def test_p2_not_found_user_exception_rejected_by_actual_core(self):
+        self.run_case(self.p2_exception_source("throw Error('resource not found');"),timeout=False,failure=True,probe_running=True,clean=1)
+
+    def test_p2_nil_value_user_exception_rejected_by_actual_core(self):
+        self.run_case(self.p2_exception_source("throw Error('nil value');"),timeout=False,failure=True,probe_running=True,clean=1)
+
+    def test_p2_exact_missing_string_is_still_user_exception(self):
+        self.run_case(self.p2_exception_source("throw 'JavaScript function not found';"),timeout=False,failure=True,probe_running=True,clean=1)
+
+    def test_p2_getter_not_found_user_exception_rejected(self):
+        self.run_case(self.p2_exception_source("throw Error('resource not found');",getter=True),timeout=False,failure=True,probe_running=True,clean=1)
+
+    def test_p2_getter_exact_missing_text_is_still_exception(self):
+        self.run_case(self.p2_exception_source("throw 'JavaScript function not found';",getter=True),timeout=False,failure=True,probe_running=True,clean=1)
+
+    def test_p2_exception_rollback_keeps_remaining_deadline(self):
+        self.run_case(script(busy(60)+"throw Error('resource not found');",stop='while(true){}'),max_ms=250,stop_entered=1,stop_completed=0)
+
+    def test_p2_genuine_absent_hook_running_callback_and_fresh_async(self):
+        source=self.p2_exception_source('')+"let hookReads=0;Object.defineProperty(brookesia_app,'on_start',{get(){return ++hookReads===1?()=>true:undefined;}});"
+        out=self.run_case(source,timeout=False,probe_running=True)
+        self.assertIn('POST_DEADLINE callback_ok=1 fresh_async_ok=1 state=2 armed=0',out)
+
+    def test_p2_genuine_absent_standard9_and_nonlifecycle_missing_controls(self):
+        source=script(entry="globalThis.post_start={clear(){for(const k of Object.keys(brookesia_app))delete brookesia_app[k];return true;}};")
+        out=self.run_case(source,timeout=False,missing_controls=True)
+        self.assertIn('MISSING standard9_noop=1 ordinary_failed=1 module_failed=1 alias_failed=1',out)
+
+    def test_p2_genuine_absent_lifecycle_module_is_noop(self):
+        source=script(entry="let moduleReads=0;const original=brookesia_app;Object.defineProperty(globalThis,'brookesia_app',{get(){return ++moduleReads<=3?original:undefined;}});")
+        self.run_case(source,timeout=False)
 
     def test_quick_success(self):
         self.run_case(script(),timeout=False,entered=1)

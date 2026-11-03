@@ -31,11 +31,23 @@
  #include <deque>
  #include <functional>
  #include <limits>
-@@ -41,6 +42,62 @@
+@@ -41,6 +42,74 @@
 -
 +
  constexpr uint32_t STORAGE_FS_TIMEOUT_MS = 5000;
 -
++
++// The locked Core's standard optional lifecycle hooks. Actual engine absence
++// succeeds here; a JS-thrown string (even identical error text) never reaches
++// this branch. Pause-reasons alias fallback and ordinary functions keep errors.
++bool is_optional_lifecycle_hook(std::string_view module, std::string_view function)
++{
++    if (module != "brookesia_app") return false;
++    return function == "on_install" || function == "on_start" || function == "on_stop" ||
++           function == "on_pause" || function == "on_resume" || function == "on_uninstall" ||
++           function == "on_action" || function == "on_event" || function == "on_timer";
++}
++
 +
 +// Zero is an explicitly uncalibrated compatibility mode. A shipping candidate
 +// must select a positive value measured on its target; host budgets prove policy.
@@ -96,7 +108,7 @@
  constexpr size_t JS_MEMORY_LIMIT = 16 * 1024 * 1024;
  #if defined(__EMSCRIPTEN__)
  constexpr size_t JS_MAX_STACK_SIZE = 8 * 1024 * 1024;
-@@ -115,6 +172,7 @@
+@@ -115,6 +184,7 @@
  {
      JSRuntime *rt = JS_GetRuntime(context);
      while (JS_IsJobPending(rt)) {
@@ -104,7 +116,7 @@
          JSContext *ctx_ref = nullptr;
          const int result = JS_ExecutePendingJob(rt, &ctx_ref);
          if (result < 0) {
-@@ -199,19 +257,24 @@
+@@ -199,19 +269,24 @@
      JSContext *ctx, const char *module_name, void *opaque, JSValueConst attributes
  )
  {
@@ -132,7 +144,7 @@
 -
 +
  /** Default brookesia_app hooks when app script omits part or all of the module. */
-@@ -235,6 +298,7 @@
+@@ -235,6 +310,7 @@
          "  if (typeof app.on_event !== 'function') app.on_event = noop;"
          "  if (typeof app.on_timer !== 'function') app.on_timer = noop;"
          "})();";
@@ -140,7 +152,7 @@
      JSValue result = JS_Eval(
                           context,
                           kLifecycleShim,
-@@ -318,6 +382,9 @@
+@@ -318,6 +394,9 @@
      };
 -
 +
@@ -151,7 +163,7 @@
      AppConfig config;
      std::function < void(AppId, uint64_t, NativeResult &&) > enqueue_async_completion;
      JSRuntime *runtime = nullptr;
-@@ -335,13 +402,14 @@
+@@ -335,13 +414,14 @@
      static constexpr const char *ASYNC_TASK_GROUP = "RuntimeJsAsync";
 -
 +
@@ -170,7 +182,7 @@
  };
 -
 +
-@@ -349,6 +417,7 @@
+@@ -349,6 +429,7 @@
 -
 +
  void reject_promise(JSContext *context, JSValue reject, const std::string &message)
@@ -179,7 +191,7 @@
      JSValue error = JS_NewStringLen(context, message.data(), message.size());
      JSValue result = JS_Call(context, reject, JS_UNDEFINED, 1, &error);
      if (JS_IsException(result)) {
-@@ -377,6 +446,10 @@
+@@ -377,6 +458,10 @@
      }
      bool resolved_any = false;
      while (!app.async_completions.empty()) {
@@ -191,7 +203,7 @@
          app.async_completions.pop_front();
 -
 +
-@@ -421,6 +494,7 @@
+@@ -421,6 +506,7 @@
          return JS_ThrowInternalError(context, "native function is not available");
      }
 -
@@ -200,7 +212,7 @@
      NativeArgs args;
      args.reserve(argc);
      for (int i = 0; i < argc; ++i) {
-@@ -432,6 +506,9 @@
+@@ -432,6 +518,9 @@
          return JS_ThrowInternalError(context, "native function is asynchronous; use its Promise-returning form");
      }
      auto result = function->function(args);
@@ -210,7 +222,7 @@
      if (!result) {
          return JS_ThrowInternalError(context, "%s", result.error().c_str());
      }
-@@ -453,6 +530,7 @@
+@@ -453,6 +542,7 @@
          return JS_ThrowInternalError(context, "native function is synchronous; use the sync call form");
      }
 -
@@ -219,7 +231,7 @@
      NativeArgs args;
      args.reserve(argc);
      for (int i = 0; i < argc; ++i) {
-@@ -504,6 +582,10 @@
+@@ -504,6 +594,10 @@
      }
 -
 +
@@ -232,7 +244,7 @@
  }
 -
 +
-@@ -535,6 +617,7 @@
+@@ -535,6 +629,7 @@
 -
 +
  void Backend::Impl::reject_all_pending_promises(JsAppRecord &app, const std::string &message)
@@ -241,7 +253,7 @@
      if (app.context == nullptr) {
          app.pending_promises.clear();
          app.async_completions.clear();
-@@ -545,7 +628,7 @@
+@@ -545,7 +640,7 @@
      }
      for (auto &[promise_id, promise] : app.pending_promises) {
          (void)promise_id;
@@ -250,7 +262,7 @@
          free_pending_promise(app.context, promise);
      }
      app.pending_promises.clear();
-@@ -553,12 +636,13 @@
+@@ -553,12 +648,13 @@
      drain_microtasks(app.context, app.id);
  }
 -
@@ -267,7 +279,7 @@
              BROOKESIA_LOGD("Drop JavaScript async completion for unloaded app: id(%1%)", id);
              return;
          }
-@@ -703,8 +787,9 @@
+@@ -703,8 +799,9 @@
      JsAppRecord app;
      app.id = id;
      app.config = config;
@@ -279,7 +291,7 @@
      };
      app.native_modules = impl_->native_modules_;
      app.runtime = JS_NewRuntime();
-@@ -735,6 +820,8 @@
+@@ -735,6 +832,8 @@
          return std::unexpected("JavaScript app id already exists");
      }
      JS_SetContextOpaque(it->second.context, &it->second);
@@ -288,7 +300,7 @@
      register_native_modules(it->second.context, it->second, it->second.native_modules);
      BROOKESIA_LOGD("JavaScript app loaded: id(%1%), path(%2%)", id, config.app_path);
      return {};
-@@ -772,6 +859,25 @@
+@@ -772,6 +871,25 @@
          return std::unexpected("JavaScript app not found");
      }
 -
@@ -315,7 +327,7 @@
      const std::string entry_path = detail::make_entry_path(it->second.config);
      BROOKESIA_LOGD("JavaScript app starting: id(%1%), entry(%2%)", id, entry_path);
      JS_UpdateStackTop(it->second.runtime);
-@@ -794,6 +900,10 @@
+@@ -794,6 +912,10 @@
          qjs_source_looks_like_es_module(reinterpret_cast<const uint8_t *>(ep), elen) ? JS_EVAL_TYPE_MODULE :
          JS_EVAL_TYPE_GLOBAL;
 -
@@ -328,7 +340,7 @@
          JS_Eval(it->second.context, ep, elen, entry_path.c_str(), eval_type);
 -
 +
-@@ -807,6 +917,10 @@
+@@ -807,6 +929,10 @@
      JS_FreeValue(it->second.context, result);
      drain_microtasks(it->second.context, id);
      ensure_js_lifecycle_module(it->second.context, id);
@@ -339,7 +351,7 @@
      it->second.app_state = AppState::Running;
      BROOKESIA_LOGD("JavaScript app started: id(%1%)", id);
      return {};
-@@ -844,20 +958,50 @@
+@@ -844,26 +970,58 @@
          return std::unexpected("JavaScript app not found");
      }
 -
@@ -369,6 +381,7 @@
 +        }
          JS_FreeValue(context, module);
          BROOKESIA_LOGW("JavaScript function call failed: id(%1%), module(%2%) not found", id, module_name);
++        if (is_optional_lifecycle_hook(module_name, function_name)) return NativeValue{};
          return std::unexpected("JavaScript module not found");
      }
 +    if (startup.expired()) {
@@ -392,7 +405,15 @@
          JS_FreeValue(context, function);
          JS_FreeValue(context, module);
          BROOKESIA_LOGW(
-@@ -872,7 +1016,8 @@
+             "JavaScript function call failed: id(%1%), module(%2%), function(%3%) not found",
+             id, module_name, function_name
+         );
++        if (is_optional_lifecycle_hook(module_name, function_name)) return NativeValue{};
+         return std::unexpected("JavaScript function not found");
+     }
+-
++
+@@ -872,7 +1030,8 @@
      for (const auto &arg : args) {
          js_args.push_back(native_to_js(context, arg));
      }
@@ -402,7 +423,7 @@
      for (auto &arg : js_args) {
          JS_FreeValue(context, arg);
      }
-@@ -891,6 +1036,16 @@
+@@ -891,6 +1050,16 @@
      drain_microtasks(context, id);
      NativeValue native_result = js_to_native(context, result);
      JS_FreeValue(context, result);

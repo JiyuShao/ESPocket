@@ -40,7 +40,14 @@ class Build:
                     raise AssertionError(f'Native link input changed: {item["path"]}')
             (output / 'reuse-verified.json').write_text(json.dumps(self.reuse, indent=2) + '\n')
             self.commands = self.reuse['commands']
+            # A Core maintenance delta must be prepared and its complete changed
+            # production TU rebuilt. The old archive supplies only unchanged TUs.
+            self.core = prepare(Path(self.reuse['raw_core']),
+                                root / 'firmware/patches/espressif__brookesia_system_core/0.8.4/manifest.json',
+                                output / 'core')
             self.run(self.rewrite(self.commands['compile'], 'main'), output, 90)
+            self.run(self.rewrite(self.commands['compile_core'], 'core'),
+                     Path(self.commands['compile_core_cwd']), 90)
         else:
             self.prepare_full(prepare)
 
@@ -56,7 +63,7 @@ class Build:
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
                 raw = 124
-        record = dict(driver_pid=os.getpid(), child_pid=process.pid, child_maxrss_cumulative=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, argv=[str(a) for a in argv], cwd=str(cwd), raw=raw, waited=True,
+        record = dict(driver_pid=os.getpid(), child_pid=process.pid, driver_maxrss=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, child_maxrss_cumulative=resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss, argv=[str(a) for a in argv], cwd=str(cwd), raw=raw, waited=True,
                       elapsed_seconds=time.monotonic()-start,
                       stdout=name+'.stdout', stderr=name+'.stderr',
                       stdout_sha256=sha(self.output/(name+'.stdout')),
@@ -71,12 +78,19 @@ class Build:
 
     def rewrite(self, argv, kind, budget=100):
         command = list(argv)
-        for flag, value in (('-MF',self.output/(kind+'.d')),('-c',self.fixture/(kind+'.cpp')),('-o',self.output/(kind+'.o'))):
-            command[command.index(flag)+1]=str(value)
+        for flag, value in (('-MF',self.output/(kind+'.d')),('-c',self.core/'src/runtime/runtime.cpp' if kind=='core' else self.fixture/(kind+'.cpp')),('-o',self.output/(kind+'.o'))):
+            if flag in command:
+                command[command.index(flag)+1]=str(value)
+            else:
+                command.extend([flag,str(value)])
+        if kind=='core' and '-MMD' not in command:
+            command.append('-MMD')
         # Replace only Runtime paths, all other complete production inputs remain
         # the exact verified ones used to compile the reused static libraries.
         old = next(c for c in self.reuse['components'] if c['component']=='brookesia_runtime_js')['reused_path']
         command=[a.replace(old,str(self.runtime)) for a in command]
+        old_core = next(c for c in self.reuse['components'] if c['component']=='brookesia_system_core')['reused_path']
+        command=[a.replace(old_core,str(self.core)) for a in command]
         if kind=='adapter':
             command.append(f'-DCONFIG_BROOKESIA_RUNTIME_JS_STARTUP_TIMEOUT_MS={budget}')
         return command
@@ -89,6 +103,7 @@ class Build:
             argv[argv.index('-o')+1]=str(binary)
             objects=[i for i,a in enumerate(argv) if a.endswith('.o')]
             argv[objects[0]]=str(self.output/'main.o');argv[objects[1]]=str(self.output/'adapter.o')
+            argv.insert(argv.index('libsystem_core.a'),str(self.output/'core.o'))
             self.run(argv,Path(self.commands['link_cwd']),60)
         else:
             self.run(['cmake','-S',self.fixture,'-B',self.output/'build',

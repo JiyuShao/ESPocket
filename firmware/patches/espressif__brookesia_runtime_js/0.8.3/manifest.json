@@ -48,13 +48,13 @@
     },
     {
       "file": "003-shared-startup-deadline.patch",
-      "sha256": "58c706087cd7976cd9152afbeadd038ad71b1f7852527c512964ab3a1f4a477c"
+      "sha256": "0933f2d3c0bb7c103016f4a1b2e63378cd7b2ce4633530c8c36ff529e880f0ef"
     }
   ],
   "issue": "../../../../.scratch/008-m8-app-contract/issues/04-resolve-runtime-async-stack-overflow.md",
   "upstream_report": "../../../../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Upstream provides equivalent async stack/cache-safe loading and a per-instance shared absolute startup deadline, trusted timeout cause and stale async epoch rejection; remove after owner lifecycle, startup deadline, loader cleanup and resource regressions pass.",
+  "remove_when": "Upstream provides equivalent async stack/cache-safe loading and a per-instance shared absolute startup deadline, trusted timeout cause and stale async epoch rejection; remove after owner lifecycle, startup deadline, loader cleanup and resource regressions pass. Genuine standard lifecycle absence must be reported from engine type evidence, with user exceptions preserved as failures by Core.",
   "related_issues": [
     ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md",
     ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md"
@@ -62,6 +62,6 @@
   "patched_files": {
     "Kconfig": "882a09fd95f699fa2ea6e00f12b9bd33f5a1e5c5fd140badf8fb5379e5704e07",
     "include/brookesia/runtime_js/macro_configs.h": "7a6c7d8423e70030718756311a2ba11a4a2e05864357ca92677213f88b183843",
-    "src/backend.cpp": "3790bd7a6006b83f28410e4495b5e454a5e1509336cc725a592d18844b888fc1"
+    "src/backend.cpp": "03025af610e5f28cde3f225d1dea1e976c10ff13546ab0363cc6c8a5e7eef525"
   }
 }

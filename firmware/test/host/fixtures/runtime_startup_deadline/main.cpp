@@ -51,6 +51,8 @@ static std::vector<rt::NativeAsyncCallback> held;
 int main(int argc,char **argv)
 {
  assert(argc==4);
+ const bool missing_controls=std::string(argv[3])=="controls";
+ const bool probe_running=std::string(argv[3])=="probe";
  const bool restart_slow=std::string(argv[3])=="restart";
  const auto root=std::filesystem::canonical(argv[1]);
  const auto script=std::filesystem::canonical(argv[2]);
@@ -99,6 +101,25 @@ int main(int argc,char **argv)
   std::this_thread::sleep_for(230ms);held.front()(rt::NativeValue(true));
   for(int i=0;i<500&&committed==0;++i)std::this_thread::sleep_for(1ms);
   std::cout<<"LATE_RUNNING committed="<<committed<<" state="<<int(record.info.state)<<"\n";
+ }
+ if(probe_running&&record.runtime_app_id) {
+  std::this_thread::sleep_for(230ms);
+  bool callback_ok=false,fresh_async_ok=false;
+  app([&]{callback_ok=impl.runtime_->call_function(*record.runtime_app_id,"post_start","callback",{}).has_value();fresh_async_ok=impl.runtime_->call_function(*record.runtime_app_id,"post_start","fresh",{}).has_value();});
+  if(fresh_async_ok&&!held.empty()){held.back()(rt::NativeValue(true));for(int i=0;i<500&&committed<2;++i)std::this_thread::sleep_for(1ms);}
+  std::cout<<"POST_DEADLINE callback_ok="<<callback_ok<<" fresh_async_ok="<<fresh_async_ok<<" state="<<int(record.info.state)<<" armed="<<deadline_fixture::armed(*record.runtime_app_id)<<" held="<<held.size()<<" committed="<<committed<<"\n";
+ }
+ if(missing_controls) {
+  assert(record.runtime_app_id);
+  bool hooks_ok=true,ordinary_failed=false,module_failed=false,alias_failed=false;
+  app([&]{require(impl.runtime_->call_function(*record.runtime_app_id,"post_start","clear",{}));
+   for(const auto *name:{"on_install","on_start","on_stop","on_pause","on_resume","on_uninstall","on_action","on_event","on_timer"})hooks_ok=impl.call_runtime_lifecycle(record,name).has_value()&&hooks_ok;
+   ordinary_failed=!impl.runtime_->call_function(*record.runtime_app_id,"brookesia_app","not_standard",{});
+   module_failed=!impl.runtime_->call_function(*record.runtime_app_id,"absent_module","on_start",{});
+   alias_failed=!impl.runtime_->call_function(*record.runtime_app_id,"brookesia_app","on_pause_reasons_changed",{});
+  });
+  std::cout<<"MISSING standard9_noop="<<hooks_ok<<" ordinary_failed="<<ordinary_failed<<" module_failed="<<module_failed<<" alias_failed="<<alias_failed<<"\n";
+  assert(hooks_ok&&ordinary_failed&&module_failed&&alias_failed);
  }
  if(restart_slow) {
   assert(record.info.state==core::AppState::Running);
