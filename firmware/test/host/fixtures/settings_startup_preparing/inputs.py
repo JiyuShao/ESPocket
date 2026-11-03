@@ -136,7 +136,9 @@ def prepare_inputs(repository, descriptor, output, apply_exact_patch):
             elif path.is_file():
                 if verified.get(str(path)) != digest(path.read_bytes()):
                     raise ValueError('Unbound dependency source: ' + str(path))
-                if relative.as_posix() in touched:
+                # The production resource checker requires contained real files.
+                # Materialize only Store's small package, never a dependency tree.
+                if relative.as_posix() in touched or (name == 'brookesia_app_store' and relative.parts[0] == 'package'):
                     destination.write_bytes(path.read_bytes())
                 else:
                     destination.symlink_to(path)

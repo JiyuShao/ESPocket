@@ -53,28 +53,37 @@ class PreparingBuildGuardsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
             frozen = root / 'frozen'
-            source = frozen / 'inputs/example'
-            old = frozen / 'patches/example'
-            current = root / 'caller/firmware/patches/espressif__example/1'
+            source = frozen / 'inputs/brookesia_app_store'
+            old = frozen / 'patches/brookesia_app_store'
+            current = root / 'caller/firmware/patches/espressif__brookesia_app_store/1'
             for path in (source, old, current):
                 path.mkdir(parents=True)
             (source / 'source.cpp').write_text('old-patched\n')
             (source / '.component_hash').write_text('abc123')
-            (root / 'caller/firmware/dependencies.lock').write_text('components:\n  espressif/example:\n    component_hash: abc123\n')
+            (source / 'package/res').mkdir(parents=True)
+            package_json = json.dumps({'assets': []})
+            (source / 'package/res/root.json').write_text(package_json)
+            (root / 'caller/firmware/dependencies.lock').write_text('components:\n  espressif/brookesia_app_store:\n    component_hash: abc123\n')
             (old / 'old.patch').write_text(patch('locked', 'old-patched'))
             (old / 'manifest.json').write_text(json.dumps(dict(patches=[dict(file='old.patch', sha256=digest((old / 'old.patch').read_text()))])))
             for name, before, after in (('one.patch', 'locked', 'first'), ('two.patch', 'first', 'current')):
                 (current / name).write_text(patch(before, after))
-            manifest = dict(registry_component_hash='abc123', source_files={'source.cpp': digest('locked\n'), '.component_hash': digest('abc123')},
-                            patched_files={'source.cpp': digest('current\n'), '.component_hash': digest('abc123')},
+            manifest = dict(registry_component_hash='abc123', source_files={'source.cpp': digest('locked\n'), '.component_hash': digest('abc123'), 'package/res/root.json': digest(package_json)},
+                            patched_files={'source.cpp': digest('current\n'), '.component_hash': digest('abc123'), 'package/res/root.json': digest(package_json)},
                             patches=[dict(file=name, sha256=digest((current / name).read_text())) for name in ('one.patch', 'two.patch')])
             (current / 'manifest.json').write_text(json.dumps(manifest))
-            descriptor = dict(base=str(frozen), components=[dict(name='example', path=str(source))],
-                              verified_references=[dict(path=str(source / 'source.cpp'), sha256=digest('old-patched\n')),
-                                                   dict(path=str(source / '.component_hash'), sha256=digest('abc123'))])
+            descriptor = dict(base=str(frozen), components=[dict(name='brookesia_app_store', path=str(source))],
+                              verified_references=[dict(path=str(p), sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+                                                   for p in source.rglob('*') if p.is_file()])
             receipt = prepare_inputs(root / 'caller', descriptor, root / 'prepared', patcher.apply_exact_patch)
-            self.assertEqual((root / 'prepared/example/source.cpp').read_text(), 'current\n')
+            self.assertEqual((root / 'prepared/brookesia_app_store/source.cpp').read_text(), 'current\n')
             self.assertEqual((source / 'source.cpp').read_text(), 'old-patched\n')
+            checker_spec = importlib.util.spec_from_file_location('actual_package_checker', ROOT / 'firmware/main/check_resources.py')
+            checker = importlib.util.module_from_spec(checker_spec)
+            checker_spec.loader.exec_module(checker)
+            package = root / 'prepared/brookesia_app_store/package'
+            self.assertFalse((package / 'res/root.json').is_symlink())
+            checker.check_package(package)
             self.assertEqual([Path(p['path']).name for p in receipt['components'][0]['patches']], ['one.patch', 'two.patch'])
             manifest['source_files']['source.cpp'] = digest('different-upstream-version\n')
             (current / 'manifest.json').write_text(json.dumps(manifest))
