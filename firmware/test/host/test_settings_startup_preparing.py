@@ -1,11 +1,13 @@
-"""Run the real Settings preparation fixture when a frozen build descriptor is supplied.
+"""Run current real Settings preparation with hash-verified read-only dependencies.
 
-The descriptor is intentionally explicit because this proof consumes the locked native
-assembly prepared by the bounded evidence runner.  Ordinary host discovery keeps the
-test available without allocating that large fixture; CI/targeted runs set
+The descriptor supplies verified dependency bytes. Product, maintained patches,
+resources and every native object are rebuilt from this checkout. Ordinary host
+discovery keeps the test available without allocating that fixture; targeted runs set
 ``ESPOCKET_SETTINGS_PREPARING_DESCRIPTOR`` to the verified ``reuse.json`` path.
 """
 import os
+import hashlib
+import importlib.util
 from contextlib import nullcontext
 import json
 from pathlib import Path
@@ -19,6 +21,70 @@ FIXTURE = ROOT / "firmware/test/host/fixtures/settings_startup_preparing"
 PREPARE_CASE = ROOT / "firmware/test/host/fixtures/real_product_assembly_failure/prepare_case.py"
 sys.path.insert(0, str(FIXTURE))
 from build import Build
+from inputs import prepare_inputs
+
+
+class PreparingBuildGuardsTest(unittest.TestCase):
+    def test_corrupt_readonly_input_is_rejected_before_any_compiler(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            dependency = root / 'input.hpp'
+            dependency.write_text('original')
+            descriptor = root / 'reuse.json'
+            (root / 'CMakeCache.txt').write_text('CMAKE_MAKE_PROGRAM:FILEPATH=' + sys.executable + '\n')
+            descriptor.write_text(json.dumps(dict(build=str(root), verified_references=[dict(
+                path=str(dependency), sha256=hashlib.sha256(dependency.read_bytes()).hexdigest())])))
+            dependency.write_text('corrupt')
+            builder = Build(root / 'fresh', descriptor)
+            with self.assertRaisesRegex(RuntimeError, 'Readonly dependency drift'):
+                builder.build()
+            self.assertEqual(builder.commands, [])
+            with self.assertRaisesRegex(ValueError, 'Fresh empty build output required'):
+                Build(root / 'fresh', descriptor)
+
+    def test_current_patch_order_and_locked_version_are_enforced(self):
+        module_spec = importlib.util.spec_from_file_location('exact_patch_guard', ROOT / 'scripts/firmware/prepare_patched_component.py')
+        patcher = importlib.util.module_from_spec(module_spec)
+        module_spec.loader.exec_module(patcher)
+        def digest(text):
+            return hashlib.sha256(text.encode()).hexdigest()
+        def patch(before, after):
+            return '--- a/source.cpp\n+++ b/source.cpp\n@@ -1 +1 @@\n-' + before + '\n+' + after + '\n'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            frozen = root / 'frozen'
+            source = frozen / 'inputs/example'
+            old = frozen / 'patches/example'
+            current = root / 'caller/firmware/patches/espressif__example/1'
+            for path in (source, old, current):
+                path.mkdir(parents=True)
+            (source / 'source.cpp').write_text('old-patched\n')
+            (source / '.component_hash').write_text('abc123')
+            (root / 'caller/firmware/dependencies.lock').write_text('components:\n  espressif/example:\n    component_hash: abc123\n')
+            (old / 'old.patch').write_text(patch('locked', 'old-patched'))
+            (old / 'manifest.json').write_text(json.dumps(dict(patches=[dict(file='old.patch', sha256=digest((old / 'old.patch').read_text()))])))
+            for name, before, after in (('one.patch', 'locked', 'first'), ('two.patch', 'first', 'current')):
+                (current / name).write_text(patch(before, after))
+            manifest = dict(registry_component_hash='abc123', source_files={'source.cpp': digest('locked\n'), '.component_hash': digest('abc123')},
+                            patched_files={'source.cpp': digest('current\n'), '.component_hash': digest('abc123')},
+                            patches=[dict(file=name, sha256=digest((current / name).read_text())) for name in ('one.patch', 'two.patch')])
+            (current / 'manifest.json').write_text(json.dumps(manifest))
+            descriptor = dict(base=str(frozen), components=[dict(name='example', path=str(source))],
+                              verified_references=[dict(path=str(source / 'source.cpp'), sha256=digest('old-patched\n')),
+                                                   dict(path=str(source / '.component_hash'), sha256=digest('abc123'))])
+            receipt = prepare_inputs(root / 'caller', descriptor, root / 'prepared', patcher.apply_exact_patch)
+            self.assertEqual((root / 'prepared/example/source.cpp').read_text(), 'current\n')
+            self.assertEqual((source / 'source.cpp').read_text(), 'old-patched\n')
+            self.assertEqual([Path(p['path']).name for p in receipt['components'][0]['patches']], ['one.patch', 'two.patch'])
+            manifest['source_files']['source.cpp'] = digest('different-upstream-version\n')
+            (current / 'manifest.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, 'Current locked source inventory mismatch'):
+                prepare_inputs(root / 'caller', descriptor, root / 'wrong-version', patcher.apply_exact_patch)
+            manifest['source_files']['source.cpp'] = digest('locked\n')
+            manifest['patches'].reverse()
+            (current / 'manifest.json').write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, 'Exact patch context mismatch'):
+                prepare_inputs(root / 'caller', descriptor, root / 'wrong-order', patcher.apply_exact_patch)
 
 
 class SettingsStartupPreparingTest(unittest.TestCase):
@@ -64,7 +130,6 @@ assert(app.on_install(context));assert(app.applied==0);}
             self.skipTest("set ESPOCKET_SETTINGS_PREPARING_DESCRIPTOR for the bounded real fixture")
         descriptor = Path(descriptor)
         self.assertTrue(descriptor.is_file())
-        descriptor_data = json.loads(descriptor.read_text())
         retained = os.environ.get("ESPOCKET_SETTINGS_PREPARING_OUTPUT")
         directory_context = nullcontext(retained) if retained else tempfile.TemporaryDirectory(prefix="espocket-settings-preparing-")
         with directory_context as directory:
@@ -72,11 +137,7 @@ assert(app.on_install(context));assert(app.applied==0);}
             build = Build(output, descriptor)
             binary = build.build()
             case = output / "case"
-            old = Path(descriptor_data["product"])
-            inputs = old.parent / "inputs"
-            if not old.is_dir() or not inputs.is_dir():
-                self.skipTest("descriptor does not retain its verified product/inputs roots")
-            build.run([sys.executable, PREPARE_CASE, old, inputs, case])
+            build.run([sys.executable, PREPARE_CASE, ROOT, build.inputs, case])
             for mode in ("missing", "success", "failure", "timeout", "exit", "stop", "restart", "uninstall", "top", "power", "baseline"):
                 _, stdout, stderr = build.run([binary, case, mode, "0" if mode in ("missing", "success", "baseline") else "600"])
                 output_text = stdout + stderr
