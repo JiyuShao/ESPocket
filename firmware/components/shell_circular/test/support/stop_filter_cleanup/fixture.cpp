@@ -104,6 +104,7 @@ struct DisplayService {
     Connection connect_touch_gesture(const std::string &, auto callback) { saved = callback; return {}; }
 };
 struct OverlayState {
+    struct Launch {bool active()const{return false;}bool cleanup_pending()const{return false;}} launch;
     std::mutex mutex;
     int app_id = -1, request_id = -1;
     void *overlay = nullptr;
@@ -139,6 +140,7 @@ struct CircularShell {
     void stop_launcher() { launcher_connection_.disconnect(); }
     void stop_watch_face() {}
     void hide_loading(int, bool = false) {}
+    void hide_loading_with_context(int app, bool startup, core::AppContext*) {hide_loading(app,startup);}
     void hide_keyboard(int, int) {}
     void hide_message_dialog(int, int) {}
     void sync_default_back(bool) {}

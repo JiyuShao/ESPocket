@@ -7,9 +7,11 @@
 #include <map>
 #include <set>
 #include <optional>
+#include <functional>
 namespace esp_brookesia {
 namespace gui {
-struct ScopedConnection {void disconnect(){}}; struct BindingValueUpdate {std::string absolute_path,key,value;};
+struct Event {std::string path;std::optional<double> value;std::optional<double> get_double(std::string_view)const{return value;}};
+struct ScopedConnection {bool active=true;void disconnect(){active=false;}bool connected()const{return active;}}; struct BindingValueUpdate {std::string absolute_path,key,value;};
 using SubscriptionId=uint64_t;
 enum class AnimationProperty {X,Y,Width,Height};
 enum class AnimationValueMode {Absolute,Current};
@@ -29,7 +31,10 @@ struct KeyboardRequestOptions {std::string mode="text",title,initial_text,placeh
 struct AppManifest {};struct AppGuiDescriptor {};
 struct RuntimeImageResource {std::string id,primary_src;uintptr_t native_src=0;int32_t width=0,height=0;bool preload=false;};
 struct AppGuiResources {std::vector<RuntimeImageResource> images;std::vector<int> fonts;};
-struct AppContext {struct Timer {void stop(TimerId){}} t;Timer& timer(){return t;}struct Gui {
+struct AppContext {struct Timer {std::expected<TimerId,std::string> start_periodic(std::string_view,int){return 1;}void stop(TimerId){}} t;Timer& timer(){return t;}struct Gui {
+std::map<std::string,std::function<void(const gui::Event&)>> callbacks;
+std::expected<void,std::string> subscribe_action(std::string_view){return {};}
+gui::ScopedConnection subscribe_action(std::string_view name,std::function<void(const gui::Event&)> callback){callbacks[std::string(name)]=callback;return {};}
 std::set<std::string> views;
 std::map<std::string,std::string> sources,bindings,texts;
 int source_writes=0;

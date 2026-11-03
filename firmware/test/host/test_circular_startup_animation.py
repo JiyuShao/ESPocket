@@ -143,6 +143,94 @@ int main() {
                             str(support / 'shell_host_fixture.cpp'), str(main), '-o', str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=15)
 
+    def test_actual_failed_stop_retries_retained_launch_identity(self):
+        code = r'''
+#include "shell_overlay_internal.hpp"
+#include "pointer_click_filter.hpp"
+#include <functional>
+#include <cmath>
+#include "lvgl.h"
+#include <cassert>
+#include <iostream>
+using namespace espocket;
+using namespace esp_brookesia::system::core;
+// Exact production on_start is inserted below with controlled host boundaries.
+__ACTUAL_PRODUCTION_START__
+int main(int argc,char** argv) {
+ AppContext context;ShellHost host;
+ host.launcher_apps=[](auto)->std::expected<std::vector<LauncherApp>,std::string>{return std::vector<LauncherApp>{
+  {7,"org.app","Example","artwork",true,true,true,false}};};
+ CircularShell shell(0,host);assert(shell.on_start(context));auto& gui=context.gui();
+ assert(shell.show_loading(7,true));assert(gui.views.size()==1 && gui.image_leases["artwork"]==1);
+ const auto original_view=*gui.views.begin();
+ const std::string scenario=argv[1];const bool destroy=scenario.ends_with("destroy");
+ gui.fail_destroy=destroy;gui.fail_release=!destroy;
+ assert(!shell.on_stop(context));
+ assert(gui.image_leases["artwork"]==1);
+ assert(gui.views.size()==(destroy?1:0));
+ if(destroy)assert(gui.views.contains(original_view));
+ assert(shell.loading_state_->app_id==7 && shell.loading_state_->launch.active());
+ assert(shell.loading_state_->launch.cleanup_pending());
+ // Independently prove launch identities gate restart even without the pill.
+ if(scenario.starts_with("no-pill")) {
+  lv_obj_delete(shell.loading_state_->overlay);shell.loading_state_->overlay=nullptr;
+ }
+ assert(!shell.context_ && shell.callback_state_->owner==nullptr);
+ auto stale=gui.callbacks["shell.open_dynamic_app"];
+ stale({"/retired"});assert(shell.launcher_intent_.empty());
+ assert(!shell.show_loading(7,true));assert(!shell.show_watch_face());
+ assert(!shell.on_start(context));
+ // Repeated failures must remain failed, retaining the same cleanup identity.
+ assert(!shell.on_stop(context));assert(gui.image_leases["artwork"]==1);
+ assert(gui.views.size()==(destroy?1:0));
+ if(destroy)assert(gui.views.contains(original_view));
+ assert(shell.loading_state_->app_id==7 && shell.loading_state_->launch.active());
+ assert(shell.loading_state_->launch.cleanup_pending());
+ gui.fail_destroy=false;gui.fail_release=false;
+ assert(shell.on_stop(context));
+ assert(gui.views.empty() && "successful retry must close retained launch view");
+ assert(gui.image_leases["artwork"]==0 && "successful retry must release retained icon lease");
+ assert(shell.on_start(context));stale({"/retired"});assert(shell.launcher_intent_.empty());
+ assert(shell.show_loading(7,true));assert(shell.show_watch_face());
+ assert(gui.views.empty() && gui.image_leases["artwork"]==0);
+ assert(shell.on_stop(context));assert(shell.on_start(context));assert(shell.on_stop(context));
+ std::cout<<"actual failed-stop/retry cleanup passed\n";
+}
+'''
+        with tempfile.TemporaryDirectory(prefix='circular-stop-retry-') as temp:
+            folder=Path(temp);main=folder/'main.cpp';binary=folder/'test'
+            source=(OWNER/'src/circular_shell.cpp').read_text()
+            method=source[source.index('std::expected<void, std::string> CircularShell::on_start('):
+                          source.index('std::expected<void, std::string> CircularShell::on_action(')]
+            constants='\n'.join(re.findall(r'constexpr std::string_view \w*ACTION[^;]*;',
+                                          (OWNER/'src/shell_internal.hpp').read_text()))
+            boundary=r'''namespace esp_brookesia::lib_utils {
+struct FunctionGuard {std::function<void()> fn;FunctionGuard(std::function<void()> f):fn(f){}
+~FunctionGuard(){if(fn)fn();}void release(){fn={};}};}
+namespace espocket {
+__CONSTANTS__
+std::expected<void,std::string> CircularShell::load_theme_colors(){return {};}
+std::expected<void,std::string> CircularShell::configure_home_gesture(){return {};}
+void CircularShell::start_status(){}
+__METHOD__
+}
+'''.replace('__CONSTANTS__',constants).replace('__METHOD__',method)
+            main.write_text(code.replace('__ACTUAL_PRODUCTION_START__',boundary))
+            # Replace only the old fixture on_start; the entire production method
+            # above, including admission gates/callback revocation, compiles verbatim.
+            fixture=(OWNER/'test/support/overlay/shell_host_fixture.cpp').read_text()
+            start=fixture.index('std::expected<void,std::string> CircularShell::on_start(')
+            end=fixture.index('esp_brookesia::system::core::AppManifest',start)
+            fixture_path=folder/'fixture.cpp';fixture_path.write_text(fixture[:start]+fixture[end:])
+            support=OWNER/'test/support/overlay'
+            subprocess.run([os.environ.get('CXX','clang++'),'-std=c++23','-pthread','-fno-access-control',
+                '-I',str(support),'-I',str(OWNER/'include'),'-I',str(OWNER/'src'),
+                *[str(OWNER/'src'/name) for name in ('shell_overlay.cpp','shell_keyboard.cpp','shell_message_dialog.cpp','shell_gesture.cpp')],
+                str(fixture_path),str(main),'-o',str(binary)],check=True)
+            for failure in ['destroy','release','no-pill-destroy','no-pill-release']:
+                with self.subTest(failure=failure):
+                    subprocess.run([str(binary),failure],check=True,timeout=15)
+
 
 if __name__ == '__main__':
     unittest.main()

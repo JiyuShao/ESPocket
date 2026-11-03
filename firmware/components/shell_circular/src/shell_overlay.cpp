@@ -194,12 +194,20 @@ void CircularShell::hide_keyboard(
 
 void CircularShell::hide_loading(esp_brookesia::system::core::AppId app_id, bool startup)
 {
+    hide_loading_with_context(app_id, startup, context_);
+}
+
+void CircularShell::hide_loading_with_context(
+    esp_brookesia::system::core::AppId app_id, bool startup,
+    esp_brookesia::system::core::AppContext *cleanup_context)
+{
     if (!loading_state_) return;
     {
         std::lock_guard state_lock(loading_state_->mutex);
-        if (loading_state_->app_id != app_id || !loading_state_->overlay) return;
+        if (loading_state_->app_id != app_id) return;
         (startup ? loading_state_->startup : loading_state_->app_wait) = false;
-        if (!loading_state_->startup && context_ && !loading_state_->launch.close(context_->gui())) {
+        if (!loading_state_->startup && loading_state_->launch.active() &&
+                (!cleanup_context || !loading_state_->launch.close(cleanup_context->gui()))) {
             // Retain both view identity and its icon lease until GUI deletion
             // succeeds. Revocation never clears a distinct App wait reason.
             loading_state_->invalidated = !loading_state_->app_wait;
@@ -615,7 +623,6 @@ std::expected<void, std::string> CircularShell::on_stop(
     esp_brookesia::system::core::AppContext &context
 )
 {
-    (void)context;
     const auto revoke_callbacks = [this]() {
         if (callback_state_) {
             std::lock_guard lock(callback_state_->mutex);
@@ -653,10 +660,13 @@ std::expected<void, std::string> CircularShell::on_stop(
     if (loading_state_) {
         esp_brookesia::system::core::AppId app;
         { std::lock_guard lock(loading_state_->mutex); app = loading_state_->app_id; }
-        hide_loading(app, true);
-        hide_loading(app);
+        // Interactive context_ remains revoked after a failed stop. Core's
+        // current stop context is still valid for retrying owned GUI cleanup.
+        hide_loading_with_context(app, true, &context);
+        hide_loading_with_context(app, false, &context);
         std::lock_guard lock(loading_state_->mutex);
-        overlay_cleanup_pending |= loading_state_->overlay != nullptr;
+        overlay_cleanup_pending |= loading_state_->overlay != nullptr ||
+            loading_state_->launch.active() || loading_state_->launch.cleanup_pending();
     }
     if (keyboard_state_) {
         esp_brookesia::system::core::AppId app_id =
