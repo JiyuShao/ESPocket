@@ -539,6 +539,18 @@ class SingleMissingAcceptedReleaseTests(unittest.TestCase):
         self.identifier = 'device-historical-unknown-ef1a5b31125b4690bc88b62c5bb4eeb5'
         self.members = []
         self.reports = []
+        # Recreate the historical producer input, not a hand-authored digest.
+        # Only the isolated fixture's read seam supplies the prior recovery row;
+        # operation/attempt reads and both token encodings use production code.
+        historical_lease = {**c.lease, 'state': 'recovery', 'restore_ok': False,
+            'command': {'argv': c.final['command'], 'attempt': c.final['id'],
+                        'pgid': c.final['process_group']}}
+        read = c.store.read
+        with c.store.transaction() as db, patch.object(c.store, 'read',
+                side_effect=lambda conn, kind, key: historical_lease
+                if kind == 'device' and key == accepted.DEVICE_ID else read(conn, kind, key)):
+            self.historical_input = device.historical_observation_input(c.store, db, accepted.DEVICE_ID)
+        self.historical_binding = self.historical_input['binding']
         with c.store.transaction() as db:
             for i in range(84):
                 identifier = self.identifier if i == 0 else 'fixture-observer-%03d' % i
@@ -548,7 +560,7 @@ class SingleMissingAcceptedReleaseTests(unittest.TestCase):
                 native = c.root / ('observer-native-%03d.json' % i)
                 native.write_text(json.dumps({'fixture': i}))
                 row = c.store.save_record(db, kind, identifier, {'id': identifier,
-                    'device_id': accepted.DEVICE_ID, 'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()},
+                    'device_id': accepted.DEVICE_ID, 'binding': self.historical_binding,
                     'operator_report': {**c.ref(path), 'bytes': path.stat().st_size},
                     'native': {**c.ref(native), 'bytes': native.stat().st_size}})
                 event = dict(db.execute('SELECT seq,payload FROM events WHERE kind=? AND json_extract(payload,"$.id")=?',
@@ -592,8 +604,8 @@ class SingleMissingAcceptedReleaseTests(unittest.TestCase):
                 'source_native': write('source-native.jsonl', 'fixed fixture native'),
                 'command_events': write('source-events.json', 'fixed fixture events'),
                 'reconstruction_script': write('reconstruct.py', 'fixed fixture reconstruction'),
-                'restored_current_activation': write('sibling-current.json', {'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()}, 'retained_command': command}),
-                'restored_http': write('sibling-http.json', {'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()}, 'retained_command': command})}}
+                'restored_current_activation': write('sibling-current.json', {'binding': self.historical_binding, 'retained_command': command}),
+                'restored_http': write('sibling-http.json', {'binding': self.historical_binding, 'retained_command': command})}}
         c.policy['SINGLE_MISSING_POLICY'] = self.exception
         c.cli = self.cli
 
@@ -607,6 +619,30 @@ class SingleMissingAcceptedReleaseTests(unittest.TestCase):
             "p=patch.multiple(a,create=True,**" + repr(c.policy if policy is None else policy) + ");p.start();"
             "raise SystemExit(device.main(" + repr(argv) + "))")
         return subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, env=env or c.env)
+
+    def test_single_missing_historical_producer_json_token_domain(self):
+        c = self.case
+        raw = hashlib.sha256(c.lease['token'].encode()).hexdigest()
+        self.assertEqual(self.historical_input['token_sha256'], raw)
+        self.assertEqual(self.historical_binding['token_sha256'], device._digest(c.lease['token']))
+        self.assertNotEqual(self.historical_binding['token_sha256'], raw)
+        result = self.cli('accepted-release-input')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_single_missing_raw_token_domain_is_not_accepted(self):
+        producer = device.historical_observation_input
+        def wrong_domain(*args):
+            value = producer(*args)
+            value['binding']['token_sha256'] = value['token_sha256']
+            return value
+        fixture = SingleMissingAcceptedReleaseTests()
+        try:
+            with patch.object(device, 'historical_observation_input', side_effect=wrong_domain):
+                fixture.setUp()
+            result = fixture.denied()
+            self.assertIn('approved lease token identity differs', result.stderr)
+        finally:
+            fixture.doCleanups()
 
     def test_single_missing_real_cli_release_replay_and_next_acquire(self):
         c = self.case
@@ -686,7 +722,7 @@ class SingleMissingAcceptedReleaseTests(unittest.TestCase):
         with c.store.transaction() as db:
             db.execute('UPDATE events SET seq=? WHERE seq=?', (event['seq'], event['seq'] + 100000))
             c.store.save_record(db, kind, 'extra-member', {'id': 'extra-member', 'device_id': accepted.DEVICE_ID,
-                'binding': {'operation_id': c.lease['operation_id'], 'token_sha256': hashlib.sha256(c.lease['token'].encode()).hexdigest()}})
+                'binding': self.historical_binding})
         self.denied()
 
     def rewrite_projection(self, mutate):
