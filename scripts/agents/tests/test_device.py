@@ -633,7 +633,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
         self.assertEqual(self.recovery_restore()['state'], 'released')
 
-    def acceptance_request(self, data_conditions=None):
+    def acceptance_request(self, data_conditions=None, *, closure=None, include_closure=True):
         # Small archive fixture tests the gate; it does not run IDF or hardware.
         import integration
         directory = self.root / 'archive'
@@ -666,10 +666,19 @@ class DeviceTests(unittest.TestCase):
         log.write_text('Offline fixture; no IDF execution claim.\n')
         if data_conditions is None:
             data_conditions = self.request['data_conditions']
+        batch = {'id': 'batch-fixture', 'status': 'frozen',
+                 'commit': 'fixed-commit', 'configuration': [item(config, config)],
+                 'profiles': [item(profile, profile_snapshot)], 'data': data_conditions}
+        if include_closure:
+            batch['closure'] = closure if closure is not None else {
+                'kind': 'vertical-slice', 'scope': ['offline-fixture'],
+                'behavior': 'The fixture reaches its managed device entry point',
+                'automated_acceptance': ['The runner verifies the candidate image'],
+                'failure_paths': ['A failed hello retains recovery'],
+                'rollback': 'Restore baseline and preserve user data', 'human_boundary': [],
+            }
         with self.store.transaction() as db:
-            self.store.save_record(db, 'batch', 'batch-fixture', {'id': 'batch-fixture', 'status': 'frozen',
-                'commit': 'fixed-commit', 'configuration': [item(config, config)],
-                'profiles': [item(profile, profile_snapshot)], 'data': data_conditions})
+            self.store.save_record(db, 'batch', 'batch-fixture', batch)
             self.store.save_record(db, 'build', 'build-fixture', {'id': 'build-fixture', 'batch_id': 'batch-fixture',
                 'commit': 'fixed-commit', 'status': 'built_candidate', 'patch_set': 'production', 'candidate': candidate,
                 'results': [{'exit_code': 0, 'log_path': str(log), 'log_sha256': hashlib.sha256(log.read_bytes()).hexdigest()}]})
@@ -700,11 +709,41 @@ class DeviceTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, 'Diagnostic'):
                 self.command(stage)
 
-    def promotion_fixture(self, *, readback=b'flash-image' * 128, verify_fields=None, omit_verify_fields=()):
+    def test_acceptance_rejects_legacy_batch_without_mutation(self):
+        request = self.acceptance_request(include_closure=False)
+        before = self.promotion_snapshot()
+        with self.assertRaisesRegex(WorkflowError, 'Closed-slice metadata is required'):
+            self.manager.acquire(request)
+        self.assertEqual(self.promotion_snapshot(), before)
+        self.assertFalse(self.store.list('device'))
+        self.assertFalse(self.store.list('operation'))
+
+    def test_acceptance_rejects_incomplete_batch_without_mutation(self):
+        request = self.acceptance_request(closure={'kind': 'vertical-slice'})
+        before = self.promotion_snapshot()
+        with self.assertRaisesRegex(WorkflowError, 'closed-slice scope'):
+            self.manager.acquire(request)
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_recovery_promotion_rejects_legacy_batch_without_mutation(self):
+        lease, acceptance, backup, verify = self.promotion_fixture(include_closure=False)
+        self.assert_promotion_rejected(lease, acceptance, backup, verify,
+            'Closed-slice metadata is required before freezing or acceptance')
+
+    def test_recovery_promotion_rejects_missing_human_boundary_without_mutation(self):
+        lease, acceptance, backup, verify = self.promotion_fixture(closure={
+            'kind': 'vertical-slice', 'scope': ['offline-fixture'], 'behavior': 'Visible result',
+            'automated_acceptance': ['Host assertion'], 'failure_paths': ['Recovery retained'],
+            'rollback': 'Restore baseline'})
+        self.assert_promotion_rejected(lease, acceptance, backup, verify,
+            'Closed-slice human_boundary must be an explicit list of text')
+
+    def promotion_fixture(self, *, readback=b'flash-image' * 128, verify_fields=None, omit_verify_fields=(),
+                          closure=None, include_closure=True):
         frozen_data = {"device_preconditions": {"partition": "fixed"},
                        "filesystem": {"mode": "migrate", "preserve": True},
                        "rollback": {"identity": "full-flash"}}
-        acceptance = self.acceptance_request(frozen_data)
+        acceptance = self.acceptance_request(frozen_data, closure=closure, include_closure=include_closure)
         diagnostic = {**self.request, 'data_conditions': {'legacy_placeholder': True}}
         lease = self.manager.acquire(diagnostic)
         with self.store.transaction() as db:
