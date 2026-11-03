@@ -13,7 +13,16 @@ REPO = ROOT.parents[2]
 
 class SettingsPairingLifecycleTest(unittest.TestCase):
     def test_active_pairing_cancel_preserves_connections(self):
-        hal_root = Path(os.environ['ESPOCKET_HID_HAL_ROOT'])
+        readonly = os.environ.get('ESPOCKET_HID_HAL_ROOT')
+        if readonly is not None:
+            hal_root = Path(readonly)
+        else:
+            directory = self.enterContext(tempfile.TemporaryDirectory(prefix='hid-settings-hal-'))
+            hal_root = Path(directory) / 'hal'
+            subprocess.run(['python3', str(REPO / 'scripts/firmware/prepare_patched_component.py'),
+                            '--source', str(ROOT.parent.parent / 'managed_components/espressif__brookesia_hal_adaptor'),
+                            '--manifest', str(ROOT.parent.parent / 'patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
+                            '--output', str(hal_root)], check=True, stdout=subprocess.DEVNULL)
         relative = 'include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp'
         manifest = json.loads((REPO / 'firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json').read_text())
         self.assertEqual(hashlib.sha256((hal_root / relative).read_bytes()).hexdigest(), manifest['patched_files'][relative])
