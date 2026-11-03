@@ -28,7 +28,7 @@ if(CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_TEST)
     target_include_directories(${COMPONENT_LIB} PRIVATE "${CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_INPUTS}")
 endif()
 
-idf_component_get_property(espocket_settings_component_dir espocket_settings COMPONENT_DIR)
+idf_component_get_property(espocket_settings_component_dir settings COMPONENT_DIR)
 
 # Reject dependency upgrades that no longer match the Settings compatibility map.
 execute_process(
