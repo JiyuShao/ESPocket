@@ -8,6 +8,13 @@ if(NOT REFERENCE_FIXTURE)
     set(REFERENCE_FIXTURE "${HOST_FIXTURES}/real_owner_lifecycle")
 endif()
 add_subdirectory("${PRODUCT_ASSEMBLY_FIXTURE}" product_assembly)
+# Runtime package admission must exercise the complete production TU's real
+# mbedTLS path. Reuse the established native-ABI compilation seam; no digest or
+# Owner implementation is replaced and the remaining graph stays native.
+set_source_files_properties("${INPUT_ROOT}/brookesia_system_core/src/app/package.cpp"
+    TARGET_DIRECTORY system_core
+    PROPERTIES COMPILE_OPTIONS
+        "-include;${HOST_FIXTURES}/real_owner_package_lifecycle/native_package_platform.hpp")
 get_target_property(proof_sources native_proof SOURCES)
 set(original_entry_count 0)
 foreach(source IN LISTS proof_sources)
