@@ -3,7 +3,8 @@
 @@ -12,6 +12,18 @@
              Continuations may call synchronous native service functions.
              Tune this budget for the application's deepest supported call path.
- 
+-
++
 +    config BROOKESIA_RUNTIME_JS_STARTUP_TIMEOUT_MS
 +        int "Shared JavaScript startup deadline (ms; 0 = uncalibrated)"
 +        range 0 60000
@@ -23,16 +24,19 @@
 +++ b/src/backend.cpp
 @@ -6,6 +6,7 @@
  #include "brookesia/runtime_js/backend.hpp"
- 
+-
++
  #include <map>
 +#include <chrono>
  #include <deque>
  #include <functional>
  #include <limits>
 @@ -41,6 +42,62 @@
- 
+-
++
  constexpr uint32_t STORAGE_FS_TIMEOUT_MS = 5000;
- 
+-
++
 +// Zero is an explicitly uncalibrated compatibility mode. A shipping candidate
 +// must select a positive value measured on its target; host budgets prove policy.
 +#ifndef CONFIG_BROOKESIA_RUNTIME_JS_STARTUP_TIMEOUT_MS
@@ -107,7 +111,8 @@
 +    if (refuse_js_entry(ctx)) return nullptr;
      return js_module_load(ctx, module_name, opaque, attributes, brookesia_js_load_file);
  }
- 
+-
++
  std::string get_exception_string(JSContext *context)
  {
      JSValue exception = JS_GetException(context);
@@ -124,7 +129,8 @@
 -    return error;
 +    return startup_deadline(context).expired() ? STARTUP_TIMEOUT_ERROR : error;
  }
- 
+-
++
  /** Default brookesia_app hooks when app script omits part or all of the module. */
 @@ -235,6 +298,7 @@
          "  if (typeof app.on_event !== 'function') app.on_event = noop;"
@@ -136,7 +142,8 @@
                           kLifecycleShim,
 @@ -318,6 +382,9 @@
      };
- 
+-
++
      AppId id = INVALID_APP_ID;
 +    StartupDeadline startup;
 +    uint64_t epoch = 0;
@@ -146,12 +153,14 @@
      JSRuntime *runtime = nullptr;
 @@ -335,13 +402,14 @@
      static constexpr const char *ASYNC_TASK_GROUP = "RuntimeJsAsync";
- 
+-
++
      void reject_all_pending_promises(JsAppRecord &app, const std::string &message);
 -    void enqueue_async_completion(AppId id, uint64_t promise_id, NativeResult result);
 +    void enqueue_async_completion(AppId id, uint64_t epoch, uint64_t promise_id, NativeResult result);
      void flush_async_completions(AppId id);
- 
+-
++
      std::vector<NativeModule> native_modules_;
      std::map<AppId, JsAppRecord> apps_;
      std::recursive_mutex mutex_;
@@ -159,9 +168,11 @@
 +    uint64_t next_epoch_ = 1;
      bool initialized_ = false;
  };
- 
+-
++
 @@ -349,6 +417,7 @@
- 
+-
++
  void reject_promise(JSContext *context, JSValue reject, const std::string &message)
  {
 +    if (refuse_js_entry(context)) return;
@@ -178,11 +189,13 @@
 +        }
          auto completion = std::move(app.async_completions.front());
          app.async_completions.pop_front();
- 
+-
++
 @@ -421,6 +494,7 @@
          return JS_ThrowInternalError(context, "native function is not available");
      }
- 
+-
++
 +    if (refuse_js_entry(context)) return JS_EXCEPTION;
      NativeArgs args;
      args.reserve(argc);
@@ -200,14 +213,16 @@
 @@ -453,6 +530,7 @@
          return JS_ThrowInternalError(context, "native function is synchronous; use the sync call form");
      }
- 
+-
++
 +    if (refuse_js_entry(context)) return JS_EXCEPTION;
      NativeArgs args;
      args.reserve(argc);
      for (int i = 0; i < argc; ++i) {
 @@ -504,6 +582,10 @@
      }
- 
+-
++
      flush_app_async_completions(*app);
 +    if (refuse_js_entry(context)) {
 +        JS_FreeValue(context, promise);
@@ -215,9 +230,11 @@
 +    }
      return promise;
  }
- 
+-
++
 @@ -535,6 +617,7 @@
- 
+-
++
  void Backend::Impl::reject_all_pending_promises(JsAppRecord &app, const std::string &message)
  {
 +    app.accepting_async = false;
@@ -236,7 +253,8 @@
 @@ -553,12 +636,13 @@
      drain_microtasks(app.context, app.id);
  }
- 
+-
++
 -void Backend::Impl::enqueue_async_completion(AppId id, uint64_t promise_id, NativeResult result)
 +void Backend::Impl::enqueue_async_completion(AppId id, uint64_t epoch, uint64_t promise_id, NativeResult result)
  {
@@ -273,7 +291,8 @@
 @@ -772,6 +859,12 @@
          return std::unexpected("JavaScript app not found");
      }
- 
+-
++
 +    // Core has prepared the initial GUI before this first Runtime entry.
 +    // Never re-arm for on_start, nested calls or failed-start on_stop.
 +    auto &startup = it->second.startup;
@@ -286,14 +305,16 @@
 @@ -794,6 +887,10 @@
          qjs_source_looks_like_es_module(reinterpret_cast<const uint8_t *>(ep), elen) ? JS_EVAL_TYPE_MODULE :
          JS_EVAL_TYPE_GLOBAL;
- 
+-
++
 +    if (startup.expired()) {
 +        it->second.app_state = AppState::Error;
 +        return std::unexpected(STARTUP_TIMEOUT_ERROR);
 +    }
      JSValue result =
          JS_Eval(it->second.context, ep, elen, entry_path.c_str(), eval_type);
- 
+-
++
 @@ -807,6 +904,10 @@
      JS_FreeValue(it->second.context, result);
      drain_microtasks(it->second.context, id);
@@ -308,13 +329,15 @@
 @@ -844,20 +945,50 @@
          return std::unexpected("JavaScript app not found");
      }
- 
+-
++
 +    auto &startup = it->second.startup;
 +    if (startup.expired()) return std::unexpected(STARTUP_TIMEOUT_ERROR);
 +    StartupCallScope call_scope(startup);
      flush_app_async_completions(it->second);
 +    if (startup.expired()) return std::unexpected(STARTUP_TIMEOUT_ERROR);
- 
+-
++
      JSContext *context = it->second.context;
      JS_UpdateStackTop(it->second.runtime);
      JSValue global = JS_GetGlobalObject(context);
@@ -382,4 +405,5 @@
 +    }
      return native_result;
  }
- 
+-
++

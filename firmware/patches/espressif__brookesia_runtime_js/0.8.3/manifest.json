@@ -48,7 +48,7 @@
     },
     {
       "file": "003-shared-startup-deadline.patch",
-      "sha256": "80b5fe686e5778eea526490c0b77ab586b2c35b2f979daf6288f8184d47c431b"
+      "sha256": "fb2d2a2515028854827c05770a848370998a0f0b099936bdde7016ed6b2efd8e"
     }
   ],
   "issue": "../../../../.scratch/008-m8-app-contract/issues/04-resolve-runtime-async-stack-overflow.md",
