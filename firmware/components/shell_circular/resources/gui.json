@@ -2704,7 +2704,7 @@
               },
               {
                 "type": "image",
-                "id": "fallback",
+                "id": "launch_fallback",
                 "commonProps": {
                   "clickable": false,
                   "scrollable": false

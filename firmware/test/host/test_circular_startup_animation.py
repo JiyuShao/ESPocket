@@ -78,7 +78,7 @@ int main() {
  assert(gui.image_leases["artwork"]==1 && live_pills()==1);
  auto path=*gui.views.begin();
  assert(gui.bindings[path+"/icon_box/image:src"]=="artwork");
- assert(gui.bindings[path+"/icon_box/fallback:hidden"]=="true");
+ assert(gui.bindings[path+"/icon_box/launch_fallback:hidden"]=="true");
  assert(shell.show_loading(7,true));assert(gui.animation_starts==8 && gui.image_leases["artwork"]==1);
  assert(!shell.show_loading(8,true)); // One accepted presentation Owner.
  assert(shell.show_loading(7));shell.hide_loading(7);
@@ -90,7 +90,7 @@ int main() {
  shell.hide_loading(7,true);assert(gui.views.empty() && live_pills()==1); // Startup cannot clear App wait.
  shell.hide_loading(7);assert(live_pills()==0);
  gui.fail_preload=true;assert(shell.show_loading(8,true));path=*gui.views.begin();
- assert(gui.bindings[path+"/icon_box/image:hidden"]=="true" && gui.bindings[path+"/icon_box/fallback:hidden"]=="false");
+ assert(gui.bindings[path+"/icon_box/image:hidden"]=="true" && gui.bindings[path+"/icon_box/launch_fallback:hidden"]=="false");
  assert(gui.image_leases["lost"]==0);shell.hide_loading(8,true);gui.fail_preload=false;
  // Failed GUI cleanup retains the exact view/icon and blocks replacement.
  assert(shell.show_loading(7,true));gui.fail_destroy=true;shell.hide_loading(7,true);

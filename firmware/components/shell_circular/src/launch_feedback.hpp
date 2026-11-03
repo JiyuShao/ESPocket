@@ -86,7 +86,7 @@ public:
             {path_ + "/icon_box", "height", number(origin->height)},
             {path_ + "/icon_box/image", "src", image ? icon_ : ""},
             {path_ + "/icon_box/image", "hidden", image ? "false" : "true"},
-            {path_ + "/icon_box/fallback", "hidden", image ? "true" : "false"},
+            {path_ + "/icon_box/launch_fallback", "hidden", image ? "true" : "false"},
             {path_, "hidden", "false"},
         };
         if (!gui.set_text(path_ + "/title", name) || !gui.set_binding_values(updates)) {
