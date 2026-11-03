@@ -40,10 +40,10 @@ COMPONENTS = (
 )
 PRODUCT_COMPONENTS = (
     'espocket_system', 'espocket_navigation', 'espocket_semantics',
-    'espocket_test_adapter', 'espocket_settings', 'shell_circular',
+    'espocket_test_adapter', 'shell_circular',
     'espocket_app_effects', 'espocket_imu', 'espocket_hid',
 )
-NATIVE_APPS = ('hello', 'bubble_wrap', 'brick_breaker', 'pinball', 'water',
+NATIVE_APPS = ('settings', 'hello', 'bubble_wrap', 'brick_breaker', 'pinball', 'water',
                'solar_system', 'gravity_maze', 'ble_remote', 'nes_mario', 'badge')
 MODES = ('normal', 'fonts_before', 'fonts_after', 'shell_lock', 'display_unavailable')
 

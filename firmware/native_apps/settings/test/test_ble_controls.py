@@ -24,6 +24,7 @@ class BleControlsTest(unittest.TestCase):
     def test_status_pair_retry_select_bound_confirmation_failure_and_pause(self):
         harness = r'''
 #include <cassert>
+#define BROOKESIA_LOGW(...) ((void)0)
 #include <expected>
 #include <string>
 #include <string_view>
@@ -51,7 +52,7 @@ struct Peer {std::string identity;bool connected=false;};
 struct BleState {bool available=false,advertising=false,connected=false;std::string phase,selected_peer;std::vector<Peer> peers;};
 struct Bridge {
  std::function<std::expected<BleState,std::string>()> ble_state_read;
- std::function<std::expected<void,std::string>()> ble_pair,ble_disconnect;
+ std::function<std::expected<void,std::string>()> ble_pair,ble_disconnect,ble_pairing_cancel;
  std::function<std::expected<void,std::string>(std::string)> ble_select_peer,ble_forget_peer;
 };
 struct SettingsApp {
@@ -65,18 +66,23 @@ struct SettingsApp {
  void hide_message_dialog_if_visible(system::core::AppContext&){message_dialog_request_id_=0;}
  std::expected<void,std::string> refresh_product_ble_state(system::core::AppContext&);
  void handle_product_ble_action(system::core::AppContext&,std::string_view);
+ bool product_refresh_active_=true;
+ void cancel_product_refresh_timer(system::core::AppContext&){}
+ std::expected<void,std::string> on_pause(system::core::AppContext&);
+ void cancel_product_ble_pairing();
  void cancel_product_ble_confirmation(system::core::AppContext&);
  void handle_product_ble_forget_result(system::core::AppContext&,const system::core::MessageDialogResult&);
 };
 '''
         harness += '\n'.join(method(n) for n in (
-            'refresh_product_ble_state', 'cancel_product_ble_confirmation',
+            'refresh_product_ble_state', 'cancel_product_ble_pairing', 'on_pause', 'cancel_product_ble_confirmation',
             'handle_product_ble_forget_result', 'handle_product_ble_action'))
         harness += r'''
 }
 int main(){using namespace probe;SettingsApp app;system::core::AppContext context;
  BleState owner{true,true,false,"Pairing","A",{{"A",false},{"B",false}}};
- int pairs=0,disconnects=0,forgets=0;bool fail=true;std::string selected,forgotten;
+ int pairs=0,disconnects=0,forgets=0,cancellations=0;bool fail=true;std::string selected,forgotten;
+ app.product_bridge_.ble_pairing_cancel=[&]()->std::expected<void,std::string>{++cancellations;return {};};
  app.product_bridge_.ble_state_read=[&]()->std::expected<BleState,std::string>{return owner;};
  app.product_bridge_.ble_pair=[&]()->std::expected<void,std::string>{++pairs;if(fail)return std::unexpected("owner_pair_failed");return {};};
  app.product_bridge_.ble_disconnect=[&]()->std::expected<void,std::string>{++disconnects;return {};};
@@ -98,6 +104,7 @@ int main(){using namespace probe;SettingsApp app;system::core::AppContext contex
  assert(app.pending_ble_forget_peer_.empty()&&app.product_prompt_kind_==SettingsApp::Impl::ProductPromptKind::None);
  app.handle_product_ble_forget_result(context,{system::core::MessageDialogCloseReason::Button,0});assert(forgets==2&&disconnects==0);
  app.handle_product_ble_action(context,"disconnect");assert(disconnects==1);
+ assert(app.on_pause(context));assert(cancellations==1&&!app.product_refresh_active_&&disconnects==1);
  owner.phase="Failed: io";assert(app.refresh_product_ble_state(context));assert(context.values["/ble/page/status_card/state/value"]=="Failed: io");
  app.product_bridge_.ble_state_read=[]()->std::expected<BleState,std::string>{return std::unexpected("owner_unavailable");};
  assert(app.refresh_product_ble_state(context));assert(context.values["/ble/page/status_card/state/value"]=="owner_unavailable");

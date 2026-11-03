@@ -62,6 +62,7 @@ std::expected<void, std::string> SettingsApp::update_product_refresh_timer(syste
 std::expected<void, std::string> SettingsApp::on_pause(system::core::AppContext &context)
 {
     product_refresh_active_ = false;
+    cancel_product_ble_pairing();
     cancel_product_ble_confirmation(context);
     cancel_product_refresh_timer(context);
     return {};
@@ -339,6 +340,14 @@ void SettingsApp::handle_product_prompt_result(
     }
     auto restart = restart_iface_->restart();
     if (!restart) show_restart_failure(context, restart.error());
+}
+
+void SettingsApp::cancel_product_ble_pairing()
+{
+    if (!product_bridge_.ble_pairing_cancel) return;
+    if (auto result = product_bridge_.ble_pairing_cancel(); !result) {
+        BROOKESIA_LOGW("Failed to cancel Settings BLE pairing intent: %1%", result.error());
+    }
 }
 
 void SettingsApp::cancel_product_ble_confirmation(system::core::AppContext &context)

@@ -61,9 +61,10 @@ constexpr std::string_view PAGE_POWER = "power", PAGE_BLE = "ble";
 constexpr std::string_view PRODUCT_REFRESH_TIMER_NAME = "settings.product.refresh";
 struct SettingsApp {
     bool product_refresh_active_ = true;
-    int product_refresh_timer_id_ = 0, refreshes = 0;
+    int product_refresh_timer_id_ = 0, refreshes = 0, pairing_cancels = 0;
     std::string_view current_page_ = "home";
     void cancel_product_refresh_timer(system::core::AppContext &);
+    void cancel_product_ble_pairing() { ++pairing_cancels; }
     void cancel_product_ble_confirmation(system::core::AppContext &) {}
     std::expected<void, std::string> update_product_refresh_timer(system::core::AppContext &);
     std::expected<void, std::string> on_pause(system::core::AppContext &);
@@ -90,6 +91,7 @@ int main() {
     assert(app.on_timer(context, old, PRODUCT_REFRESH_TIMER_NAME));
     assert(app.refreshes == 1);
     assert(app.on_pause(context));
+    assert(app.pairing_cancels == 1);
     assert(app.product_refresh_timer_id_ == 0 && context.timers.stopped.back() == old);
     assert(app.on_timer(context, old, PRODUCT_REFRESH_TIMER_NAME));
     assert(app.refreshes == 1);

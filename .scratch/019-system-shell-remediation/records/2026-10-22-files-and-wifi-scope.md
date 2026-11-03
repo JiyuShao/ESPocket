@@ -10,7 +10,7 @@
 
 ## Settings 当前归属
 
-[035/01](../../035-035-product-settings-app/issues/01-product-settings-app.md) 已记录产品自有 Settings 组件的源码交付；当前 [组件说明](../../../firmware/components/espocket_settings/README.md) 确认它基于锁定的 ESP-Brookesia Settings 0.8.3 改造，通过 ProductSettingsBridge 接入 System，产品固件使用该组件。
+[035/01](../../035-035-product-settings-app/issues/01-product-settings-app.md) 已记录产品自有 Settings 组件的源码交付；当前 [组件说明](../../../firmware/native_apps/settings/README.md) 确认它基于锁定的 ESP-Brookesia Settings 0.8.3 改造，通过 ProductSettingsBridge 接入 System，产品固件使用该组件。
 
 因此后续页面优化在现有产品组件上推进，不回到生成的 managed_components，也不另起完整重写。[035/03](../../035-035-product-settings-app/issues/03-settings-long-text-layout.md) 已持有长文本和标题布局交付，[035/02](../../035-035-product-settings-app/issues/02-unified-build-device-acceptance.md) 持有统一构建与设备验收。新增 Wi-Fi 页面优化不追加入既有固定交付或已验条件；需要实施时先核对实际缺口和任务边界。
 

@@ -51,6 +51,7 @@ struct ProductSettingsBridge {
     std::function<std::expected<ProductBleState, std::string>()> ble_state_read;
     std::function<std::expected<void, std::string>()> ble_pair;
     std::function<std::expected<void, std::string>()> ble_disconnect;
+    std::function<std::expected<void, std::string>()> ble_pairing_cancel;
     std::function<std::expected<void, std::string>(std::string)> ble_select_peer;
     std::function<std::expected<void, std::string>(std::string)> ble_forget_peer;
 };
@@ -248,6 +249,7 @@ private:
         bool factory_reset,
         const system::core::MessageDialogResult &result
     );
+    void cancel_product_ble_pairing();
     void cancel_product_ble_confirmation(system::core::AppContext &context);
     void handle_product_ble_forget_result(system::core::AppContext &context, const system::core::MessageDialogResult &result);
     void handle_product_ble_action(system::core::AppContext &context, std::string_view action);

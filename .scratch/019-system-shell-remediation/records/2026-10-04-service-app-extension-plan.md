@@ -48,7 +48,7 @@
 - 已有 Settings Debug 控件和 built-in Utils；GetMemorySnapshot 可按需读取。GetDebugSnapshot 为缓存，可能为空或过期；编译开关关闭时不能因为 capability 标签存在就宣称 ThreadProfiler 可用。
 - SettingsApp final，无公开菜单扩展点；已有 Adapter 只持有生命周期装饰与导航观察。新增设备页必须评估真实入口 seam，不默认直接往官方页面插菜单。
 - ServiceManager 持有 Utils binding，Settings stop 不自动停止全局 Memory/Thread profiling；关闭 Developer Mode 当前也不会停止这些采集。持续采集需明确是观察已有采集还是拥有新会话，不能停止其他 Owner 开启的工作。
-- Console 独立 REPL reader 与当前 USB 输入单 Owner 存在竞争，事件参数/命令历史可能包含私有内容。按需有限快照可沿现有只读语义设计，协议与字段仍需用户确认。锚点：[Utils](../../../firmware/managed_components/espressif__brookesia_service_manager/src/service/utils_service.cpp)、[Settings lifecycle](../../../firmware/components/espocket_settings/src/app/lifecycle.ipp)、[开发者模式契约](../../../docs/design/product/07-developer-mode-testing.md)。
+- Console 独立 REPL reader 与当前 USB 输入单 Owner 存在竞争，事件参数/命令历史可能包含私有内容。按需有限快照可沿现有只读语义设计，协议与字段仍需用户确认。锚点：[Utils](../../../firmware/managed_components/espressif__brookesia_service_manager/src/service/utils_service.cpp)、[Settings lifecycle](../../../firmware/native_apps/settings/src/app/lifecycle.ipp)、[开发者模式契约](../../../docs/design/product/07-developer-mode-testing.md)。
 
 ## 用户最新方向与计划调整
 

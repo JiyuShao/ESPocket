@@ -23,7 +23,7 @@ This document maps major sources and licensing boundaries. Supplied license text
 
 Managed components are fetched by ESP-IDF Component Manager. Their license files and nested source headers remain authoritative. A component's presence in a dependency tree does not establish that every optional feature is enabled or linked.
 
-ESPocket's maintained [upstream patches](firmware/patches/README.md) modify locked dependency copies during product builds. Those changes do not replace upstream copyrights or licenses. The local [Settings component](firmware/components/espocket_settings/README.md) is adapted from Espressif's implementation and retains its [Apache-2.0 license](firmware/components/espocket_settings/license.txt).
+ESPocket's maintained [upstream patches](firmware/patches/README.md) modify locked dependency copies during product builds. Those changes do not replace upstream copyrights or licenses. The local [Settings component](firmware/native_apps/settings/README.md) is adapted from Espressif's implementation and retains its [Apache-2.0 license](firmware/native_apps/settings/license.txt).
 
 For distributions containing FreeType: Portions of this software are copyright © 1996–2026 The FreeType Project (https://freetype.org). All rights reserved. This software is based in part on the work of the FreeType Team. See the [collected source header](LICENSES/headers/FreeType-source-header.txt) and [FTL terms](LICENSES/managed/espressif__freetype/freetype/docs/FTL.TXT).
 

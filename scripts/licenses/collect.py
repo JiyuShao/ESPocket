@@ -227,7 +227,7 @@ def main():
 
     # Retain notices already supplied with local adaptations and references.
     retained = [
-        "firmware/components/espocket_settings/license.txt",
+        "firmware/native_apps/settings/license.txt",
         "firmware/components/espocket_imu/upstream/license.txt",
         "firmware/components/espocket_system/resources/fonts/OFL.txt",
         "firmware/native_apps/badge/upstream/LICENSE", "firmware/native_apps/badge/upstream/NOTICE",
