@@ -24,6 +24,9 @@ class SyntheticTouchCleanupTest(unittest.TestCase):
         start = navigation.index('void CircularShell::cancel_gesture_input()')
         end = navigation.index('} // namespace espocket', start)
         methods += navigation[start:end]
+        header = (SHELL / 'include/espocket/circular_shell.hpp').read_text()
+        start = header.index('    struct CallbackState {')
+        callback_state = header[start:header.index('    };', start) + len('    };')]
         harness = r'''
 #include <cassert>
 #include <chrono>
@@ -31,6 +34,7 @@ class SyntheticTouchCleanupTest(unittest.TestCase):
 #include <future>
 #include <latch>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <vector>
 #include "espocket/shell_gesture.hpp"
@@ -73,6 +77,10 @@ struct DisplayService {
     }
 };
 struct CircularShell {
+''' + callback_state + r'''
+    std::shared_ptr<CallbackState> callback_state_ = std::make_shared<CallbackState>();
+    // Model the Running Instance initialization performed by production on_start.
+    CircularShell() { callback_state_->owner = this; }
     std::shared_ptr<ShellGestureState> home_gesture_state_ = std::make_shared<ShellGestureState>();
     std::string touch_output_name_ = "display";
     ShellTouchTracker synthetic_touch_tracker_;
@@ -207,6 +215,29 @@ int main() {
         assert(f.touch.context().cancellation_epoch == 7);
         std::puts("concurrent producer returns busy while actual cleanup waits for GUI PASS");
     }
+    for (bool missing_callback : {false, true}) {
+        Fixture f; f.press();
+        auto &state = *f.shell.home_gesture_state_;
+        state.pending_gesture = 9;
+        const auto epoch = state.input_epoch.load();
+        if (missing_callback) f.shell.callback_state_.reset();
+        else f.shell.callback_state_->owner = nullptr;
+        auto denied = f.shell.inject_synthetic_touch(30, 30, true, true);
+        assert(!denied && denied.error() == "invalid_state");
+        assert(f.display().presses == 1 && f.display().releases == 0);
+        assert(state.pending_gesture == 9 && state.synthetic_input_active);
+        assert(state.input_epoch == epoch);
+        // Revocation prevents new input, but must not strand the retained override/slot.
+        f.display().fail_clear = true;
+        assert(!f.touch.cancel()); f.busy();
+        assert(gui.resets == 1 && f.display().override_active);
+        assert(f.display().presses == 1 && f.display().releases == 0);
+        f.display().fail_clear = false; assert(f.touch.tick(300)); f.clean();
+        assert(f.display().clears == 2 && f.display().releases == 0);
+        assert(!state.synthetic_input_active);
+        assert((f.cancellations == std::vector<bool>{true, true}));
+    }
+    std::puts("revoked/missing callback Owner denies input but permits retained cleanup PASS");
 }
 '''
         with tempfile.TemporaryDirectory(prefix='espocket-touch-cleanup-') as directory:

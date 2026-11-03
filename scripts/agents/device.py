@@ -683,6 +683,12 @@ class DeviceManager:
             previous = self.store.read(db, "device", request["device_id"])
             if previous and previous["state"] != "released":
                 raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
+            if previous and previous.get("accepted_release_id"):
+                try:
+                    from .device_accepted_release import verify_receipt
+                except ImportError:
+                    from device_accepted_release import verify_receipt
+                verify_receipt(self, db, previous)
             if previous and previous["identity"] != request["identity"]:
                 raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
             for other in self.store.rows(db, "device"):
@@ -1225,6 +1231,18 @@ def main(argv=None):
     unknown.add_argument("--reason", required=True)
     unknown.add_argument("--seconds", type=int, default=300)
     unknown.add_argument("--probe-python", default=sys.executable)
+    for action in ("accepted-release-input", "accepted-release"):
+        item = sub.add_parser(action, help="Explicit user-accepted restoration; historical UNKNOWN retained")
+        item.add_argument("--device-id", required=True)
+        item.add_argument("--token", required=True)
+        item.add_argument("--generation", type=int, required=True)
+        item.add_argument("--thread-id", required=True)
+        item.add_argument("--operator-thread-id", required=True)
+        item.add_argument("--probe-python", default=sys.executable)
+        if action == "accepted-release":
+            item.add_argument("--request", type=Path, required=True)
+            item.add_argument("--native", type=Path, required=True)
+            item.add_argument("--operator-report", type=Path, required=True)
     recover = sub.add_parser("recover")
     recover.add_argument("--device-id", required=True)
     recover.add_argument("--attempt", required=True, help="Successful immutable attempt from run --recovery --stage restore")
@@ -1255,6 +1273,18 @@ def main(argv=None):
             result = manager.historical_unknown_wait(args.device_id, args.token, args.generation, args.thread_id,
                 native_path=args.native, operator_report=args.operator_report, operator_thread_id=args.operator_thread_id,
                 reason=args.reason, seconds=args.seconds, probe_python=args.probe_python)
+        elif args.action in ("accepted-release-input", "accepted-release"):
+            try:
+                from . import device_accepted_release
+            except ImportError:
+                import device_accepted_release
+            arguments = (manager, args.device_id, args.token, args.generation,
+                         args.thread_id, args.operator_thread_id)
+            if args.action == "accepted-release-input":
+                result = device_accepted_release.collect(*arguments, probe_python=args.probe_python)
+            else:
+                result = device_accepted_release.release(*arguments, request_path=args.request,
+                    native_path=args.native, operator_report=args.operator_report, probe_python=args.probe_python)
         elif args.action == "recover":
             result = manager.recover(args.device_id, json.loads(args.report.read_text()) if args.report else None,
                                      attempt_id=args.attempt)

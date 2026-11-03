@@ -4,6 +4,7 @@ export function createChatOperations(readOwner) {
     var pending = Object.create(null);
     var agentRevision = 0;
     var dependencies = {
+        binding: [],
         discovery: ["agent"],
         network: ["device"],
         configure: ["agent", "storage", "target"],

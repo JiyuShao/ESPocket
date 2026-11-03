@@ -102,8 +102,121 @@ void interrupted_backup(const fs::path&attempt,const fs::path&root,RuntimePackag
  put(backup/".brookesia-verified.json",seal);
  assert(validate_installed_runtime_package(backup.string(),"espocket",p,false));
 }
+// Remove faults execute the same complete recovery/discovery TUs as the original
+// controls. The Storage collaborator fails one exact path before filesystem removal.
+std::map<std::string,std::string> preserved_files(const fs::path&root){
+ std::map<std::string,std::string> files;
+ if(!fs::exists(root))return files;
+ for(const auto&entry:fs::recursive_directory_iterator(root)){
+  if(!entry.is_regular_file())continue;
+  auto name=entry.path().filename().string();
+  // The real write guard invalidates authentication metadata BEFORE the failed
+  // mutation. Content/receipt/private data must survive; an old seal need not.
+  if(name==".brookesia-verified.json" || name==".brookesia-verified.pending")continue;
+  files.emplace(fs::relative(entry.path(),root).generic_string(),read(entry.path()));
+ }
+ return files;
+}
+int remove_failure_control(const fs::path&attempt,std::string mode){
+ const bool retry=mode.ends_with("-retry");
+ const auto kind=retry?mode.substr(0,mode.size()-6):mode;
+ const bool restore=kind=="remove-restore";
+ const bool committed=kind=="remove-committed" || kind=="remove-installing-committed";
+ const bool orphan=kind=="remove-orphan";
+ const bool installing=kind=="remove-installing" || kind=="remove-installing-committed";
+ assert(restore || committed || orphan || installing);
+ const auto root=attempt/"apps",current=root/"test.game",backup=root/".rollback/test.game";
+ const auto stable=root/"stable.app",residual=root/".installing",hidden=root/".hidden/hidden.app";
+ fs::create_directories(root);
+ System owner;System::Impl impl{owner};impl.root=root;
+ auto&p=impl.package_policy_;p.enforce=true;p.reuse_verified_installations=true;
+ p.developer_enabled=[]{return true;};p.platform_baseline="protected-recovery-discovery";
+ if(retry)Storage::kv_values=boost::json::parse(read(attempt/"kv.json")).as_object();
+ require(initialize_runtime_package_validation(p,{root.string()}));
+ if(!retry){
+  detail::PackageMutationScope scope(p);
+  if(restore || committed)interrupted_backup(attempt,root,p);
+  if(committed)install(attempt/"v2.bpk",root,p);
+  else if(restore || orphan){
+   if(orphan)install(attempt/"stable.bpk",root,p);
+   auto unpacked=unpack_app_package_to((attempt/"v2.bpk").string(),root.string(),"espocket");assert(unpacked);
+   put(current/".brookesia-install.pending","{}");
+   put(current/"data/private","uncommitted-private");
+  }else install(attempt/"stable.bpk",root,p);
+  put(residual/"candidate/manifest.json","{}");
+  put(residual/"candidate/data/private","residual-private");
+  install(attempt/"hidden.bpk",root/".hidden",p,false);
+ }
+ p.validation_state.reset();require(initialize_runtime_package_validation(p,{root.string()}));
+ assert(esp_brookesia::service::storage_guard);
+ assert(!Storage::fs_write_text((residual/"candidate/manifest.json").string(),"forbidden",0));
+ const auto trusted=restore?backup:committed?current:stable;
+ const auto trusted_before=preserved_files(trusted),hidden_before=preserved_files(hidden);
+ const auto backup_before=preserved_files(backup),current_before=preserved_files(current);
+ const auto residual_before=preserved_files(residual);
+ assert(!trusted_before.empty() && !hidden_before.empty());
+ const auto target=installing?residual:kind=="remove-committed"?backup:current;
+ if(!retry)Storage::fail_remove_to=target.string();
+ Storage::effects.clear();
+ const auto expected_id=(restore || committed)?"test.game":"stable.app";
+ const auto expected_version=committed?"2.0.0":"1.0.0";
+ owner.observe=[&](const AppManifest&m){
+  Storage::effects.push_back("register:"+m.id+":"+m.version);
+  assert(retry); // All failed recovery paths abort this scan root before discovery.
+  assert(!fs::exists(backup));assert(!fs::exists(residual));
+  assert(m.id==expected_id && m.version==expected_version);
+  assert(m.app_path==(root/m.id).string());
+  assert(read(fs::path(m.app_path)/"data/private")=="private-"+m.version);
+  assert(fs::exists(fs::path(m.app_path)/".brookesia-install.json"));
+  assert(!fs::exists(fs::path(m.app_path)/".brookesia-install.pending"));
+  if(orphan)assert(!fs::exists(current));
+ };
+ auto result=impl.install_unpacked_apps();
+ auto has=[&](const std::string&e){return std::find(Storage::effects.begin(),Storage::effects.end(),e)!=Storage::effects.end();};
+ if(!retry){
+  assert(!result && result.error()=="injected remove failure");
+  assert(owner.registered.empty());assert(has("remove-failed:"+target.string()));
+  assert(!has("remove:"+target.string()));assert(fs::exists(target));
+  assert(preserved_files(trusted)==trusted_before);
+  assert(preserved_files(hidden)==hidden_before);
+  assert(preserved_files(residual)==residual_before);
+  assert(fs::exists(trusted/".brookesia-install.json"));
+  assert(read(trusted/"data/private")=="private-"+std::string(restore?"1.0.0":expected_version));
+  assert(validate_installed_runtime_package(trusted.string(),"espocket",p,false));
+  if(restore || kind=="remove-committed"){
+   assert(preserved_files(backup)==backup_before);
+   assert(preserved_files(current)==current_before);
+  }
+  if(restore || orphan){
+   assert(!validate_installed_runtime_package(current.string(),"espocket",p,false));
+   assert(read(current/"data/private")=="uncommitted-private");
+   assert(fs::exists(current/".brookesia-install.pending"));
+  }
+  if(kind=="remove-installing-committed"){
+   // Earlier successful backup cleanup is committed before the later residual
+   // failure; demanding the obsolete backup survive here would invent a contract.
+   assert(!fs::exists(backup));assert(has("remove:"+backup.string()));
+  }
+  require(Storage::fs_write_text((attempt/"kv.json").string(),boost::json::serialize(Storage::kv_values),0));
+ }else{
+  if(!result)std::cerr<<result.error()<<'\n';assert(result);
+  assert(owner.registered.size()==1);
+  assert(has("remove:"+target.string()));
+  assert(preserved_files(root/expected_id)==trusted_before);
+  assert(preserved_files(hidden)==hidden_before);
+  assert(!fs::exists(backup) && !fs::exists(residual));
+  if(restore)assert(has("rename:"+backup.string()+"->"+current.string()));
+ }
+ boost::json::array effects;for(const auto&e:Storage::effects)effects.push_back(boost::json::value(e));
+ std::cout<<boost::json::serialize(boost::json::object{{"mode",mode},{"registered",owner.registered.size()},
+  {"outcome",retry?"recovered":"expected_remove_failure"},{"effects",effects}})<<'\n';
+ esp_brookesia::service::storage_guard={};esp_brookesia::service::kv_guard={};
+ return 0;
+}
+
 int main(int argc,char**argv){
  assert(argc==3);fs::path attempt=argv[1];std::string mode=argv[2];
+ if(mode.starts_with("remove-"))return remove_failure_control(attempt,mode);
  const auto root=attempt/"apps",current=root/"test.game",backup=root/".rollback/test.game";
  fs::create_directories(root);
  System owner;System::Impl impl{owner};impl.root=root;
@@ -236,6 +349,9 @@ class ProtectedRecoveryDiscoveryTest(unittest.TestCase):
                                          'static inline std::vector<std::string> effects;\n static inline unsigned directory_scans=0,binary_reads=0;')
         storage = storage.replace('std::filesystem::remove_all(p,ec);', 'std::filesystem::remove_all(p,ec);if(!ec)effects.push_back("remove:"+p);')
         storage = storage.replace('std::filesystem::rename(a,b,ec);', 'std::filesystem::rename(a,b,ec);if(!ec)effects.push_back("rename:"+a+"->"+b);')
+        remove_failure = 'if(p==fail_remove_to)return std::unexpected("injected remove failure");'
+        self.assertEqual(storage.count(remove_failure), 1)
+        storage = storage.replace(remove_failure, 'if(p==fail_remove_to){effects.push_back("remove-failed:"+p);return std::unexpected("injected remove failure");}')
         self.assertIn('effects.push_back("rename:', storage)
         write('brookesia/service_helper/system/storage.hpp', storage)
         if sys.platform == 'darwin':
@@ -278,6 +394,36 @@ class ProtectedRecoveryDiscoveryTest(unittest.TestCase):
             shutil.copytree(attempt/'fault' if mode=='retry' else seed,case)
             result=run([str(binary),str(case),mode],attempt,'run-'+mode,records,30);save()
             self.assertEqual(result['exit_code'],0,mode+': '+Path(result['stderr']).read_text())
+        # New controls preserve each failed filesystem/KV state and retry it in a
+        # separate process with the same real Core methods and a cleared fault.
+        remove_modes = ('remove-restore', 'remove-committed', 'remove-orphan',
+                        'remove-installing', 'remove-installing-committed')
+        report['remove_controls'] = []
+        for mode in remove_modes:
+            failed_case = attempt/mode
+            shutil.copytree(seed, failed_case)
+            result = run([str(binary), str(failed_case), mode], attempt, 'run-'+mode, records, 30)
+            save()
+            self.assertEqual(result['exit_code'], 0, mode+': '+Path(result['stderr']).read_text())
+            observed = json.loads(Path(result['stdout']).read_text())
+            self.assertEqual(observed['outcome'], 'expected_remove_failure')
+            self.assertEqual(observed['registered'], 0)
+            failed_inventory = inventory(failed_case)
+            retry_case = attempt/(mode+'-retry')
+            shutil.copytree(failed_case, retry_case)
+            self.assertEqual(inventory(retry_case), failed_inventory)
+            result = run([str(binary), str(retry_case), mode+'-retry'], attempt,
+                         'run-'+mode+'-retry', records, 30)
+            save()
+            self.assertEqual(result['exit_code'], 0, mode+' retry: '+Path(result['stderr']).read_text())
+            recovered = json.loads(Path(result['stdout']).read_text())
+            self.assertEqual(recovered['outcome'], 'recovered')
+            self.assertEqual(recovered['registered'], 1)
+            self.assertEqual(inventory(failed_case), failed_inventory)
+            report['remove_controls'].append({'mode': mode, 'failed_state': failed_inventory,
+                                              'failure': observed, 'retry': recovered,
+                                              'failed_attempt_preserved': True})
+            save()
         # Only this isolated copy drops recovery; the three production TUs stay intact.
         mutant=attempt/'mutant';mutant.mkdir()
         scan=sources[0].read_text()
@@ -297,5 +443,13 @@ class ProtectedRecoveryDiscoveryTest(unittest.TestCase):
             self.assertNotEqual(result['exit_code'],0,mode+' negative control survived')
             self.assertFalse(result['timed_out'],mode+' mutant timed out instead of failing an oracle')
             self.assertIn('Assertion',Path(result['stderr']).read_text(),mode+' did not fail an assertion')
+        for mode in remove_modes:
+            case = mutant/mode
+            shutil.copytree(seed, case)
+            result = run([str(mutant_binary), str(case), mode], attempt, 'mutant-'+mode, records, 30)
+            save()
+            self.assertNotEqual(result['exit_code'], 0, mode+' skip-recovery control survived')
+            self.assertFalse(result['timed_out'])
+            self.assertIn('Assertion', Path(result['stderr']).read_text())
         self.assertEqual(inventory(core),report['prepared'])
-        report['result']='PASS: recovery/discovery cases and skip-recovery controls';save()
+        report['result']='PASS: original recovery/discovery, remove failures/retries and skip-recovery controls';save()

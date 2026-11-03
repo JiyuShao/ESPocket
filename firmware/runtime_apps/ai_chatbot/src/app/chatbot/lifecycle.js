@@ -583,7 +583,7 @@ function setStatus(key, argument) {
 }
 
 function composeHeaderStatus() {
-    if (operations.pending("discovery")) return tr("status.loading_agents");
+    if (operations.pending("binding") || operations.pending("discovery")) return tr("status.loading_agents");
     if (!networkReady || !internetReady) {
         return localizedText(networkDetail);
     }
@@ -686,18 +686,51 @@ function subscribeActions() {
 function bindServices() {
     deviceReady = false;
     agentReady = false;
-    deviceHandle = startService("Device");
-    agentHandle = startService(SERVICE_AGENT_MANAGER);
-    audioHandle = startService("AudioPlayback");
-    deviceReady = deviceHandle !== 0;
-    agentReady = agentHandle !== 0;
-    if (!deviceReady) {
-        setStatus("status.device_service_unavailable");
+    var operation = operations.begin("binding");
+    var acquired = [];
+    var failed = false;
+    setAgentState("state.starting");
+    setStatus("status.loading_agents");
+    function releaseAcquired() {
+        acquired.forEach(stopService);
+        acquired = [];
     }
-    if (!agentReady) {
-        setAgentState("state.unavailable");
-        setStatus("status.agent_manager_unavailable");
+    function acquire(name) {
+        return brookesia.start_service_async(name, SERVICE_TIMEOUT_MS).then(function (handle) {
+            if (!operations.current(operation) || failed) {
+                stopService(handle);
+                throw new Error("Stale Chat service acquisition");
+            }
+            if (!(handle > 0)) throw new Error("Invalid service handle for " + name);
+            acquired.push(handle);
+            return handle;
+        });
     }
+    Promise.all([acquire("Device"), acquire(SERVICE_AGENT_MANAGER), acquire("AudioPlayback")])
+        .then(function (handles) {
+            if (!operations.current(operation)) { releaseAcquired(); return; }
+            deviceHandle = handles[0];
+            agentHandle = handles[1];
+            audioHandle = handles[2];
+            acquired = [];
+            deviceReady = true;
+            agentReady = true;
+            operations.finish(operation);
+            loadAgentsAndTarget();
+            subscribeAgentEvents();
+            networkTimerId = startPeriodicTimer(NETWORK_TIMER_NAME, NETWORK_POLL_INTERVAL_MS);
+            initialRefreshTimerId = startDelayedTimer(INITIAL_REFRESH_TIMER_NAME, INITIAL_REFRESH_DELAY_MS);
+            if (initialRefreshTimerId === 0) pollNetworkAndMaybeStart();
+            refreshUi();
+        }).catch(function (error) {
+            failed = true;
+            releaseAcquired();
+            if (!operations.finish(operation)) return;
+            log("Service preparation failed: " + String(error));
+            setAgentState("state.unavailable");
+            setStatus("status.agent_manager_unavailable");
+            refreshUi();
+        });
 }
 
 function releaseServices() {
@@ -1868,13 +1901,6 @@ brookesia_app.on_start = function () {
     applyLocale();
     subscribeActions();
     bindServices();
-    loadAgentsAndTarget();
-    subscribeAgentEvents();
-    networkTimerId = startPeriodicTimer(NETWORK_TIMER_NAME, NETWORK_POLL_INTERVAL_MS);
-    initialRefreshTimerId = startDelayedTimer(INITIAL_REFRESH_TIMER_NAME, INITIAL_REFRESH_DELAY_MS);
-    if (initialRefreshTimerId === 0) {
-        pollNetworkAndMaybeStart();
-    }
     refreshUi();
     return true;
 };
