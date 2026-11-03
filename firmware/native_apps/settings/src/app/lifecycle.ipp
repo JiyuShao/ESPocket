@@ -64,6 +64,7 @@ void SettingsApp::on_uninstall(system::core::AppContext &context)
 {
     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
     cancel_settings_preparation(context);
+    cancel_product_ble_confirmation(context);
     disconnect_sntp_events();
     disconnect_wifi_events();
     release_sntp_service();
@@ -239,6 +240,7 @@ std::expected<void, std::string> SettingsApp::on_stop(system::core::AppContext &
 {
     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
     cancel_settings_preparation(context);
+    cancel_product_ble_confirmation(context);
     settings_preparing_ = false;
     settings_preparation_failed_ = false;
     settings_preparation_dialog_active_ = false;
@@ -720,6 +722,7 @@ std::expected<void, std::string> SettingsApp::on_action(
         }
         if (const auto page = get_navigation_page(effective_action); page.has_value()) {
             current_page_ = *page;
+            if (previous_page == PAGE_BLE && current_page_ != PAGE_BLE) cancel_product_ble_confirmation(context);
         }
         if (auto timer_result = update_product_refresh_timer(context); !timer_result) {
             BROOKESIA_LOGW("Failed to schedule product Settings refresh: %1%", timer_result.error());

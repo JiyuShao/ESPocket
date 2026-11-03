@@ -27,7 +27,7 @@ class CiDependencyInputsTests(unittest.TestCase):
             shutil.copyfile(ROOT / 'firmware' / name, firmware / name)
         # Reuse real supplemental inputs without copying managed sources or builds.
         (firmware / 'patches').symlink_to(ROOT / 'firmware/patches', target_is_directory=True)
-        (firmware / 'components/espocket_settings').mkdir(parents=True)
+        (firmware / 'native_apps/settings').mkdir(parents=True)
         self.diag = Path(self.temp.name) / 'diagnostics'
         self.manifest = firmware / 'main/idf_component.yml'
         self.lock = firmware / 'dependencies.lock'

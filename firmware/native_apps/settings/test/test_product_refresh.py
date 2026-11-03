@@ -64,6 +64,7 @@ struct SettingsApp {
     int product_refresh_timer_id_ = 0, refreshes = 0;
     std::string_view current_page_ = "home";
     void cancel_product_refresh_timer(system::core::AppContext &);
+    void cancel_product_ble_confirmation(system::core::AppContext &) {}
     std::expected<void, std::string> update_product_refresh_timer(system::core::AppContext &);
     std::expected<void, std::string> on_pause(system::core::AppContext &);
     std::expected<void, std::string> on_resume(system::core::AppContext &);

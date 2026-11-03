@@ -22,7 +22,12 @@ public:
     std::expected<void,Error> start(const std::string &preferred_peer = {}) override
     {
         std::lock_guard lock(mutex_);
-        if (thread_.joinable()) return {};
+        if (thread_.joinable()) {
+            if (!finished_) return {};
+            // finished_ is published under this mutex as the worker's final action.
+            // Reap that completed worker so failed open can actually be retried.
+            thread_.join();
+        }
         stopping_ = paused_ = opened_ = false; target_transition_failed_ = false;
         selected_ = preferred_peer; finished_ = false; commands_.clear(); snapshot_ = {};
         snapshot_.phase = Phase::starting;

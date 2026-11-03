@@ -98,7 +98,8 @@
         "factory_reset_confirm": "Erase ESPocket settings and restart?",
         "factory_reset_failed": "Factory reset failed",
         "screen_timeout": "Screen timeout",
-        "screen_timeout_save_failed": "Could not save screen timeout"
+        "screen_timeout_save_failed": "Could not save screen timeout",
+        "ble_forget_confirm": "Forget this paired computer?"
     },
     "updates": [
         {

@@ -193,13 +193,8 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
         esp_brookesia::app::settings::ProductBleState result;
         if (!ble_endpoint_) return std::unexpected("ble_unavailable");
         auto state = ble_endpoint_->snapshot();
-        if (state.phase == hid::Phase::unavailable) {
-            auto started = ble_endpoint_->start();
-            if (!started) return std::unexpected("ble_start_failed");
-            state = ble_endpoint_->snapshot();
-        }
         result.available = state.phase != hid::Phase::unavailable;
-        result.phase = phase_name(state.phase);
+        result.phase = state.error ? std::string("Failed: ") + hid::error_name(*state.error) : phase_name(state.phase);
         result.connected = state.connected;
         result.ready = state.ready;
         if (state.peer) {
@@ -208,6 +203,9 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
             ble_selected_peer_ = state.peer->identity;
         } else {
             std::lock_guard lock(product_settings_mutex_);
+            const bool known = std::any_of(state.peers.begin(), state.peers.end(),
+                [this](const hid::Peer &peer) { return peer.identity == ble_selected_peer_; });
+            if (!known && state.phase != hid::Phase::starting) ble_selected_peer_.clear();
             result.selected_peer = ble_selected_peer_;
         }
         result.advertising = state.phase == hid::Phase::advertising || state.phase == hid::Phase::pairing;
@@ -256,10 +254,7 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
         if (!result) return std::unexpected("ble_start_failed");
         result = ble_endpoint_->forget(identity);
         if (!result) return std::unexpected("ble_forget_failed");
-        {
-            std::lock_guard lock(product_settings_mutex_);
-            if (ble_selected_peer_ == identity) ble_selected_peer_.clear();
-        }
+        // The Owner accepts asynchronously; selection is cleared only when its snapshot no longer contains the peer.
         return {};
     };
     return bridge;

@@ -248,6 +248,8 @@ private:
         bool factory_reset,
         const system::core::MessageDialogResult &result
     );
+    void cancel_product_ble_confirmation(system::core::AppContext &context);
+    void handle_product_ble_forget_result(system::core::AppContext &context, const system::core::MessageDialogResult &result);
     void handle_product_ble_action(system::core::AppContext &context, std::string_view action);
     bool load_wifi_enabled_preference();
     std::expected<void, std::string> submit_wifi_enabled_preference_save(

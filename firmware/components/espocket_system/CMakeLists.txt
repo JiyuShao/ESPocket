@@ -14,7 +14,7 @@ idf_component_register(
     REQUIRES brookesia_system_core brookesia_service_manager espocket_navigation espocket_semantics freertos
     PRIV_REQUIRES
         hello bubble_wrap brick_breaker pinball water solar_system gravity_maze ble_remote nes_mario espocket_imu espocket_hid espocket_test_adapter shell_circular esp_lvgl_adapter lvgl
-        espocket_settings brookesia_app_store brookesia_gui_lvgl
+        settings brookesia_app_store brookesia_gui_lvgl
         brookesia_service_display brookesia_service_helper brookesia_lib_utils brookesia_hal_adaptor brookesia_emulation_nes brookesia_mcp_utils
         esp_driver_gpio esp_timer esp_app_format brookesia_runtime_manager nvs_flash
 )
@@ -28,7 +28,7 @@ if(CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_TEST)
     target_include_directories(${COMPONENT_LIB} PRIVATE "${CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_INPUTS}")
 endif()
 
-idf_component_get_property(espocket_settings_component_dir espocket_settings COMPONENT_DIR)
+idf_component_get_property(espocket_settings_component_dir settings COMPONENT_DIR)
 
 # Reject dependency upgrades that no longer match the Settings compatibility map.
 execute_process(

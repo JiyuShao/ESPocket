@@ -46,7 +46,9 @@ void SettingsApp::ensure_message_dialog(
         if (message_dialog_request_id_ == result.request_id) {
             message_dialog_request_id_ = system::core::INVALID_MESSAGE_DIALOG_REQUEST_ID;
         }
-        if (context_ != nullptr && product_prompt_kind_ != Impl::ProductPromptKind::None) {
+        if (context_ != nullptr && product_prompt_kind_ == Impl::ProductPromptKind::BleForget) {
+            handle_product_ble_forget_result(*context_, result);
+        } else if (context_ != nullptr && product_prompt_kind_ != Impl::ProductPromptKind::None) {
             const bool factory_reset = product_prompt_kind_ == Impl::ProductPromptKind::FactoryReset;
             handle_product_prompt_result(*context_, factory_reset, result);
         } else if (context_ != nullptr && prompt_kind != RestartPromptKind::None) {

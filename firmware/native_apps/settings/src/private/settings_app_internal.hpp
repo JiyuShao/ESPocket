@@ -588,8 +588,9 @@ struct SettingsApp::Impl {
     std::vector<std::string> settings_preparation_keys;
     system::core::TimerId settings_preparation_timer_id = system::core::INVALID_TIMER_ID;
     ProductUiState product_ui_state;
-    enum class ProductPromptKind { None, Restart, FactoryReset };
+    enum class ProductPromptKind { None, Restart, FactoryReset, BleForget };
     ProductPromptKind product_prompt_kind = ProductPromptKind::None;
+    std::string pending_ble_forget_peer;
 };
 
 } // namespace esp_brookesia::app::settings
@@ -667,3 +668,5 @@ struct SettingsApp::Impl {
 #define settings_preparation_namespace_ impl_->settings_preparation_namespace
 #define settings_preparation_keys_ impl_->settings_preparation_keys
 #define settings_preparation_timer_id_ impl_->settings_preparation_timer_id
+
+#define pending_ble_forget_peer_ impl_->pending_ble_forget_peer

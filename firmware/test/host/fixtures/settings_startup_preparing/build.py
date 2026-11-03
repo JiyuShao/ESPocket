@@ -50,31 +50,43 @@ class Build:
         replacements = {}
         baseline = subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
         settings_changed = bool(subprocess.check_output(
-            ['git','diff','cc7bb145dc92c309f98627b9c6806415711a004c','--','firmware/components/espocket_settings'],cwd=ROOT))
+            ['git','diff','cc7bb145dc92c309f98627b9c6806415711a004c','--','firmware/native_apps/settings'],cwd=ROOT))
+        old_settings = product/'firmware/components/espocket_settings'
+        native_settings = product/'firmware/native_apps/settings'
+        current_settings = ROOT/'firmware/native_apps/settings'
+        def map_source(original):
+            for source in (old_settings, native_settings):
+                if source in original.parents:
+                    return current_settings/original.relative_to(source)
+            return ROOT/original.relative_to(product)
+        def map_argument(argument):
+            for source in (old_settings, native_settings):
+                argument = argument.replace(str(source), str(current_settings))
+            return argument
         for entry in compiled:
             original = Path(entry['file'])
             if product in original.parents:
-                current = ROOT/original.relative_to(product)
-                if '/espocket_settings/' not in str(original):
+                current = map_source(original)
+                if not any(source in original.parents for source in (old_settings, native_settings)):
                     if original.read_bytes() != current.read_bytes():
                         raise RuntimeError('Unrebuilt product source drift: '+str(current))
                 elif not settings_changed and original.read_bytes()!=current.read_bytes():
                     raise RuntimeError('Uncommitted Settings drift')
-            if settings_changed and '/espocket_settings/' in str(original):
-                current = ROOT/original.relative_to(product)
+            if settings_changed and any(source in original.parents for source in (old_settings, native_settings)):
+                current = map_source(original)
                 target = self.output/(current.stem+'.o')
                 argv = shlex.split(entry['command'])
-                argv = [x.replace(str(product/'firmware/components/espocket_settings'), str(ROOT/'firmware/components/espocket_settings')) for x in argv]
+                argv = [map_argument(x) for x in argv]
                 argv[argv.index('-o')+1] = str(target)
                 argv[argv.index('-c')+1] = str(current)
                 argv += ['-MMD','-MF',str(target.with_suffix('.d'))]
                 self.run(argv)
                 replacements[entry['output']] = str(target)
         for key, filename in [('compile','lifecycle.cpp'),('hardware','hardware.cpp')]:
-            argv = [x.replace(str(product/'firmware/components/espocket_settings'), str(ROOT/'firmware/components/espocket_settings')) for x in self.descriptor[key]];target=self.output/(Path(filename).stem+'.o')
+            argv = [map_argument(x) for x in self.descriptor[key]];target=self.output/(Path(filename).stem+'.o')
             argv[argv.index('-o')+1]=str(target);argv[argv.index('-c')+1]=str(FIXTURE/filename)
             if '-MF' in argv:argv[argv.index('-MF')+1]=str(target.with_suffix('.d'))
-            argv += ['-I'+str(ROOT/'firmware/components/espocket_settings/src'),'-I'+str(ROOT/'firmware/components/espocket_settings/include')]
+            argv += ['-I'+str(ROOT/'firmware/native_apps/settings/src'),'-I'+str(ROOT/'firmware/native_apps/settings/include')]
             self.run(argv)
         link = list(self.descriptor['link']);binary=self.output/'proof'
         for i,value in enumerate(link):

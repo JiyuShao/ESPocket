@@ -24,7 +24,7 @@ from build import Build
 class SettingsStartupPreparingTest(unittest.TestCase):
     def test_install_does_not_apply_an_unread_wifi_default(self):
         # Compile the actual complete production method with a service-side-effect spy.
-        source = (ROOT / "firmware/components/espocket_settings/src/app/lifecycle.ipp").read_text()
+        source = (ROOT / "firmware/native_apps/settings/src/app/lifecycle.ipp").read_text()
         start = source.index("std::expected<void, std::string> SettingsApp::on_install(")
         body = source.index("{", start)
         depth, end = 1, body + 1

@@ -20,14 +20,14 @@ def freeze(root, destination):
                         'start_anchor': start, 'end_anchor_exclusive': end})
         return value
 
-    bridge_types = take('firmware/components/espocket_settings/include/brookesia/app_settings/settings_app.hpp',
+    bridge_types = take('firmware/native_apps/settings/include/brookesia/app_settings/settings_app.hpp',
                         'struct ProductBlePeer {', '/**\n * @brief Built-in settings')
-    action = take('firmware/components/espocket_settings/src/settings_app.cpp',
+    action = take('firmware/native_apps/settings/src/settings_app.cpp',
                   'static constexpr const char *ACTION_PRODUCT_DEVELOPER =', '\n')
-    subscription = take('firmware/components/espocket_settings/src/app/lifecycle.ipp',
+    subscription = take('firmware/native_apps/settings/src/app/lifecycle.ipp',
                         '    subscriptions.push_back({\n        .action = ACTION_PRODUCT_DEVELOPER,',
                         '    for (const auto *action : {')
-    handler = take('firmware/components/espocket_settings/src/settings_app_product.cpp',
+    handler = take('firmware/native_apps/settings/src/settings_app_product.cpp',
                    'void SettingsApp::handle_product_developer_event(',
                    'std::expected<void, std::string> SettingsApp::show_product_prompt(')
     bridge = take('firmware/components/espocket_system/src/system_settings.cpp',
