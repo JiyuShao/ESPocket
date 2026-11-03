@@ -31,11 +31,11 @@ class RuntimeStartupDeadlineTest(unittest.TestCase):
         cls.binaries={b:cls.build.binary(b) for b in (100,200,0)}
         cls.case_count=0
 
-    def run_case(self,source,budget=100,timeout=True,min_ms=0,max_ms=None,**expected):
+    def run_case(self,source,budget=100,timeout=True,min_ms=0,max_ms=None,restart=False,**expected):
         type(self).case_count+=1
         case=self.output/f'case-{self.case_count:02d}';case.mkdir()
         path=case/'source.js';path.write_text(source)
-        out=self.build.run([self.binaries[budget],case,path],case,8)
+        out=self.build.run([self.binaries[budget],case,path,"restart" if restart else "normal"],case,8)
         self.assertIn('EPOCH same_id_isolation=1',out)
         row=next(x for x in out.splitlines() if x.startswith('RESULT '))
         data=dict(re.findall(r'(\w+)=([^ ]+)',row))
@@ -128,6 +128,17 @@ class RuntimeStartupDeadlineTest(unittest.TestCase):
     def test_unsettled_native_promise_keeps_existing_commit_semantics(self):
         out=self.run_case(script('return probe.defer().then(()=>probe.commit());'),timeout=False,held=1,committed=0,max_ms=150)
         self.assertIn('LATE_RUNNING committed=1 state=2',out)
+
+    def test_normal_stop_retained_record_restart_arms_new_deadline(self):
+        out=self.run_case(script('return probe.defer().then(()=>probe.commit());'),timeout=False,restart=True)
+        row=next(line for line in out.splitlines() if line.startswith('RESTART '))
+        values=dict(re.findall(r'(\w+)=([^ ]+)',row))
+        self.assertEqual(values['retained'],'1',out)
+        self.assertEqual(values['fresh_instance'],'1',out)
+        self.assertEqual(values['cause'],'1',out)
+        self.assertEqual(values['clean'],'1',out)
+        self.assertEqual(values['old_async_committed'],'0',out)
+        self.assertLess(float(values['elapsed_ms']),250,out)
 
     def test_actual_service_binding_is_released_without_js_on_stop(self):
         self.run_case(script("brookesia.start_service('Storage');probe.serviceBound();while(true){}"),service_bound=1,storage_refs=0,stop_entered=0,max_ms=250)

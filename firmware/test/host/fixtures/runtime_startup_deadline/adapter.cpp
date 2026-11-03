@@ -44,8 +44,25 @@ bool same_id_epoch(const std::string &path) {
     completions[1](NativeValue(true));
     for(int i=0;i<500&&commits==0;++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
     const bool new_committed=commits==1;
+    // A normal stop retains this backend record. Its next execution must arm
+    // a fresh D, reject old callbacks, and permit new callbacks on the new epoch.
+    const auto before_restart=backend.impl_->apps_.at(999).epoch;
+    const bool stopped=backend.stop_app(999).has_value();
+    std::this_thread::sleep_for(std::chrono::milliseconds(230));
+    const bool restarted=backend.start_app(999).has_value();
+    const bool fresh_deadline=backend.impl_->apps_.at(999).startup.armed==
+        (CONFIG_BROOKESIA_RUNTIME_JS_STARTUP_TIMEOUT_MS>0);
+    const bool fresh_epoch=backend.impl_->apps_.at(999).epoch!=before_restart;
+    const bool called=backend.call_function(999,"brookesia_app","on_start",{}).has_value();
+    completions[1](NativeValue(true));
+    std::this_thread::sleep_for(std::chrono::milliseconds(15));
+    const bool stale_stopped=commits==1&&backend.impl_->apps_.at(999).pending_promises.size()==1;
+    if(completions.size()!=3)return false;
+    completions[2](NativeValue(true));
+    for(int i=0;i<500&&commits==1;++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    const bool new_usable=commits==2;
     backend.deinit();
-    return changed&&old_dropped&&new_committed;
+    return changed&&old_dropped&&new_committed&&stopped&&restarted&&fresh_deadline&&fresh_epoch&&called&&stale_stopped&&new_usable;
 }
 
 }

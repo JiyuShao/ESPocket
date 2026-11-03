@@ -288,21 +288,34 @@
      register_native_modules(it->second.context, it->second, it->second.native_modules);
      BROOKESIA_LOGD("JavaScript app loaded: id(%1%), path(%2%)", id, config.app_path);
      return {};
-@@ -772,6 +859,12 @@
+@@ -772,6 +859,25 @@
          return std::unexpected("JavaScript app not found");
      }
 -
 +
 +    // Core has prepared the initial GUI before this first Runtime entry.
 +    // Never re-arm for on_start, nested calls or failed-start on_stop.
-+    auto &startup = it->second.startup;
++    auto &app = it->second;
++    if (app.app_state == AppState::Stopped) {
++        // Core may retain the loaded backend record across a normal stop.
++        // This is a new execution, unlike failed-start rollback/on_stop.
++        app.startup = StartupDeadline{};
++        app.epoch = impl_->next_epoch_++;
++        app.accepting_async = true;
++        app.enqueue_async_completion = [impl = impl_.get(), epoch = app.epoch](
++            AppId app_id, uint64_t promise_id, NativeResult &&result
++        ) {
++            impl->enqueue_async_completion(app_id, epoch, promise_id, std::move(result));
++        };
++    }
++    auto &startup = app.startup;
 +    startup.arm();
 +    StartupCallScope call_scope(startup);
 +    if (startup.expired()) return std::unexpected(STARTUP_TIMEOUT_ERROR);
      const std::string entry_path = detail::make_entry_path(it->second.config);
      BROOKESIA_LOGD("JavaScript app starting: id(%1%), entry(%2%)", id, entry_path);
      JS_UpdateStackTop(it->second.runtime);
-@@ -794,6 +887,10 @@
+@@ -794,6 +900,10 @@
          qjs_source_looks_like_es_module(reinterpret_cast<const uint8_t *>(ep), elen) ? JS_EVAL_TYPE_MODULE :
          JS_EVAL_TYPE_GLOBAL;
 -
@@ -315,7 +328,7 @@
          JS_Eval(it->second.context, ep, elen, entry_path.c_str(), eval_type);
 -
 +
-@@ -807,6 +904,10 @@
+@@ -807,6 +917,10 @@
      JS_FreeValue(it->second.context, result);
      drain_microtasks(it->second.context, id);
      ensure_js_lifecycle_module(it->second.context, id);
@@ -326,7 +339,7 @@
      it->second.app_state = AppState::Running;
      BROOKESIA_LOGD("JavaScript app started: id(%1%)", id);
      return {};
-@@ -844,20 +945,50 @@
+@@ -844,20 +958,50 @@
          return std::unexpected("JavaScript app not found");
      }
 -
@@ -379,7 +392,7 @@
          JS_FreeValue(context, function);
          JS_FreeValue(context, module);
          BROOKESIA_LOGW(
-@@ -872,7 +1003,8 @@
+@@ -872,7 +1016,8 @@
      for (const auto &arg : args) {
          js_args.push_back(native_to_js(context, arg));
      }
@@ -389,7 +402,7 @@
      for (auto &arg : js_args) {
          JS_FreeValue(context, arg);
      }
-@@ -891,6 +1023,16 @@
+@@ -891,6 +1036,16 @@
      drain_microtasks(context, id);
      NativeValue native_result = js_to_native(context, result);
      JS_FreeValue(context, result);

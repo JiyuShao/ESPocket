@@ -50,7 +50,8 @@ static bool service_bound=false;
 static std::vector<rt::NativeAsyncCallback> held;
 int main(int argc,char **argv)
 {
- assert(argc==3);
+ assert(argc==4);
+ const bool restart_slow=std::string(argv[3])=="restart";
  const auto root=std::filesystem::canonical(argv[1]);
  const auto script=std::filesystem::canonical(argv[2]);
  auto&services=svc::ServiceManager::get_instance();
@@ -94,10 +95,24 @@ int main(int argc,char **argv)
  std::cout<<"RESULT elapsed_ms="<<elapsed<<" state="<<int(record.info.state)<<" cause="<<cause<<" clean="<<clean<<" old_token_revoked="<<old_token_revoked<<" armed="<<active<<" entered="<<entered<<" caught="<<caught<<" finally="<<finally_reached<<" stop_entered="<<stop_entered<<" stop_completed="<<stop_completed<<" committed="<<committed<<" storage_refs="<<services.get_service_info("Storage")->reference_count<<" service_bound="<<service_bound<<" held="<<held.size()<<" phases="<<phases<<" error="<<record.info.last_error<<"\n";
  // Complete unresolved Promise after successful commit and after D would have
  // elapsed: existing Running semantics must still allow this continuation.
- if(!clean&&!held.empty()){
+ if(!restart_slow&&!clean&&!held.empty()){
   std::this_thread::sleep_for(230ms);held.front()(rt::NativeValue(true));
   for(int i=0;i<500&&committed==0;++i)std::this_thread::sleep_for(1ms);
   std::cout<<"LATE_RUNNING committed="<<committed<<" state="<<int(record.info.state)<<"\n";
+ }
+ if(restart_slow) {
+  assert(record.info.state==core::AppState::Running);
+  const auto retained_id=record.runtime_app_id;const auto old_instance=record.execution.instance;
+  app([&]{require(system.stop_app(id));});
+  const bool retained=record.runtime_app_id==retained_id&&record.runtime_loaded;
+  std::this_thread::sleep_for(230ms);
+  std::ofstream(path/"main.js")<<"globalThis.brookesia_app={on_start(){probe.entered(brookesia.current_app_context());while(true){}},on_stop(){probe.stopEntered();return true;}};";
+  require(system.request_app_start(id));const auto restart_begun=std::chrono::steady_clock::now();drive();
+  const double restart_ms=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-restart_begun).count();
+  for(auto&cb:held)cb(rt::NativeValue(true));std::this_thread::sleep_for(10ms);
+  const bool restart_clean=!record.runtime_app_id&&!record.runtime_loaded&&!record.document_id&&record.action_connections.empty();
+  std::cout<<"RESTART retained="<<retained<<" fresh_instance="<<(record.execution.instance!=old_instance)<<" elapsed_ms="<<restart_ms<<" cause="<<cause<<" clean="<<restart_clean<<" old_async_committed="<<committed<<" state="<<int(record.info.state)<<"\n";
+  assert(retained&&cause&&restart_clean&&committed==0&&record.info.state==core::AppState::Error);
  }
  // Failed startup's old callback and token must remain revoked after reopen.
  if(clean){
