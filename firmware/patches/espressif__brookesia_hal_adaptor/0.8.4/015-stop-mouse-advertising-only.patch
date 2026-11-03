@@ -1,0 +1,106 @@
+--- a/include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp
++++ b/include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp
+@@ -27,6 +27,9 @@
+     virtual bool send(uint64_t session, const std::array<uint8_t,4> &report) = 0;
+     virtual bool release() = 0;
+     virtual bool advertise(bool pairing, const std::string &identity) = 0;
++    // Cancel advertising intent only. Existing adapters remain source compatible;
++    // false means unsupported/failure and never permits a disconnect fallback.
++    virtual bool stop_advertising_only() { return false; }
+     virtual bool disconnect() = 0;
+     virtual std::vector<MousePeer> peers() const = 0;
+     virtual bool forget(const std::string &identity) = 0;
+--- a/src/bluetooth/ble/backend.hpp
++++ b/src/bluetooth/ble/backend.hpp
+@@ -23,6 +23,7 @@
+     bool mouse_send(uint64_t session, const std::array<uint8_t,4> &report);
+     bool mouse_release();
+     bool mouse_advertise(bool pairing, const std::string &identity);
++    bool mouse_stop_advertising_only();
+     bool mouse_disconnect();
+     std::vector<bluetooth::ble::MousePeer> mouse_peers() const;
+     bool mouse_forget(const std::string &identity);
+--- a/src/bluetooth/ble/backend.cpp
++++ b/src/bluetooth/ble/backend.cpp
+@@ -400,6 +400,7 @@
+ 
+     bool start_advertising()
+     {
++        std::lock_guard advertising_lock(advertising_mutex_);
+         BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+         bool should_start = false;
+@@ -416,6 +417,7 @@
+ 
+     bool stop_advertising()
+     {
++        std::lock_guard advertising_lock(advertising_mutex_);
+         BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+         {
+@@ -545,6 +547,13 @@
+         if (!mouse_profile_ || !stop_advertising()) return false;
+         if (!mouse_.prepare_advertising(pairing,identity)) return false;
+         return start_advertising();
++    }
++    bool mouse_stop_advertising_only()
++    {
++        // Keep the profile and pairing authorization intact for a connect already
++        // in flight. No terminate, close, release or bond deletion is performed.
++        std::lock_guard advertising_lock(advertising_mutex_);
++        return mouse_profile_ && stop_advertising();
+     }
+     bool mouse_disconnect() { return stop_advertising() && mouse_.disconnect(); }
+     auto mouse_peers() const { return mouse_.peers(); }
+@@ -783,6 +792,7 @@
+ 
+     void handle_stack_sync()
+     {
++        std::lock_guard advertising_lock(advertising_mutex_);
+         auto result = ble_hs_util_ensure_addr(0);
+         if (result != 0) {
+             emit_error("sync", result, "ble_hs_util_ensure_addr failed");
+@@ -807,6 +817,7 @@
+ 
+     int handle_gap_event(ble_gap_event *event)
+     {
++        std::lock_guard advertising_lock(advertising_mutex_);
+         if (mouse_profile_) {
+             if (event->type == BLE_GAP_EVENT_REPEAT_PAIRING) return BLE_GAP_REPEAT_PAIRING_IGNORE;
+             mouse_.gap(event);
+@@ -860,6 +871,9 @@
+         {
+             std::lock_guard lock(mutex_);
+             connection_ = connection;
++            // A completed mouse connection consumes this bounded advertising intent.
++            // Keep the live connection; late sync/failure callbacks must not revive it.
++            if (mouse_profile_) advertising_requested_ = false;
+             subscribed_handles_.clear();
+             callbacks = callbacks_;
+         }
+@@ -1146,6 +1160,7 @@
+ 
+     inline static Impl *active_instance_ = nullptr;
+ 
++    std::recursive_mutex advertising_mutex_;
+     MouseProfile mouse_;
+     bool mouse_profile_ = false;
+     mutable std::mutex mutex_;
+@@ -1255,6 +1270,7 @@
+ bool BleEspBackend::mouse_send(uint64_t session, const std::array<uint8_t,4> &report) { return impl_->mouse_send(session,report); }
+ bool BleEspBackend::mouse_release() { return impl_->mouse_release(); }
+ bool BleEspBackend::mouse_advertise(bool pairing, const std::string &identity) { return impl_->mouse_advertise(pairing,identity); }
++bool BleEspBackend::mouse_stop_advertising_only() { return impl_->mouse_stop_advertising_only(); }
+ bool BleEspBackend::mouse_disconnect() { return impl_->mouse_disconnect(); }
+ std::vector<bluetooth::ble::MousePeer> BleEspBackend::mouse_peers() const { return impl_->mouse_peers(); }
+ bool BleEspBackend::mouse_forget(const std::string &identity) { return impl_->mouse_forget(identity); }
+--- a/src/bluetooth/ble/device.cpp
++++ b/src/bluetooth/ble/device.cpp
+@@ -31,6 +31,7 @@
+     bool send(uint64_t session, const std::array<uint8_t,4> &report) override { return backend_->mouse_send(session,report); }
+     bool release() override { return backend_->mouse_release(); }
+     bool advertise(bool pairing,const std::string &identity) override { return backend_->mouse_advertise(pairing,identity); }
++    bool stop_advertising_only() override { return backend_->mouse_stop_advertising_only(); }
+     bool disconnect() override { return backend_->mouse_disconnect(); }
+     std::vector<bluetooth::ble::MousePeer> peers() const override { return backend_->mouse_peers(); }
+     bool forget(const std::string &identity) override { return backend_->mouse_forget(identity); }

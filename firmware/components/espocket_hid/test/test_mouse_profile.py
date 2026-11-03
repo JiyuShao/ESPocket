@@ -1,5 +1,7 @@
 """Run the actual hash-verified HAL patch with only NimBLE transport/store fakes."""
 import os
+import json
+import hashlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -13,10 +15,18 @@ class MouseProfileTest(unittest.TestCase):
     def test_gatt_security_sessions_control_release_and_bonds(self):
         with tempfile.TemporaryDirectory(prefix='hid-profile-test-') as directory:
             d=Path(directory); patched=d/'hal'
-            subprocess.run(['python3',str(REPO/'scripts/firmware/prepare_patched_component.py'),
-                            '--source',str(ROOT.parent.parent/'managed_components/espressif__brookesia_hal_adaptor'),
-                            '--manifest',str(ROOT.parent.parent/'patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
-                            '--output',str(patched)],check=True,stdout=subprocess.DEVNULL)
+            readonly = os.environ.get('ESPOCKET_HID_HAL_ROOT')
+            if readonly:
+                patched = Path(readonly)
+                manifest = json.loads((REPO/'firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json').read_text())
+                for relative in ['include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp',
+                                 'src/bluetooth/ble/mouse_profile.cpp', 'src/bluetooth/ble/mouse_profile.hpp']:
+                    self.assertEqual(hashlib.sha256((patched/relative).read_bytes()).hexdigest(), manifest['patched_files'][relative])
+            else:
+                subprocess.run(['python3',str(REPO/'scripts/firmware/prepare_patched_component.py'),
+                                '--source',str(ROOT.parent.parent/'managed_components/espressif__brookesia_hal_adaptor'),
+                                '--manifest',str(ROOT.parent.parent/'patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
+                                '--output',str(patched)],check=True,stdout=subprocess.DEVNULL)
             source=d/'test.cpp';source.write_text(r'''
 #include <cassert>
 #include "mouse_profile.hpp"

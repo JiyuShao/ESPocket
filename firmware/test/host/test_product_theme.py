@@ -6,9 +6,9 @@ import sys
 import tempfile
 import unittest
 ROOT = Path(__file__).resolve().parents[3]
-PRODUCT_SETTINGS = ROOT / 'firmware/components/espocket_settings'
+PRODUCT_SETTINGS = ROOT / 'firmware/native_apps/settings'
 REGISTRY_SETTINGS = ROOT / 'firmware/managed_components/espressif__brookesia_app_settings'
-SETTINGS_COMPONENT = PRODUCT_SETTINGS if PRODUCT_SETTINGS.is_dir() else REGISTRY_SETTINGS
+SETTINGS_COMPONENT = PRODUCT_SETTINGS
 
 
 def style_refs(value):

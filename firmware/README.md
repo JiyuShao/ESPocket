@@ -332,3 +332,7 @@ Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShe
 `python3 -B -m unittest -v firmware.test.host.test_real_owner_lifecycle` 使用完整真实 Core、Runtime、QuickJS-ng 0.14.0、GUIInterface、ServiceManager、Storage/HAL 与 Boost.JSON 编译单元，串行 `-j1` 构建独立 native 测试。先按上面的统一 Host 入口运行 `python3 scripts/firmware/prepare_host_dependencies.py`；组件清单和 CHECKSUMS 的固定摘要位于 `test/host/fixtures/real_owner_lifecycle/inputs.lock.json`，crypto 复用现有 Host crypto 锁。检查阶段只读已准备输入，缺失或改变时明确失败，不下载、不跳过。需要 CMake、主机 C/C++23 编译器及系统 zlib。
 
 [生命周期夹具](test/host/fixtures/real_owner_lifecycle/README.md)通过测试专用 bootstrap 装配真实 Core Owner，并调用公开生命周期入口；Core 自己调用 JS entry 与 hooks。检查 Running Instance／activity epoch、正常与抛错停止、`preload_dom` 保留与卸载策略、真实 Promise 和排队旧 GUI action。硬件边界使用上游已交付的 `IBackend` MockBackend；文件 provider 只允许访问本次临时目录。它不证明包安装／签名准入、正式 `System::init` 装配、LVGL 像素、ESP/RTOS、250ms 或物理输入。每次运行打印独立证据目录并保留原始命令、退出、日志及 hash，失败不会覆盖前次 attempt。
+
+## Settings Native App
+
+`firmware/native_apps/settings` owns the product Settings source, resource package, tests and upstream license. Its stable App ID remains `brookesia.general.settings`; `espocket_system` supplies the existing product bridge. Production CMake and resource staging select this Native App, while managed Settings is retained only as a locked upstream regression input.
