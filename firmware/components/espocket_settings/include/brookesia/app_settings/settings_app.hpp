@@ -221,6 +221,15 @@ private:
     void handle_debug_switch_event(const gui::Event &event);
     void handle_debug_slider_event(const gui::Event &event);
     std::expected<void, std::string> refresh_product_state(system::core::AppContext &context);
+    void begin_settings_preparation(system::core::AppContext &context);
+    void apply_settings_preparation_result(
+        system::core::AppContext &context,
+        uint64_t generation,
+        bool success,
+        bool wifi_enabled,
+        std::string error
+    );
+    std::expected<void, std::string> refresh_settings_preparation_ui(system::core::AppContext &context);
     std::expected<void, std::string> update_product_refresh_timer(system::core::AppContext &context);
     void cancel_product_refresh_timer(system::core::AppContext &context);
     std::expected<void, std::string> refresh_product_battery_state(system::core::AppContext &context);

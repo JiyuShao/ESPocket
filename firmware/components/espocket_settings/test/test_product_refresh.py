@@ -26,7 +26,12 @@ class ProductRefreshTest(unittest.TestCase):
         # Keep the actual product timer dispatch; unrelated Wi-Fi timer cases are
         # outside this harness. A fallthrough must not trigger a product refresh.
         dispatch = function(lifecycle, 'on_timer')
-        dispatch = dispatch[:dispatch.index('    if (name == WIFI_SCAN_RETRY_TIMER_NAME)')] + 'return {};\n}'
+        # The lifecycle now has an earlier Settings-preparation timer branch;
+        # retain only the production-refresh branch for this focused harness.
+        signature = dispatch[:dispatch.index('{') + 1]
+        body = dispatch[dispatch.index('    if (name == PRODUCT_REFRESH_TIMER_NAME)'):]
+        body = body[:body.index('    if (name == WIFI_SCAN_RETRY_TIMER_NAME)')]
+        dispatch = signature + body + '    return {};\n}\n'
         harness = r'''
 #include <cassert>
 #include <expected>

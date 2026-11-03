@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -558,6 +560,19 @@ struct SettingsApp::Impl {
     std::string current_locale;
     std::string current_theme_id;
     bool utils_debug_unavailable_logged = false;
+    bool settings_preparing = false;
+    bool settings_preparation_failed = false;
+    bool settings_preparation_dialog_active = false;
+    uint64_t settings_preparation_generation = 0;
+    std::string settings_preparation_error;
+    std::shared_ptr<std::atomic_bool> settings_preparation_live;
+    system::core::TimerId settings_preparation_timer_id = system::core::INVALID_TIMER_ID;
+    std::mutex settings_preparation_mutex;
+    std::shared_ptr<std::mutex> settings_preparation_guard = std::make_shared<std::mutex>();
+    bool settings_preparation_result_ready = false;
+    bool settings_preparation_result_success = false;
+    bool settings_preparation_result_wifi_enabled = false;
+    std::string settings_preparation_result_error;
     ProductUiState product_ui_state;
     enum class ProductPromptKind { None, Restart, FactoryReset };
     ProductPromptKind product_prompt_kind = ProductPromptKind::None;
@@ -628,3 +643,16 @@ struct SettingsApp::Impl {
 #define utils_debug_unavailable_logged_ impl_->utils_debug_unavailable_logged
 #define product_ui_state_ impl_->product_ui_state
 #define product_prompt_kind_ impl_->product_prompt_kind
+#define settings_preparing_ impl_->settings_preparing
+#define settings_preparation_failed_ impl_->settings_preparation_failed
+#define settings_preparation_dialog_active_ impl_->settings_preparation_dialog_active
+#define settings_preparation_generation_ impl_->settings_preparation_generation
+#define settings_preparation_error_ impl_->settings_preparation_error
+#define settings_preparation_live_ impl_->settings_preparation_live
+#define settings_preparation_timer_id_ impl_->settings_preparation_timer_id
+#define settings_preparation_mutex_ impl_->settings_preparation_mutex
+#define settings_preparation_guard_ impl_->settings_preparation_guard
+#define settings_preparation_result_ready_ impl_->settings_preparation_result_ready
+#define settings_preparation_result_success_ impl_->settings_preparation_result_success
+#define settings_preparation_result_wifi_enabled_ impl_->settings_preparation_result_wifi_enabled
+#define settings_preparation_result_error_ impl_->settings_preparation_result_error

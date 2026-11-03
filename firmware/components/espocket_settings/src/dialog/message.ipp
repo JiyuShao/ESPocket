@@ -50,6 +50,19 @@ void SettingsApp::ensure_message_dialog(
             handle_product_prompt_result(*context_, factory_reset, result);
         } else if (context_ != nullptr && prompt_kind != RestartPromptKind::None) {
             handle_restart_dialog_result(*context_, prompt_kind, result);
+        } else if (context_ != nullptr && settings_preparation_dialog_active_) {
+            settings_preparation_dialog_active_ = false;
+            if (result.reason == system::core::MessageDialogCloseReason::Button && result.button_index == 0) {
+                settings_preparation_failed_ = false;
+                settings_preparation_error_.clear();
+                settings_preparing_ = true;
+                ++settings_preparation_generation_;
+                settings_preparation_live_ = std::make_shared<std::atomic_bool>(true);
+                (void)refresh_settings_preparation_ui(*context_);
+                begin_settings_preparation(*context_);
+            } else {
+                (void)context_->system_service().request_close_app(context_->app_id());
+            }
         }
     }
                       );
