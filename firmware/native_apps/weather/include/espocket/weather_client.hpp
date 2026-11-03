@@ -52,6 +52,7 @@ private:
     bool paused_ = false;
     bool pending_ = false;
     uint64_t generation_ = 0;
+    uint64_t request_ = 0;
     uint64_t completed_generation_ = 0;
     std::expected<Snapshot, std::string> result_ = std::unexpected("weather_not_loaded");
     Status status_ = Status::Stopped;

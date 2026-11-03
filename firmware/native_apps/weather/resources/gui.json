@@ -1,4 +1,172 @@
 {
   "version": "0.1.0",
-  "assets": [{"type":"viewScreen","id":"root","commonProps":{"scrollable":false},"style":{"padding":0},"children":[{"type":"container","id":"content","commonProps":{"scrollable":false,"clickable":false},"style":{"padding":0,"border_width":0,"radius":0,"font_size":20,"font":"${font.default}"},"placement":{"width":"100%","height":"100%"}}]},{"type":"screenFlow","id":"main","screens":["root"],"initial":"root","transitions":[]}]
+  "assets": [
+    {
+      "type": "viewScreen",
+      "id": "root",
+      "commonProps": {
+        "scrollable": false
+      },
+      "style": {
+        "padding": 0,
+        "bgColor": "${color.bg.base}",
+        "bgOpa": 255
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "city",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "18sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "Weather",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "123dp",
+            "y": "32dp",
+            "width": "220dp",
+            "height": "35dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "icon",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "48sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "--",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "85dp",
+            "width": "300dp",
+            "height": "65dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "temperature",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "48sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "--°",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "162dp",
+            "width": "300dp",
+            "height": "66dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "range",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "18sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "最高 --°  最低 --°",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "248dp",
+            "width": "300dp",
+            "height": "36dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "humidity",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "18sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "湿度 --%",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "290dp",
+            "width": "300dp",
+            "height": "32dp"
+          }
+        },
+        {
+          "type": "label",
+          "id": "status",
+          "style": {
+            "font": "${font.default}",
+            "fontSize": "16sp",
+            "textColor": "${color.text.default}",
+            "textAlign": "center"
+          },
+          "labelProps": {
+            "text": "准备天气数据…",
+            "longMode": "wrap"
+          },
+          "bindings": {
+            "labelProps.text": "labelProps.text"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "346dp",
+            "width": "300dp",
+            "height": "55dp"
+          }
+        }
+      ]
+    },
+    {
+      "type": "screenFlow",
+      "id": "main",
+      "screens": [
+        "root"
+      ],
+      "initial": "root",
+      "transitions": []
+    }
+  ]
 }
