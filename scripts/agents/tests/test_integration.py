@@ -87,7 +87,15 @@ class IntegrationTest(unittest.TestCase):
         }
         self.batch_metadata = {"configuration": ["config.txt"], "profiles": ["profile.json"],
             "data": {"mode": "preserve existing"}, "prerequisites": ["Deployment requires device ownership"],
-            "limitations": ["No build or physical acceptance yet"]}
+            "limitations": ["No build or physical acceptance yet"],
+            "closure": {
+                "kind": "vertical-slice", "scope": ["code/value.txt"],
+                "behavior": "The selected value reaches the product entry point",
+                "automated_acceptance": ["Host assertion covers the selected entry point"],
+                "failure_paths": ["Invalid input preserves the prior value"],
+                "rollback": "Restore the previous candidate and preserve data",
+                "human_boundary": ["Physical touch and LCD appearance remain manual"],
+            }}
 
     def delivery(self):
         return flow.deliver(self.store, "main", 1, self.claim["id"], "secret", self.commit, self.metadata)
@@ -597,6 +605,45 @@ class IntegrationTest(unittest.TestCase):
         attempt = flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"], worktree=self.root, commit=self.baseline)
         with self.assertRaisesRegex(WorkflowError, "ancestry"):
             flow.freeze(self.store, "main", 1, self.root, self.baseline, [delivery["id"]], attempt["id"], self.batch_metadata)
+
+    def test_freeze_rejects_invalid_closed_slice_before_any_mutation(self):
+        delivery, _ = self.accepted()
+        git(self.root, "merge", "--no-ff", "--no-edit", self.commit)
+        combined = git(self.root, "rev-parse", "HEAD")
+        attempt = flow.check(self.store, "main", 1, "integration-checker", [self.argv], ["Host only"],
+                             worktree=self.root, commit=combined)
+        valid = self.batch_metadata["closure"]
+        invalid = [None, [], {}, {**valid, "kind": "horizontal"}]
+        for key in valid:
+            invalid.append({name: value for name, value in valid.items() if name != key})
+        for key in ("scope", "automated_acceptance", "failure_paths"):
+            invalid.extend({**valid, key: value} for value in ([], "text", [" "], [1], ["ok", ""]))
+        for key in ("behavior", "rollback"):
+            invalid.extend({**valid, key: value} for value in (" ", [], 1))
+        invalid.extend({**valid, "human_boundary": value} for value in (None, "text", [" "], [1]))
+        with self.store.transaction() as db:
+            before = list(db.iterdump())
+        files = sorted(str(path) for path in self.store.runtime_dir.rglob("*"))
+        for closure in invalid:
+            with self.subTest(closure=closure), self.assertRaises(WorkflowError):
+                flow.freeze(self.store, "main", 1, self.root, combined, [delivery["id"]], attempt["id"],
+                            {**self.batch_metadata, "closure": closure})
+            with self.store.transaction() as db:
+                self.assertEqual(list(db.iterdump()), before)
+            self.assertEqual(sorted(str(path) for path in self.store.runtime_dir.rglob("*")), files)
+        with self.assertRaises(WorkflowError):
+            flow.freeze(self.store, "main", 1, self.root, combined, [delivery["id"]], attempt["id"], None)
+
+    def test_freeze_persists_normalized_closure_with_explicit_empty_human_boundary(self):
+        expected = {**self.batch_metadata["closure"], "human_boundary": []}
+        self.batch_metadata["closure"] = {
+            key: (["  " + item + "  " for item in value] if isinstance(value, list)
+                  else "  " + value + "  " if key != "kind" else value)
+            for key, value in expected.items()}
+        batch, _, _ = self.batch()
+        self.assertEqual(batch["closure"], expected)
+        with self.store.transaction() as db:
+            self.assertEqual(flow.immutable(self.store, db, "batch", batch["id"])["closure"], expected)
 
     def test_build_rejects_reused_workspace_and_unfrozen_configuration(self):
         batch, _, _ = self.batch()

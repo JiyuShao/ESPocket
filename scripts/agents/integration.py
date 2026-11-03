@@ -50,6 +50,28 @@ def texts(value, name):
     return value
 
 
+def closed_slice(metadata):
+    """Validate and normalize the immutable vertical-slice admission contract."""
+    value = metadata.get("closure") if isinstance(metadata, dict) else None
+    if not isinstance(value, dict):
+        raise WorkflowError("Closed-slice metadata is required before freezing or acceptance")
+    if value.get("kind") != "vertical-slice":
+        raise WorkflowError("Closed-slice kind must be vertical-slice")
+    result = {"kind": "vertical-slice"}
+    for key in ("scope", "automated_acceptance", "failure_paths"):
+        result[key] = [item.strip() for item in texts(value.get(key), "closed-slice " + key)]
+    for key in ("behavior", "rollback"):
+        if not isinstance(value.get(key), str) or not value[key].strip():
+            raise WorkflowError(f"Closed-slice {key} must be nonempty text")
+        result[key] = value[key].strip()
+    human_boundary = value.get("human_boundary")
+    if not isinstance(human_boundary, list) or any(
+            not isinstance(item, str) or not item.strip() for item in human_boundary):
+        raise WorkflowError("Closed-slice human_boundary must be an explicit list of text")
+    result["human_boundary"] = [item.strip() for item in human_boundary]
+    return result
+
+
 def commands(value):
     if not isinstance(value, list) or not value:
         raise WorkflowError("At least one executable check command is required")
@@ -807,6 +829,7 @@ def verify_file_input(item):
 
 
 def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id, metadata):
+    closure = closed_slice(metadata)
     texts(delivery_ids, "delivery IDs")
     if len(set(delivery_ids)) != len(delivery_ids):
         raise WorkflowError("Batch delivery IDs must be unique")
@@ -847,7 +870,7 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
                 "delivery_ids": delivery_ids, "check_id": attempt_id,
                 "ticket_map": {item["id"]: {"ticket": item["ticket"], "acceptance_ref": item["acceptance_ref"]} for item in deliveries},
                 **inputs, "data": metadata["data"], "prerequisites": metadata["prerequisites"],
-                "limitations": metadata["limitations"], "status": "frozen",
+                "limitations": metadata["limitations"], "closure": closure, "status": "frozen",
                 "deployed": False, "physical_validation": False,
             })
             store.finish_operation(db, operation["id"], {"batch_id": identifier})

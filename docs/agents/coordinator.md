@@ -108,6 +108,8 @@ python3 scripts/agents/run.py claim --owner main --generation 1 --contract /tmp/
 
 release 从确定的 develop SHA 冻结源码、锁定依赖、补丁、配置、资源、测试版本、数据／迁移条件及 Product Candidate。验收 A 期间 develop 可推进到 B/C，当前批次只晋升 A；验收修复同步回 develop，新候选补齐受影响证据。release 名称或源码一致不能单独证明通过，验收按原票与 [ADR-0025](../adr/0025-layered-testing-and-evidence.md)六层策略执行，物理体验需要的首次人工结果仍须记录。
 
+`integration freeze` 在任何状态写入前验证并固定批次的 `closure`：`kind=vertical-slice`，非空文本列表 `scope`、`automated_acceptance`、`failure_paths`，非空文本 `behavior`、`rollback`，以及显式提供的文本列表 `human_boundary`。列表元素与文本均去除首尾空白；没有人工边界时也须显式写 `human_boundary: []`。缺项、错误类型或空白内容会被拒绝。设备 acceptance 领取与诊断 recovery 晋升复用同一校验；缺少声明的历史批次保持原样，需从当前组合重新检查、冻结后才能进入验收。诊断和现有恢复入口继续沿各自边界执行。实际激活须在组合版本执行该入口并保留加载模块、固定源码与检查证据；文件存在或单独源码检查不能替代组合检查、production 构建和设备验收。
+
 规定验收齐备后，自动为固定 release 创建／更新晋升 main 的 PR，交由用户合并；已通过的产品验收证据继续复用。优先复用已验候选；重新构建核对输入和产物身份。晋升前核对 main base、release head 和实际合并内容；任一变化须重新核验并补齐受影响检查、构建和验收，不能把 develop 后续内容带入已验批次。记录完整 base/head、实际 merge SHA 与候选身份映射。
 
 提供合并就绪回执前核对 GitHub 的有效规则：PR 为必经入口，当前组合的本机 Host checks、独立审查和适用构建必须通过，分支与 base 保持最新。云检查按[当前 PR policy](pr-checks.md#用户停用云检查)处理：用户停用时明确记录 `ci_passed=false`，不恢复付款或重跑付费 CI；普通 CI 模式仍要求本批适用云检查通过。远端规则继续要求已停用检查时报告具体保护阻塞，保留 PR 和用户合并责任。独立 Agent 复验与 GitHub 要求的人工审批分别记录。使用仓库允许的 merge commit 保留交付提交身份，记录实际 merge SHA 与候选输入的关联；实际合并内容变化时重新验证。跟进用户的实际合并结果；自动合并仅在用户另行明确授权时启用。缺少远端强制门槛、权限、套餐能力或审批时保留 PR，报告具体条件；不通过直接 push `main`、管理员绕过或强制更新代替。

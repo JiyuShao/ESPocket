@@ -568,6 +568,8 @@ class DeviceManager:
         except ImportError:
             import integration
         batch = integration.immutable(self.store, db, "batch", request["batch"])
+        # Legacy batches remain immutable; acceptance requires a closed vertical slice.
+        integration.closed_slice(batch)
         build = integration.immutable(self.store, db, "build", _required(request, "build_id"))
         if (batch.get("status") != "frozen" or build.get("status") != "built_candidate" or
                 build.get("patch_set") != "production" or build.get("batch_id") != batch["id"] or
