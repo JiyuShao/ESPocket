@@ -166,3 +166,5 @@ CLI 的停止确认记录操作事实，不能替代主 Agent 对原生执行者
 `control plan` 只提出 `start_device_work`，原生协调者仍负责真实派发唯一 Device Operator。实际 acquire 再验指令来源、原票授权／依赖／暂停、输入哈希、资源及既有设备 pipeline；现有 `device-acquired` 事件消费固定项。失败或 unknown 接续原 lease／attempt；重试须有新输入与新 ID，不能因设备 released 重放旧项。准备不足返回 `prepare_device_work`，资源不足返回 `reconcile_capacity`；记录解除条件后重算同一前沿，不驱逐健康或 unknown 占用。
 
 Production build 的 `--disk-mb` 与 `--extra-disk-mb` 沿用现有物理磁盘准入；1024MiB 只是兼容最小值。按实测源／SDK复制、补丁副本、对象与库、候选归档、下载缓存的额外峰值申报，保留测量来源、可用空间和 operation 的 storage admission。代码、夹具验证、实际加载版本与真实并行窗口分别报告；离线通过不能代替实际设备或重叠运行证据。
+
+`integration check` 与 `integration build` 使用 `--memory-mb` 申报同一 operation 的内存峰值，默认及最低为 512MiB；Python API 只接受非布尔整数。CPU、worker 和 build 槽位仍由同一次原子预约核验，不另开 worker 补内存；未知占用继续计入容量。构建可用 `--managed-components <独立 pristine 目录>` 显式传入既有 builder，原清单、来源和全新 workspace 校验继续执行。输入转发和资源准入不代表 target 编译、依赖预检、production 或产品验收通过；调用前仍须保存相应实际证据。

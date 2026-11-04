@@ -380,7 +380,7 @@ def materialize_ignored_dependencies(source, snapshot):
 
 
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
-          worktree=None, commit=None, environment=None, timeout=900, disk_mb=1024, extra_disk_mb=0):
+          worktree=None, commit=None, environment=None, timeout=900, disk_mb=1024, extra_disk_mb=0, memory_mb=512):
     """Execute checks on a new detached snapshot; attempts and failures are write-once."""
     command_list = commands(command_list)
     texts(limitations, "check limitations")
@@ -394,6 +394,8 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         raise WorkflowError("Check disk peak must be an integer at least 1024 MiB")
     if type(extra_disk_mb) is not int or extra_disk_mb < 0:
         raise WorkflowError("Extra disk peak must be a nonnegative integer MiB")
+    if type(memory_mb) is not int or memory_mb < CHECK_RESOURCES["memory_mb"]:
+        raise WorkflowError("Check memory peak must be an integer at least 512 MiB")
     checker_provenance = None
     identifier = new_id("check")
     snapshot = store.runtime_dir / "snapshots" / identifier
@@ -413,7 +415,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             raise WorkflowError("Combined integration checks must execute scripts/check.py")
         source, commit = clean_worktree(store, required(worktree, "source worktree"), required(commit, "commit"))
         tree = git(source, "rev-parse", commit + "^{tree}")
-        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "disk_mb": disk_mb}, "Independent check of " + commit,
+        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "disk_mb": disk_mb, "memory_mb": memory_mb}, "Independent check of " + commit,
                                             extra_disk_mb=extra_disk_mb)
         operation["rebuildable_snapshot"] = {"path": str(snapshot), "commit": commit, "check_id": identifier}
         store.put(db, "operation", operation["id"], operation)
@@ -941,15 +943,19 @@ def candidate_manifest(directory):
 
 
 def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None,
-          disk_mb=1024, extra_disk_mb=0):
+          disk_mb=1024, extra_disk_mb=0, memory_mb=512, managed_components=None):
     if timeout <= 0:
         raise WorkflowError("Timeout must be positive")
     if type(disk_mb) is not int or disk_mb < CHECK_RESOURCES['disk_mb']:
         raise WorkflowError("Build disk reservation must retain the 1024MiB minimum")
     if type(extra_disk_mb) is not int or extra_disk_mb < 0:
         raise WorkflowError("Extra build disk peak must be a nonnegative integer MiB")
+    if type(memory_mb) is not int or memory_mb < CHECK_RESOURCES["memory_mb"]:
+        raise WorkflowError("Build memory peak must be an integer at least 512 MiB")
     workspace = Path(workspace).absolute()
     sdkconfig = Path(sdkconfig).resolve()
+    if managed_components is not None:
+        managed_components = Path(managed_components).resolve()
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         batch = immutable(store, db, "batch", batch_id)
@@ -970,12 +976,14 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             if workspace == root or root in workspace.parents or workspace in root.parents:
                 raise WorkflowError("Build workspace must be outside source checkouts")
         operation = store.reserve_operation(db, owner, generation,
-            {**CHECK_RESOURCES, "disk_mb": disk_mb, "builds": 1}, "Production build of " + batch_id,
+            {**CHECK_RESOURCES, "disk_mb": disk_mb, "memory_mb": memory_mb, "builds": 1}, "Production build of " + batch_id,
             extra_disk_mb=extra_disk_mb)
     identifier = new_id("build")
     directory = store.runtime_dir / "artifacts" / identifier
     argv = [sys.executable, str(source / "scripts/firmware/build_patched_firmware.py"),
             "--workspace", str(workspace), "--sdkconfig", configuration[0]["snapshot_path"], "--patch-set", "production"]
+    if managed_components is not None:
+        argv.extend(["--managed-components", str(managed_components)])
     candidate, error, result = None, None, None
     try:
         directory.mkdir(parents=True, exist_ok=False)
@@ -1041,6 +1049,7 @@ def main(argv=None):
     p.add_argument("--environment", type=Path)
     p.add_argument("--limitation", action="append", required=True)
     p.add_argument("--timeout", type=float, default=900)
+    p.add_argument("--memory-mb", type=int, default=512, help="Declared memory peak, minimum 512 MiB; one operation")
     p.add_argument("--disk-mb", type=int, default=1024, help="Declared check peak, minimum 1024 MiB")
     p.add_argument("--extra-disk-mb", type=int, default=0, help="Additional filesystem headroom above declared peak")
     p = sub.add_parser("accept")
@@ -1068,8 +1077,10 @@ def main(argv=None):
     p.add_argument("--batch", required=True)
     p.add_argument("--workspace", type=Path, required=True)
     p.add_argument("--sdkconfig", type=Path, required=True)
+    p.add_argument("--managed-components", type=Path, help="Separate pristine input directory; builder validates inventory and source")
     p.add_argument("--environment", type=Path)
     p.add_argument("--timeout", type=float, default=7200)
+    p.add_argument("--memory-mb", type=int, default=512, help="Declared memory peak, minimum 512 MiB; one operation")
     p.add_argument("--disk-mb", type=int, default=1024, help="Future build peak reservation; 1024 is only the compatibility minimum")
     p.add_argument("--extra-disk-mb", type=int, default=0, help="Measured additional SDK/copy/artifact peak, including safety margin")
     p = sub.add_parser("release-freeze")
@@ -1122,7 +1133,7 @@ def main(argv=None):
             record = check(*shared, args.checker, load(args.commands), args.limitation,
                            delivery_id=args.delivery, worktree=args.worktree, commit=args.commit,
                            environment=load(args.environment) if args.environment else None, timeout=args.timeout,
-                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb)
+                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb, memory_mb=args.memory_mb)
         elif args.action == "accept":
             record = accept(*shared, args.delivery, args.attempt, args.reviewer, args.notes)
         elif args.action == "integrate":
@@ -1135,7 +1146,8 @@ def main(argv=None):
         else:
             record = build(*shared, args.batch, args.workspace, args.sdkconfig, timeout=args.timeout,
                            environment=load(args.environment) if args.environment else None,
-                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb)
+                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb, memory_mb=args.memory_mb,
+                           managed_components=args.managed_components)
         print(json.dumps(record, ensure_ascii=False, indent=2))
         return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced", "blocked") else 0
     except (WorkflowError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
