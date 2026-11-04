@@ -1,0 +1,19 @@
+--- a/src/bluetooth/ble/mouse_profile.cpp
++++ b/src/bluetooth/ble/mouse_profile.cpp
+@@ -161,6 +161,16 @@
+ }
+ void MouseProfile::gap(ble_gap_event *event)
+ {
++    // NimBLE dispatches NOTIFY_TX synchronously from notify_custom while send/
++    // release own mutex_. Ignore events this profile does not consume before
++    // taking that same lock; state-changing GAP events stay serialized below.
++    switch (event->type) {
++    case BLE_GAP_EVENT_CONNECT:
++    case BLE_GAP_EVENT_DISCONNECT:
++    case BLE_GAP_EVENT_ENC_CHANGE:
++    case BLE_GAP_EVENT_SUBSCRIBE: break;
++    default: return;
++    }
+     std::lock_guard lock(mutex_);
+     if (!enabled_) return;
+     switch (event->type) {

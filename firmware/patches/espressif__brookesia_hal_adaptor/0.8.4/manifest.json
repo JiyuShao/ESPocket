@@ -173,6 +173,10 @@
     {
       "file": "015-stop-mouse-advertising-only.patch",
       "sha256": "9c4da5bb214921b89a12706d4fba2e371a4c180aac68abf706ab0a3fff1fc052"
+    },
+    {
+      "file": "016-avoid-mouse-gap-notify-reentry.patch",
+      "sha256": "e9e624c9978cee5076025a6e16b2aba3667e9668bf1dc7047054d022ab8cef92"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
@@ -293,7 +297,7 @@
     "src/audio/playback_capture_guard.hpp": "ed0593dbc2f423bc6c26200d34d0f982f8d7314ed04ef5404658284d33183c21",
     "src/audio/software_aec_reference.hpp": "17963ca9ec8b6b662396bf52d159552bb5d440d093f8003cc6ef1b799bffd451",
     "include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp": "219e9190162e01870dc0e1b3a3d2188d289755416694306369a2b9b8f41467d5",
-    "src/bluetooth/ble/mouse_profile.cpp": "1c7b4590e46b4e69337802b43836615d0403235c18e6aee09ca2676254f9c9c0",
+    "src/bluetooth/ble/mouse_profile.cpp": "afea36dc98d7d37037d88240bb39c7046a765b2350d0608d9e92198197ec316f",
     "src/bluetooth/ble/mouse_profile.hpp": "3e909c39e6073312fd7b01c800723d6e6d1d3a05ad005484489ef8ec4be6e051"
   },
   "decoder_gain_issue": ".scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md",
@@ -316,5 +320,7 @@
   "startup_controls_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
   "startup_controls_reason": "Keep the codec PA closed during construction and apply the actual AudioPlayback Owner persisted or default controls before service readiness, including absent Storage, missing keys and auto-load disabled; close and release output on final control-application failure. Physical codec-internal GPIO transients and acoustic behavior still require separate device measurement.",
   "settings_pairing_issue": ".scratch/035-035-product-settings-app/issues/04-settings-native-app-and-bluetooth-pairing.md",
-  "settings_pairing_reason": "Additive default-false stop-only cancels advertising intent under the same GAP/host-sync serialization without terminating a connection or changing disconnect/close. Remove when an equivalent upstream operation and cancellation/connect-race regressions pass."
+  "settings_pairing_reason": "Additive default-false stop-only cancels advertising intent under the same GAP/host-sync serialization without terminating a connection or changing disconnect/close. Remove when an equivalent upstream operation and cancellation/connect-race regressions pass.",
+  "mouse_gap_notify_reentry_issue": ".scratch/028-badge-native-app-migration/issues/07-native-ble-remote.md",
+  "mouse_gap_notify_reentry_reason": "NimBLE notify_custom synchronously emits NOTIFY_TX while MouseProfile send/release owns its mutex. Ignore unconsumed GAP events before locking; preserve serialization and session/security/neutral-report semantics for all four consumed events. Remove after an equivalent locked upstream fix passes synchronous notify success/failure, lifecycle and late-event regressions."
 }
