@@ -155,3 +155,14 @@ python3 scripts/agents/run.py overview
 - 设备断连、异常退出、清理或身份失败进入待恢复；核对旧进程停止、release、hello、最终 snapshot、镜像／设置／数据后记录恢复。TTL 过期不触发自动重派。
 
 CLI 的停止确认记录操作事实，不能替代主 Agent 对原生执行者与 OS 进程的核查。需要实体操作或用户决定时，沿 Matt 原票说明具体待办。
+
+
+### 独立性能前沿与设备窗口
+
+功能修复、性能改进、发布验收分别保留原票和证据；仅在真实依赖或资源冲突处等待。设备为共享串行资源，每次准备启动下一个重任务前先评估已就绪的轻量设备窗口；安装态诊断不虚构新的 production 依赖，候选验收仍须满足原有冻结、构建、数据与恢复门槛。截图不能证明 FPS。`device_status` 仅投影已有 lease 与最后任务／结果，超过 30 分钟或时间缺失标记 stale，不能据此释放占用或声称物理空闲。
+
+现有 schema 1 `agent-control` 可选 `work_items`，不新增队列或服务。每项使用固定 `id`、原 `ticket`、`resource_class`（`host-light`、`host-heavy`、`device-installed`、`device-candidate`）及明确 `resources`。Host 描述对同一票必须一致，实际 claim 必须使用描述资源。设备项另写 `category`、`question`、`stop_condition`、有限 `window_seconds`／`recovery_seconds`、`request`／`capability` 的绝对路径与 SHA-256，以及可选精确 journal `prerequisites`（kind、id、status）。这些引用必须真实存在，不能用自报 ready 替代门槛。
+
+`control plan` 只提出 `start_device_work`，原生协调者仍负责真实派发唯一 Device Operator。实际 acquire 再验指令来源、原票授权／依赖／暂停、输入哈希、资源及既有设备 pipeline；现有 `device-acquired` 事件消费固定项。失败或 unknown 接续原 lease／attempt；重试须有新输入与新 ID，不能因设备 released 重放旧项。准备不足返回 `prepare_device_work`，资源不足返回 `reconcile_capacity`；记录解除条件后重算同一前沿，不驱逐健康或 unknown 占用。
+
+Production build 的 `--disk-mb` 与 `--extra-disk-mb` 沿用现有物理磁盘准入；1024MiB 只是兼容最小值。按实测源／SDK复制、补丁副本、对象与库、候选归档、下载缓存的额外峰值申报，保留测量来源、可用空间和 operation 的 storage admission。代码、夹具验证、实际加载版本与真实并行窗口分别报告；离线通过不能代替实际设备或重叠运行证据。

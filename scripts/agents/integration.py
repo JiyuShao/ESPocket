@@ -940,9 +940,14 @@ def candidate_manifest(directory):
             "artifacts": artifacts, "flash_files": flash}
 
 
-def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None):
+def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None,
+          disk_mb=1024, extra_disk_mb=0):
     if timeout <= 0:
         raise WorkflowError("Timeout must be positive")
+    if type(disk_mb) is not int or disk_mb < CHECK_RESOURCES['disk_mb']:
+        raise WorkflowError("Build disk reservation must retain the 1024MiB minimum")
+    if type(extra_disk_mb) is not int or extra_disk_mb < 0:
+        raise WorkflowError("Extra build disk peak must be a nonnegative integer MiB")
     workspace = Path(workspace).absolute()
     sdkconfig = Path(sdkconfig).resolve()
     with store.transaction() as db:
@@ -964,7 +969,9 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
         for root in (source, store.root):
             if workspace == root or root in workspace.parents or workspace in root.parents:
                 raise WorkflowError("Build workspace must be outside source checkouts")
-        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "builds": 1}, "Production build of " + batch_id)
+        operation = store.reserve_operation(db, owner, generation,
+            {**CHECK_RESOURCES, "disk_mb": disk_mb, "builds": 1}, "Production build of " + batch_id,
+            extra_disk_mb=extra_disk_mb)
     identifier = new_id("build")
     directory = store.runtime_dir / "artifacts" / identifier
     argv = [sys.executable, str(source / "scripts/firmware/build_patched_firmware.py"),
@@ -994,6 +1001,8 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
             "environment": environment_info(environment or {}), "results": [result] if result else [], "candidate": candidate,
             "status": "built_candidate" if candidate else "failed", "error": error,
             "cleanup_unknown": cleanup_unknown,
+            "operation_id": operation["id"], "resources": operation["resources"],
+            "storage_admission": operation.get("storage_admission"),
             "limitations": ["Build only; deployment, data migration and physical acceptance remain separate"],
             "deployed": False, "physical_validation": False,
         })
@@ -1061,6 +1070,8 @@ def main(argv=None):
     p.add_argument("--sdkconfig", type=Path, required=True)
     p.add_argument("--environment", type=Path)
     p.add_argument("--timeout", type=float, default=7200)
+    p.add_argument("--disk-mb", type=int, default=1024, help="Future build peak reservation; 1024 is only the compatibility minimum")
+    p.add_argument("--extra-disk-mb", type=int, default=0, help="Measured additional SDK/copy/artifact peak, including safety margin")
     p = sub.add_parser("release-freeze")
     for name in ("batch", "build", "worktree", "branch", "repository", "main-base", "profile"):
         p.add_argument("--" + name, required=True)
@@ -1123,7 +1134,8 @@ def main(argv=None):
             record = freeze(*shared, args.worktree, args.commit, args.delivery, args.attempt, load(args.metadata))
         else:
             record = build(*shared, args.batch, args.workspace, args.sdkconfig, timeout=args.timeout,
-                           environment=load(args.environment) if args.environment else None)
+                           environment=load(args.environment) if args.environment else None,
+                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb)
         print(json.dumps(record, ensure_ascii=False, indent=2))
         return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced", "blocked") else 0
     except (WorkflowError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:

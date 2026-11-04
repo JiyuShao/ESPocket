@@ -660,7 +660,7 @@ class DeviceManager:
                 "recovery_condition": "Historical descendant closure remains UNKNOWN. Refresh passive/native evidence by deadline; any known live execution, native observation change, endpoint or state drift resumes follow/reconciliation. Keep all occupancy, failed history and original restore target; never redispatch/flash/release."}
             return self.store.save_record(db, "device-historical-unknown-wait", receipt["id"], receipt)
 
-    def acquire(self, request):
+    def _validated_request(self, request):
         request = {"purpose": "acceptance", **request}
         for key in ("device_id", "identity", "port", "holder", "batch", "expected_image", "recovery_conditions"):
             _required(request, key)
@@ -679,29 +679,45 @@ class DeviceManager:
             if conditions["mode"] == "erase-approved" and conditions.get("erase_authorized") is not True:
                 raise WorkflowError("Data erase requires explicit recorded authorization")
         _required(request["recovery_conditions"], "final_image")
+        resources = request.get("resources", RESOURCES)
+        if (not isinstance(resources, dict) or set(resources) - set(RESOURCES) or
+                set(resources) != set(RESOURCES) or
+                any(type(resources[k]) is not int or resources[k] < RESOURCES[k] for k in RESOURCES) or
+                resources["workers"] != 1):
+            raise WorkflowError("Device resources must retain one worker and the existing resource minimum")
+        return request
+
+    def _inventory(self, db, request):
+        previous = self.store.read(db, "device", request["device_id"])
+        if previous and previous["state"] != "released":
+            raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
+        if previous and previous.get("accepted_release_id"):
+            try:
+                from .device_accepted_release import verify_receipt
+            except ImportError:
+                from device_accepted_release import verify_receipt
+            verify_receipt(self, db, previous)
+        if previous and previous["identity"] != request["identity"]:
+            raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
+        for other in self.store.rows(db, "device"):
+            if other["device_id"] == request["device_id"]:
+                continue
+            if other["identity"] == request["identity"]:
+                raise WorkflowError("Hardware identity already has a different inventory ID")
+            if other["state"] != "released":
+                raise WorkflowError("Only one physical device is configured; another inventory lease is active")
+        return previous
+
+    def acquire(self, request):
+        request = self._validated_request(request)
         with self.store.transaction() as db:
             self._coordinator(db)
+            import work_frontier
+            work_frontier.validate_launch(self.store, db, request)
             self._pipeline(db, request)
-            previous = self.store.read(db, "device", request["device_id"])
-            if previous and previous["state"] != "released":
-                raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
-            if previous and previous.get("accepted_release_id"):
-                try:
-                    from .device_accepted_release import verify_receipt
-                except ImportError:
-                    from device_accepted_release import verify_receipt
-                verify_receipt(self, db, previous)
-            if previous and previous["identity"] != request["identity"]:
-                raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
-            for other in self.store.rows(db, "device"):
-                if other["device_id"] == request["device_id"]:
-                    continue
-                if other["identity"] == request["identity"]:
-                    raise WorkflowError("Hardware identity already has a different inventory ID")
-                if other["state"] != "released":
-                    raise WorkflowError("Only one physical device is configured; another inventory lease is active")
+            previous = self._inventory(db, request)
             operation = self.store.reserve_operation(db, self.owner, self.coordinator_generation,
-                                                     RESOURCES, "device:" + request["device_id"])
+                                                     request.get("resources", RESOURCES), "device:" + request["device_id"])
             lease = {**request, "state": "held", "generation": previous["generation"] + 1 if previous else 1,
                      "token": new_id("device-token"), "coordinator_owner": self.owner,
                      "coordinator_generation": self.coordinator_generation, "operation_id": operation["id"],
@@ -709,7 +725,8 @@ class DeviceManager:
                      "preflight_ok": False, "candidate_verified": False, "restore_ok": False,
                      "attempts": [], "physical_verified": False}
             self.store.put(db, "device", request["device_id"], lease)
-            self.store.event(db, "device-acquired", {"device_id": request["device_id"], "generation": lease["generation"]})
+            self.store.event(db, "device-acquired", {"device_id": request["device_id"], "generation": lease["generation"],
+                **({"control_work_item": request["control_work_item"]} if "control_work_item" in request else {})})
             return lease
 
     @contextlib.contextmanager
