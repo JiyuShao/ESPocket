@@ -6,6 +6,9 @@ idf_component_register(
     REQUIRES espocket_imu brookesia_system_core espocket_navigation
     PRIV_REQUIRES brookesia_gui_lvgl esp_timer lvgl pthread heap
 )
+if(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST)
+    target_sources(${COMPONENT_LIB} PRIVATE "src/water_stage_probe.cpp")
+endif()
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_23)
 
 # App-owned Launcher resources are staged by the product assembly.
