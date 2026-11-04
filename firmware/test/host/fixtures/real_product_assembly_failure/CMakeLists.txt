@@ -81,4 +81,4 @@ endif()
 target_link_libraries(native_proof PRIVATE actual_gui emulation_nes service_device service_audio app_store)
 
 target_compile_definitions(actual_product PRIVATE BROOKESIA_APP_SETTINGS_VER_MAJOR=0 BROOKESIA_APP_SETTINGS_VER_MINOR=8 BROOKESIA_APP_SETTINGS_VER_PATCH=3 CONFIG_ESPOCKET_RUNTIME_IMAGE_CACHE_BYTES=1048576)
-target_compile_definitions(actual_product PRIVATE ESPOCKET_SETTINGS_VER_MAJOR=0 ESPOCKET_SETTINGS_VER_MINOR=8 ESPOCKET_SETTINGS_VER_PATCH=3)
+target_compile_definitions(actual_product PRIVATE SETTINGS_VER_MAJOR=0 SETTINGS_VER_MINOR=8 SETTINGS_VER_PATCH=3)
