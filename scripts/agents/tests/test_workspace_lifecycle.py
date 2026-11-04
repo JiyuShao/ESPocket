@@ -202,5 +202,114 @@ class WorkspaceLifecycleTest(unittest.TestCase):
         self.assertTrue(self.snapshot.exists())
 
 
+class TerminalCheckReferenceTest(unittest.TestCase):
+    """Exercise reclaim admission; its cleanup boundary never deletes anything."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / 'repo'
+        self.root.mkdir()
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.store = Store(self.root)
+        self.snapshot = self.store.runtime_dir / 'snapshots' / 'check-own'
+        self.snapshot.mkdir(parents=True)
+        self.marker = self.snapshot / 'preserve.bin'
+        self.marker.write_bytes(b'never delete')
+        self.operation = {'id': 'operation-own', 'status': 'released',
+            'result': {'check_id': 'check-own'},
+            'rebuildable_snapshot': {'path': str(self.snapshot),
+                'check_id': 'check-own', 'commit': 'fixed-fixture-commit'}}
+        with self.store.transaction() as db:
+            self.store.put(db, 'control', 'coordinator', {'owner': 'owner', 'generation': 2})
+            self.store.put(db, 'operation', self.operation['id'], self.operation)
+        spec = importlib.util.spec_from_file_location('terminal_reference_under_test', MODULE)
+        self.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.module)
+        self.protection = {'schema_version': 1, 'owner': 'owner', 'generation': 2,
+            'observed_at': now(), 'reason': 'Isolated non-destructive admission fixture',
+            'protected_paths': []}
+        self.cleanup = self.enterContext(mock.patch.object(
+            self.module.storage, 'cleanup_snapshot',
+            return_value={'path': str(self.snapshot), 'status': 'sentinel-no-deletion'}))
+
+    def put_check(self, key, status, field, *, cleanup_unknown=False):
+        item = {'id': key, 'status': status, 'cleanup_unknown': cleanup_unknown,
+                field: str(self.snapshot)}
+        with self.store.transaction() as db:
+            self.store.put(db, 'check', key, item)
+        return item
+
+    def retry(self):
+        self.cleanup.reset_mock()
+        return self.module.reclaim(self.store, 'owner', 2, [self.operation['id']],
+                                   self.protection)['results'][0]
+
+    def test_own_passed_and_failed_directory_provenance_allows_guard_dispatch(self):
+        for status in ('passed', 'failed'):
+            for field in ('source_worktree', 'snapshot_worktree'):
+                with self.subTest(status=status, field=field):
+                    before = self.put_check('check-own', status, field)
+                    result = self.retry()
+                    self.assertEqual(result['status'], 'sentinel-no-deletion')
+                    self.cleanup.assert_called_once()
+                    self.assertEqual(self.store.get('check', 'check-own'), before)
+                    self.assertEqual(self.marker.read_bytes(), b'never delete')
+
+    def test_other_passed_and_failed_source_snapshot_and_artifact_pin_snapshot(self):
+        for status in ('passed', 'failed'):
+            for field in ('source_worktree', 'snapshot_worktree', 'artifact_path'):
+                with self.subTest(status=status, field=field):
+                    before = self.put_check('check-other', status, field)
+                    result = self.retry()
+                    self.assertEqual(result['status'], 'protected')
+                    self.assertIn('check/check-other:' + field, result['reasons'])
+                    self.cleanup.assert_not_called()
+                    self.assertEqual(self.store.get('check', 'check-other'), before)
+                    self.assertEqual(self.marker.read_bytes(), b'never delete')
+
+    def test_own_terminal_logs_and_artifacts_still_pin_snapshot(self):
+        for status in ('passed', 'failed'):
+            for field in ('log_path', 'artifact_path'):
+                with self.subTest(status=status, field=field):
+                    self.put_check('check-own', status, field)
+                    result = self.retry()
+                    self.assertEqual(result['status'], 'protected')
+                    self.assertIn('check/check-own:' + field, result['reasons'])
+                    self.cleanup.assert_not_called()
+                    self.assertEqual(self.marker.read_bytes(), b'never delete')
+
+    def test_unknown_status_or_cleanup_keeps_own_directory_reference(self):
+        for status, unknown in (('passed', True), ('failed', True), ('unknown', False)):
+            with self.subTest(status=status, cleanup_unknown=unknown):
+                self.put_check('check-own', status, 'source_worktree', cleanup_unknown=unknown)
+                result = self.retry()
+                self.assertEqual(result['status'], 'protected')
+                self.cleanup.assert_not_called()
+                self.assertEqual(self.marker.read_bytes(), b'never delete')
+
+    def test_legacy_missing_or_bad_evidence_refuses_before_guard_dispatch(self):
+        operation = {key: value for key, value in self.operation.items()
+                     if key != 'rebuildable_snapshot'}
+        record = self.store.runtime_dir / 'original-check.json'
+        check = {'id': 'check-own', 'status': 'passed', 'cleanup_unknown': False,
+                 'snapshot_worktree': str(self.snapshot), 'commit': 'fixed-fixture-commit',
+                 'record_path': str(record), 'record_sha256': 'not-the-record-hash'}
+        with self.store.transaction() as db:
+            self.store.put(db, 'operation', operation['id'], operation)
+            self.store.put(db, 'check', check['id'], check)
+        for missing in (True, False):
+            with self.subTest(missing=missing):
+                if not missing:
+                    record.write_text('{}')
+                with self.assertRaises((OSError, WorkflowError)):
+                    self.module.reclaim(self.store, 'owner', 2, [], self.protection,
+                                        legacy_check_ids=['check-own'])
+                self.cleanup.assert_not_called()
+                self.assertEqual(self.store.get('operation', operation['id']), operation)
+                self.assertEqual(self.store.get('check', check['id']), check)
+                self.assertEqual(self.marker.read_bytes(), b'never delete')
+
+
 if __name__ == '__main__':
     unittest.main()

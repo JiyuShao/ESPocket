@@ -142,7 +142,7 @@ def _protection_reasons(objects, operation, pins):
         for field, referenced in _paths(item):
             # Own completed check's directory names are provenance. Its logs,
             # artifacts and any successor's references still pin the source.
-            if kind == 'check' and item.get('status') in {'passed', 'failed'} and not item.get('cleanup_unknown') and field in {
+            if kind == 'check' and key == check_id and item.get('status') in {'passed', 'failed'} and not item.get('cleanup_unknown') and field in {
                     ('snapshot_worktree',), ('source_worktree',)}:
                 continue
             live_owner = kind in {'claim', 'operation'} and item.get('status') != 'released'
