@@ -161,6 +161,143 @@ int main(){Simulation measured,plain;assert(measured.initialize()&&plain.initial
 }
 ''', sources=('water_simulation.cpp', 'water_stage_probe.cpp'), extra_files=TIMER, flags=(GUARD,))
 
+    def test_stopped_summary_format_bounds_and_lifetime_semantics(self):
+        run(r'''
+#include "water_stage_probe.hpp"
+#include <cassert>
+#include <cstring>
+#include <cstdio>
+#include <limits>
+#include <string>
+using namespace espocket::water::stage_probe;
+int64_t esp_timer_get_time(){return 0;}
+int main(){
+ Snapshot s;constexpr auto max=std::numeric_limits<uint64_t>::max();
+ s.sequence=s.overwritten=s.saturated_additions=max;
+ for(auto &total:s.totals)total={max,max,max};
+ struct{char before='a';char buffer[summary_capacity];char after='z';} guarded;
+ const auto size=format_summary(guarded.buffer,sizeof(guarded.buffer),s,max,max);
+ assert(size>0&&size<summary_capacity&&std::strlen(guarded.buffer)==size);
+ std::printf("worst_uint64_summary_bytes=%zu capacity=%zu\n",size,summary_capacity);
+ assert(guarded.before=='a'&&guarded.after=='z');
+ const std::string line=guarded.buffer;
+ assert(line.find("lifetime_cumulative run=18446744073709551615 generation=18446744073709551615")!=std::string::npos);
+ assert(line.find("solver_wall_us(n,sum,max)=18446744073709551615,18446744073709551615,18446744073709551615")!=std::string::npos);
+ assert(line.find("raster_wall_us")!=std::string::npos&&line.find("pool_wait_wall_us")!=std::string::npos);
+ assert(line.find("publish=18446744073709551615 take=18446744073709551615")!=std::string::npos);
+ char tiny[3]={'x','y','z'};assert(format_summary(tiny,2,s,max,max)==size&&tiny[1]=='\0'&&tiny[2]=='z');
+ assert(format_summary(nullptr,0,s,max,max)==size);
+ s={};format_summary(guarded.buffer,sizeof(guarded.buffer),s,1,2);
+ assert(std::string(guarded.buffer).find("lifetime_cumulative run=1 generation=2 seq=0")!=std::string::npos);
+}
+''', sources=('water_stage_probe.cpp',), extra_files=TIMER, flags=(GUARD,))
+
+    def test_target_logger_only_after_real_join_timeout_restart_and_destructor(self):
+        # Only target APIs, logger and solver boundary are faked. Real Worker
+        # start/stop/wait/join/destructor and cumulative Probe execute unchanged.
+        fake = r'''#pragma once
+#include <atomic>
+#include <array>
+#include <memory>
+#include <mutex>
+#include <condition_variable>
+#include <cstdint>
+namespace espocket::water {
+struct Impulse{float x=0,y=0,vx=0,vy=0,burst=0;bool active=false;};
+struct Gravity{float x_g=0,y_g=1;};
+struct Frame{static auto create(){return std::make_shared<Frame>();}};
+extern std::mutex gate;extern std::condition_variable cv;extern bool blocked,entered;
+class Simulation{public:bool initialize(){return true;}
+ bool advance(unsigned,const Impulse&,Frame&,const std::atomic_bool &cancelled,Gravity){
+  std::unique_lock lock(gate);entered=true;cv.notify_all();cv.wait(lock,[]{return !blocked;});
+  return !cancelled.load();
+ }};
+}
+'''
+        files = dict(TIMER)
+        files.update({
+            'esp_heap_caps.h': '#pragma once\nconstexpr int MALLOC_CAP_SPIRAM=1,MALLOC_CAP_8BIT=2;\n',
+            'esp_pthread.h': '''#pragma once
+#include <cstddef>
+constexpr int ESP_OK=0;extern bool reject_config;
+struct esp_pthread_cfg_t{size_t stack_size=0;int prio=0,pin_to_core=0;const char*thread_name=nullptr;unsigned stack_alloc_caps=0;};
+inline auto esp_pthread_get_default_config(){return esp_pthread_cfg_t{};}
+inline int esp_pthread_get_cfg(esp_pthread_cfg_t*){return ESP_OK;}
+inline int esp_pthread_set_cfg(const esp_pthread_cfg_t*){return reject_config?-1:ESP_OK;}
+''',
+            'esp_log.h': '''#pragma once
+void capture_log(const char*,const char*,const char*);
+#define ESP_LOGI(tag,format,text) capture_log(tag,format,text)
+'''})
+        code = r'''
+#include "water_worker.hpp"
+#include <cassert>
+#include <chrono>
+#include <string>
+#include <vector>
+#include <cstdio>
+using namespace espocket::water;
+namespace espocket::water{std::mutex gate;std::condition_variable cv;bool blocked=false,entered=false;}
+bool reject_config=false;
+Worker *observed=nullptr;std::vector<std::string> logs;
+void capture_log(const char*tag,const char*format,const char*text){
+ assert(std::string(tag)=="WaterProbe"&&std::string(format)=="%s");
+ assert(observed&&!observed->thread_.joinable());
+ assert(observed->status()==Worker::Status::Stopped);
+ const auto snapshot=observed->stage_snapshot();
+ assert(snapshot.totals[size_t(stage_probe::Stage::stopped)].count>0);
+ std::string line=text;assert(line.size()<stage_probe::summary_capacity);
+ assert(line.find("seq="+std::to_string(snapshot.sequence)+" ")!=std::string::npos);
+ assert(line.find("submit="+std::to_string(snapshot.totals[size_t(stage_probe::Stage::submitted)].count)+" ")!=std::string::npos);
+ std::printf("captured_after_join %s\n",text);
+ logs.push_back(line);
+}
+int64_t esp_timer_get_time(){return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
+template<class F>void until(F f){auto end=std::chrono::steady_clock::now()+std::chrono::seconds(4);while(!f()){assert(std::chrono::steady_clock::now()<end);std::this_thread::sleep_for(std::chrono::milliseconds(1));}}
+void block(){std::lock_guard lock(gate);entered=false;blocked=true;}
+void release(){std::lock_guard lock(gate);blocked=false;cv.notify_all();}
+void await_enter(){until([]{std::lock_guard lock(gate);return entered;});}
+int main(){
+ {Worker never_started;observed=&never_started;assert(never_started.stop());assert(never_started.stop());}
+ assert(logs.empty());
+ {Worker w;observed=&w;reject_config=true;assert(!w.start());assert(w.stop());assert(logs.empty());reject_config=false;
+  assert(w.start());assert(!w.start());until([&]{return w.status()==Worker::Status::Ready;});
+  block();w.submit(1000,{});await_enter();assert(!w.stop());
+  assert(w.thread_.joinable()&&logs.empty()); // real 1500ms timeout keeps resources
+  assert(!w.start());release();assert(w.stop());assert(logs.size()==1);
+  assert(logs[0].find("lifetime_cumulative run=1 ")!=std::string::npos);
+  const auto first=w.stage_snapshot().sequence;
+  assert(w.stop());assert(logs.size()==1);
+  assert(w.start());until([&]{return w.status()==Worker::Status::Ready;});
+  w.submit(2000,{});until([&]{return bool(w.take_frame());});
+  assert(w.stop());assert(logs.size()==2&&w.stage_snapshot().sequence>first);
+  assert(logs[1].find("lifetime_cumulative run=2 ")!=std::string::npos);
+  assert(logs[1].find("submit=2 ")!=std::string::npos);
+ }
+ assert(logs.size()==2); // destructor after explicit stop emits nothing
+ std::thread releaser;
+ {Worker w;observed=&w;assert(w.start());until([&]{return w.status()==Worker::Status::Ready;});
+  block();w.submit(3000,{});await_enter();
+  releaser=std::thread([&]{until([&]{return w.stage_snapshot().totals[size_t(stage_probe::Stage::stop_requested)].count>0;});release();});
+ }
+ releaser.join();
+ assert(logs.size()==3);
+}
+'''
+        with tempfile.TemporaryDirectory(prefix='water-probe-logger-') as d:
+            temp = Path(d)
+            (temp/'espocket').mkdir()
+            (temp/'espocket/water_simulation.hpp').write_text(fake)
+            for name, text in files.items():
+                (temp/name).write_text(text)
+            cpp, binary = temp/'test.cpp', temp/'test'
+            cpp.write_text(code)
+            subprocess.run([os.environ.get('CXX', 'clang++'), '-std=c++23', '-Wall', '-Wextra', '-Werror',
+                            '-pthread', GUARD, '-DESP_PLATFORM', '-fno-access-control', '-I'+d,
+                            '-I'+str(ROOT/'src'), str(cpp), str(ROOT/'src/water_worker.cpp'),
+                            str(ROOT/'src/water_stage_probe.cpp'), '-o', str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=45)
+
     def test_guard_reads_sdkconfig_before_its_condition(self):
         # Host compilation of the ESP configuration boundary, not an Xtensa build.
         with tempfile.TemporaryDirectory(prefix='water-probe-sdkconfig-') as d:
@@ -186,6 +323,8 @@ int main(){Simulation measured,plain;assert(measured.initialize()&&plain.initial
                                     '-c', str(ROOT/'src'/name), '-o', str(obj)], check=True)
                     symbols = subprocess.check_output(['nm', '-C', str(obj)], text=True)
                     self.assertNotIn('stage_probe', symbols)
+                    self.assertNotIn('esp_log', symbols)
+                    self.assertNotIn('emit_joined_probe_summary', symbols)
             # Check the actual component CMake graph with only IDF registration
             # supplied; no SDK, target compile or complete firmware build claim.
             (temp/'stub.cpp').write_text('int water_probe_cmake_stub;\n')

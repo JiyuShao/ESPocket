@@ -33,6 +33,12 @@ struct Snapshot {
     size_t size = 0;
     uint64_t overwritten = 0, sequence = 0, saturated_additions = 0;
 };
+// Private stopped-worker summary: all totals span this Worker lifetime and all
+// cancellation generations. Run is a saturating successful-start index; generation
+// identifies the final stop request, not the attribution of cumulative totals.
+// Returns required bytes excluding NUL (snprintf semantics), never allocates.
+inline constexpr size_t summary_capacity = 1024;
+size_t format_summary(char *buffer, size_t size, const Snapshot &, uint64_t run, uint64_t generation);
 class Probe {
 public:
     using Clock = uint64_t (*)();
