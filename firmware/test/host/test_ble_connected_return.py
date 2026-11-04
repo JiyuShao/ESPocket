@@ -30,20 +30,6 @@ class BleConnectedReturnTest(unittest.TestCase):
                             '--source', str(source), '--manifest',
                             str(ROOT / 'firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
                             '--output', str(hal)], check=True, stdout=subprocess.DEVNULL)
-            # Existing transport/store fake, with the omitted synchronous event
-            # supplied by NimBLE ble_gatts_notify_custom -> ble_gap_notify_tx_event.
-            transport = (HID / 'test/fakes/nimble_fake.hpp').read_text()
-            transport = transport.replace('#include <array>', '#include <array>\n#include <functional>')
-            transport = transport.replace('inline int ble_gatts_notify_custom(',
-                                          'inline std::function<void(ble_gap_event*)> notify_callback;\n'
-                                          '#define BLE_GAP_EVENT_NOTIFY_TX 5\n'
-                                          'inline int ble_gatts_notify_custom(')
-            transport = transport.replace('notifications.push_back(a);return 0;',
-                                          'notifications.push_back(a);'
-                                          'if(notify_callback){ble_gap_event e{};e.type=BLE_GAP_EVENT_NOTIFY_TX;notify_callback(&e);}'
-                                          'return 0;')
-            (attempt / 'nimble_fake.hpp').write_text(transport)
-            (attempt / 'esp_timer.h').write_text('#pragma once\n#include "nimble_fake.hpp"\n')
             binary = attempt / 'connected-return'
             run([os.environ.get('CXX', 'clang++'), '-std=c++23', '-pthread',
                             '-Wall', '-Wextra', '-Werror', '-DESP_PLATFORM',
@@ -64,6 +50,7 @@ class BleConnectedReturnTest(unittest.TestCase):
             self.assertEqual(actual.returncode, 0, actual.stderr)
             self.assertIn('NOTIFY_TX_CALLBACK_EXIT', actual.stdout)
             self.assertIn('STOP_COMPLETE', actual.stdout)
+            print('SYNCHRONOUS_NOTIFY_CALLBACK raw=' + str(actual.returncode) + '\n' + actual.stdout, flush=True)
 
 
 if __name__ == '__main__':

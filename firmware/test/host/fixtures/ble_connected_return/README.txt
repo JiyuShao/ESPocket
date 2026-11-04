@@ -21,6 +21,10 @@ The external three-second process limit kills and waits for the blocked child.
 
 This is a causal Host component red, not the full System Home/WatchFace/Launcher
 business chain and not proof that the historical physical failure has this sole
-cause. Preserve that original failure. The diagnostic commit intentionally leaves
-the production defect unfixed; a separately admitted HAL Owner repair must turn
-the same assertion green and add broader event/late/cleanup regression coverage.
+cause. Preserve that original failure. The separately admitted HAL patch 016
+filters unconsumed events before locking; the same original release/stop
+assertions now complete. The expanded fixture also sends a held-button report
+before clearing it, with synchronous callbacks enabled throughout. Profile
+regressions retain security/subscription/disconnect, failed notifications, stale
+sessions and late events after end. Complete Product/physical acceptance is still
+separate from this Host component result.

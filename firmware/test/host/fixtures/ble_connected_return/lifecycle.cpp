@@ -50,8 +50,13 @@ int main(int argc, char **) {
             std::cout << "NOTIFY_TX_CALLBACK_EXIT\n";
         };
     }
+    std::cout << "SEND_ENTER\n";
+    assert(endpoint->send({1, 12, 13, 0}, endpoint->snapshot().session));
+    assert(notifications.size() == 2 && notifications.front()[0] == 0 && notifications.back()[0] == 1);
+    std::cout << "SEND_EXIT\n";
     std::cout << "CLEAR_BUTTONS_ENTER\n";
     assert(endpoint->clear_buttons() == espocket::hid::ReleaseResult::queued);
+    assert(notifications.back()[0] == 0);
     std::cout << "CLEAR_BUTTONS_EXIT\n";
     assert(endpoint->stop());
     std::cout << "STOP_COMPLETE\n";
