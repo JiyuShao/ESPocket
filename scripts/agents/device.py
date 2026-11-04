@@ -119,7 +119,9 @@ def _managed_read_only_evidence(value, *, kind, lease, store, db):
         recorded = file_report
     if not isinstance(recorded, dict):
         raise WorkflowError(f"Managed {kind} evidence attempt lacks immutable report")
-    for key in ("path", "sha256", "bytes"):
+    if (not isinstance(recorded.get("path"), str) or Path(recorded["path"]).resolve() != path):
+        raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
+    for key in ("sha256", "bytes"):
         if recorded.get(key) != value[key]:
             raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
     if kind == "verify":
@@ -739,6 +741,9 @@ class DeviceManager:
 
     def acquire(self, request):
         request = self._validated_request(request)
+        if any(key in request for key in ("runtime_data_conditions", "transitioned_at",
+                "backup_evidence", "verify_evidence", "diagnostic_recovery_conditions")):
+            raise WorkflowError("Runtime data conditions require managed diagnostic promotion")
         with self.store.transaction() as db:
             self._coordinator(db)
             import work_frontier
@@ -776,7 +781,14 @@ class DeviceManager:
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
-        lease = self._request_fields(lease)
+        if lease.get("purpose") == "acceptance" and lease.get("transitioned_at"):
+            # Recovery validates the promoted policy structurally, without requiring
+            # old candidate or backup files to remain available before cleanup.
+            frozen_data = lease["data_conditions"]
+            lease = self._request_fields({**lease, "data_conditions": lease.get("runtime_data_conditions")})
+            lease["data_conditions"] = frozen_data
+        else:
+            lease = self._request_fields(lease)
         abandoned = lease.get("command") or {}
         pgid = abandoned.get("pgid")
         if _group_alive(pgid):
@@ -861,6 +873,40 @@ class DeviceManager:
         elif report.get("hello_image") != lease["expected_image"]:
             raise WorkflowError("Command hello image mismatch")
 
+    def _command_request(self, db, lease):
+        """Validate a fenced promoted lease without rewriting its frozen data."""
+        if lease.get("purpose") != "acceptance" or not lease.get("transitioned_at"):
+            return self._request_fields(lease)
+        if lease.get("historical_execution_unknown"):
+            raise WorkflowError("Historical execution remains UNKNOWN; reconcile before commands")
+        backup = _managed_read_only_evidence(lease.get("backup_evidence"), kind="backup",
+                                            lease=lease, store=self.store, db=db)
+        verify = _managed_read_only_evidence(lease.get("verify_evidence"), kind="verify",
+                                            lease=lease, store=self.store, db=db)
+        if (backup["attempt_id"] == verify["attempt_id"] or backup["path"] == verify["path"] or
+                verify.get("backup_sha256") != backup["sha256"] or
+                verify.get("backup_bytes") != backup["bytes"] or
+                verify["bytes"] != backup["bytes"] or verify["sha256"] != backup["sha256"]):
+            raise WorkflowError("Promoted commands require matching independent backup and readback")
+        conditions = lease.get("runtime_data_conditions")
+        if not isinstance(conditions, dict):
+            raise WorkflowError("Promoted commands require runtime data conditions")
+        validated = self._request_fields({**lease, "data_conditions": conditions})
+        if conditions["backup"] != backup["sha256"] or conditions.get("readback") != verify["sha256"]:
+            raise WorkflowError("Runtime data conditions must bind backup and independent readback evidence")
+        if conditions["rollback"] != backup["sha256"]:
+            raise WorkflowError("Runtime rollback must bind the verified current backup")
+        if (lease["data_conditions"].get("mode") == "preserve-current-user-data" and
+                conditions["mode"] != "preserve"):
+            raise WorkflowError("Frozen current user data must remain preserved")
+        if conditions["mode"] == "migrate":
+            migration = conditions.get("migration_manifest")
+            if not isinstance(migration, dict):
+                raise WorkflowError("Migration requires an immutable migration manifest")
+            _reference(migration)
+        # _pipeline and immutable attempts must still see the exact frozen batch data.
+        return {**validated, "data_conditions": lease["data_conditions"]}
+
     def run(self, device_id, token, generation, command, *, stage, report_path, timeout=None,
             port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False):
         """Execute one fenced command; recovery retains occupancy and permits only cleanup/reads.
@@ -886,7 +932,7 @@ class DeviceManager:
                     lease = self._prepare_recovery(db, device_id, token, generation,
                                                    confirmed_stopped=confirmed_stopped, stop_old=stop_old)
                 else:
-                    lease = self._request_fields(self._lease(db, device_id, token, generation))
+                    lease = self._command_request(db, self._lease(db, device_id, token, generation))
                     if self._coordinator(db).get("stopping"):
                         raise WorkflowError("Coordinator stopped new commands; use explicit recovery cleanup")
                     if lease["command"]:
@@ -1088,6 +1134,12 @@ class DeviceManager:
                 if not isinstance(migration, dict):
                     raise WorkflowError("Migration requires an immutable migration manifest")
                 runtime_conditions = {**runtime_conditions, "migration_manifest": _reference(migration)}
+            self._request_fields({**request, "data_conditions": runtime_conditions})
+            if runtime_conditions["rollback"] != backup["sha256"]:
+                raise WorkflowError("Runtime rollback must bind the verified current backup")
+            if (request["data_conditions"].get("mode") == "preserve-current-user-data" and
+                    runtime_conditions["mode"] != "preserve"):
+                raise WorkflowError("Frozen current user data must remain preserved")
             if not request["recovery_conditions"].get("final_image"):
                 raise WorkflowError("Acceptance recovery conditions require the candidate final image")
             request = {**request, "candidate": _reference(request["candidate"]),
