@@ -2,6 +2,12 @@
 #include <algorithm>
 #include <chrono>
 #include <utility>
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+#include <limits>
+#ifdef ESP_PLATFORM
+#include "esp_log.h"
+#endif
+#endif
 #ifdef ESP_PLATFORM
 #include "esp_pthread.h"
 #include "esp_heap_caps.h"
@@ -13,6 +19,9 @@ Worker::~Worker()
     request_stop();
     // The solver is bounded and observes cancellation between substeps. It never waits for GUI.
     if (thread_.joinable()) thread_.join();
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    emit_joined_probe_summary();
+#endif
 }
 std::expected<void, std::string> Worker::start()
 {
@@ -41,6 +50,10 @@ std::expected<void, std::string> Worker::start()
     }
 #ifdef ESP_PLATFORM
     esp_pthread_set_cfg(&previous);
+#endif
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    if (probe_run_ != std::numeric_limits<uint64_t>::max()) ++probe_run_;
+    probe_summary_pending_ = true;
 #endif
     return {};
 }
@@ -85,8 +98,27 @@ std::expected<void, std::string> Worker::stop()
     if (!settled_.wait_for(lock, settle_timeout, [this] { return status_ == Status::Stopped; }))
         return std::unexpected("Water worker has not stopped; resources retained");
     lock.unlock(); thread_.join();
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    emit_joined_probe_summary();
+#endif
     return {};
 }
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+void Worker::emit_joined_probe_summary()
+{
+    // Only the App lifecycle caller reaches here, after join, never a hot path.
+    // Keep cumulative saturating counters across restarts, identified by run and
+    // final cancellation generation. Logging adds stop/destructor wall time;
+    // this diagnostic does not establish the 250ms end-to-end stop requirement.
+    if (!probe_summary_pending_) return;
+    probe_summary_pending_ = false;
+#ifdef ESP_PLATFORM
+    char summary[stage_probe::summary_capacity];
+    const auto length = stage_probe::format_summary(summary, sizeof(summary), probe_.snapshot(), probe_run_, generation_);
+    if (length && length < sizeof(summary)) ESP_LOGI("WaterProbe", "%s", summary);
+#endif
+}
+#endif
 void Worker::submit(uint64_t now_ms, Impulse touch, Gravity gravity)
 {
     std::lock_guard lock(mutex_);

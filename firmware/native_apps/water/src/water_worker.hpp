@@ -33,6 +33,9 @@ private:
 #if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
     stage_probe::Probe probe_;
     uint64_t latest_probe_generation_ = 0;
+    uint64_t probe_run_ = 0;
+    bool probe_summary_pending_ = false;
+    void emit_joined_probe_summary();
 #endif
     void run() noexcept;
     void request_stop();

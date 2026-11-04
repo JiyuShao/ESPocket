@@ -3,10 +3,36 @@
 #include "esp_timer.h"
 #include <algorithm>
 #include <limits>
+#include <cinttypes>
+#include <cstdio>
 namespace espocket::water::stage_probe {
 namespace {
 thread_local Probe *active = nullptr;
 thread_local uint64_t active_generation = 0;
+}
+size_t format_summary(char *buffer, size_t size, const Snapshot &s, uint64_t run, uint64_t generation)
+{
+    const auto &solver = s.totals[static_cast<size_t>(Stage::solver)];
+    const auto &raster = s.totals[static_cast<size_t>(Stage::raster)];
+    const auto &pool = s.totals[static_cast<size_t>(Stage::pool_wait)];
+    const auto count = [&](Stage stage) { return s.totals[static_cast<size_t>(stage)].count; };
+    // No event-ring dump or allocation. Wall spans include scheduling waits;
+    // publish/take are worker boundaries, never display or visible-frame counts.
+    const int length = std::snprintf(buffer, size,
+        "water_probe lifetime_cumulative run=%" PRIu64 " generation=%" PRIu64
+        " seq=%" PRIu64 " overwritten=%" PRIu64 " saturated=%" PRIu64
+        " submit=%" PRIu64 " coalesced=%" PRIu64 " submit_rejected=%" PRIu64
+        " publish=%" PRIu64 " take=%" PRIu64 " publish_rejected=%" PRIu64
+        " solver_wall_us(n,sum,max)=%" PRIu64 ",%" PRIu64 ",%" PRIu64
+        " raster_wall_us(n,sum,max)=%" PRIu64 ",%" PRIu64 ",%" PRIu64
+        " pool_wait_wall_us(n,sum,max)=%" PRIu64 ",%" PRIu64 ",%" PRIu64,
+        run, generation, s.sequence, s.overwritten, s.saturated_additions,
+        count(Stage::submitted), count(Stage::coalesced), count(Stage::submit_rejected),
+        count(Stage::published), count(Stage::taken), count(Stage::publish_rejected),
+        solver.count, solver.duration_us, solver.maximum_us,
+        raster.count, raster.duration_us, raster.maximum_us,
+        pool.count, pool.duration_us, pool.maximum_us);
+    return length < 0 ? 0 : static_cast<size_t>(length);
 }
 uint64_t Probe::monotonic_us() { return static_cast<uint64_t>(esp_timer_get_time()); }
 void Probe::add(uint64_t &target, uint64_t value)
