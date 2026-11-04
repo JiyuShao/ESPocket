@@ -153,6 +153,8 @@ def claim(store, owner, generation, contract):
         from control import authorized_ticket
         if not authorized_ticket(store, db, package["ticket"]):
             raise WorkflowError("Ticket is not listed in a received control instruction")
+        import work_frontier
+        work_frontier.validate_host_launch(store, db, package)
         registered = {item["claim_id"] for item in store.rows(db, "delivery")}
         integration_claims = {item["id"] for item in store.rows(db, "claim") if item["kind"] == "integration"}
         registered.update(item["claim_id"] for item in store.rows(db, "integration")

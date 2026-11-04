@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+import work_frontier
 import device as device_flow
 import pr_delivery
 import integration as integration_flow
@@ -59,6 +60,7 @@ def discover(root, thread_id):
                 not isinstance(value.get("tickets"), list) or not value["tickets"] or
                 any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
             raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+        work_frontier.descriptions(value)
         value["tickets"] = sorted(set(value["tickets"]))
         digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
         previous = instructions.get(value["id"])
@@ -440,7 +442,7 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             classifications.append("waiting")
             continue
         identity = canonical_json({field: action[field] for field in
-            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action")
+            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action", "work_item")
             if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
         digest = fingerprint(action)
         old = previous.get("entries", {}).get(identity, {})
@@ -781,7 +783,19 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 selected_integration = integration_records.get(action.get("integration"), integration)
                 actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
                                 "integration": selected_integration["id"], **action})
+        device_actions, device_work = work_frontier.plan_device(
+            store, db, owner, generation, receipts, waiting_reasons)
+        actions.extend(device_actions)
+        waiting.extend(item for item in device_work
+                       if item["state"] in {"prerequisite_wait", "resource_wait", "recovery_or_occupied"})
+        described = [(receipt, item) for receipt in receipts.values()
+                     for item in work_frontier.descriptions(receipt["instruction"])]
+        host_resources = work_frontier.host_descriptions(receipts)
+        device_only = {item["ticket"] for _, item in described
+                       if item["resource_class"].startswith("device-")} - set(host_resources)
         for ticket in selected:
+            if ticket in device_only:
+                continue
             if any(item["ticket"] == ticket for item in claims):
                 continue
             if ticket not in tickets:
@@ -824,11 +838,16 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 waiting.append({"ticket": ticket, "reasons": reasons})
             else:
                 try:
-                    store.check_capacity(db, {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                    resources = host_resources.get(ticket, {}).get("resources",
+                        {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                    store.check_capacity(db, resources)
                 except WorkflowError as error:
-                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
+                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error),
+                                    "resources": resources, "next_step": "Replan this ticket after capacity changes; retain current reservations"})
                 else:
-                    actions.append({"action": "dispatch", "ticket": ticket})
+                    actions.append({"action": "dispatch", "ticket": ticket,
+                                    **({"resources": resources, "resource_class": host_resources[ticket]["resource_class"]}
+                                       if ticket in host_resources else {})})
         device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
         waiting.extend(device_waits.values())
         waiting_operations = {item["operation"] for item in device_waits.values()}
@@ -842,13 +861,14 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     return {"can_finish": not actions, "outcome": "action_required" if actions else
             ("recovering" if progress == "stalled" else "blocked" if waiting else
              "complete" if selected else "no_managed_instructions"),
-            "actions": actions, "waiting": waiting, "progress": progress}
+            "actions": actions, "waiting": waiting, "progress": progress, "device_work": device_work}
 
 
 def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     result = _work_plan(store, owner, generation, thread_id, evidence_paths, at)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
+        result["device_status"] = work_frontier.device_summary(store, db, instant(at or now()))
         if current.get("stopping"):
             return result
         eligible = {item["id"] for item in store.rows(db, "delivery") if any(

@@ -664,6 +664,19 @@ class IntegrationTest(unittest.TestCase):
         self.assertFalse(record["physical_validation"])
         self.assertTrue(Path(record["results"][0]["log_path"]).is_file())
 
+    def test_failed_build_retains_declared_disk_peak_and_operation(self):
+        batch, _, _ = self.batch()
+        record = flow.build(self.store, "main", 1, batch["id"], self.directory / "peak-build",
+                            self.root / "config.txt", disk_mb=2048, extra_disk_mb=4096)
+        self.assertEqual(record["status"], "failed")
+        self.assertNotEqual(record["results"][0]["exit_code"], 0)
+        self.assertEqual(record["resources"]["disk_mb"], 2048)
+        self.assertEqual(record["storage_admission"]["extra_peak_bytes"], 4096 * 1024 * 1024)
+        with self.store.transaction() as db:
+            operation = self.store.read(db, "operation", record["operation_id"])
+            self.assertEqual(operation["status"], "released")
+            self.assertEqual(operation["storage_admission"], record["storage_admission"])
+
     def test_merge_uses_claimed_single_writer(self):
         delivery, _ = self.accepted()
         with self.store.transaction() as db:
