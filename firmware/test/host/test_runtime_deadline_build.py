@@ -1,8 +1,10 @@
 """The full-build deadline fixture returns a runnable native executable."""
 from pathlib import Path
+import os
 import stat
 import sys
 import tempfile
+import time
 import unittest
 
 
@@ -35,12 +37,22 @@ class RuntimeDeadlineBuildTest(unittest.TestCase):
             build.fixture = fixture
             build.crypto = root / 'crypto'
             build.reuse = None
+            build.output = root / 'output'
+            build.output.mkdir()
+            build.records = []
 
             for budget in (100, 200, 0):
                 with self.subTest(budget=budget):
-                    build.output = root / f'budget-{budget}'
-                    build.output.mkdir()
-                    build.records = []
+                    # Pin old target outputs newer than configure metadata so
+                    # the stale-budget regression cannot depend on scheduling
+                    # within Make's one-second timestamp resolution.
+                    future = time.time() + 60
+                    target = build.output / 'build/CMakeFiles/native_proof.dir'
+                    for path in target.rglob('*.o'):
+                        os.utime(path, (future, future))
+                    previous = build.output / 'build/native_proof'
+                    if previous.exists():
+                        os.utime(previous, (future, future))
                     binary = build.binary(budget)
                     source = build.output / 'build/native_proof'
                     self.assertEqual(binary, build.output / f'proof-{budget}')

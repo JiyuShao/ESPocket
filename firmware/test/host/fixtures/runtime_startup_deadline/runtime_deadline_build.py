@@ -111,6 +111,14 @@ class Build:
                       f'-DOWNER_FIXTURE={self.root/"firmware/test/host/fixtures/real_owner_lifecycle"}',
                       f'-DSTARTUP_TIMEOUT_MS={budget}','-DCMAKE_BUILD_TYPE=Debug',
                       f'-DCMAKE_C_FLAGS=-I{self.output/"build/crypto-overlay"}'],self.output,60)
+            # Older Make versions compare mtimes only to the second. A quick
+            # budget change can otherwise leave main/adapter at the old value
+            # even though CMake has updated flags.make. Rebuild only this target;
+            # the complete production dependency libraries remain reusable.
+            for path in (self.output/'build/CMakeFiles/native_proof.dir').rglob('*'):
+                if path.suffix in ('.o', '.obj'):
+                    path.unlink()
+            (self.output/'build/native_proof').unlink(missing_ok=True)
             self.run(['cmake','--build',self.output/'build','--target','native_proof','-j1'],self.output,900)
             shutil.copy(self.output/'build/native_proof',binary)
         return binary
