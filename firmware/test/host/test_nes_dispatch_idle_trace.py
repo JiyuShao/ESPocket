@@ -14,7 +14,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
-from prepare_patched_component import prepare
+from prepare_patched_component import inventory, prepare
 
 APP = ROOT / 'firmware/native_apps/nes_mario/src'
 GUARD = 'CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST'
@@ -318,6 +318,19 @@ int main() { worker("SvcNES0"); assert(emulations == 2); }
                           'esp_task_wdt_isr_user_handler', 'PhaseDiagnosticWindow'):
                 self.assertNotIn(token, preprocessed)
                 self.assertNotIn(token, symbols)
+
+    def test_prepared_lib_utils_output_inventory_matches_manifest(self):
+        manifest_path = ROOT / 'firmware/patches/espressif__brookesia_lib_utils/0.8.2/manifest.json'
+        declared = json.loads(manifest_path.read_text())['patched_files']
+        actual = inventory(self.components['espressif__brookesia_lib_utils'])
+        self.assertEqual(len(actual), 217)
+        self.assertEqual(actual, declared)
+        # The historical declaration described only the first five patches.
+        # Compare the same complete prepared output against that stale inventory.
+        stale = dict(declared)
+        stale['src/task_scheduler.cpp'] = 'ca5a91f0850f444264259d0ac09da5dd585d206e1b4d242d758e130bdf2c0a99'
+        with self.assertRaises(self.failureException):
+            self.assertEqual(actual, stale)
 
     def test_enabled_actual_recorder_sdk_lifecycle_and_hook_entries(self):
         self.compile_run('enabled', True)
