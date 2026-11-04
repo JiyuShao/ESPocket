@@ -357,7 +357,7 @@ def _copy_verified_tree(origin, target, expected, key):
     after_target = inventory(target)
     if after_source != before or after_target != before:
         raise WorkflowError(f"Ignored dependency changed while copying: {key}")
-    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before)}
+    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before), "bytes": sum(item[2] for item in before)}
 
 
 def materialize_ignored_dependencies(source, snapshot):
@@ -380,7 +380,7 @@ def materialize_ignored_dependencies(source, snapshot):
 
 
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
-          worktree=None, commit=None, environment=None, timeout=900):
+          worktree=None, commit=None, environment=None, timeout=900, disk_mb=1024, extra_disk_mb=0):
     """Execute checks on a new detached snapshot; attempts and failures are write-once."""
     command_list = commands(command_list)
     texts(limitations, "check limitations")
@@ -390,7 +390,13 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     overrides = {"PYTHONDONTWRITEBYTECODE": "1", **(environment or {})}
     if any(not isinstance(key, str) or not isinstance(value, str) for key, value in overrides.items()):
         raise WorkflowError("Environment overrides must map text names to text values")
+    if type(disk_mb) is not int or disk_mb < CHECK_RESOURCES['disk_mb']:
+        raise WorkflowError("Check disk peak must be an integer at least 1024 MiB")
+    if type(extra_disk_mb) is not int or extra_disk_mb < 0:
+        raise WorkflowError("Extra disk peak must be a nonnegative integer MiB")
     checker_provenance = None
+    identifier = new_id("check")
+    snapshot = store.runtime_dir / "snapshots" / identifier
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         if delivery_id:
@@ -407,10 +413,11 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             raise WorkflowError("Combined integration checks must execute scripts/check.py")
         source, commit = clean_worktree(store, required(worktree, "source worktree"), required(commit, "commit"))
         tree = git(source, "rev-parse", commit + "^{tree}")
-        operation = store.reserve_operation(db, owner, generation, CHECK_RESOURCES, "Independent check of " + commit)
-    identifier = new_id("check")
+        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "disk_mb": disk_mb}, "Independent check of " + commit,
+                                            extra_disk_mb=extra_disk_mb)
+        operation["rebuildable_snapshot"] = {"path": str(snapshot), "commit": commit, "check_id": identifier}
+        store.put(db, "operation", operation["id"], operation)
     directory = store.runtime_dir / "artifacts" / identifier
-    snapshot = store.runtime_dir / "snapshots" / identifier
     results, error, ignored_dependencies = [], None, []
     try:
         directory.mkdir(parents=True, exist_ok=False)
@@ -418,6 +425,10 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
         if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
             ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
+            with store.transaction() as db:
+                store.check_coordinator(db, owner, generation)
+                operation['rebuildable_snapshot']['ignored_dependencies'] = ignored_dependencies
+                store.put(db, 'operation', operation['id'], operation)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
         for index, argv in enumerate(command_list):
             results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
@@ -436,7 +447,7 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     with store.transaction() as db:
         store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
-            "id": identifier, "created_at": now(), "checker": checker,
+            "id": identifier, "operation_id": operation["id"], "created_at": now(), "checker": checker,
             "checker_provenance": checker_provenance, "delivery_id": delivery_id,
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
@@ -1021,6 +1032,8 @@ def main(argv=None):
     p.add_argument("--environment", type=Path)
     p.add_argument("--limitation", action="append", required=True)
     p.add_argument("--timeout", type=float, default=900)
+    p.add_argument("--disk-mb", type=int, default=1024, help="Declared check peak, minimum 1024 MiB")
+    p.add_argument("--extra-disk-mb", type=int, default=0, help="Additional filesystem headroom above declared peak")
     p = sub.add_parser("accept")
     p.add_argument("--delivery", required=True)
     p.add_argument("--attempt", required=True)
@@ -1097,7 +1110,8 @@ def main(argv=None):
         elif args.action == "check":
             record = check(*shared, args.checker, load(args.commands), args.limitation,
                            delivery_id=args.delivery, worktree=args.worktree, commit=args.commit,
-                           environment=load(args.environment) if args.environment else None, timeout=args.timeout)
+                           environment=load(args.environment) if args.environment else None, timeout=args.timeout,
+                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb)
         elif args.action == "accept":
             record = accept(*shared, args.delivery, args.attempt, args.reviewer, args.notes)
         elif args.action == "integrate":

@@ -15,6 +15,11 @@ import sqlite3
 import subprocess
 import uuid
 
+try:
+    from . import storage
+except ImportError:
+    import storage
+
 
 class WorkflowError(ValueError):
     """An admission or fencing condition was not satisfied."""
@@ -109,7 +114,7 @@ class Store:
             raise WorkflowError("Coordinator owner/generation is stale; reconcile before takeover")
         return current
 
-    def check_capacity(self, db, resources):
+    def check_capacity(self, db, resources, *, extra_disk_mb=0):
         budget = self.read(db, "control", "budget")
         if not budget:
             raise WorkflowError("Initialize coordinator and budgets first")
@@ -118,10 +123,21 @@ class Store:
             type(value) is not int or value < 0 for value in resources.values()
         ):
             raise WorkflowError("Resource quantities must be nonnegative integers with known names")
+        if type(extra_disk_mb) is not int or extra_disk_mb < 0:
+            raise WorkflowError("Extra disk peak must be a nonnegative integer MiB")
         occupied = {key: 0 for key in allowed}
+        retained_bytes, retained_unknown, extra_reserved_mb = 0, 0, 0
         for kind in ("claim", "operation"):
             for item in self.rows(db, kind):
+                cleanup = item.get("storage_cleanup")
+                if cleanup:
+                    measured = cleanup.get("retained_bytes")
+                    if measured is None:
+                        retained_unknown += 1
+                    else:
+                        retained_bytes += measured
                 if item["status"] != "released":
+                    extra_reserved_mb += item.get("storage_admission", {}).get("extra_peak_bytes", 0) // storage.MIB
                     for key, value in item["resources"].items():
                         occupied[key] += value
         limits = {**budget, "workers": min(budget["workers"], budget["runtime_limit"] - 1)}
@@ -129,16 +145,31 @@ class Store:
             if occupied[key] + value > limits[key]:
                 raise WorkflowError(f"Capacity waiting: {key} {occupied[key]} + {value} > {limits[key]}")
 
-    def reserve_operation(self, db, owner, generation, resources, description):
+        try:
+            disk = storage.admission(self.runtime_dir, occupied["disk_mb"] + extra_reserved_mb,
+                                     resources.get("disk_mb", 0), extra_disk_mb)
+        except OSError as error:
+            raise WorkflowError("Filesystem space inspection unavailable; admission refused") from error
+        # Observations are separate from reservations: these bytes already
+        # reduce filesystem free and must not be subtracted a second time.
+        # Legacy/unregistered files are also covered by filesystem free.
+        disk.update(registered_terminal_retained_bytes=retained_bytes,
+                    unmeasured_terminal_snapshots=retained_unknown)
+        if not disk["admitted"]:
+            raise WorkflowError(f"Capacity waiting: filesystem free {disk['filesystem_free_bytes']} bytes "
+                                f"< outstanding + next peak {disk['required_free_bytes']} bytes")
+        return disk
+
+    def reserve_operation(self, db, owner, generation, resources, description, *, extra_disk_mb=0):
         current = self.check_coordinator(db, owner, generation)
         if current.get("stopping"):
             raise WorkflowError("Coordinator is stopping; reconcile active work before new admission")
         resources = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256, **resources}
         if resources["workers"] < 1:
             raise WorkflowError("Every operation consumes an Agent slot")
-        self.check_capacity(db, resources)
+        disk = self.check_capacity(db, resources, extra_disk_mb=extra_disk_mb)
         operation = {"id": new_id("operation"), "owner": owner, "coordinator_generation": generation,
-                     "resources": resources, "description": description, "status": "active", "created_at": now()}
+                     "resources": resources, "storage_admission": disk, "description": description, "status": "active", "created_at": now()}
         self.put(db, "operation", operation["id"], operation)
         self.event(db, "operation-start", operation)
         return operation
@@ -148,6 +179,10 @@ class Store:
         if not operation or operation["status"] == "released":
             raise WorkflowError("Operation is missing or already released")
         operation.update(status="released", result=result, ended_at=now())
+        cleanup = storage.cleanup_snapshot(self, operation, db)
+        if cleanup is not None:
+            operation["storage_cleanup"] = cleanup
+            self.event(db, "storage-cleanup", {"operation_id": operation_id, **cleanup})
         self.put(db, "operation", operation_id, operation)
         self.event(db, "operation-end", {"id": operation_id, "result": result})
 
