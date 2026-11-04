@@ -693,6 +693,14 @@ class IntegrationTest(unittest.TestCase):
                 reserve.assert_not_called()
                 execute.assert_not_called()
 
+    def test_malformed_pristine_path_rejected_before_reservation_or_spawn(self):
+        with mock.patch.object(self.store, "reserve_operation") as reserve, \
+                mock.patch.object(flow, "execute") as execute, self.assertRaises(TypeError):
+            flow.build(self.store, "main", 1, "unused", self.directory / "new",
+                       self.root / "config.txt", managed_components=True)
+        reserve.assert_not_called()
+        execute.assert_not_called()
+
     def test_check_and_build_memory_capacity_refused_before_spawn_with_unknown_retained(self):
         batch, _, _ = self.batch()
         for unknown in (False, True):
