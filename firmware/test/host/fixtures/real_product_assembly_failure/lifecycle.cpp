@@ -27,6 +27,10 @@ static std::shared_ptr<espocket::CircularShell::CallbackState> retired_callback;
 static std::weak_ptr<esp_brookesia::lib_utils::TaskScheduler> scheduler;
 static esp_brookesia::lib_utils::connection retired_connection;
 static unsigned acquired_observations=0;
+#ifdef ESPOCKET_BLE_CHAIN
+void register_ble_chain_hardware();
+void exercise_ble_complete_chain(espocket::System &product);
+#endif
 static void observe_shell_acquired(){
  assert(active_product && active_product->impl_->task_scheduler_->is_running());
  auto &shell=*active_product->shell_;
@@ -61,6 +65,9 @@ int main(int argc,char **argv){
  host_hardware::fault=mode;host_hardware::observe_shell_acquired=observe_shell_acquired;
  const auto root=std::filesystem::canonical(argv[1]);
  host_hardware::register_display_device();host_hardware::register_storage_device(root.string());
+#ifdef ESPOCKET_BLE_CHAIN
+ register_ble_chain_hardware();
+#endif
  auto &runtime=esp_brookesia::runtime::js::Backend::get_instance();assert(runtime.get_type()==esp_brookesia::runtime::BackendType::JavaScript);
  auto &services=service::ServiceManager::get_instance();assert(services.init());
  auto add=[&](auto &owner){assert(services.add_service(std::shared_ptr<service::ServiceBase>(&owner,[](auto*){})));};
@@ -82,6 +89,9 @@ int main(int argc,char **argv){
    assert(outcome && product.impl_->started_ && product.shell_->context_);
    assert(product.shell_->pointer_click_filters_ && product.shell_->gesture_connection_.connected());
    assert(host_hardware::shell_lock_refusals==0 && !acquired_observations);
+#ifdef ESPOCKET_BLE_CHAIN
+   exercise_ble_complete_chain(product);
+#endif
    product.stop();product.deinit();assert_core_clean(product);
   }else{
    assert(!outcome);std::string expected;

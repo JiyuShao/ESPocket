@@ -82,3 +82,24 @@ target_link_libraries(native_proof PRIVATE actual_gui emulation_nes service_devi
 
 target_compile_definitions(actual_product PRIVATE BROOKESIA_APP_SETTINGS_VER_MAJOR=0 BROOKESIA_APP_SETTINGS_VER_MINOR=8 BROOKESIA_APP_SETTINGS_VER_PATCH=3 CONFIG_ESPOCKET_RUNTIME_IMAGE_CACHE_BYTES=1048576)
 target_compile_definitions(actual_product PRIVATE SETTINGS_VER_MAJOR=0 SETTINGS_VER_MINOR=8 SETTINGS_VER_PATCH=3)
+
+# Separately admitted opt-in BLE business chain. Normal five scenarios keep the
+# same graph and assertions; only the named hardware transport is supplied here.
+if(NOT ESPOCKET_BLE_CHAIN_FIXTURE AND DEFINED ENV{ESPOCKET_BLE_CHAIN_FIXTURE})
+ set(ESPOCKET_BLE_CHAIN_FIXTURE "$ENV{ESPOCKET_BLE_CHAIN_FIXTURE}")
+endif()
+if(ESPOCKET_BLE_CHAIN_FIXTURE)
+ set(BLE_FIXTURE "${ESPOCKET_BLE_CHAIN_FIXTURE}")
+ set(BLE_PROFILE "${INPUT_ROOT}/brookesia_hal_adaptor/src/bluetooth/ble/mouse_profile.cpp")
+ target_sources(native_proof PRIVATE "${BLE_FIXTURE}/chain.cpp" "${BLE_PROFILE}")
+ target_sources(actual_product PRIVATE "${P}/components/espocket_hid/src/board_endpoint.cpp")
+ set_source_files_properties("${P}/components/espocket_hid/src/board_endpoint.cpp"
+     PROPERTIES COMPILE_DEFINITIONS "ESP_PLATFORM;CONFIG_BROOKESIA_HAL_ADAPTOR_ENABLE_BLE_DEVICE=1")
+ set_source_files_properties("${P}/components/espocket_hid/src/mouse_endpoint.cpp"
+     PROPERTIES COMPILE_DEFINITIONS ESP_PLATFORM)
+ set_source_files_properties("${BLE_PROFILE}"
+     PROPERTIES INCLUDE_DIRECTORIES "${BLE_FIXTURE}/ble_fakes;${INPUT_ROOT}/brookesia_hal_adaptor/src/bluetooth/ble")
+ set_source_files_properties("${BLE_FIXTURE}/chain.cpp"
+     PROPERTIES INCLUDE_DIRECTORIES "${BLE_FIXTURE}/ble_fakes;${INPUT_ROOT}/brookesia_hal_adaptor/src/bluetooth/ble")
+ target_compile_definitions(native_proof PRIVATE ESPOCKET_BLE_CHAIN=1)
+endif()
