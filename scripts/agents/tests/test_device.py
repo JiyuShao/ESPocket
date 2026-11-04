@@ -99,6 +99,134 @@ class DeviceTests(unittest.TestCase):
     def wait(self, **kwargs):
         return self.manager.external_wait('board-01', self.lease['token'], 1, 'coordinator', **kwargs)
 
+    def test_diagnostic_missing_data_conditions_records_managed_attempt(self):
+        del self.request['data_conditions']
+        self.acquire()
+        result = self.command()
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertEqual(result['data_conditions'], {})
+        self.assertTrue(self.store.list('device_attempt'))
+        self.assertEqual(self.store.list('device')[0]['data_conditions'], {})
+
+    def test_diagnostic_request_malformed_fields_rejected_without_reservation(self):
+        cases = [None, [], {'data_conditions': None}, {'data_conditions': []},
+                 {'recovery_conditions': None}, {'recovery_conditions': []},
+                 {'recovery_conditions': {'final_image': 1}}, {'device_id': []},
+                 {'batch': {}}, {'expected_image': None}, {'diagnostic_reason': []},
+                 {'candidate': {'path': [], 'sha256': 'bad'}}]
+        for value in cases:
+            request = {**self.request, **value} if isinstance(value, dict) else value
+            with self.subTest(value=value), self.assertRaises(WorkflowError):
+                self.manager.acquire(request)
+            self.assertEqual(self.store.list('device'), [])
+            self.assertEqual(self.store.list('operation'), [])
+            self.assertEqual(self.store.list('device_attempt'), [])
+
+    def test_acceptance_missing_data_still_rejected_before_reservation(self):
+        for data in (None, {}, {'mode': 'preserve'}, {'mode': 'erase-approved', 'backup': 'a', 'rollback': 'b'}):
+            request = {**self.request, 'purpose': 'acceptance'}
+            if data is None:
+                del request['data_conditions']
+            else:
+                request['data_conditions'] = data
+            with self.subTest(data=data), self.assertRaises(WorkflowError):
+                self.manager.acquire(request)
+            self.assertEqual(self.store.list('device'), [])
+            self.assertEqual(self.store.list('operation'), [])
+
+    def test_malformed_stored_fields_rejected_before_command_or_recovery_write(self):
+        self.acquire()
+        for recovery in (False, True):
+            for changes in ({'data_conditions': None}, {'recovery_conditions': []}, {'profile': None}):
+                with self.subTest(recovery=recovery, changes=changes):
+                    before = {**self.lease, **changes, 'state': 'recovery' if recovery else 'held'}
+                    with self.store.transaction() as db:
+                        self.store.put(db, 'device', 'board-01', before)
+                    with self.assertRaises(WorkflowError):
+                        self.command(recovery=recovery, confirmed_stopped=recovery)
+                    self.assertEqual(self.store.list('device')[0], before)
+                    self.assertEqual(self.store.list('device_attempt'), [])
+                    self.assertEqual(self.store.list('operation')[0]['status'], 'active')
+
+    def test_missing_diagnostic_data_failed_attempt_keeps_occupancy_then_recovers(self):
+        del self.request['data_conditions']
+        original = self.acquire()
+        failed = self.command(code='raise RuntimeError("fixture failed monitor")')
+        self.assertEqual(failed['status'], 'FAIL')
+        self.assertIn('exit', failed['error'])
+        with self.assertRaises(WorkflowError):
+            self.manager.acquire(self.request)
+        retained = self.store.list('device')[0]
+        self.assertEqual(retained['state'], 'recovery')
+        self.assertEqual(retained['token'], original['token'])
+        released = self.recovery_restore()
+        self.assertEqual(released['state'], 'released')
+        failure = next(x for x in self.store.list('device_attempt') if x['id'] == failed['id'])
+        self.assertEqual(failure['status'], 'FAIL')
+        self.assertEqual(released['generation'], original['generation'])
+
+    def test_legacy_gen7_missing_data_same_identity_recovery_continues(self):
+        original = self.acquire()
+        # Isolated historical fixture matches the observed pre-try failure:
+        # intent exists, pgid is null, and no immutable attempt was finalized.
+        legacy = {**original, 'generation': 7, 'state': 'recovery',
+                  'command': {'attempt': 'legacy-pretry-failure', 'pgid': None,
+                              'stage': 'monitor', 'argv': [sys.executable, '-c', 'pass']}}
+        del legacy['data_conditions']
+        with self.store.transaction() as db:
+            self.store.put(db, 'device', 'board-01', legacy)
+        self.lease = legacy
+        result = self.command('monitor', recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertEqual(result['data_conditions'], {})
+        current = self.store.list('device')[0]
+        for key in ('token', 'generation', 'operation_id'):
+            self.assertEqual(current[key], legacy[key])
+        self.assertEqual(current['state'], 'recovery')
+        abandoned = next(x for x in self.store.list('device_attempt') if x['id'] == 'legacy-pretry-failure')
+        self.assertEqual(abandoned['status'], 'FAIL')
+        self.assertIn('without final evidence', abandoned['error'])
+        with self.assertRaises(WorkflowError):
+            self.manager.acquire(self.request)
+        released = self.recovery_restore()
+        self.assertEqual(released['state'], 'released')
+        self.assertEqual(released['generation'], 7)
+        self.assertEqual(released['token'], legacy['token'])
+        self.assertEqual(self.store.list('operation')[0]['status'], 'released')
+        self.assertEqual(next(x for x in self.store.list('device_attempt') if x['id'] == abandoned['id']), abandoned)
+
+    def test_malformed_command_argv_does_not_persist_intent(self):
+        self.acquire()
+        before = self.store.list('device')[0]
+        for argv in ('not-an-argv-list', [sys.executable, None], [sys.executable, {}], [], ['']):
+            with self.subTest(argv=argv), self.assertRaises(WorkflowError):
+                self.manager.run('board-01', self.lease['token'], self.lease['generation'], argv,
+                                 stage='preflight', report_path=self.root / 'unused-report.json',
+                                 port_check=lambda _: None)
+            self.assertEqual(self.store.list('device')[0], before)
+            self.assertEqual(self.store.list('device_attempt'), [])
+
+    def test_cli_acquire_normalizes_diagnostic_and_rejects_malformed(self):
+        path = self.root / 'request.json'
+        prefix = [sys.executable, '-B', str(SOURCE), '--root', str(self.root), '--owner', 'main',
+                  '--coordinator-generation', '1', 'acquire', '--request', str(path)]
+        for changes in ({'data_conditions': None}, {'purpose': 'acceptance', 'data_conditions': {}},
+                        {'recovery_conditions': {'final_image': None}}):
+            path.write_text(json.dumps({**self.request, **changes}))
+            result = subprocess.run(prefix, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+            self.assertFalse(self.store.list('device'))
+        request = {k: v for k, v in self.request.items() if k != 'data_conditions'}
+        path.write_text(json.dumps(request))
+        result = subprocess.run(prefix, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.lease = json.loads(result.stdout)
+        self.assertEqual(self.lease['data_conditions'], {})
+        # The same CLI-created lease reaches the real managed runner successfully.
+        managed = self.command()
+        self.assertEqual(managed['status'], 'RECORDED', managed.get('error'))
+
     def test_absence_wait_bounds_and_binding_fail_closed(self):
         self.absence_fixture()
         for seconds in (0, -1, 601, 1.5, True):

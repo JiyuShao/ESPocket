@@ -660,17 +660,33 @@ class DeviceManager:
                 "recovery_condition": "Historical descendant closure remains UNKNOWN. Refresh passive/native evidence by deadline; any known live execution, native observation change, endpoint or state drift resumes follow/reconciliation. Keep all occupancy, failed history and original restore target; never redispatch/flash/release."}
             return self.store.save_record(db, "device-historical-unknown-wait", receipt["id"], receipt)
 
-    def _validated_request(self, request):
+    @staticmethod
+    def _request_fields(request):
+        """Normalize only optional diagnostic data; validate before command intent.
+
+        Recovery deliberately does not fingerprint candidate/profile files here:
+        restoring an existing lease must not depend on old source availability.
+        """
+        if not isinstance(request, dict):
+            raise WorkflowError("Device request must be an object")
         request = {"purpose": "acceptance", **request}
-        for key in ("device_id", "identity", "port", "holder", "batch", "expected_image", "recovery_conditions"):
-            _required(request, key)
-        if not isinstance(request["identity"], dict) or not request["identity"]:
+        for key in ("device_id", "port", "holder", "batch", "expected_image", "purpose"):
+            if not isinstance(request.get(key), str) or not request[key].strip():
+                raise WorkflowError("Device request needs nonempty text: " + key)
+        if request["purpose"] not in ("acceptance", "diagnostic"):
+            raise WorkflowError("Purpose must be acceptance or explicit diagnostic")
+        if not isinstance(request.get("identity"), dict) or not request["identity"]:
             raise WorkflowError("Stable hardware identity must be a nonempty object")
         if request["device_id"].startswith("/dev/"):
             raise WorkflowError("Device inventory ID must not be a serial port")
-        request["candidate"] = _reference(request.get("candidate"))
-        request["profile"] = _reference(request.get("profile"))
+        if request["purpose"] == "diagnostic":
+            reason = request.get("diagnostic_reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise WorkflowError("Explicit diagnostic_reason text is required")
+            request.setdefault("data_conditions", {})
         conditions = request.get("data_conditions", {})
+        if not isinstance(conditions, dict):
+            raise WorkflowError("data_conditions must be an object")
         if request["purpose"] == "acceptance":
             if conditions.get("mode") not in ("preserve", "migrate", "erase-approved"):
                 raise WorkflowError("Explicit preserve/migrate/erase-approved data mode required")
@@ -678,13 +694,26 @@ class DeviceManager:
                 raise WorkflowError("Backup and rollback inputs are required")
             if conditions["mode"] == "erase-approved" and conditions.get("erase_authorized") is not True:
                 raise WorkflowError("Data erase requires explicit recorded authorization")
-        _required(request["recovery_conditions"], "final_image")
+        recovery = request.get("recovery_conditions")
+        if (not isinstance(recovery, dict) or not isinstance(recovery.get("final_image"), str) or
+                not recovery["final_image"].strip()):
+            raise WorkflowError("Recovery conditions require final_image text")
+        for key in ("candidate", "profile"):
+            ref = request.get(key)
+            if (not isinstance(ref, dict) or set(ref) != {"path", "sha256"} or
+                    any(not isinstance(ref[field], str) or not ref[field].strip() for field in ("path", "sha256"))):
+                raise WorkflowError("Candidate/profile requires exact path and sha256 text")
         resources = request.get("resources", RESOURCES)
-        if (not isinstance(resources, dict) or set(resources) - set(RESOURCES) or
-                set(resources) != set(RESOURCES) or
+        if (not isinstance(resources, dict) or set(resources) != set(RESOURCES) or
                 any(type(resources[k]) is not int or resources[k] < RESOURCES[k] for k in RESOURCES) or
                 resources["workers"] != 1):
             raise WorkflowError("Device resources must retain one worker and the existing resource minimum")
+        return request
+
+    def _validated_request(self, request):
+        request = self._request_fields(request)
+        request["candidate"] = _reference(request["candidate"])
+        request["profile"] = _reference(request["profile"])
         return request
 
     def _inventory(self, db, request):
@@ -747,6 +776,7 @@ class DeviceManager:
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
+        lease = self._request_fields(lease)
         abandoned = lease.get("command") or {}
         pgid = abandoned.get("pgid")
         if _group_alive(pgid):
@@ -844,8 +874,9 @@ class DeviceManager:
             raise WorkflowError("Old-executor reconciliation options require --recovery")
         if timeout is not None and timeout <= 0:
             raise WorkflowError("Timeout must be positive")
-        if stage not in STAGES or not command:
-            raise WorkflowError("Explicit stage and nonempty command are required")
+        if (stage not in STAGES or not isinstance(command, (list, tuple)) or not command or
+                any(not isinstance(arg, str) or not arg or "\0" in arg for arg in command)):
+            raise WorkflowError("Explicit stage and nonempty command argv text are required")
         report_path = Path(report_path).resolve()
         if report_path.exists():
             raise WorkflowError("Report path must be new for every attempt")
@@ -855,7 +886,7 @@ class DeviceManager:
                     lease = self._prepare_recovery(db, device_id, token, generation,
                                                    confirmed_stopped=confirmed_stopped, stop_old=stop_old)
                 else:
-                    lease = self._lease(db, device_id, token, generation)
+                    lease = self._request_fields(self._lease(db, device_id, token, generation))
                     if self._coordinator(db).get("stopping"):
                         raise WorkflowError("Coordinator stopped new commands; use explicit recovery cleanup")
                     if lease["command"]:
