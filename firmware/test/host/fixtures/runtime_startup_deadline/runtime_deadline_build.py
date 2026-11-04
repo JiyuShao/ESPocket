@@ -112,7 +112,7 @@ class Build:
                       f'-DSTARTUP_TIMEOUT_MS={budget}','-DCMAKE_BUILD_TYPE=Debug',
                       f'-DCMAKE_C_FLAGS=-I{self.output/"build/crypto-overlay"}'],self.output,60)
             self.run(['cmake','--build',self.output/'build','--target','native_proof','-j1'],self.output,900)
-            shutil.copyfile(self.output/'build/native_proof',binary)
+            shutil.copy(self.output/'build/native_proof',binary)
         return binary
 
     def prepare_full(self, prepare):
