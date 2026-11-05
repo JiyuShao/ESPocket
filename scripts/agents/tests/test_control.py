@@ -1976,6 +1976,141 @@ class ControlTests(unittest.TestCase):
             self.store.put(db, "integration", identifier, item)
             self.store.event(db, "integration", item)
 
+    def mixed_successor_fixture(self):
+        # Reuse the real delivery/review/check fixture, not fabricated edges.
+        from test_integration import IntegrationTest
+        fixture = IntegrationTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        ticket = fixture.root / fixture.claim['ticket']
+        ticket.parent.mkdir(parents=True)
+        ticket.write_text('# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n')
+        (ticket.parent.parent / 'spec.md').write_text('# Spec\nStatus: active\n')
+        git(fixture.root, 'add', '.scratch')
+        git(fixture.root, 'commit', '-qm', 'planner ticket')
+        old, current, attempt, failed, delivery = fixture.successor_fixture()
+        coordinator.release(fixture.store, 'main', 1, fixture.claim['id'], 'secret',
+            'delivered', 'Fixture developer stopped after delivery', True)
+        with fixture.store.transaction() as db:
+            for identity in ('checker', 'reviewer'):
+                claim = fixture.store.read(db, 'claim', 'identity-' + identity)
+                fixture.store.put(db, 'claim', claim['id'], {**claim, 'ticket': fixture.claim['ticket']})
+        flow = control.integration_flow
+        receipt = flow.reconcile_successor(fixture.store, 'main', 1, [old['id']], current['id'],
+            attempt['id'], 'Actual explicit successor fixture', True)
+        control.sync(fixture.store, 'main', 1, 'coordinator')
+        return fixture, old, current, attempt, failed, delivery, receipt
+
+    def next_mixed_combination(self, fixture, previous, delivery, name, *, separate=False, advance=True):
+        flow = control.integration_flow
+        source = Path(previous['worktree'])
+        if separate:
+            source = fixture.directory / name
+            git(fixture.root, 'worktree', 'add', '-qb', 'feature/' + name, str(source), previous['commit'])
+        if advance:
+            git(source, 'commit', '--allow-empty', '-qm', name)
+        with fixture.store.transaction() as db:
+            claim = fixture.store.read(db, 'claim', previous['claim_id'])
+            fixture.store.put(db, 'claim', name, {**claim, 'id': name, 'status': 'active',
+                'worktree': str(source), 'branch': git(source, 'branch', '--show-current')})
+        current = flow.integrate(fixture.store, 'main', 1, name, 'secret', [delivery['id']])
+        coordinator.release(fixture.store, 'main', 1, name, 'secret', 'delivered', 'Fixture writer stopped', True)
+        attempt = flow.check(fixture.store, 'main', 1, 'combined-checker', [fixture.argv], ['Host fixture only'],
+            worktree=source, commit=current['commit'])
+        self.assertEqual(attempt['status'], 'passed', attempt)
+        return current, attempt
+
+    def mixed_plan_cli(self, fixture):
+        result = subprocess.run([sys.executable, '-B', control.__file__, '--root', str(fixture.root),
+            'plan', '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator', '--finish'],
+            capture_output=True, text=True)
+        self.assertIn(result.returncode, (0, 3), result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def test_mixed_successor_fixedpoint_real_cli_preserves_history_and_independent_gates(self):
+        fixture, old, current, _, failed, delivery, _ = self.mixed_successor_fixture()
+        flow = control.integration_flow
+        chain = [old, current]
+        for index in (1, 2):
+            latest, _ = self.next_mixed_combination(fixture, current, delivery, 'latest-' + str(index))
+            current, attempt = self.next_mixed_combination(fixture, latest, delivery,
+                'explicit-' + str(index), separate=True)
+            flow.reconcile_successor(fixture.store, 'main', 1, [latest['id']], current['id'],
+                attempt['id'], 'Continue alternating explicit and workspace successors', True)
+            chain.extend([latest, current])
+        before = {kind: fixture.store.list(kind) for kind in ('integration-successor', 'integration', 'check')}
+        result = self.mixed_plan_cli(fixture)
+        self.assertEqual(result['actions'][0]['action'], 'reconcile_acceptance')
+        self.assertTrue(all(x['action'] == 'dispatch' for x in result['actions'][1:]))
+        with fixture.store.transaction() as db:
+            mapped = control.current_integrations(fixture.store, db)[delivery['id']]
+        self.assertEqual([x['id'] for x in mapped], [current['id']])
+        self.assertEqual({x['id'] for x in mapped[0]['previous_integrations']}, {x['id'] for x in chain[:-1]})
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+        self.assertEqual(before, {kind: fixture.store.list(kind) for kind in before})
+        # An ancestral but independent workspace needs its own full gate.
+        independent = [self.next_mixed_combination(fixture, current, delivery, name, separate=True)[0]
+                       for name in ('independent-water', 'independent-mario')]
+        with fixture.store.transaction() as db:
+            checks = fixture.store.rows(db, 'check')
+            for combination in independent:
+                own = next(x for x in checks if x.get('commit') == combination['commit'])
+                db.execute("DELETE FROM objects WHERE kind='check' AND id=?", (own['id'],))
+        remaining = {x['id']: x for x in independent}
+        while remaining:
+            result = self.mixed_plan_cli(fixture)
+            action = result['actions'][0]
+            self.assertEqual(action['action'], 'check_current_combination')
+            combination = remaining.pop(action['integration'])
+            attempt = flow.check(fixture.store, 'main', 1, 'combined-checker', [fixture.argv],
+                ['Independent workspace full gate'], worktree=combination['worktree'], commit=combination['commit'])
+            self.assertEqual(attempt['status'], 'passed')
+        self.assertEqual(self.mixed_plan_cli(fixture)['actions'][0]['action'], 'reconcile_acceptance')
+
+    def test_mixed_successor_cycle_real_cli_fails_closed(self):
+        fixture, _, current, attempt, failed, delivery, _ = self.mixed_successor_fixture()
+        latest, _ = self.next_mixed_combination(fixture, current, delivery, 'same-commit-latest', advance=False)
+        control.integration_flow.reconcile_successor(fixture.store, 'main', 1, [latest['id']], current['id'],
+            attempt['id'], 'Explicit graph acyclic but workspace resolution cycles', True)
+        result = self.mixed_plan_cli(fixture)
+        self.assertFalse(result['can_finish'])
+        self.assertEqual(result['actions'][0]['action'], 'reconcile_integration_lineage')
+        self.assertEqual(result['actions'][0]['reason'], 'cyclic_successor_resolution')
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+
+    def test_mixed_successor_invalid_receipt_real_cli_keeps_original_frontiers(self):
+        fixture, old, current, _, failed, delivery, receipt = self.mixed_successor_fixture()
+        Path(receipt['record_path']).write_text('{}')
+        with fixture.store.transaction() as db:
+            mapped = control.current_integrations(fixture.store, db)[delivery['id']]
+        self.assertEqual({x['id'] for x in mapped}, {old['id'], current['id']})
+        self.assertTrue(all(x['successor_diagnostics'] for x in mapped))
+        result = self.mixed_plan_cli(fixture)
+        self.assertEqual(result['actions'][0]['action'], 'resolve_failed_check')
+        self.assertEqual(result['actions'][0]['attempt'], failed['id'])
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+
+    def test_mixed_successor_nonancestor_hop_cannot_be_washed_by_direct_input_or_pass(self):
+        fixture, _, current, _, failed, delivery, _ = self.mixed_successor_fixture()
+        tree = git(fixture.root, 'rev-parse', current['commit'] + '^{tree}')
+        orphan = git(fixture.root, 'commit-tree', tree, '-m', 'unrelated workspace reuse')
+        git(current['worktree'], 'checkout', '--detach', orphan)
+        flow = control.integration_flow
+        with fixture.store.transaction() as db:
+            latest = {**current, 'id': 'unrelated-latest', 'commit': orphan}
+            latest = fixture.store.save_record(db, 'integration', latest['id'],
+                {k: v for k, v in latest.items() if k not in ('record_path', 'record_sha256')})
+            fixture.store.event(db, 'integration', latest)
+        attempt = flow.check(fixture.store, 'main', 1, 'combined-checker', [fixture.argv],
+            ['Actual unrelated combination check'], worktree=current['worktree'], commit=orphan)
+        self.assertEqual(attempt['status'], 'passed')
+        result = self.mixed_plan_cli(fixture)
+        action = result['actions'][0]
+        self.assertEqual(action['action'], 'reconcile_integration_lineage')
+        self.assertEqual(action['reason'], 'nonancestor')
+        self.assertFalse(result['can_finish'])
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+
     def test_combined_failure_blocks_explicit_wait_and_terminal_ticket_until_newer_pass(self):
         self.integrated_delivery()
         # Explicit integration IDs also associate legacy records without a recorded workspace.

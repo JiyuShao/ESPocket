@@ -276,48 +276,69 @@ def current_integrations(store, db):
     successful = [item for item in records if item.get("status") == "integrated"]
     edges, successor_issues = integration_flow.successor_edges(store, db)
     by_id = {item["id"]: item for item in successful}
-    selected = []
-    for item in successful:
-        cursor = item["id"]
-        while cursor in edges:
-            cursor = edges[cursor]
-        target = by_id.get(cursor, item)
-        selected.append((item, target))
     latest = {}
     def workspace(item):
         return str(Path(item["worktree"]).resolve()) if item.get("worktree") else "id:" + item["id"]
     for item in sorted(successful, key=lambda item: (item.get("created_at", ""), order.get(item["id"], 0))):
         latest[workspace(item)] = item
-    result, previous, issues, proven = {}, {}, {}, set()
-    for item, target in selected:
-        current = latest[workspace(target)]
-        issue = None
-        if item["id"] != current["id"]:
-            if not item.get("commit") or not current.get("commit"):
-                issue = {"reason": "missing_commit_metadata"}
+    def ancestry_issue(older, current):
+        if not older.get("commit") or not current.get("commit"):
+            return {"reason": "missing_commit_metadata"}
+        try:
+            ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
+                                       older["commit"], current["commit"]], capture_output=True)
+        except OSError as error:
+            return {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
+        if ancestry.returncode:
+            return {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
+                    "ancestry_exit_code": ancestry.returncode,
+                    "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+        return None
+
+    def resolve(item):
+        current, seen = item, set()
+        while True:
+            if current["id"] in seen:
+                return current, {"reason": "cyclic_successor_resolution"}
+            seen.add(current["id"])
+            # Only validated explicit receipts may cross workspace boundaries.
+            # A workspace's latest record can itself have an explicit successor.
+            if current["id"] in edges:
+                following = by_id.get(edges[current["id"]])
+                if following is None:
+                    return current, {"reason": "missing_successor_metadata"}
             else:
-                try:
-                    ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
-                                               item["commit"], current["commit"]], capture_output=True)
-                except OSError as error:
-                    issue = {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
-                else:
-                    if ancestry.returncode:
-                        issue = {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
-                                 "ancestry_exit_code": ancestry.returncode,
-                                 "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+                following = latest[workspace(current)]
+                if following["id"] == current["id"]:
+                    return current, None
+                issue = ancestry_issue(current, following)
+                if issue:
+                    return following, issue
+            current = following
+
+    result, previous, issues, proven, blocked = {}, {}, {}, set(), {}
+    for item in successful:
+        current, resolution_issue = resolve(item)
+        issue = resolution_issue
+        if item["id"] != current["id"]:
+            issue = issue or ancestry_issue(item, current)
             if not issue:
                 previous.setdefault(current["id"], []).append(item)
         for delivery_id in item.get("delivery_ids", []):
             result.setdefault(delivery_id, {})[current["id"]] = current
             key = (delivery_id, current["id"])
-            if issue:
+            if resolution_issue:
+                # A direct input on another traversal cannot discharge a broken
+                # intermediate hop or a cycle in the combined traversal.
+                blocked.setdefault(key, []).append({**resolution_issue, "integration": item})
+            elif issue:
                 issues.setdefault(key, []).append({**issue, "integration": item})
             else:
                 proven.add(key)
     return {key: [{**item, "previous_integrations": previous.get(item["id"], []),
                    "successor_diagnostics": successor_issues,
-                   "lineage_issues": [] if (key, item["id"]) in proven else issues.get((key, item["id"]), [])}
+                   "lineage_issues": blocked.get((key, item["id"]), []) +
+                       ([] if (key, item["id"]) in proven else issues.get((key, item["id"]), []))}
                   for item in value.values()] for key, value in result.items()}
 
 
