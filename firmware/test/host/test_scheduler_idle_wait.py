@@ -20,7 +20,7 @@ class SchedulerIdleWaitTest(unittest.TestCase):
             patched = prepare(ROOT / 'firmware/managed_components' / component,
                               ROOT / 'firmware/patches' / component / '0.8.2/manifest.json', directory / 'utils')
             text = (patched / 'src/task_scheduler.cpp').read_text()
-            start = text.index('size_t executed = io_context_->')
+            start = text.index('size_t executed')
             block = text[start:text.index('} catch (const boost::thread_interrupted', start)]
             code = r'''
 #include <boost/asio/io_context.hpp>

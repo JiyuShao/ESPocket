@@ -8,6 +8,7 @@
 #include "brookesia/service_display.hpp"
 #include "esp_timer.h"
 #include "nes_file_io.hpp"
+#include "nes_dispatch_idle_trace.hpp"
 
 namespace espocket {
 namespace {
@@ -153,7 +154,14 @@ std::expected<void, std::string> NesMarioApp::start_emulator()
         (void)nes_.stop(); nes_binding_.release(); source_id_ = 0;
         return selected;
     }
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::start();
+#endif
     if (auto started = nes_.start(); !started) {
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+        mario::fixture::stop();
+#endif
+
         (void)restore_gui();
         (void)nes_.stop();
         nes_binding_.release();
@@ -169,6 +177,10 @@ std::expected<void, std::string> NesMarioApp::start_emulator()
 
 std::expected<void, std::string> NesMarioApp::stop_emulator()
 {
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::stop();
+#endif
+
     input_ = {};
     input_mapper_.reset();
     if (!runtime_running_) return {};
@@ -205,6 +217,10 @@ std::expected<void, std::string> NesMarioApp::restore_gui()
 std::expected<void, std::string> NesMarioApp::on_pause(core::AppContext &)
 {
     if (!runtime_running_ || runtime_paused_) return {};
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::stop();
+#endif
+
     input_ = {};
     input_mapper_.reset();
     auto cleared = nes_.set_gamepad_state({});
@@ -223,8 +239,16 @@ std::expected<void, std::string> NesMarioApp::on_resume(core::AppContext &)
     input_ = {};
     right_mg_ = 0.0F;
     if (auto cleared = nes_.set_gamepad_state({}); !cleared) return cleared;
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::start();
+#endif
     auto resumed = nes_.resume();
-    if (!resumed) return resumed;
+    if (!resumed) {
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+        mario::fixture::stop();
+#endif
+        return resumed;
+    }
     imu_.start();
     runtime_paused_ = false;
     return {};

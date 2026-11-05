@@ -16,7 +16,7 @@ MANIFEST = ROOT / 'firmware/patches/espressif__brookesia_lib_utils/0.8.2/manifes
 
 def exercise(source, directory):
     text = (source / 'src/task_scheduler.cpp').read_text()
-    start = text.index('size_t executed = io_context_->')
+    start = text.index('size_t executed')
     block = text[start:text.index('} catch (const boost::thread_interrupted', start)]
     code = r'''
 #include <cassert>
