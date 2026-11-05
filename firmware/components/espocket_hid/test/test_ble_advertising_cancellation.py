@@ -23,7 +23,16 @@ def method(source, signature):
 
 class AdvertisingCancellationTest(unittest.TestCase):
     def test_failed_connect_restart_and_cancel_are_serialized_without_termination(self):
-        hal_root = Path(os.environ['ESPOCKET_HID_HAL_ROOT'])
+        readonly = os.environ.get('ESPOCKET_HID_HAL_ROOT')
+        if readonly is not None:
+            hal_root = Path(readonly)
+        else:
+            directory = self.enterContext(tempfile.TemporaryDirectory(prefix='hid-advertising-hal-'))
+            hal_root = Path(directory) / 'hal'
+            subprocess.run(['python3', str(REPO / 'scripts/firmware/prepare_patched_component.py'),
+                            '--source', str(ROOT.parent.parent / 'managed_components/espressif__brookesia_hal_adaptor'),
+                            '--manifest', str(ROOT.parent.parent / 'patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json'),
+                            '--output', str(hal_root)], check=True, stdout=subprocess.DEVNULL)
         relative = 'src/bluetooth/ble/backend.cpp'
         manifest = json.loads((REPO / 'firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/manifest.json').read_text())
         data = (hal_root / relative).read_bytes()

@@ -119,7 +119,9 @@ def _managed_read_only_evidence(value, *, kind, lease, store, db):
         recorded = file_report
     if not isinstance(recorded, dict):
         raise WorkflowError(f"Managed {kind} evidence attempt lacks immutable report")
-    for key in ("path", "sha256", "bytes"):
+    if (not isinstance(recorded.get("path"), str) or Path(recorded["path"]).resolve() != path):
+        raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
+    for key in ("sha256", "bytes"):
         if recorded.get(key) != value[key]:
             raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
     if kind == "verify":
@@ -568,6 +570,8 @@ class DeviceManager:
         except ImportError:
             import integration
         batch = integration.immutable(self.store, db, "batch", request["batch"])
+        # Legacy batches remain immutable; acceptance requires a closed vertical slice.
+        integration.closed_slice(batch)
         build = integration.immutable(self.store, db, "build", _required(request, "build_id"))
         if (batch.get("status") != "frozen" or build.get("status") != "built_candidate" or
                 build.get("patch_set") != "production" or build.get("batch_id") != batch["id"] or
@@ -658,17 +662,33 @@ class DeviceManager:
                 "recovery_condition": "Historical descendant closure remains UNKNOWN. Refresh passive/native evidence by deadline; any known live execution, native observation change, endpoint or state drift resumes follow/reconciliation. Keep all occupancy, failed history and original restore target; never redispatch/flash/release."}
             return self.store.save_record(db, "device-historical-unknown-wait", receipt["id"], receipt)
 
-    def acquire(self, request):
+    @staticmethod
+    def _request_fields(request):
+        """Normalize only optional diagnostic data; validate before command intent.
+
+        Recovery deliberately does not fingerprint candidate/profile files here:
+        restoring an existing lease must not depend on old source availability.
+        """
+        if not isinstance(request, dict):
+            raise WorkflowError("Device request must be an object")
         request = {"purpose": "acceptance", **request}
-        for key in ("device_id", "identity", "port", "holder", "batch", "expected_image", "recovery_conditions"):
-            _required(request, key)
-        if not isinstance(request["identity"], dict) or not request["identity"]:
+        for key in ("device_id", "port", "holder", "batch", "expected_image", "purpose"):
+            if not isinstance(request.get(key), str) or not request[key].strip():
+                raise WorkflowError("Device request needs nonempty text: " + key)
+        if request["purpose"] not in ("acceptance", "diagnostic"):
+            raise WorkflowError("Purpose must be acceptance or explicit diagnostic")
+        if not isinstance(request.get("identity"), dict) or not request["identity"]:
             raise WorkflowError("Stable hardware identity must be a nonempty object")
         if request["device_id"].startswith("/dev/"):
             raise WorkflowError("Device inventory ID must not be a serial port")
-        request["candidate"] = _reference(request.get("candidate"))
-        request["profile"] = _reference(request.get("profile"))
+        if request["purpose"] == "diagnostic":
+            reason = request.get("diagnostic_reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise WorkflowError("Explicit diagnostic_reason text is required")
+            request.setdefault("data_conditions", {})
         conditions = request.get("data_conditions", {})
+        if not isinstance(conditions, dict):
+            raise WorkflowError("data_conditions must be an object")
         if request["purpose"] == "acceptance":
             if conditions.get("mode") not in ("preserve", "migrate", "erase-approved"):
                 raise WorkflowError("Explicit preserve/migrate/erase-approved data mode required")
@@ -676,30 +696,62 @@ class DeviceManager:
                 raise WorkflowError("Backup and rollback inputs are required")
             if conditions["mode"] == "erase-approved" and conditions.get("erase_authorized") is not True:
                 raise WorkflowError("Data erase requires explicit recorded authorization")
-        _required(request["recovery_conditions"], "final_image")
+        recovery = request.get("recovery_conditions")
+        if (not isinstance(recovery, dict) or not isinstance(recovery.get("final_image"), str) or
+                not recovery["final_image"].strip()):
+            raise WorkflowError("Recovery conditions require final_image text")
+        for key in ("candidate", "profile"):
+            ref = request.get(key)
+            if (not isinstance(ref, dict) or set(ref) != {"path", "sha256"} or
+                    any(not isinstance(ref[field], str) or not ref[field].strip() for field in ("path", "sha256"))):
+                raise WorkflowError("Candidate/profile requires exact path and sha256 text")
+        resources = request.get("resources", RESOURCES)
+        if (not isinstance(resources, dict) or set(resources) != set(RESOURCES) or
+                any(type(resources[k]) is not int or resources[k] < RESOURCES[k] for k in RESOURCES) or
+                resources["workers"] != 1):
+            raise WorkflowError("Device resources must retain one worker and the existing resource minimum")
+        return request
+
+    def _validated_request(self, request):
+        request = self._request_fields(request)
+        request["candidate"] = _reference(request["candidate"])
+        request["profile"] = _reference(request["profile"])
+        return request
+
+    def _inventory(self, db, request):
+        previous = self.store.read(db, "device", request["device_id"])
+        if previous and previous["state"] != "released":
+            raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
+        if previous and previous.get("accepted_release_id"):
+            try:
+                from .device_accepted_release import verify_receipt
+            except ImportError:
+                from device_accepted_release import verify_receipt
+            verify_receipt(self, db, previous)
+        if previous and previous["identity"] != request["identity"]:
+            raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
+        for other in self.store.rows(db, "device"):
+            if other["device_id"] == request["device_id"]:
+                continue
+            if other["identity"] == request["identity"]:
+                raise WorkflowError("Hardware identity already has a different inventory ID")
+            if other["state"] != "released":
+                raise WorkflowError("Only one physical device is configured; another inventory lease is active")
+        return previous
+
+    def acquire(self, request):
+        request = self._validated_request(request)
+        if any(key in request for key in ("runtime_data_conditions", "transitioned_at",
+                "backup_evidence", "verify_evidence", "diagnostic_recovery_conditions")):
+            raise WorkflowError("Runtime data conditions require managed diagnostic promotion")
         with self.store.transaction() as db:
             self._coordinator(db)
+            import work_frontier
+            work_frontier.validate_launch(self.store, db, request)
             self._pipeline(db, request)
-            previous = self.store.read(db, "device", request["device_id"])
-            if previous and previous["state"] != "released":
-                raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
-            if previous and previous.get("accepted_release_id"):
-                try:
-                    from .device_accepted_release import verify_receipt
-                except ImportError:
-                    from device_accepted_release import verify_receipt
-                verify_receipt(self, db, previous)
-            if previous and previous["identity"] != request["identity"]:
-                raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
-            for other in self.store.rows(db, "device"):
-                if other["device_id"] == request["device_id"]:
-                    continue
-                if other["identity"] == request["identity"]:
-                    raise WorkflowError("Hardware identity already has a different inventory ID")
-                if other["state"] != "released":
-                    raise WorkflowError("Only one physical device is configured; another inventory lease is active")
+            previous = self._inventory(db, request)
             operation = self.store.reserve_operation(db, self.owner, self.coordinator_generation,
-                                                     RESOURCES, "device:" + request["device_id"])
+                                                     request.get("resources", RESOURCES), "device:" + request["device_id"])
             lease = {**request, "state": "held", "generation": previous["generation"] + 1 if previous else 1,
                      "token": new_id("device-token"), "coordinator_owner": self.owner,
                      "coordinator_generation": self.coordinator_generation, "operation_id": operation["id"],
@@ -707,7 +759,8 @@ class DeviceManager:
                      "preflight_ok": False, "candidate_verified": False, "restore_ok": False,
                      "attempts": [], "physical_verified": False}
             self.store.put(db, "device", request["device_id"], lease)
-            self.store.event(db, "device-acquired", {"device_id": request["device_id"], "generation": lease["generation"]})
+            self.store.event(db, "device-acquired", {"device_id": request["device_id"], "generation": lease["generation"],
+                **({"control_work_item": request["control_work_item"]} if "control_work_item" in request else {})})
             return lease
 
     @contextlib.contextmanager
@@ -728,6 +781,14 @@ class DeviceManager:
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
+        if lease.get("purpose") == "acceptance" and lease.get("transitioned_at"):
+            # Recovery validates the promoted policy structurally, without requiring
+            # old candidate or backup files to remain available before cleanup.
+            frozen_data = lease["data_conditions"]
+            lease = self._request_fields({**lease, "data_conditions": lease.get("runtime_data_conditions")})
+            lease["data_conditions"] = frozen_data
+        else:
+            lease = self._request_fields(lease)
         abandoned = lease.get("command") or {}
         pgid = abandoned.get("pgid")
         if _group_alive(pgid):
@@ -812,6 +873,40 @@ class DeviceManager:
         elif report.get("hello_image") != lease["expected_image"]:
             raise WorkflowError("Command hello image mismatch")
 
+    def _command_request(self, db, lease):
+        """Validate a fenced promoted lease without rewriting its frozen data."""
+        if lease.get("purpose") != "acceptance" or not lease.get("transitioned_at"):
+            return self._request_fields(lease)
+        if lease.get("historical_execution_unknown"):
+            raise WorkflowError("Historical execution remains UNKNOWN; reconcile before commands")
+        backup = _managed_read_only_evidence(lease.get("backup_evidence"), kind="backup",
+                                            lease=lease, store=self.store, db=db)
+        verify = _managed_read_only_evidence(lease.get("verify_evidence"), kind="verify",
+                                            lease=lease, store=self.store, db=db)
+        if (backup["attempt_id"] == verify["attempt_id"] or backup["path"] == verify["path"] or
+                verify.get("backup_sha256") != backup["sha256"] or
+                verify.get("backup_bytes") != backup["bytes"] or
+                verify["bytes"] != backup["bytes"] or verify["sha256"] != backup["sha256"]):
+            raise WorkflowError("Promoted commands require matching independent backup and readback")
+        conditions = lease.get("runtime_data_conditions")
+        if not isinstance(conditions, dict):
+            raise WorkflowError("Promoted commands require runtime data conditions")
+        validated = self._request_fields({**lease, "data_conditions": conditions})
+        if conditions["backup"] != backup["sha256"] or conditions.get("readback") != verify["sha256"]:
+            raise WorkflowError("Runtime data conditions must bind backup and independent readback evidence")
+        if conditions["rollback"] != backup["sha256"]:
+            raise WorkflowError("Runtime rollback must bind the verified current backup")
+        if (lease["data_conditions"].get("mode") == "preserve-current-user-data" and
+                conditions["mode"] != "preserve"):
+            raise WorkflowError("Frozen current user data must remain preserved")
+        if conditions["mode"] == "migrate":
+            migration = conditions.get("migration_manifest")
+            if not isinstance(migration, dict):
+                raise WorkflowError("Migration requires an immutable migration manifest")
+            _reference(migration)
+        # _pipeline and immutable attempts must still see the exact frozen batch data.
+        return {**validated, "data_conditions": lease["data_conditions"]}
+
     def run(self, device_id, token, generation, command, *, stage, report_path, timeout=None,
             port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False):
         """Execute one fenced command; recovery retains occupancy and permits only cleanup/reads.
@@ -825,8 +920,9 @@ class DeviceManager:
             raise WorkflowError("Old-executor reconciliation options require --recovery")
         if timeout is not None and timeout <= 0:
             raise WorkflowError("Timeout must be positive")
-        if stage not in STAGES or not command:
-            raise WorkflowError("Explicit stage and nonempty command are required")
+        if (stage not in STAGES or not isinstance(command, (list, tuple)) or not command or
+                any(not isinstance(arg, str) or not arg or "\0" in arg for arg in command)):
+            raise WorkflowError("Explicit stage and nonempty command argv text are required")
         report_path = Path(report_path).resolve()
         if report_path.exists():
             raise WorkflowError("Report path must be new for every attempt")
@@ -836,7 +932,7 @@ class DeviceManager:
                     lease = self._prepare_recovery(db, device_id, token, generation,
                                                    confirmed_stopped=confirmed_stopped, stop_old=stop_old)
                 else:
-                    lease = self._lease(db, device_id, token, generation)
+                    lease = self._command_request(db, self._lease(db, device_id, token, generation))
                     if self._coordinator(db).get("stopping"):
                         raise WorkflowError("Coordinator stopped new commands; use explicit recovery cleanup")
                     if lease["command"]:
@@ -1038,6 +1134,12 @@ class DeviceManager:
                 if not isinstance(migration, dict):
                     raise WorkflowError("Migration requires an immutable migration manifest")
                 runtime_conditions = {**runtime_conditions, "migration_manifest": _reference(migration)}
+            self._request_fields({**request, "data_conditions": runtime_conditions})
+            if runtime_conditions["rollback"] != backup["sha256"]:
+                raise WorkflowError("Runtime rollback must bind the verified current backup")
+            if (request["data_conditions"].get("mode") == "preserve-current-user-data" and
+                    runtime_conditions["mode"] != "preserve"):
+                raise WorkflowError("Frozen current user data must remain preserved")
             if not request["recovery_conditions"].get("final_image"):
                 raise WorkflowError("Acceptance recovery conditions require the candidate final image")
             request = {**request, "candidate": _reference(request["candidate"]),

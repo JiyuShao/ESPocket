@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+import work_frontier
 import device as device_flow
 import pr_delivery
 import integration as integration_flow
@@ -59,6 +60,7 @@ def discover(root, thread_id):
                 not isinstance(value.get("tickets"), list) or not value["tickets"] or
                 any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
             raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+        work_frontier.descriptions(value)
         value["tickets"] = sorted(set(value["tickets"]))
         digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
         previous = instructions.get(value["id"])
@@ -274,48 +276,69 @@ def current_integrations(store, db):
     successful = [item for item in records if item.get("status") == "integrated"]
     edges, successor_issues = integration_flow.successor_edges(store, db)
     by_id = {item["id"]: item for item in successful}
-    selected = []
-    for item in successful:
-        cursor = item["id"]
-        while cursor in edges:
-            cursor = edges[cursor]
-        target = by_id.get(cursor, item)
-        selected.append((item, target))
     latest = {}
     def workspace(item):
         return str(Path(item["worktree"]).resolve()) if item.get("worktree") else "id:" + item["id"]
     for item in sorted(successful, key=lambda item: (item.get("created_at", ""), order.get(item["id"], 0))):
         latest[workspace(item)] = item
-    result, previous, issues, proven = {}, {}, {}, set()
-    for item, target in selected:
-        current = latest[workspace(target)]
-        issue = None
-        if item["id"] != current["id"]:
-            if not item.get("commit") or not current.get("commit"):
-                issue = {"reason": "missing_commit_metadata"}
+    def ancestry_issue(older, current):
+        if not older.get("commit") or not current.get("commit"):
+            return {"reason": "missing_commit_metadata"}
+        try:
+            ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
+                                       older["commit"], current["commit"]], capture_output=True)
+        except OSError as error:
+            return {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
+        if ancestry.returncode:
+            return {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
+                    "ancestry_exit_code": ancestry.returncode,
+                    "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+        return None
+
+    def resolve(item):
+        current, seen = item, set()
+        while True:
+            if current["id"] in seen:
+                return current, {"reason": "cyclic_successor_resolution"}
+            seen.add(current["id"])
+            # Only validated explicit receipts may cross workspace boundaries.
+            # A workspace's latest record can itself have an explicit successor.
+            if current["id"] in edges:
+                following = by_id.get(edges[current["id"]])
+                if following is None:
+                    return current, {"reason": "missing_successor_metadata"}
             else:
-                try:
-                    ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
-                                               item["commit"], current["commit"]], capture_output=True)
-                except OSError as error:
-                    issue = {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
-                else:
-                    if ancestry.returncode:
-                        issue = {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
-                                 "ancestry_exit_code": ancestry.returncode,
-                                 "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+                following = latest[workspace(current)]
+                if following["id"] == current["id"]:
+                    return current, None
+                issue = ancestry_issue(current, following)
+                if issue:
+                    return following, issue
+            current = following
+
+    result, previous, issues, proven, blocked = {}, {}, {}, set(), {}
+    for item in successful:
+        current, resolution_issue = resolve(item)
+        issue = resolution_issue
+        if item["id"] != current["id"]:
+            issue = issue or ancestry_issue(item, current)
             if not issue:
                 previous.setdefault(current["id"], []).append(item)
         for delivery_id in item.get("delivery_ids", []):
             result.setdefault(delivery_id, {})[current["id"]] = current
             key = (delivery_id, current["id"])
-            if issue:
+            if resolution_issue:
+                # A direct input on another traversal cannot discharge a broken
+                # intermediate hop or a cycle in the combined traversal.
+                blocked.setdefault(key, []).append({**resolution_issue, "integration": item})
+            elif issue:
                 issues.setdefault(key, []).append({**issue, "integration": item})
             else:
                 proven.add(key)
     return {key: [{**item, "previous_integrations": previous.get(item["id"], []),
                    "successor_diagnostics": successor_issues,
-                   "lineage_issues": [] if (key, item["id"]) in proven else issues.get((key, item["id"]), [])}
+                   "lineage_issues": blocked.get((key, item["id"]), []) +
+                       ([] if (key, item["id"]) in proven else issues.get((key, item["id"]), []))}
                   for item in value.values()] for key, value in result.items()}
 
 
@@ -440,7 +463,7 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             classifications.append("waiting")
             continue
         identity = canonical_json({field: action[field] for field in
-            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action")
+            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action", "work_item")
             if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
         digest = fingerprint(action)
         old = previous.get("entries", {}).get(identity, {})
@@ -781,7 +804,19 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 selected_integration = integration_records.get(action.get("integration"), integration)
                 actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
                                 "integration": selected_integration["id"], **action})
+        device_actions, device_work = work_frontier.plan_device(
+            store, db, owner, generation, receipts, waiting_reasons)
+        actions.extend(device_actions)
+        waiting.extend(item for item in device_work
+                       if item["state"] in {"prerequisite_wait", "resource_wait", "recovery_or_occupied"})
+        described = [(receipt, item) for receipt in receipts.values()
+                     for item in work_frontier.descriptions(receipt["instruction"])]
+        host_resources = work_frontier.host_descriptions(receipts)
+        device_only = {item["ticket"] for _, item in described
+                       if item["resource_class"].startswith("device-")} - set(host_resources)
         for ticket in selected:
+            if ticket in device_only:
+                continue
             if any(item["ticket"] == ticket for item in claims):
                 continue
             if ticket not in tickets:
@@ -824,11 +859,16 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 waiting.append({"ticket": ticket, "reasons": reasons})
             else:
                 try:
-                    store.check_capacity(db, {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                    resources = host_resources.get(ticket, {}).get("resources",
+                        {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                    store.check_capacity(db, resources)
                 except WorkflowError as error:
-                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
+                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error),
+                                    "resources": resources, "next_step": "Replan this ticket after capacity changes; retain current reservations"})
                 else:
-                    actions.append({"action": "dispatch", "ticket": ticket})
+                    actions.append({"action": "dispatch", "ticket": ticket,
+                                    **({"resources": resources, "resource_class": host_resources[ticket]["resource_class"]}
+                                       if ticket in host_resources else {})})
         device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
         waiting.extend(device_waits.values())
         waiting_operations = {item["operation"] for item in device_waits.values()}
@@ -842,13 +882,14 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     return {"can_finish": not actions, "outcome": "action_required" if actions else
             ("recovering" if progress == "stalled" else "blocked" if waiting else
              "complete" if selected else "no_managed_instructions"),
-            "actions": actions, "waiting": waiting, "progress": progress}
+            "actions": actions, "waiting": waiting, "progress": progress, "device_work": device_work}
 
 
 def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     result = _work_plan(store, owner, generation, thread_id, evidence_paths, at)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
+        result["device_status"] = work_frontier.device_summary(store, db, instant(at or now()))
         if current.get("stopping"):
             return result
         eligible = {item["id"] for item in store.rows(db, "delivery") if any(

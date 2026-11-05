@@ -160,8 +160,14 @@ void Worker::run() noexcept
 {
     for (;;) {
         uint64_t generation, request;
-        { std::unique_lock lock(mutex_); wake_.wait(lock, [this] { return stopping_ || (!paused_ && pending_); });
-            if (stopping_) return; pending_ = false; generation = generation_; request = request_; }
+        {
+            std::unique_lock lock(mutex_);
+            wake_.wait(lock, [this] { return stopping_ || (!paused_ && pending_); });
+            if (stopping_) return;
+            pending_ = false;
+            generation = generation_;
+            request = request_;
+        }
         auto result = source_->fetch();
         std::lock_guard lock(mutex_);
         if (stopping_ || paused_ || generation != generation_ || request != request_) continue;

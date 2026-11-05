@@ -99,6 +99,134 @@ class DeviceTests(unittest.TestCase):
     def wait(self, **kwargs):
         return self.manager.external_wait('board-01', self.lease['token'], 1, 'coordinator', **kwargs)
 
+    def test_diagnostic_missing_data_conditions_records_managed_attempt(self):
+        del self.request['data_conditions']
+        self.acquire()
+        result = self.command()
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertEqual(result['data_conditions'], {})
+        self.assertTrue(self.store.list('device_attempt'))
+        self.assertEqual(self.store.list('device')[0]['data_conditions'], {})
+
+    def test_diagnostic_request_malformed_fields_rejected_without_reservation(self):
+        cases = [None, [], {'data_conditions': None}, {'data_conditions': []},
+                 {'recovery_conditions': None}, {'recovery_conditions': []},
+                 {'recovery_conditions': {'final_image': 1}}, {'device_id': []},
+                 {'batch': {}}, {'expected_image': None}, {'diagnostic_reason': []},
+                 {'candidate': {'path': [], 'sha256': 'bad'}}]
+        for value in cases:
+            request = {**self.request, **value} if isinstance(value, dict) else value
+            with self.subTest(value=value), self.assertRaises(WorkflowError):
+                self.manager.acquire(request)
+            self.assertEqual(self.store.list('device'), [])
+            self.assertEqual(self.store.list('operation'), [])
+            self.assertEqual(self.store.list('device_attempt'), [])
+
+    def test_acceptance_missing_data_still_rejected_before_reservation(self):
+        for data in (None, {}, {'mode': 'preserve'}, {'mode': 'erase-approved', 'backup': 'a', 'rollback': 'b'}):
+            request = {**self.request, 'purpose': 'acceptance'}
+            if data is None:
+                del request['data_conditions']
+            else:
+                request['data_conditions'] = data
+            with self.subTest(data=data), self.assertRaises(WorkflowError):
+                self.manager.acquire(request)
+            self.assertEqual(self.store.list('device'), [])
+            self.assertEqual(self.store.list('operation'), [])
+
+    def test_malformed_stored_fields_rejected_before_command_or_recovery_write(self):
+        self.acquire()
+        for recovery in (False, True):
+            for changes in ({'data_conditions': None}, {'recovery_conditions': []}, {'profile': None}):
+                with self.subTest(recovery=recovery, changes=changes):
+                    before = {**self.lease, **changes, 'state': 'recovery' if recovery else 'held'}
+                    with self.store.transaction() as db:
+                        self.store.put(db, 'device', 'board-01', before)
+                    with self.assertRaises(WorkflowError):
+                        self.command(recovery=recovery, confirmed_stopped=recovery)
+                    self.assertEqual(self.store.list('device')[0], before)
+                    self.assertEqual(self.store.list('device_attempt'), [])
+                    self.assertEqual(self.store.list('operation')[0]['status'], 'active')
+
+    def test_missing_diagnostic_data_failed_attempt_keeps_occupancy_then_recovers(self):
+        del self.request['data_conditions']
+        original = self.acquire()
+        failed = self.command(code='raise RuntimeError("fixture failed monitor")')
+        self.assertEqual(failed['status'], 'FAIL')
+        self.assertIn('exit', failed['error'])
+        with self.assertRaises(WorkflowError):
+            self.manager.acquire(self.request)
+        retained = self.store.list('device')[0]
+        self.assertEqual(retained['state'], 'recovery')
+        self.assertEqual(retained['token'], original['token'])
+        released = self.recovery_restore()
+        self.assertEqual(released['state'], 'released')
+        failure = next(x for x in self.store.list('device_attempt') if x['id'] == failed['id'])
+        self.assertEqual(failure['status'], 'FAIL')
+        self.assertEqual(released['generation'], original['generation'])
+
+    def test_legacy_gen7_missing_data_same_identity_recovery_continues(self):
+        original = self.acquire()
+        # Isolated historical fixture matches the observed pre-try failure:
+        # intent exists, pgid is null, and no immutable attempt was finalized.
+        legacy = {**original, 'generation': 7, 'state': 'recovery',
+                  'command': {'attempt': 'legacy-pretry-failure', 'pgid': None,
+                              'stage': 'monitor', 'argv': [sys.executable, '-c', 'pass']}}
+        del legacy['data_conditions']
+        with self.store.transaction() as db:
+            self.store.put(db, 'device', 'board-01', legacy)
+        self.lease = legacy
+        result = self.command('monitor', recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertEqual(result['data_conditions'], {})
+        current = self.store.list('device')[0]
+        for key in ('token', 'generation', 'operation_id'):
+            self.assertEqual(current[key], legacy[key])
+        self.assertEqual(current['state'], 'recovery')
+        abandoned = next(x for x in self.store.list('device_attempt') if x['id'] == 'legacy-pretry-failure')
+        self.assertEqual(abandoned['status'], 'FAIL')
+        self.assertIn('without final evidence', abandoned['error'])
+        with self.assertRaises(WorkflowError):
+            self.manager.acquire(self.request)
+        released = self.recovery_restore()
+        self.assertEqual(released['state'], 'released')
+        self.assertEqual(released['generation'], 7)
+        self.assertEqual(released['token'], legacy['token'])
+        self.assertEqual(self.store.list('operation')[0]['status'], 'released')
+        self.assertEqual(next(x for x in self.store.list('device_attempt') if x['id'] == abandoned['id']), abandoned)
+
+    def test_malformed_command_argv_does_not_persist_intent(self):
+        self.acquire()
+        before = self.store.list('device')[0]
+        for argv in ('not-an-argv-list', [sys.executable, None], [sys.executable, {}], [], ['']):
+            with self.subTest(argv=argv), self.assertRaises(WorkflowError):
+                self.manager.run('board-01', self.lease['token'], self.lease['generation'], argv,
+                                 stage='preflight', report_path=self.root / 'unused-report.json',
+                                 port_check=lambda _: None)
+            self.assertEqual(self.store.list('device')[0], before)
+            self.assertEqual(self.store.list('device_attempt'), [])
+
+    def test_cli_acquire_normalizes_diagnostic_and_rejects_malformed(self):
+        path = self.root / 'request.json'
+        prefix = [sys.executable, '-B', str(SOURCE), '--root', str(self.root), '--owner', 'main',
+                  '--coordinator-generation', '1', 'acquire', '--request', str(path)]
+        for changes in ({'data_conditions': None}, {'purpose': 'acceptance', 'data_conditions': {}},
+                        {'recovery_conditions': {'final_image': None}}):
+            path.write_text(json.dumps({**self.request, **changes}))
+            result = subprocess.run(prefix, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+            self.assertFalse(self.store.list('device'))
+        request = {k: v for k, v in self.request.items() if k != 'data_conditions'}
+        path.write_text(json.dumps(request))
+        result = subprocess.run(prefix, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.lease = json.loads(result.stdout)
+        self.assertEqual(self.lease['data_conditions'], {})
+        # The same CLI-created lease reaches the real managed runner successfully.
+        managed = self.command()
+        self.assertEqual(managed['status'], 'RECORDED', managed.get('error'))
+
     def test_absence_wait_bounds_and_binding_fail_closed(self):
         self.absence_fixture()
         for seconds in (0, -1, 601, 1.5, True):
@@ -633,7 +761,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
         self.assertEqual(self.recovery_restore()['state'], 'released')
 
-    def acceptance_request(self, data_conditions=None):
+    def acceptance_request(self, data_conditions=None, *, closure=None, include_closure=True):
         # Small archive fixture tests the gate; it does not run IDF or hardware.
         import integration
         directory = self.root / 'archive'
@@ -666,10 +794,19 @@ class DeviceTests(unittest.TestCase):
         log.write_text('Offline fixture; no IDF execution claim.\n')
         if data_conditions is None:
             data_conditions = self.request['data_conditions']
+        batch = {'id': 'batch-fixture', 'status': 'frozen',
+                 'commit': 'fixed-commit', 'configuration': [item(config, config)],
+                 'profiles': [item(profile, profile_snapshot)], 'data': data_conditions}
+        if include_closure:
+            batch['closure'] = closure if closure is not None else {
+                'kind': 'vertical-slice', 'scope': ['offline-fixture'],
+                'behavior': 'The fixture reaches its managed device entry point',
+                'automated_acceptance': ['The runner verifies the candidate image'],
+                'failure_paths': ['A failed hello retains recovery'],
+                'rollback': 'Restore baseline and preserve user data', 'human_boundary': [],
+            }
         with self.store.transaction() as db:
-            self.store.save_record(db, 'batch', 'batch-fixture', {'id': 'batch-fixture', 'status': 'frozen',
-                'commit': 'fixed-commit', 'configuration': [item(config, config)],
-                'profiles': [item(profile, profile_snapshot)], 'data': data_conditions})
+            self.store.save_record(db, 'batch', 'batch-fixture', batch)
             self.store.save_record(db, 'build', 'build-fixture', {'id': 'build-fixture', 'batch_id': 'batch-fixture',
                 'commit': 'fixed-commit', 'status': 'built_candidate', 'patch_set': 'production', 'candidate': candidate,
                 'results': [{'exit_code': 0, 'log_path': str(log), 'log_sha256': hashlib.sha256(log.read_bytes()).hexdigest()}]})
@@ -700,11 +837,42 @@ class DeviceTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, 'Diagnostic'):
                 self.command(stage)
 
-    def promotion_fixture(self, *, readback=b'flash-image' * 128, verify_fields=None, omit_verify_fields=()):
-        frozen_data = {"device_preconditions": {"partition": "fixed"},
-                       "filesystem": {"mode": "migrate", "preserve": True},
-                       "rollback": {"identity": "full-flash"}}
-        acceptance = self.acceptance_request(frozen_data)
+    def test_acceptance_rejects_legacy_batch_without_mutation(self):
+        request = self.acceptance_request(include_closure=False)
+        before = self.promotion_snapshot()
+        with self.assertRaisesRegex(WorkflowError, 'Closed-slice metadata is required'):
+            self.manager.acquire(request)
+        self.assertEqual(self.promotion_snapshot(), before)
+        self.assertFalse(self.store.list('device'))
+        self.assertFalse(self.store.list('operation'))
+
+    def test_acceptance_rejects_incomplete_batch_without_mutation(self):
+        request = self.acceptance_request(closure={'kind': 'vertical-slice'})
+        before = self.promotion_snapshot()
+        with self.assertRaisesRegex(WorkflowError, 'closed-slice scope'):
+            self.manager.acquire(request)
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_recovery_promotion_rejects_legacy_batch_without_mutation(self):
+        lease, acceptance, backup, verify = self.promotion_fixture(include_closure=False)
+        self.assert_promotion_rejected(lease, acceptance, backup, verify,
+            'Closed-slice metadata is required before freezing or acceptance')
+
+    def test_recovery_promotion_rejects_missing_human_boundary_without_mutation(self):
+        lease, acceptance, backup, verify = self.promotion_fixture(closure={
+            'kind': 'vertical-slice', 'scope': ['offline-fixture'], 'behavior': 'Visible result',
+            'automated_acceptance': ['Host assertion'], 'failure_paths': ['Recovery retained'],
+            'rollback': 'Restore baseline'})
+        self.assert_promotion_rejected(lease, acceptance, backup, verify,
+            'Closed-slice human_boundary must be an explicit list of text')
+
+    def promotion_fixture(self, *, readback=b'flash-image' * 128, verify_fields=None, omit_verify_fields=(),
+                          closure=None, include_closure=True, frozen_data=None, aliased_evidence=False):
+        if frozen_data is None:
+            frozen_data = {"device_preconditions": {"partition": "fixed"},
+                           "filesystem": {"mode": "migrate", "preserve": True},
+                           "rollback": {"identity": "full-flash"}}
+        acceptance = self.acceptance_request(frozen_data, closure=closure, include_closure=include_closure)
         diagnostic = {**self.request, 'data_conditions': {'legacy_placeholder': True}}
         lease = self.manager.acquire(diagnostic)
         with self.store.transaction() as db:
@@ -718,6 +886,9 @@ class DeviceTests(unittest.TestCase):
         evidence = []
         for kind, content in (('backup', b'flash-image' * 128), ('verify', readback)):
             image = self.root / (kind + '-full-flash.bin')
+            if aliased_evidence:
+                (self.root / 'evidence-alias').mkdir(exist_ok=True)
+                image = self.root / 'evidence-alias' / '..' / image.name
             image.write_bytes(content)
             item = {'device_id': 'board-01', 'lease_generation': lease['generation'],
                     'coordinator_generation': 1, 'cleanup_ok': True, 'bytes': len(content),
@@ -804,6 +975,206 @@ class DeviceTests(unittest.TestCase):
                     {'status': 'PASS', 'device_identity': acceptance['identity'],
                      'hello_image': 'old-image', 'deployed_artifact_sha256': acceptance['candidate']['sha256'],
                      'filesystem_action': 'migrate'})
+
+    def promoted_runtime_fixture(self, mode='preserve'):
+        frozen_data = {'mode': 'preserve-current-user-data', 'littlefs': 'Retain live LittleFS and NVS'}
+        lease, request, backup, verify = self.promotion_fixture(
+            frozen_data=frozen_data if mode == 'preserve' else None, aliased_evidence=True)
+        request['runtime_data_conditions']['mode'] = mode
+        request['recovery_conditions'] = self.request['recovery_conditions']
+        self.lease = self.manager.transition_to_acceptance(
+            'board-01', lease['token'], lease['generation'], request, backup=backup, verify=verify)
+        return request, backup, verify
+
+    def test_promoted_frozen_data_runs_real_preflight_deploy_and_test(self):
+        self.run_promoted_stages('preserve')
+
+    def test_promoted_migration_runs_real_preflight_deploy_and_test(self):
+        self.run_promoted_stages('migrate')
+
+    def test_promoted_recovery_reads_and_restore_keep_frozen_data_and_occupancy(self):
+        request, backup, verify = self.promoted_runtime_fixture()
+        for item in (backup, verify, request['candidate'], request['profile']):
+            Path(item['path']).unlink()
+        self.run_promoted_recovery(request, backup, verify)
+
+    def test_promoted_recovery_cannot_release_unknown_history(self):
+        request, backup, verify = self.promoted_runtime_fixture()
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            current['historical_execution_unknown'] = True
+            self.store.put(db, 'device', 'board-01', current)
+        restore = self.run_promoted_recovery(request, backup, verify)
+        before = self.promotion_snapshot()
+        with self.assertRaisesRegex(WorkflowError, 'Historical execution remains UNKNOWN'):
+            self.manager.recover('board-01', attempt_id=restore['id'])
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def run_promoted_recovery(self, request, backup, verify):
+        image = request['recovery_conditions']['final_image']
+        for stage in ('monitor', 'backup', 'verify', 'restore'):
+            report = {'status': 'PASS', 'device_identity': request['identity'], 'hello_image': image}
+            if stage in ('backup', 'verify'):
+                report.update(partition_table_sha256='partition-fixed', backup_sha256=backup['sha256'],
+                              backup_bytes=backup['bytes'], readback_sha256=verify['sha256'],
+                              digest_matched=True)
+            if stage == 'restore':
+                report.update({key: True for key in device.FINAL_CHECKS})
+            code = ("import json,os,sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                    "from device import require_managed;lease=require_managed('/dev/offline-a',"
+                    "expected_image=" + repr(image) + ",stages=(" + repr(stage) + ",),recovery_allowed=True);"
+                    "assert lease['data_conditions']==" + repr(request['data_conditions']) + ";"
+                    "open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")")
+            result = self.command(stage, report, code=code, recovery=True, confirmed_stopped=True)
+            self.assertEqual(result['status'], 'RECORDED')
+            current = self.store.get('device', 'board-01')
+            self.assertEqual(current['state'], 'recovery')
+            self.assertEqual(current['data_conditions'], request['data_conditions'])
+            for key in ('token', 'generation', 'operation_id'):
+                self.assertEqual(current[key], self.lease[key])
+            self.assertEqual(self.store.get('operation', current['operation_id'])['status'], 'active')
+        self.assertTrue(current['restore_ok'])
+        return result
+
+    def test_promoted_recovery_retains_token_generation_and_stopped_executor_fences(self):
+        self.promoted_runtime_fixture()
+        for token, generation, confirmed, message in (
+                ('wrong-token', self.lease['generation'], True, 'existing unreleased token/generation'),
+                (self.lease['token'], 99, True, 'existing unreleased token/generation'),
+                (self.lease['token'], self.lease['generation'], False, 'Confirm old executors stopped')):
+            with self.subTest(token=token, generation=generation, confirmed=confirmed):
+                before = self.promotion_snapshot()
+                with self.assertRaisesRegex(WorkflowError, message):
+                    self.manager.run('board-01', token, generation, [sys.executable, '-c', 'pass'],
+                        stage='monitor', recovery=True, confirmed_stopped=confirmed,
+                        report_path=self.root / 'must-not-exist.json', port_check=lambda _: None)
+                self.assertEqual(self.promotion_snapshot(), before)
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            current['command'] = {'attempt': 'unknown-active', 'pgid': 999999}
+            self.store.put(db, 'device', 'board-01', current)
+        before = self.promotion_snapshot()
+        with patch.object(device, '_group_alive', return_value=True):
+            with self.assertRaisesRegex(WorkflowError, 'Old process group is still active'):
+                self.command('monitor', recovery=True, confirmed_stopped=True)
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def run_promoted_stages(self, mode):
+        request, backup, verify = self.promoted_runtime_fixture(mode)
+        frozen_data = request['data_conditions']
+        for stage, report in (
+                ('preflight', {'bootloader_identity': 'bootloader-fixed',
+                               'partition_table_sha256': 'partition-fixed',
+                               'backup_sha256': backup['sha256'], 'readback_sha256': verify['sha256']}),
+                ('deploy', {'hello_image': request['expected_image'],
+                            'deployed_artifact_sha256': request['candidate']['sha256'],
+                            'filesystem_action': mode}),
+                ('test', {'hello_image': request['expected_image']})):
+            report.update(status='PASS', device_identity=request['identity'])
+            code = ("import json,os,sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                    "from device import require_managed;lease=require_managed('/dev/offline-a',"
+                    "expected_image=" + repr(request['expected_image']) + ",stages=(" + repr(stage) + ",));"
+                    "assert lease['data_conditions']==" + repr(frozen_data) + ";"
+                    "assert lease['runtime_data_conditions']['mode']==" + repr(mode) + ";"
+                    "open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")")
+            result = self.command(stage, report, code=code)
+            self.assertEqual(result['status'], 'RECORDED')
+            self.assertEqual(result['returncode'], 0)
+            current = self.store.get('device', 'board-01')
+            self.assertEqual(current['data_conditions'], frozen_data)
+            for key in ('token', 'generation', 'operation_id'):
+                self.assertEqual(current[key], self.lease[key])
+            self.assertEqual(result['data_conditions'], frozen_data)
+
+    def assert_promoted_run_rejected(self, message, *, token=None, generation=None):
+        before = self.promotion_snapshot()
+        report = self.root / 'rejected-command-report.json'
+        with self.assertRaisesRegex(WorkflowError, message):
+            self.manager.run('board-01', token or self.lease['token'],
+                self.lease['generation'] if generation is None else generation,
+                [sys.executable, '-c', 'raise AssertionError("must not execute")'],
+                stage='preflight', report_path=report, port_check=lambda _: None)
+        self.assertEqual(self.promotion_snapshot(), before)
+        self.assertFalse(report.exists())
+
+    def test_promoted_run_rejects_runtime_and_evidence_drift_before_intent(self):
+        self.promoted_runtime_fixture()
+        original = self.store.get('device', 'board-01')
+        cases = [
+            ('runtime_data_conditions', None, 'require runtime data conditions'),
+            ('runtime_data_conditions', {}, 'Explicit preserve/migrate/erase-approved'),
+            ('runtime_data_conditions', {**original['runtime_data_conditions'], 'mode': 'fresh'},
+             'Explicit preserve/migrate/erase-approved'),
+            ('runtime_data_conditions', {**original['runtime_data_conditions'], 'backup': 'fake'},
+             'must bind backup and independent readback'),
+            ('runtime_data_conditions', {**original['runtime_data_conditions'], 'readback': 'fake'},
+             'must bind backup and independent readback'),
+            ('runtime_data_conditions', {k: v for k, v in original['runtime_data_conditions'].items()
+                                         if k != 'rollback'}, 'Backup and rollback'),
+            ('runtime_data_conditions', {**original['runtime_data_conditions'], 'rollback': 'fake'},
+             'rollback must bind'),
+            ('runtime_data_conditions', {**original['runtime_data_conditions'], 'mode': 'erase-approved',
+                                        'erase_authorized': True}, 'must remain preserved'),
+            ('backup_evidence', None, 'Managed backup evidence is required'),
+            ('verify_evidence', None, 'Managed verify evidence is required'),
+            ('backup_evidence', {**original['backup_evidence'], 'lease_generation': 99},
+             'another device lease'),
+            ('verify_evidence', {**original['verify_evidence'], 'attempt_id': 'missing'},
+             'attempt is missing'),
+            ('data_conditions', {'mode': 'preserve-current-user-data', 'littlefs': 'changed'},
+             'Data conditions differ from frozen batch'),
+            ('historical_execution_unknown', True, 'Historical execution remains UNKNOWN'),
+            ('command', {'attempt': 'unknown-active-command'}, 'Unreconciled prior command'),
+        ]
+        for key, value, message in cases:
+            with self.subTest(field=key, value=value):
+                with self.store.transaction() as db:
+                    self.store.put(db, 'device', 'board-01', {**original, key: value})
+                self.assert_promoted_run_rejected(message)
+        with self.store.transaction() as db:
+            self.store.put(db, 'device', 'board-01', original)
+        self.assert_promoted_run_rejected('token/generation is stale', token='wrong-token')
+        self.assert_promoted_run_rejected('token/generation is stale', generation=99)
+
+    def test_promoted_run_rejects_changed_backup_readback_and_migration_files(self):
+        _, backup, verify = self.promoted_runtime_fixture('migrate')
+        current = self.store.get('device', 'board-01')
+        for path, message in ((Path(backup['path']), 'fingerprint changed'),
+                              (Path(verify['path']), 'fingerprint changed'),
+                              (self.root / 'migration-manifest.json', 'fingerprint')):
+            with self.subTest(path=path):
+                original = path.read_bytes()
+                path.write_bytes(b'x' * len(original))
+                self.assert_promoted_run_rejected(message)
+                path.write_bytes(original)
+        report = self.root / 'verify-report.json'
+        report.write_text('{}')
+        self.assert_promoted_run_rejected('report changed or is missing')
+        self.assertEqual(self.store.get('device', 'board-01'), current)
+
+    def test_raw_acquire_cannot_supply_promoted_runtime_authority(self):
+        request = self.acceptance_request()
+        before = self.promotion_snapshot()
+        for authority in ('runtime_data_conditions', 'transitioned_at', 'backup_evidence',
+                          'verify_evidence', 'diagnostic_recovery_conditions'):
+            with self.subTest(authority=authority):
+                with self.assertRaisesRegex(WorkflowError, 'require managed diagnostic promotion'):
+                    self.manager.acquire({**request, authority: {'fake': True}})
+                self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_promotion_requires_verified_rollback_and_preserves_frozen_mode(self):
+        lease, request, backup, verify = self.promotion_fixture(
+            frozen_data={'mode': 'preserve-current-user-data'})
+        request['runtime_data_conditions']['mode'] = 'preserve'
+        missing = {k: v for k, v in request['runtime_data_conditions'].items() if k != 'rollback'}
+        self.assert_promotion_rejected(lease, {**request, 'runtime_data_conditions': missing},
+            backup, verify, 'Backup and rollback inputs are required')
+        self.assert_promotion_rejected(lease, {**request, 'runtime_data_conditions': {
+            **request['runtime_data_conditions'], 'rollback': 'fake'}}, backup, verify,
+            'Runtime rollback must bind the verified current backup')
+        self.assert_promotion_rejected(lease, {**request, 'runtime_data_conditions': {
+            **request['runtime_data_conditions'], 'mode': 'migrate'}}, backup, verify,
+            'Frozen current user data must remain preserved')
 
     def test_promotion_rejects_readback_digest_mismatch_at_equal_size(self):
         lease, request, backup, verify = self.promotion_fixture(readback=b'wrong-image' * 128)

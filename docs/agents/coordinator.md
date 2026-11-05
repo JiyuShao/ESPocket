@@ -108,6 +108,8 @@ python3 scripts/agents/run.py claim --owner main --generation 1 --contract /tmp/
 
 release 从确定的 develop SHA 冻结源码、锁定依赖、补丁、配置、资源、测试版本、数据／迁移条件及 Product Candidate。验收 A 期间 develop 可推进到 B/C，当前批次只晋升 A；验收修复同步回 develop，新候选补齐受影响证据。release 名称或源码一致不能单独证明通过，验收按原票与 [ADR-0025](../adr/0025-layered-testing-and-evidence.md)六层策略执行，物理体验需要的首次人工结果仍须记录。
 
+`integration freeze` 在任何状态写入前验证并固定批次的 `closure`：`kind=vertical-slice`，非空文本列表 `scope`、`automated_acceptance`、`failure_paths`，非空文本 `behavior`、`rollback`，以及显式提供的文本列表 `human_boundary`。列表元素与文本均去除首尾空白；没有人工边界时也须显式写 `human_boundary: []`。缺项、错误类型或空白内容会被拒绝。设备 acceptance 领取与诊断 recovery 晋升复用同一校验；缺少声明的历史批次保持原样，需从当前组合重新检查、冻结后才能进入验收。诊断和现有恢复入口继续沿各自边界执行。实际激活须在组合版本执行该入口并保留加载模块、固定源码与检查证据；文件存在或单独源码检查不能替代组合检查、production 构建和设备验收。
+
 规定验收齐备后，自动为固定 release 创建／更新晋升 main 的 PR，交由用户合并；已通过的产品验收证据继续复用。优先复用已验候选；重新构建核对输入和产物身份。晋升前核对 main base、release head 和实际合并内容；任一变化须重新核验并补齐受影响检查、构建和验收，不能把 develop 后续内容带入已验批次。记录完整 base/head、实际 merge SHA 与候选身份映射。
 
 提供合并就绪回执前核对 GitHub 的有效规则：PR 为必经入口，当前组合的本机 Host checks、独立审查和适用构建必须通过，分支与 base 保持最新。云检查按[当前 PR policy](pr-checks.md#用户停用云检查)处理：用户停用时明确记录 `ci_passed=false`，不恢复付款或重跑付费 CI；普通 CI 模式仍要求本批适用云检查通过。远端规则继续要求已停用检查时报告具体保护阻塞，保留 PR 和用户合并责任。独立 Agent 复验与 GitHub 要求的人工审批分别记录。使用仓库允许的 merge commit 保留交付提交身份，记录实际 merge SHA 与候选输入的关联；实际合并内容变化时重新验证。跟进用户的实际合并结果；自动合并仅在用户另行明确授权时启用。缺少远端强制门槛、权限、套餐能力或审批时保留 PR，报告具体条件；不通过直接 push `main`、管理员绕过或强制更新代替。
@@ -153,3 +155,16 @@ python3 scripts/agents/run.py overview
 - 设备断连、异常退出、清理或身份失败进入待恢复；核对旧进程停止、release、hello、最终 snapshot、镜像／设置／数据后记录恢复。TTL 过期不触发自动重派。
 
 CLI 的停止确认记录操作事实，不能替代主 Agent 对原生执行者与 OS 进程的核查。需要实体操作或用户决定时，沿 Matt 原票说明具体待办。
+
+
+### 独立性能前沿与设备窗口
+
+功能修复、性能改进、发布验收分别保留原票和证据；仅在真实依赖或资源冲突处等待。设备为共享串行资源，每次准备启动下一个重任务前先评估已就绪的轻量设备窗口；安装态诊断不虚构新的 production 依赖，候选验收仍须满足原有冻结、构建、数据与恢复门槛。截图不能证明 FPS。`device_status` 仅投影已有 lease 与最后任务／结果，超过 30 分钟或时间缺失标记 stale，不能据此释放占用或声称物理空闲。
+
+现有 schema 1 `agent-control` 可选 `work_items`，不新增队列或服务。每项使用固定 `id`、原 `ticket`、`resource_class`（`host-light`、`host-heavy`、`device-installed`、`device-candidate`）及明确 `resources`。Host 描述对同一票必须一致，实际 claim 必须使用描述资源。设备项另写 `category`、`question`、`stop_condition`、有限 `window_seconds`／`recovery_seconds`、`request`／`capability` 的绝对路径与 SHA-256，以及可选精确 journal `prerequisites`（kind、id、status）。这些引用必须真实存在，不能用自报 ready 替代门槛。
+
+`control plan` 只提出 `start_device_work`，原生协调者仍负责真实派发唯一 Device Operator。实际 acquire 再验指令来源、原票授权／依赖／暂停、输入哈希、资源及既有设备 pipeline；现有 `device-acquired` 事件消费固定项。失败或 unknown 接续原 lease／attempt；重试须有新输入与新 ID，不能因设备 released 重放旧项。准备不足返回 `prepare_device_work`，资源不足返回 `reconcile_capacity`；记录解除条件后重算同一前沿，不驱逐健康或 unknown 占用。
+
+Production build 的 `--disk-mb` 与 `--extra-disk-mb` 沿用现有物理磁盘准入；1024MiB 只是兼容最小值。按实测源／SDK复制、补丁副本、对象与库、候选归档、下载缓存的额外峰值申报，保留测量来源、可用空间和 operation 的 storage admission。代码、夹具验证、实际加载版本与真实并行窗口分别报告；离线通过不能代替实际设备或重叠运行证据。
+
+`integration check` 与 `integration build` 使用 `--memory-mb` 申报同一 operation 的内存峰值，默认及最低为 512MiB；Python API 只接受非布尔整数。CPU、worker 和 build 槽位仍由同一次原子预约核验，不另开 worker 补内存；未知占用继续计入容量。构建可用 `--managed-components <独立 pristine 目录>` 显式传入既有 builder，原清单、来源和全新 workspace 校验继续执行。输入转发和资源准入不代表 target 编译、依赖预检、production 或产品验收通过；调用前仍须保存相应实际证据。

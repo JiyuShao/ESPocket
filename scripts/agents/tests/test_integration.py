@@ -87,7 +87,15 @@ class IntegrationTest(unittest.TestCase):
         }
         self.batch_metadata = {"configuration": ["config.txt"], "profiles": ["profile.json"],
             "data": {"mode": "preserve existing"}, "prerequisites": ["Deployment requires device ownership"],
-            "limitations": ["No build or physical acceptance yet"]}
+            "limitations": ["No build or physical acceptance yet"],
+            "closure": {
+                "kind": "vertical-slice", "scope": ["code/value.txt"],
+                "behavior": "The selected value reaches the product entry point",
+                "automated_acceptance": ["Host assertion covers the selected entry point"],
+                "failure_paths": ["Invalid input preserves the prior value"],
+                "rollback": "Restore the previous candidate and preserve data",
+                "human_boundary": ["Physical touch and LCD appearance remain manual"],
+            }}
 
     def delivery(self):
         return flow.deliver(self.store, "main", 1, self.claim["id"], "secret", self.commit, self.metadata)
@@ -598,6 +606,45 @@ class IntegrationTest(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "ancestry"):
             flow.freeze(self.store, "main", 1, self.root, self.baseline, [delivery["id"]], attempt["id"], self.batch_metadata)
 
+    def test_freeze_rejects_invalid_closed_slice_before_any_mutation(self):
+        delivery, _ = self.accepted()
+        git(self.root, "merge", "--no-ff", "--no-edit", self.commit)
+        combined = git(self.root, "rev-parse", "HEAD")
+        attempt = flow.check(self.store, "main", 1, "integration-checker", [self.argv], ["Host only"],
+                             worktree=self.root, commit=combined)
+        valid = self.batch_metadata["closure"]
+        invalid = [None, [], {}, {**valid, "kind": "horizontal"}]
+        for key in valid:
+            invalid.append({name: value for name, value in valid.items() if name != key})
+        for key in ("scope", "automated_acceptance", "failure_paths"):
+            invalid.extend({**valid, key: value} for value in ([], "text", [" "], [1], ["ok", ""]))
+        for key in ("behavior", "rollback"):
+            invalid.extend({**valid, key: value} for value in (" ", [], 1))
+        invalid.extend({**valid, "human_boundary": value} for value in (None, "text", [" "], [1]))
+        with self.store.transaction() as db:
+            before = list(db.iterdump())
+        files = sorted(str(path) for path in self.store.runtime_dir.rglob("*"))
+        for closure in invalid:
+            with self.subTest(closure=closure), self.assertRaises(WorkflowError):
+                flow.freeze(self.store, "main", 1, self.root, combined, [delivery["id"]], attempt["id"],
+                            {**self.batch_metadata, "closure": closure})
+            with self.store.transaction() as db:
+                self.assertEqual(list(db.iterdump()), before)
+            self.assertEqual(sorted(str(path) for path in self.store.runtime_dir.rglob("*")), files)
+        with self.assertRaises(WorkflowError):
+            flow.freeze(self.store, "main", 1, self.root, combined, [delivery["id"]], attempt["id"], None)
+
+    def test_freeze_persists_normalized_closure_with_explicit_empty_human_boundary(self):
+        expected = {**self.batch_metadata["closure"], "human_boundary": []}
+        self.batch_metadata["closure"] = {
+            key: (["  " + item + "  " for item in value] if isinstance(value, list)
+                  else "  " + value + "  " if key != "kind" else value)
+            for key, value in expected.items()}
+        batch, _, _ = self.batch()
+        self.assertEqual(batch["closure"], expected)
+        with self.store.transaction() as db:
+            self.assertEqual(flow.immutable(self.store, db, "batch", batch["id"])["closure"], expected)
+
     def test_build_rejects_reused_workspace_and_unfrozen_configuration(self):
         batch, _, _ = self.batch()
         workspace = self.directory / "already-used"
@@ -616,6 +663,115 @@ class IntegrationTest(unittest.TestCase):
         self.assertIsNone(record["candidate"])
         self.assertFalse(record["physical_validation"])
         self.assertTrue(Path(record["results"][0]["log_path"]).is_file())
+
+    def test_failed_build_retains_declared_disk_peak_and_operation(self):
+        batch, _, _ = self.batch()
+        record = flow.build(self.store, "main", 1, batch["id"], self.directory / "peak-build",
+                            self.root / "config.txt", disk_mb=2048, extra_disk_mb=4096)
+        self.assertEqual(record["status"], "failed")
+        self.assertNotEqual(record["results"][0]["exit_code"], 0)
+        self.assertEqual(record["resources"]["disk_mb"], 2048)
+        self.assertEqual(record["storage_admission"]["extra_peak_bytes"], 4096 * 1024 * 1024)
+        with self.store.transaction() as db:
+            operation = self.store.read(db, "operation", record["operation_id"])
+            self.assertEqual(operation["status"], "released")
+            self.assertEqual(operation["storage_admission"], record["storage_admission"])
+
+    def test_memory_peak_rejects_invalid_api_values_before_reservation_or_spawn(self):
+        for value in (None, True, False, -1, 0, 511, 512.0, "2048"):
+            for action in ("check", "build"):
+                with self.subTest(value=value, action=action), \
+                        mock.patch.object(self.store, "reserve_operation") as reserve, \
+                        mock.patch.object(flow, "execute") as execute, \
+                        self.assertRaisesRegex(WorkflowError, "memory peak"):
+                    if action == "check":
+                        flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
+                                   worktree=self.worker, commit=self.commit, memory_mb=value)
+                    else:
+                        flow.build(self.store, "main", 1, "unused", self.directory / "new",
+                                   self.root / "config.txt", memory_mb=value)
+                reserve.assert_not_called()
+                execute.assert_not_called()
+
+    def test_malformed_pristine_path_rejected_before_reservation_or_spawn(self):
+        with mock.patch.object(self.store, "reserve_operation") as reserve, \
+                mock.patch.object(flow, "execute") as execute, self.assertRaises(TypeError):
+            flow.build(self.store, "main", 1, "unused", self.directory / "new",
+                       self.root / "config.txt", managed_components=True)
+        reserve.assert_not_called()
+        execute.assert_not_called()
+
+    def test_check_and_build_memory_capacity_refused_before_spawn_with_unknown_retained(self):
+        batch, _, _ = self.batch()
+        for unknown in (False, True):
+            with self.store.transaction() as db:
+                budget = self.store.read(db, "control", "budget")
+                self.store.put(db, "control", "budget", {**budget, "memory_mb": 2048 if unknown else 2047})
+                if unknown:
+                    self.store.put(db, "operation", "unknown-memory", {
+                        "id": "unknown-memory", "status": "unknown", "resources": {"workers": 1, "memory_mb": 1}})
+            for action in ("check", "build"):
+                with self.subTest(unknown=unknown, action=action), \
+                        mock.patch.object(flow, "execute") as execute, \
+                        self.assertRaisesRegex(WorkflowError, "Capacity waiting: memory_mb"):
+                    if action == "check":
+                        flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
+                                   worktree=self.root, commit=batch["commit"], memory_mb=2048)
+                    else:
+                        flow.build(self.store, "main", 1, batch["id"], self.directory / "new",
+                                   self.root / "config.txt", memory_mb=2048)
+                execute.assert_not_called()
+            if unknown:
+                self.assertEqual(self.store.get("operation", "unknown-memory")["status"], "unknown")
+
+    def test_real_cli_memory_peaks_use_one_operation_and_forward_pristine_input(self):
+        batch, _, _ = self.batch()
+        commands = self.directory / "commands.json"
+        commands.write_text(json.dumps([self.argv]))
+        pristine = self.directory / "pristine components"
+        pristine.mkdir()
+        prefix = [sys.executable, "-B", flow.__file__, "--root", str(self.root),
+                  "--owner", "main", "--generation", "1"]
+        actions = [
+            ["check", "--checker", "checker", "--commands", str(commands), "--limitation", "Host only",
+             "--worktree", str(self.root), "--commit", batch["commit"]],
+            ["build", "--batch", batch["id"], "--workspace", str(self.directory / "new-build"),
+             "--sdkconfig", str(self.root / "config.txt"), "--managed-components", str(pristine)],
+        ]
+        with self.store.transaction() as db:
+            budget = self.store.read(db, "control", "budget")
+            # Existing developer plus exactly one operation fits; a second worker cannot.
+            self.store.put(db, "control", "budget", {**budget, "workers": 2, "memory_mb": 2048})
+        for action in actions:
+            for value in (None, "2048"):
+                with self.subTest(action=action[0], memory=value):
+                    with self.store.transaction() as db:
+                        before = {item["id"] for item in self.store.rows(db, "operation")}
+                    result = subprocess.run(prefix + action + ([] if value is None else ["--memory-mb", value]),
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0 if action[0] == "check" else 1, result.stderr)
+                    record = json.loads(result.stdout)
+                    with self.store.transaction() as db:
+                        added = [item for item in self.store.rows(db, "operation") if item["id"] not in before]
+                    self.assertEqual(len(added), 1)
+                    self.assertEqual(added[0]["id"], record["operation_id"])
+                    self.assertEqual(added[0]["resources"]["workers"], 1)
+                    self.assertEqual(added[0]["resources"]["memory_mb"], 512 if value is None else 2048)
+                    self.assertEqual(added[0]["status"], "released")
+                    if action[0] == "build":
+                        argv = record["results"][0]["argv"]
+                        self.assertEqual(argv.count("--managed-components"), 1)
+                        self.assertEqual(argv[argv.index("--managed-components") + 1], str(pristine.resolve()))
+                        self.assertIn("--patch-set", argv)
+                        self.assertFalse(record["physical_validation"])
+            for value in ("true", "-1", "511"):
+                with self.subTest(action=action[0], invalid=value):
+                    with self.store.transaction() as db:
+                        before = list(db.iterdump())
+                    result = subprocess.run(prefix + action + ["--memory-mb", value], capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    with self.store.transaction() as db:
+                        self.assertEqual(list(db.iterdump()), before)
 
     def test_merge_uses_claimed_single_writer(self):
         delivery, _ = self.accepted()
