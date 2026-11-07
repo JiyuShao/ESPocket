@@ -21,6 +21,7 @@ const paths = {
  water:line('M8 46c7-8 13 8 21 0s13 8 27 0M8 55c7-8 13 8 21 0s13 8 27 0M33 9v29M20 39h27l-7 7H27Z')+'<path d="m30 12-14 22h14Zm7 5v17h12Z" fill="white" stroke="none"/>',
  nes_mario:box(6,20,52,29,7)+line('M17 28v13m-6-6h13M29 40h6M39 40h6M29 20v-8h12')+circle(43,29,3,'white')+circle(52,35,3,'white'),
  fallback:box(11,11,17,17,5)+box(36,11,17,17,5)+box(11,36,17,17,5)+box(36,36,17,17,5),
+ weather:line('M15 27a10 10 0 1 1 17-8M22 5v4M8 11l3 3M4 25h4M35 9l-3 3M19 49h28a10 10 0 0 0 1-20 14 14 0 0 0-27-1 11 11 0 0 0-2 21Z'),
  calculator:box(15,7,34,50,6)+box(21,14,22,11,2)+line('M22 34h3m-3 8h3m-3 8h3m7-16h3m-3 8h3m-3 8h3M43 34v16'),
 };
 const shellNames = ['native','runtime','settings','store','fallback'];
