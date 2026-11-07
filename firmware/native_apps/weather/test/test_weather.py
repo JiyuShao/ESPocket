@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 import unittest
@@ -24,8 +25,8 @@ class WeatherContractTest(unittest.TestCase):
 #include <chrono>
 #include <thread>
 struct Fake final : espocket::weather::Source {
-  std::expected<espocket::weather::Snapshot,std::string> fetch() override {
-    espocket::weather::Snapshot s; s.city="Test"; s.condition="Clear"; s.temperature_c=20; return s;
+  std::expected<espocket::weather::Snapshot,std::string> fetch(const espocket::weather::City &city, const espocket::weather::Cancellation &) override {
+    espocket::weather::Snapshot s; s.city=city.name; s.city_id=city.id; s.condition="Clear"; s.temperature_c=20; return s;
   }
 };
 int main() {
@@ -40,8 +41,11 @@ int main() {
             cpp = Path(directory) / "test.cpp"
             binary = Path(directory) / "test"
             cpp.write_text(code)
+            boost = Path(os.environ.get('ESPOCKET_WEATHER_BOOST_INCLUDE', str(ROOT.parents[1] / 'managed_components/espressif__esp-boost/src')))
+            (Path(directory) / 'boost.cpp').write_text('#include <boost/json/src.hpp>\n')
             subprocess.run(["clang++", "-std=c++23", "-Wall", "-Wextra", "-Werror", "-pthread",
-                            "-I", str(ROOT / "include"), str(ROOT / "src/weather_client.cpp"),
+                            "-DBOOST_NO_USER_CONFIG", "-I", str(boost), "-I", str(ROOT / "include"), str(ROOT / "src/weather_client.cpp"),
+                            str(ROOT / "src/weather_city.cpp"), str(Path(directory) / "boost.cpp"),
                             str(cpp), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True, timeout=10)
 

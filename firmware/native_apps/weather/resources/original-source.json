@@ -70,8 +70,8 @@
     "status": "unresolved; package contains no LICENSE; no license grant inferred"
   },
   "migration_boundaries": {
-    "stored_city_selection": "Original state_v1 JSON: version=1, currentCityId, favoriteCityIds, customCities; tickets 04/07 must migrate existing user data",
-    "refresh_and_cache": "Original snapshots plus weather.refresh network/UI intervals; future tickets retain original behavior",
+    "stored_city_selection": "Native AppData state_v1.json preserves version1/currentCityId/favoriteCityIds/customCities. Old Store KV namespace is not automatically imported or changed; device migration remains ticket07.",
+    "refresh_and_cache": "Weather0.2.0 UI refresh5min/network expiry15min, bounded process-memory snapshots, serial favorite warming and same-city request coalescing; no original manual refresh action and no persisted weather snapshots.",
     "this_repair": "Reuse only original colored condition PNGs and original fresh-install default; no background/animation/old-package deletion"
   },
   "launcher_asset": {
@@ -84,5 +84,59 @@
     "width": 92,
     "height": 92,
     "status": "Temporary exact original package artwork makes Native resource staging valid; ticket09 geometric redraw remains open; source/weather.svg retained."
+  },
+  "city_and_refresh_source": {
+    "lifecycle.js": "6efb5316520c88d98c47192ae3ba9f53d98e8fb42cb96c69424cb3a9a0fe1198",
+    "model.js": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549"
+  },
+  "hourly_forecast_source": {
+    "source_member": "app/weather/model.js",
+    "source_sha256": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549",
+    "fields": [
+      "hourly.time",
+      "hourly.temperature_2m",
+      "hourly.precipitation_probability",
+      "hourly.weather_code"
+    ],
+    "normal_display_indices": [
+      0,
+      3,
+      6,
+      9,
+      12,
+      15,
+      18,
+      21
+    ],
+    "bounded_request_hours": 24,
+    "missing_data_policy": "No repeated final time, copied temperature or invented0% fallback; missing/invalid units or values display--. Short input uses actual distinct slots.",
+    "time_policy": "Explicit selected-city timezone; validated city-local ISO times. Current observation shows its actual HH:MM update time, not a cached-now claim.",
+    "layout": "Eight static compact slots in466px round safe area; original six colored icons unchanged; no scroll/carousel/animation/new timer."
+  },
+  "details_source": {
+    "source_member": "app/weather/model.js",
+    "source_sha256": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549",
+    "fields": [
+      "current.apparent_temperature",
+      "current.wind_speed_10m",
+      "current.wind_direction_10m",
+      "current.visibility",
+      "current.surface_pressure",
+      "daily.uv_index_max",
+      "daily.sunrise",
+      "daily.sunset",
+      "daily.temperature_2m_max",
+      "daily.temperature_2m_min",
+      "daily.precipitation_probability_max",
+      "daily.weather_code",
+      "air.current.us_aqi",
+      "air.current.pm2_5"
+    ],
+    "forecast_days_requested": 10,
+    "forecast_rows_displayed": 7,
+    "units": "Explicit Celsius/kmh request; exact response units required per optional detail. Visibility m converted to km; pressure hPa; US AQI and PM2.5 µg/m³ remain named.",
+    "partial_data": "Optional invalid/missing values show --. AQ failure remains explicitly unavailable without replacing successful weather with demo values. No original demo fallback is published as live.",
+    "time_policy": "Selected city timezone; actual ISO observation time; daily dates contiguous from observation date; local sunrise/sunset on that day. Separate AQ timestamp displayed; AQ not later than weather and less than 60 minutes older.",
+    "paging": "Three static weather pages plus one temporary picker entry. Release-only bounded intents consumed by existing tick. Details/forecast replace one child entry; picker pushes once and Back/Cancel/selection pops to the opening page (max depth3). System top/edge zones reserved. Real PageNavigator must be injected by System installation."
   }
 }
