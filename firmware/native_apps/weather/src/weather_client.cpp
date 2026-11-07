@@ -1,16 +1,20 @@
 #include "espocket/weather_client.hpp"
 
 #include <chrono>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <condition_variable>
 #include <optional>
 #include <utility>
+#include <sstream>
+#include <iomanip>
 
 #ifdef ESP_PLATFORM
 #include <boost/json.hpp>
 #include "esp_http_client.h"
 #include "esp_crt_bundle.h"
+#include "lwip/sockets.h"
 #endif
 
 namespace espocket::weather {
@@ -24,7 +28,7 @@ std::optional<double> number(const boost::json::value *value, double minimum, do
     return result;
 }
 
-std::expected<Snapshot, std::string> parse_response(std::string_view body)
+std::expected<Snapshot, std::string> parse_response(std::string_view body, const City &city)
 {
     boost::system::error_code error;
     const auto document = boost::json::parse(body, error);
@@ -53,7 +57,8 @@ std::expected<Snapshot, std::string> parse_response(std::string_view body)
         std::string_view(time->as_string().data(), 10) != std::string_view(date->as_string()))
         return std::unexpected("weather_fields_missing");
     Snapshot result;
-    result.city = "上海";
+    result.city = city.name;
+    result.city_id = city.id;
     result.temperature_c = static_cast<int>(std::lround(*temperature));
     result.high_c = static_cast<int>(std::lround(*high));
     result.low_c = static_cast<int>(std::lround(*low));
@@ -79,100 +84,280 @@ std::expected<Snapshot, std::string> parse_response(std::string_view body)
 
 class OpenMeteoSource final : public Source {
 public:
-    std::expected<Snapshot, std::string> fetch() override
+    std::expected<Snapshot,std::string> fetch(const City &city, const Cancellation &cancelled) override
     {
+        if (!valid_city(city)) return std::unexpected("weather_city_invalid");
 #ifdef ESP_PLATFORM
-        // Weather 0.2.0 defaults to Shanghai (lifecycle.js currentCityId).
-        // Persisted city selection and cache migration remain owned by tickets 04/07.
-        constexpr char url[] = "https://api.open-meteo.com/v1/forecast?latitude=31.2304&longitude=121.4737&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
-        constexpr size_t maximum_body = 16 * 1024;
-        esp_http_client_config_t config{};
-        config.url = url;
-        config.timeout_ms = 6000;
-        config.buffer_size = 1024;
-        config.crt_bundle_attach = esp_crt_bundle_attach;
-        auto *client = esp_http_client_init(&config);
-        if (!client) return std::unexpected("weather_http_init_failed");
-        struct Cleanup {
-            esp_http_client_handle_t client;
-            ~Cleanup() { esp_http_client_close(client); esp_http_client_cleanup(client); }
-        } cleanup{client};
-        const auto opened = esp_http_client_open(client, 0);
-        if (opened != ESP_OK) return std::unexpected("weather_network_unavailable");
-        const auto fetched = esp_http_client_fetch_headers(client);
-        if (fetched < 0) return std::unexpected("weather_response_failed");
-        const auto status = esp_http_client_get_status_code(client);
-        if (status != 200) return std::unexpected("weather_http_status_" + std::to_string(status));
-        if (fetched > static_cast<int64_t>(maximum_body)) return std::unexpected("weather_response_too_large");
-        std::string body;
-        std::array<char, 1024> buffer{};
-        while (true) {
-            const auto read = esp_http_client_read(client, buffer.data(), buffer.size());
-            if (read < 0) return std::unexpected("weather_response_failed");
-            if (read == 0) break;
-            if (body.size() + read > maximum_body) return std::unexpected("weather_response_too_large");
-            body.append(buffer.data(), read);
-        }
-        if (body.empty()) return std::unexpected("weather_empty_response");
-        if (!esp_http_client_is_complete_data_received(client) ||
-            (fetched > 0 && body.size() != static_cast<size_t>(fetched)))
-            return std::unexpected("weather_response_incomplete");
-        return parse_response(body);
+        std::ostringstream url;
+        url.imbue(std::locale::classic());
+        url << std::setprecision(10) << "https://api.open-meteo.com/v1/forecast?latitude=" << city.latitude
+            << "&longitude=" << city.longitude
+            << "&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
+        auto body=request(url.str(),cancelled);
+        return body ? parse_response(*body,city) : std::expected<Snapshot,std::string>(std::unexpected(body.error()));
 #else
-        return std::unexpected("weather_network_requires_device");
+        (void)cancelled; return std::unexpected("weather_network_requires_device");
 #endif
     }
+    std::expected<std::vector<City>,std::string> search(std::string_view query, const Cancellation &cancelled) override
+    {
+        const auto normalized=normalize_search_query(query);
+        if (!normalized) return std::unexpected(normalized.error());
+#ifdef ESP_PLATFORM
+        auto body=request(geocoding_url(*normalized),cancelled);
+        return body ? parse_geocoding(*body) : std::expected<std::vector<City>,std::string>(std::unexpected(body.error()));
+#else
+        (void)cancelled; return std::unexpected("weather_network_requires_device");
+#endif
+    }
+    void cancel() noexcept override
+    {
+#ifdef ESP_PLATFORM
+        std::lock_guard lock(transport_mutex_);
+        // Only wake the connected socket. IDF cancel_request reconnects the
+        // client and mutates HTTP state, which remains exclusively worker-owned.
+        if (active_socket_>=0) ::shutdown(active_socket_,SHUT_RDWR);
+#endif
+    }
+private:
+#ifdef ESP_PLATFORM
+    std::mutex transport_mutex_;
+    int active_socket_ = -1;
+    std::expected<std::string,std::string> request(const std::string &url, const Cancellation &cancelled)
+    {
+        if (cancelled->load()) return std::unexpected("weather_request_cancelled");
+        constexpr size_t maximum_body=16*1024;
+        esp_http_client_config_t config{};
+        config.url=url.c_str(); config.timeout_ms=6000; config.buffer_size=1024;
+        config.crt_bundle_attach=esp_crt_bundle_attach;
+        auto *client=esp_http_client_init(&config);
+        if (!client) return std::unexpected("weather_http_init_failed");
+        struct Cleanup {
+            OpenMeteoSource &owner; esp_http_client_handle_t client;
+            ~Cleanup() {
+                std::lock_guard lock(owner.transport_mutex_); owner.active_socket_=-1;
+                esp_http_client_close(client); esp_http_client_cleanup(client);
+            }
+        } cleanup{*this,client};
+        if (cancelled->load()) return std::unexpected("weather_request_cancelled");
+        if (esp_http_client_open(client,0)!=ESP_OK) return std::unexpected("weather_network_unavailable");
+        { std::lock_guard lock(transport_mutex_); active_socket_=esp_http_client_get_socket(client); }
+        if (cancelled->load()) return std::unexpected("weather_request_cancelled");
+        const auto fetched=esp_http_client_fetch_headers(client);
+        if (fetched<0) return std::unexpected("weather_response_failed");
+        const auto status=esp_http_client_get_status_code(client);
+        if (status!=200) return std::unexpected("weather_http_status_"+std::to_string(status));
+        if (fetched>static_cast<int64_t>(maximum_body)) return std::unexpected("weather_response_too_large");
+        const auto deadline=monotonic_ms()+6000;
+        std::string body; std::array<char,1024> buffer{};
+        for (;;) {
+            if (cancelled->load()) return std::unexpected("weather_request_cancelled");
+            if (monotonic_ms()>=deadline) return std::unexpected("weather_response_timeout");
+            const auto read=esp_http_client_read(client,buffer.data(),buffer.size());
+            if (read<0) return std::unexpected("weather_response_failed");
+            if (read==0) break;
+            if (body.size()+read>maximum_body) return std::unexpected("weather_response_too_large");
+            body.append(buffer.data(),read);
+        }
+        if (cancelled->load()) return std::unexpected("weather_request_cancelled");
+        if (body.empty()) return std::unexpected("weather_empty_response");
+        if (!esp_http_client_is_complete_data_received(client) || (fetched>0 && body.size()!=static_cast<size_t>(fetched)))
+            return std::unexpected("weather_response_incomplete");
+        return body;
+    }
+#endif
 };
 }
 
 std::shared_ptr<Source> make_open_meteo_source() { return std::make_shared<OpenMeteoSource>(); }
 
-Worker::Worker(std::shared_ptr<Source> source) : source_(std::move(source)) {}
+uint64_t monotonic_ms()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+Worker::Worker(std::shared_ptr<Source> source, Clock clock) : source_(std::move(source)), clock_(std::move(clock)) {}
 Worker::~Worker() { stop(); }
-
-std::expected<void, std::string> Worker::start(uint64_t generation)
+void Worker::cancel_active_locked(std::optional<Kind> kind)
+{
+    if (active_ && (!kind || active_->kind==*kind)) {
+        active_->cancelled->store(true);
+        source_->cancel();
+    }
+}
+void Worker::request_locked()
+{
+    ++weather_sequence_; completed_generation_=0;
+    pending_weather_.reset(); cancel_active_locked(Kind::Weather);
+    const auto cached=cache_.find(selected_.id);
+    const auto now=clock_();
+    if (cached!=cache_.end() && cached->second.city==selected_ && now>=cached->second.fetched_at && now-cached->second.fetched_at<network_refresh_ms) {
+        result_=cached->second.snapshot; completed_generation_=generation_; status_=Status::Ready;
+    } else {
+        result_=std::unexpected("weather_result_pending"); status_=Status::Loading;
+        pending_weather_=Job{Kind::Weather,generation_,weather_sequence_,selected_,{}};
+        wake_.notify_one();
+    }
+}
+std::expected<void,std::string> Worker::start(uint64_t generation, City city)
 {
     std::lock_guard lock(mutex_);
     if (thread_.joinable()) return std::unexpected("weather_worker_already_started");
-    stopping_ = paused_ = false; pending_ = true; generation_ = generation; ++request_; completed_generation_ = 0;
-    result_ = std::unexpected("weather_not_loaded"); status_ = Status::Loading;
-    try { thread_ = std::thread([this] { run(); }); }
-    catch (...) { status_ = Status::Failed; return std::unexpected("weather_worker_create_failed"); }
-    wake_.notify_one(); return {};
+    if (!source_ || !valid_city(city) || generation==0) return std::unexpected("weather_city_invalid");
+    stopping_=paused_=false; generation_=generation; selected_=std::move(city); cache_.clear();
+    request_locked();
+    try { thread_=std::thread([this]{run();}); }
+    catch (...) { pending_weather_.reset(); status_=Status::Failed; return std::unexpected("weather_worker_create_failed"); }
+    return {};
 }
-std::expected<void, std::string> Worker::pause() { std::lock_guard lock(mutex_); paused_ = true; pending_ = false; ++request_; return {}; }
-std::expected<void, std::string> Worker::resume(uint64_t generation) { std::lock_guard lock(mutex_); paused_ = false; generation_ = generation; ++request_; completed_generation_ = 0; pending_ = true; status_ = Status::Loading; wake_.notify_one(); return {}; }
-void Worker::refresh(uint64_t generation) { std::lock_guard lock(mutex_); if (!stopping_ && !paused_) { generation_ = generation; ++request_; completed_generation_ = 0; pending_ = true; status_ = Status::Loading; wake_.notify_one(); } }
-std::expected<Snapshot, std::string> Worker::take_result(uint64_t generation)
+std::expected<void,std::string> Worker::pause()
+{
+    std::lock_guard lock(mutex_); paused_=true; ++weather_sequence_; ++search_sequence_;
+    completed_generation_=search_completed_generation_=0;
+    pending_weather_.reset(); pending_search_.reset(); warming_.clear(); cancel_active_locked(); return {};
+}
+std::expected<void,std::string> Worker::resume(uint64_t generation)
 {
     std::lock_guard lock(mutex_);
-    if (!completed_generation_ || completed_generation_ != generation) return std::unexpected("weather_result_pending");
-    return result_;
+    if (!thread_.joinable() || stopping_) return std::unexpected("weather_worker_stopped");
+    paused_=false; generation_=generation; request_locked(); return {};
 }
-Worker::Status Worker::status() const { std::lock_guard lock(mutex_); return status_; }
-std::expected<void, std::string> Worker::stop()
+void Worker::select(uint64_t generation, City city)
 {
-    { std::lock_guard lock(mutex_); stopping_ = true; pending_ = false; wake_.notify_all(); }
+    std::lock_guard lock(mutex_);
+    if (!thread_.joinable() || stopping_ || paused_ || !valid_city(city)) return;
+    if (generation_==generation && selected_==city && pending_weather_) return;
+    if (generation_==generation && selected_==city && active_ && active_->kind==Kind::Weather &&
+        !active_->cancelled->load() && active_->sequence==weather_sequence_) return;
+    generation_=generation; selected_=std::move(city); request_locked();
+}
+void Worker::refresh(uint64_t generation)
+{
+    City city;
+    { std::lock_guard lock(mutex_); city=selected_; }
+    select(generation,std::move(city));
+}
+void Worker::warm(const std::vector<City> &favorites)
+{
+    std::lock_guard lock(mutex_);
+    if (stopping_ || paused_) return;
+    warming_.clear();
+    for (const auto &city:favorites) {
+        if (city.id==selected_.id || !valid_city(city) || warming_.size()>=max_favorites ||
+            (active_ && active_->kind!=Kind::Search && active_->city.id==city.id && !active_->cancelled->load())) continue;
+        const auto cached=cache_.find(city.id); const auto now=clock_();
+        if (cached==cache_.end() || cached->second.city!=city || now<cached->second.fetched_at || now-cached->second.fetched_at>=network_refresh_ms)
+            warming_.push_back(city);
+    }
+    wake_.notify_one();
+}
+void Worker::forget(std::string_view city_id)
+{
+    std::lock_guard lock(mutex_); cache_.erase(std::string(city_id)); ++cache_revision_;
+    std::erase_if(warming_,[&](const auto &c){return c.id==city_id;});
+    if (active_ && active_->kind==Kind::Warm && active_->city.id==city_id) cancel_active_locked();
+}
+void Worker::search(uint64_t generation, std::string query)
+{
+    std::lock_guard lock(mutex_);
+    if (stopping_ || paused_) return;
+    ++search_sequence_; search_completed_generation_=0; cancel_active_locked(Kind::Search);
+    search_result_=std::unexpected("weather_search_pending");
+    pending_search_=Job{Kind::Search,generation,search_sequence_,{},std::move(query)}; wake_.notify_one();
+}
+void Worker::cancel_search()
+{
+    std::lock_guard lock(mutex_); ++search_sequence_; search_completed_generation_=0;
+    pending_search_.reset(); cancel_active_locked(Kind::Search);
+}
+std::expected<Snapshot,std::string> Worker::take_result(uint64_t generation)
+{
+    std::lock_guard lock(mutex_);
+    if (!completed_generation_ || completed_generation_!=generation) return std::unexpected("weather_result_pending");
+    auto result=result_;
+    if (result) {
+        const auto cached=cache_.find(result->city_id); const auto now=clock_();
+        result->stale=cached==cache_.end() || now<cached->second.fetched_at || now-cached->second.fetched_at>=network_refresh_ms;
+    }
+    return result;
+}
+std::expected<std::vector<City>,std::string> Worker::take_search_result(uint64_t generation)
+{
+    std::lock_guard lock(mutex_);
+    if (!search_completed_generation_ || search_completed_generation_!=generation) return std::unexpected("weather_search_pending");
+    return search_result_;
+}
+std::optional<Snapshot> Worker::cached(std::string_view city_id) const
+{
+    std::lock_guard lock(mutex_); const auto it=cache_.find(std::string(city_id));
+    if (it==cache_.end()) return std::nullopt;
+    auto result=it->second.snapshot; const auto now=clock_();
+    result.stale=now<it->second.fetched_at || now-it->second.fetched_at>=network_refresh_ms; return result;
+}
+std::optional<Snapshot> Worker::cached(const City &city) const
+{
+    std::lock_guard lock(mutex_); const auto it=cache_.find(city.id);
+    if (it==cache_.end() || it->second.city!=city) return std::nullopt;
+    auto result=it->second.snapshot; const auto now=clock_();
+    result.stale=now<it->second.fetched_at || now-it->second.fetched_at>=network_refresh_ms; return result;
+}
+uint64_t Worker::cache_revision() const { std::lock_guard lock(mutex_); return cache_revision_; }
+Worker::Status Worker::status() const { std::lock_guard lock(mutex_); return status_; }
+std::expected<void,std::string> Worker::stop()
+{
+    { std::lock_guard lock(mutex_); stopping_=true; pending_weather_.reset(); pending_search_.reset();
+      warming_.clear(); cancel_active_locked(); wake_.notify_all(); }
     if (thread_.joinable()) thread_.join();
-    std::lock_guard lock(mutex_); status_ = Status::Stopped; return {};
+    std::lock_guard lock(mutex_); cache_.clear(); active_.reset();
+    completed_generation_=search_completed_generation_=0; status_=Status::Stopped; return {};
 }
 void Worker::run() noexcept
 {
     for (;;) {
-        uint64_t generation, request;
+        Job job{Kind::Weather,0,0,{},{}};
         {
             std::unique_lock lock(mutex_);
-            wake_.wait(lock, [this] { return stopping_ || (!paused_ && pending_); });
+            wake_.wait(lock,[this]{return stopping_ || (!paused_ && (pending_weather_ || pending_search_ || !warming_.empty()));});
             if (stopping_) return;
-            pending_ = false;
-            generation = generation_;
-            request = request_;
+            if (pending_search_) { job=std::move(*pending_search_); pending_search_.reset(); }
+            else if (pending_weather_) { job=std::move(*pending_weather_); pending_weather_.reset(); }
+            else { job={Kind::Warm,generation_,0,warming_.front(),{}}; warming_.erase(warming_.begin()); }
+            active_=job;
         }
-        auto result = source_->fetch();
-        std::lock_guard lock(mutex_);
-        if (stopping_ || paused_ || generation != generation_ || request != request_) continue;
-        result_ = std::move(result); completed_generation_ = generation;
-        status_ = result_ ? Status::Ready : Status::Failed;
+        std::expected<Snapshot,std::string> weather=std::unexpected("weather_source_failed");
+        std::expected<std::vector<City>,std::string> cities=std::unexpected("weather_search_failed");
+        try {
+            if (!job.cancelled->load()) {
+                if (job.kind==Kind::Search) cities=source_->search(job.query,job.cancelled);
+                else weather=source_->fetch(job.city,job.cancelled);
+            }
+        } catch (...) { /* Transport exceptions become a visible recoverable failure. */ }
+        std::lock_guard lock(mutex_); active_.reset();
+        if (stopping_ || paused_ || job.cancelled->load() || job.generation != generation_) continue;
+        if (job.kind==Kind::Search) {
+            if (job.sequence!=search_sequence_) continue;
+            if (cities) {
+                std::vector<City> filtered;
+                for (const auto &city:*cities) if (valid_city(city) && filtered.size()<max_search_results &&
+                    std::none_of(filtered.begin(),filtered.end(),[&](const auto &c){return c.id==city.id;})) filtered.push_back(city);
+                cities=std::move(filtered);
+            }
+            search_result_=std::move(cities); search_completed_generation_=job.generation;
+        } else {
+            if (weather && (weather->city_id!=job.city.id || weather->city!=job.city.name)) weather=std::unexpected("weather_city_mismatch");
+            if (job.kind==Kind::Weather && (job.sequence!=weather_sequence_ || job.city!=selected_)) continue;
+            if (weather) { weather->stale=false; cache_.insert_or_assign(job.city.id,Cache{job.city,*weather,clock_()}); }
+            else cache_.erase(job.city.id); // A failed refresh must not masquerade as live cached data.
+            ++cache_revision_;
+            // Selecting a city already being warmed shares that exact request.
+            if (job.kind==Kind::Warm && pending_weather_ && pending_weather_->city==job.city && selected_==job.city) {
+                pending_weather_.reset(); result_=weather; completed_generation_=generation_;
+                status_=result_?Status::Ready:Status::Failed;
+            }
+            if (job.kind==Kind::Weather) {
+                result_=std::move(weather); completed_generation_=job.generation;
+                status_=result_?Status::Ready:Status::Failed;
+            }
+        }
     }
 }
 }

@@ -7,11 +7,14 @@ import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOST = ROOT.parents[1] / 'managed_components/espressif__esp-boost/src'
+BOOST = Path(os.environ.get('ESPOCKET_WEATHER_BOOST_INCLUDE', str(ROOT.parents[1] / 'managed_components/espressif__esp-boost/src')))
 
 HTTP_STUB = r'''
 #pragma once
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <cstring>
 #include <string>
 using esp_err_t = int;
@@ -26,10 +29,12 @@ inline std::string body; inline size_t offset = 0; inline int status = 200;
 inline int chunk = 37, open_error = 0, read_error_at = -1, headers = -2;
 inline bool complete = true, cleaned = false, closed = false, tls = false;
 inline std::string url;
+inline bool block_read=false,read_entered=false,canceled=false;
+inline std::mutex mutex; inline std::condition_variable changed;
 inline void reset(std::string value) {
  body = std::move(value); offset = 0; status = 200; chunk = 37;
  open_error = 0; read_error_at = -1; headers = -2; complete = true;
- cleaned = closed = tls = false;
+ cleaned = closed = tls = false; block_read=read_entered=canceled=false;
 }
 }
 inline void *esp_http_client_init(const esp_http_client_config_t *c) {
@@ -45,12 +50,16 @@ inline bool esp_http_client_is_complete_data_received(void *) {
  return transport::complete && transport::offset == transport::body.size();
 }
 inline int esp_http_client_read(void *, char *out, int maximum) {
+ {std::unique_lock lock(transport::mutex);
+  if(transport::block_read){transport::read_entered=true;transport::changed.notify_all();
+   transport::changed.wait(lock,[]{return transport::canceled;});return -1;}}
  if (transport::read_error_at >= 0 && transport::offset >= static_cast<size_t>(transport::read_error_at)) return -1;
  auto n = std::min({static_cast<size_t>(maximum), static_cast<size_t>(transport::chunk),
                     transport::body.size() - transport::offset});
  std::memcpy(out, transport::body.data() + transport::offset, n);
  transport::offset += n; return static_cast<int>(n);
 }
+inline int esp_http_client_get_socket(void *) {return 17;}
 inline int esp_http_client_close(void *) { transport::closed = true; return 0; }
 inline int esp_http_client_cleanup(void *) { transport::cleaned = true; return 0; }
 '''
@@ -63,13 +72,19 @@ class SourceTest(unittest.TestCase):
             (temp / 'esp_http_client.h').write_text(HTTP_STUB)
             (temp / 'esp_crt_bundle.h').write_text(
                 '#pragma once\ninline int esp_crt_bundle_attach(void *) { return 0; }\n')
+            (temp / 'lwip').mkdir()
+            (temp / 'lwip/sockets.h').write_text(
+                '#pragma once\n#define SHUT_RDWR 2\n'
+                'inline int weather_test_shutdown(int socket,int) {if(socket!=17)return -1;'
+                'std::lock_guard lock(transport::mutex);transport::canceled=true;'
+                'transport::changed.notify_all();return 0;}\n#define shutdown weather_test_shutdown\n')
             (temp / 'boost.cpp').write_text('#include <boost/json/src.hpp>\n')
             binary = temp / 'test'
             subprocess.run([
                 os.environ.get('CXX', 'clang++'), '-std=c++23', '-Wall', '-Wextra', '-Werror',
                 '-pthread', '-DESP_PLATFORM', '-DBOOST_NO_USER_CONFIG', '-I', str(temp),
                 '-I', str(ROOT / 'include'), '-I', str(BOOST),
-                str(ROOT / 'src/weather_client.cpp'), str(ROOT / 'test/test_source.cpp'),
+                str(ROOT / 'src/weather_client.cpp'), str(ROOT / 'src/weather_city.cpp'), str(ROOT / 'test/test_source.cpp'),
                 str(temp / 'boost.cpp'), '-o', str(binary),
             ], check=True)
             subprocess.run([str(binary)], check=True, timeout=15)
@@ -79,7 +94,7 @@ class SourceTest(unittest.TestCase):
         root = document['assets'][0]
         self.assertEqual(root['style']['bgColor'], '${color.bg.base}')
         labels = {node['id']: node for node in root['children']}
-        self.assertEqual(set(labels), {'city', 'icon', 'temperature', 'range', 'humidity', 'status'})
+        self.assertEqual(set(labels), {'city', 'icon', 'temperature', 'range', 'humidity', 'status', 'city_picker'})
         self.assertEqual(labels['icon']['type'], 'image')
         self.assertEqual(labels['icon']['bindings'], {'imageProps.src': 'imageProps.src'})
         for key, size in {'city': 18, 'temperature': 48, 'range': 18,

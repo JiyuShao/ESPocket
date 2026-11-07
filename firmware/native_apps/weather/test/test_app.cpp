@@ -12,14 +12,14 @@ struct ControlledSource final : espocket::weather::Source {
     std::condition_variable changed;
     int calls = 0, released = 0;
     bool failed = false;
-    std::expected<espocket::weather::Snapshot,std::string> fetch() override {
+    std::expected<espocket::weather::Snapshot,std::string> fetch(const espocket::weather::City &city, const espocket::weather::Cancellation &) override {
         std::unique_lock lock(mutex);
         const auto call = ++calls;
         changed.notify_all();
         changed.wait(lock, [&] {return released >= call;});
         if(failed)return std::unexpected("weather_http_status_503");
-        return espocket::weather::Snapshot{.city="City " + std::to_string(call), .condition="雨", .icon="icon_rain",
-            .temperature_c=13,.high_c=19,.low_c=4,.humidity_percent=81};
+        return espocket::weather::Snapshot{.city=city.name, .condition="雨", .icon="icon_rain",
+            .temperature_c=13,.high_c=19,.low_c=4,.humidity_percent=81,.stale=false,.city_id=city.id};
     }
     void wait(int count) {
         std::unique_lock lock(mutex);
@@ -42,13 +42,13 @@ int main()
     assert(app.on_resume(context)); // same Running Instance, but a new fetch request.
     source->release(1); source->wait(2);
     assert(app.on_timer(context,99,"weather.tick"));
-    assert(context.gui_.labels.at("/root/city") == "--"); // old in-flight response was discarded.
+    assert(context.gui_.labels.at("/root/temperature") == "--"); // old in-flight response was discarded.
     source->release(2);
-    for(int i=0;i<1000 && context.gui_.labels.at("/root/city") == "--";++i) {
+    for(int i=0;i<1000 && context.gui_.labels.at("/root/temperature") == "--";++i) {
         assert(app.on_timer(context,99,"weather.tick"));
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    assert(context.gui_.labels.at("/root/city") == "City 2");
+    assert(context.gui_.labels.at("/root/city") == "上海");
     assert(context.gui_.labels.at("/root/range") == "最高 19°  最低 4°");
     assert(context.gui_.labels.at("/root/temperature") == "13°");
     assert(context.gui_.labels.at("/root/humidity") == "湿度 81%");

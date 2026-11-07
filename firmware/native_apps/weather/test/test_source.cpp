@@ -2,6 +2,8 @@
 #include "esp_http_client.h"
 #include <cassert>
 #include <string>
+#include <thread>
+#include <chrono>
 
 // Unit metadata precedes real observations, matching Open-Meteo's response shape.
 static const std::string response = R"({
@@ -69,4 +71,21 @@ int main()
         transport::reset(replace(response, "\"weather_code\":63", "\"weather_code\":" + std::to_string(code)));
         result = source->fetch(); assert(result && result->icon == icon);
     }
+    // The production source uses the requested city's coordinates and identity.
+    transport::reset(response);const auto beijing=espocket::weather::builtin_cities()[0];
+    auto cancellation=std::make_shared<std::atomic_bool>(false);
+    result=source->fetch(beijing,cancellation);
+    assert(result && result->city=="北京" && result->city_id=="beijing");
+    assert(transport::url.find("latitude=39.9042&longitude=116.4074")!=std::string::npos);
+    transport::reset(R"({"results":[{"id":1808926,"name":"杭州","latitude":30.2741,"longitude":120.1551,"country_code":"CN"},
+        {"id":9,"name":"Foreign","latitude":30,"longitude":120,"country_code":"US"}]})");
+    auto cities=source->search("Hangzhou &",cancellation);
+    assert(cities && cities->size()==1 && cities->front().id=="geo_1808926");
+    assert(transport::url.find("name=Hangzhou%20%26")!=std::string::npos && transport::url.find("countryCode=CN")!=std::string::npos);
+    transport::reset(response);cancellation->store(true);assert(!source->fetch(beijing,cancellation));assert(!transport::cleaned);
+    cancellation->store(false);transport::reset(response);transport::block_read=true;
+    std::thread request([&]{assert(!source->fetch(beijing,cancellation));});
+    {std::unique_lock lock(transport::mutex);assert(transport::changed.wait_for(lock,std::chrono::seconds(2),[]{return transport::read_entered;}));}
+    cancellation->store(true);source->cancel();request.join();assert(transport::canceled && transport::closed && transport::cleaned);
+
 }

@@ -70,8 +70,8 @@
     "status": "unresolved; package contains no LICENSE; no license grant inferred"
   },
   "migration_boundaries": {
-    "stored_city_selection": "Original state_v1 JSON: version=1, currentCityId, favoriteCityIds, customCities; tickets 04/07 must migrate existing user data",
-    "refresh_and_cache": "Original snapshots plus weather.refresh network/UI intervals; future tickets retain original behavior",
+    "stored_city_selection": "Native AppData state_v1.json preserves version1/currentCityId/favoriteCityIds/customCities. Old Store KV namespace is not automatically imported or changed; device migration remains ticket07.",
+    "refresh_and_cache": "Weather0.2.0 UI refresh5min/network expiry15min, bounded process-memory snapshots, serial favorite warming and same-city request coalescing; no original manual refresh action and no persisted weather snapshots.",
     "this_repair": "Reuse only original colored condition PNGs and original fresh-install default; no background/animation/old-package deletion"
   },
   "launcher_asset": {
@@ -84,5 +84,9 @@
     "width": 92,
     "height": 92,
     "status": "Temporary exact original package artwork makes Native resource staging valid; ticket09 geometric redraw remains open; source/weather.svg retained."
+  },
+  "city_and_refresh_source": {
+    "lifecycle.js": "6efb5316520c88d98c47192ae3ba9f53d98e8fb42cb96c69424cb3a9a0fe1198",
+    "model.js": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549"
   }
 }
