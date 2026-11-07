@@ -71,7 +71,7 @@ struct Gui {
  std::expected<void,std::string> subscribe_actions(const std::vector<std::string> &value) {actions=value;return {};}
  std::expected<void,std::string> set_binding_value(std::string_view path, std::string_view key, std::string value) {
    if (fail) return std::unexpected("binding failed");
-   if(key != "labelProps.text" && key != "commonProps.hidden" && !(path == "/root/icon" && key == "imageProps.src")) return std::unexpected("bad binding");
+   if(key != "labelProps.text" && key != "commonProps.hidden" && !(key == "imageProps.src" && (path == "/root/icon" || path.starts_with("/root/hourly/slot_")))) return std::unexpected("bad binding");
    labels[std::string(path)]=std::move(value); ++updates; return {};
  }
 };

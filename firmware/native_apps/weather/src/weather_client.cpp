@@ -28,6 +28,98 @@ std::optional<double> number(const boost::json::value *value, double minimum, do
     return result;
 }
 
+// Open-Meteo WMO codes retain the original six Weather icon mappings.
+struct WeatherVisual { std::string condition,icon; };
+WeatherVisual weather_visual(int wmo)
+{
+    WeatherVisual visual;
+    if (wmo == 0) { visual.condition = "晴"; visual.icon = "icon_clear"; }
+    else if (wmo == 1 || wmo == 2) { visual.condition = "多云"; visual.icon = "icon_partly_cloudy"; }
+    else if (wmo == 3) { visual.condition = "阴"; visual.icon = "icon_overcast"; }
+    else if (wmo == 45 || wmo == 48) { visual.condition = "雾"; visual.icon = "icon_overcast"; }
+    else if (wmo == 51 || wmo == 53 || wmo == 55 || wmo == 56 || wmo == 57) {
+        visual.condition = "毛毛雨"; visual.icon = "icon_rain";
+    } else if (wmo == 61 || wmo == 63 || wmo == 65 || wmo == 66 || wmo == 67 ||
+               wmo == 80 || wmo == 81 || wmo == 82) { visual.condition = "雨"; visual.icon = "icon_rain"; }
+    else if (wmo == 71 || wmo == 73 || wmo == 75 || wmo == 77 || wmo == 85 || wmo == 86) {
+        visual.condition = "雪"; visual.icon = "icon_snow";
+    } else if (wmo == 95 || wmo == 96 || wmo == 99) { visual.condition = "雷暴"; visual.icon = "icon_thunder"; }
+    else { visual.condition = "未知天气"; visual.icon = "icon_partly_cloudy"; }
+    return visual;
+}
+std::optional<int64_t> local_minute(std::string_view time)
+{
+    if (time.size()!=16 || time[4]!='-' || time[7]!='-' || time[10]!='T' || time[13]!=':') return std::nullopt;
+    const auto decimal=[&](size_t at,size_t count)->int {
+        int value=0;
+        for(size_t i=0;i<count;++i) {
+            if(time[at+i]<'0' || time[at+i]>'9') return -1;
+            value=value*10+(time[at+i]-'0');
+        }
+        return value;
+    };
+    const int year=decimal(0,4),month=decimal(5,2),day=decimal(8,2),hour=decimal(11,2),minute=decimal(14,2);
+    const auto date=std::chrono::year(year)/std::chrono::month(month)/std::chrono::day(day);
+    if(year<1970 || !date.ok() || hour<0 || hour>23 || minute<0 || minute>59) return std::nullopt;
+    return std::chrono::sys_days(date).time_since_epoch().count()*1440+hour*60+minute;
+}
+HourlyForecast parse_hourly(const boost::json::object &document,const City &city,const Snapshot &current,std::string_view observed)
+{
+    const auto *raw=document.if_contains("hourly"),*units=document.if_contains("hourly_units"),*zone=document.if_contains("timezone");
+    const auto now=local_minute(observed);
+    if(!now || !raw || !raw->is_object() || !units || !units->is_object() || !zone || !zone->is_string() || zone->as_string()!=city.timezone) return {};
+    const auto &data=raw->as_object(); const auto &u=units->as_object();
+    const auto unit=[&](const char *key,std::string_view expected) {
+        const auto *v=u.if_contains(key);return v && v->is_string() && v->as_string()==expected;
+    };
+    if(!unit("time","iso8601")) return {};
+    const auto *times=data.if_contains("time");
+    if(!times || !times->is_array() || times->as_array().empty() || times->as_array().size()>24) return {};
+    const auto value=[&](const char *key,size_t index,double low,double high)->std::optional<int> {
+        const auto *v=data.if_contains(key);
+        if(!v || !v->is_array() || index>=v->as_array().size()) return std::nullopt;
+        const auto n=number(&v->as_array()[index],low,high);
+        return n?std::optional<int>(static_cast<int>(std::lround(*n))):std::nullopt;
+    };
+    const auto temp_ok=unit("temperature_2m","°C"),rain_ok=unit("precipitation_probability","%"),code_ok=unit("weather_code","wmo code");
+    std::vector<HourSlot> samples; std::optional<int> current_rain; std::optional<int64_t> previous;
+    for(size_t i=0;i<times->as_array().size();++i) {
+        const auto &entry=times->as_array()[i];
+        if(!entry.is_string()) return {};
+        const std::string text(entry.as_string());const auto minute=local_minute(text);
+        if(!minute || (previous && *minute<=*previous)) return {}; // Do not realign data from malformed/duplicate times.
+        previous=minute;
+        if(*minute<=*now && *now-*minute<60 && rain_ok) current_rain=value("precipitation_probability",i,0,100);
+        if(*minute<=*now || *minute-*now>24*60) continue;
+        HourSlot hour;hour.local_time=text;
+        if(temp_ok)hour.temperature_c=value("temperature_2m",i,-100,100);
+        if(rain_ok)hour.precipitation_percent=value("precipitation_probability",i,0,100);
+        if(code_ok) {
+            const auto *codes=data.if_contains("weather_code");
+            if(codes && codes->is_array() && i<codes->as_array().size()) {
+                const auto code=number(&codes->as_array()[i],0,99);
+                if(code && std::floor(*code)==*code) {
+                    const auto visual=weather_visual(static_cast<int>(*code));
+                    if(visual.condition!="未知天气")hour.icon=visual.icon;
+                }
+            }
+        }
+        samples.push_back(std::move(hour));
+    }
+    if(samples.empty()) return {};
+    std::optional<int> observed_temperature;std::string observed_icon;
+    const auto *current_units=document.if_contains("current_units");
+    if(current_units && current_units->is_object()) {
+        const auto *temperature=current_units->as_object().if_contains("temperature_2m");
+        const auto *code=current_units->as_object().if_contains("weather_code");
+        if(temperature && temperature->is_string() && temperature->as_string()=="°C")observed_temperature=current.temperature_c;
+        if(code && code->is_string() && code->as_string()=="wmo code" && current.condition!="未知天气")observed_icon=current.icon;
+    }
+    samples.insert(samples.begin(),HourSlot{std::string(observed),observed_temperature,current_rain,observed_icon,true});
+    if(samples.size()>24)samples.resize(24);
+    return compact_hourly(samples);
+}
+
 std::expected<Snapshot, std::string> parse_response(std::string_view body, const City &city)
 {
     boost::system::error_code error;
@@ -63,21 +155,9 @@ std::expected<Snapshot, std::string> parse_response(std::string_view body, const
     result.high_c = static_cast<int>(std::lround(*high));
     result.low_c = static_cast<int>(std::lround(*low));
     result.humidity_percent = static_cast<int>(std::lround(*humidity));
-    // WMO interpretation codes from the requested Open-Meteo current observation.
-    // Resource IDs match Weather 0.2.0 weatherVisual; retain its colored PNG artwork.
-    const auto wmo = static_cast<int>(*code);
-    if (wmo == 0) { result.condition = "晴"; result.icon = "icon_clear"; }
-    else if (wmo == 1 || wmo == 2) { result.condition = "多云"; result.icon = "icon_partly_cloudy"; }
-    else if (wmo == 3) { result.condition = "阴"; result.icon = "icon_overcast"; }
-    else if (wmo == 45 || wmo == 48) { result.condition = "雾"; result.icon = "icon_overcast"; }
-    else if (wmo == 51 || wmo == 53 || wmo == 55 || wmo == 56 || wmo == 57) {
-        result.condition = "毛毛雨"; result.icon = "icon_rain";
-    } else if (wmo == 61 || wmo == 63 || wmo == 65 || wmo == 66 || wmo == 67 ||
-               wmo == 80 || wmo == 81 || wmo == 82) { result.condition = "雨"; result.icon = "icon_rain"; }
-    else if (wmo == 71 || wmo == 73 || wmo == 75 || wmo == 77 || wmo == 85 || wmo == 86) {
-        result.condition = "雪"; result.icon = "icon_snow";
-    } else if (wmo == 95 || wmo == 96 || wmo == 99) { result.condition = "雷暴"; result.icon = "icon_thunder"; }
-    else { result.condition = "未知天气"; result.icon = "icon_partly_cloudy"; }
+    const auto visual=weather_visual(static_cast<int>(*code));
+    result.condition=visual.condition;result.icon=visual.icon;
+    result.hourly=parse_hourly(document.as_object(),city,result,std::string_view(time->as_string()));
     return result;
 }
 #endif
@@ -92,7 +172,7 @@ public:
         url.imbue(std::locale::classic());
         url << std::setprecision(10) << "https://api.open-meteo.com/v1/forecast?latitude=" << city.latitude
             << "&longitude=" << city.longitude
-            << "&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto";
+            << "&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&hourly=temperature_2m,precipitation_probability,weather_code&forecast_days=1&forecast_hours=24&temperature_unit=celsius&timezone=" << encode_url_component(city.timezone);
         auto body=request(url.str(),cancelled);
         return body ? parse_response(*body,city) : std::expected<Snapshot,std::string>(std::unexpected(body.error()));
 #else
@@ -171,6 +251,15 @@ private:
 
 std::shared_ptr<Source> make_open_meteo_source() { return std::make_shared<OpenMeteoSource>(); }
 
+HourlyForecast compact_hourly(const std::vector<HourSlot> &samples)
+{
+    HourlyForecast result{};
+    for(size_t i=0;i<result.size();++i) {
+        const size_t source=samples.size()<=result.size()?i:i*3;
+        if(source<samples.size() && source<24)result[i]=samples[source];
+    }
+    return result;
+}
 uint64_t monotonic_ms()
 {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();

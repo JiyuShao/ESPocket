@@ -2,6 +2,7 @@
 
 #include "weather_city.hpp"
 #include <atomic>
+#include <array>
 #include <condition_variable>
 #include <expected>
 #include <functional>
@@ -13,6 +14,18 @@
 #include <thread>
 
 namespace espocket::weather {
+struct HourSlot {
+    std::string local_time; // Validated city-local ISO time; never a fabricated hour.
+    std::optional<int> temperature_c;
+    std::optional<int> precipitation_percent;
+    std::string icon; // Empty means missing/unknown WMO, not clear weather.
+    bool observation = false;
+};
+inline constexpr size_t hourly_slot_count = 8;
+using HourlyForecast = std::array<HourSlot,hourly_slot_count>;
+// Original0.2.0 display indices0,3,...21 for24 samples. Short input uses only
+// available distinct samples; it never repeats the last timestamp or fills0%.
+HourlyForecast compact_hourly(const std::vector<HourSlot> &samples);
 struct Snapshot {
     std::string city;
     std::string condition;
@@ -23,6 +36,7 @@ struct Snapshot {
     int humidity_percent = 0;
     bool stale = false;
     std::string city_id;
+    HourlyForecast hourly{};
 };
 using Cancellation = std::shared_ptr<std::atomic_bool>;
 using Clock = std::function<uint64_t()>;

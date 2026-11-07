@@ -31,6 +31,7 @@ private:
     std::expected<void,std::string> bind(Context &,std::string_view path,std::string_view key,std::string value);
     std::expected<void,std::string> bind_many(Context &,const std::vector<esp_brookesia::gui::BindingValueUpdate> &);
     std::expected<void,std::string> clear_weather(Context &);
+    void append_hourly(std::vector<esp_brookesia::gui::BindingValueUpdate> &,const weather::Snapshot *) const;
     std::expected<void,std::string> show_snapshot(Context &,const weather::Snapshot &);
     std::expected<void,std::string> show_status(Context &,std::string_view);
     std::expected<void,std::string> show_picker(Context &);

@@ -57,14 +57,43 @@ std::expected<void,std::string> WeatherApp::bind_many(Context &context,const std
     if (result) for (const auto &value:changed) bindings_[value.absolute_path+"|"+value.key]=value.value;
     return result;
 }
+void WeatherApp::append_hourly(std::vector<esp_brookesia::gui::BindingValueUpdate> &values,const weather::Snapshot *snapshot) const
+{
+    const auto first=snapshot?std::find_if(snapshot->hourly.begin(),snapshot->hourly.end(),[](const auto &s){return s.local_time.size()==16;}):weather::HourlyForecast::const_iterator{};
+    const bool available=snapshot && first!=snapshot->hourly.end();
+    std::string title=snapshot?"暂无小时预报":"小时预报加载中";
+    if(available) title=first->local_time.substr(11,5)+(snapshot->stale?" 已过期":" 更新")+" · 当地时间 · °C/%";
+    values.push_back({"/root/hourly_title","labelProps.text",title});
+    for(size_t i=0;i<weather::hourly_slot_count;++i) {
+        const auto base="/root/hourly/slot_"+std::to_string(i);
+        std::string time="--",temperature="--",rain="--",icon;
+        if(available) {
+            const auto &hour=snapshot->hourly[i];
+            if(hour.local_time.size()==16) {
+                time=hour.observation?hour.local_time.substr(11,5):
+                    (hour.local_time.substr(0,10)==first->local_time.substr(0,10)?"":"明")+hour.local_time.substr(11,2)+"时";
+                if(hour.temperature_c && *hour.temperature_c>=-100 && *hour.temperature_c<=100)temperature=std::to_string(*hour.temperature_c)+"°";
+                if(hour.precipitation_percent && *hour.precipitation_percent>=0 && *hour.precipitation_percent<=100)rain=std::to_string(*hour.precipitation_percent)+"%";
+                for(const auto *allowed:{"icon_clear","icon_partly_cloudy","icon_overcast","icon_rain","icon_snow","icon_thunder"})
+                    if(hour.icon==allowed)icon=hour.icon;
+            }
+        }
+        values.push_back({base+"/time","labelProps.text",time});
+        values.push_back({base+"/temperature","labelProps.text",temperature});
+        values.push_back({base+"/precipitation","labelProps.text",rain});
+        values.push_back({base+"/icon","imageProps.src",icon});
+    }
+}
 std::expected<void,std::string> WeatherApp::clear_weather(Context &context)
 {
     // Publish one city-consistent snapshot, including the loading state. A failed
     // GUI admission cannot leave the new city paired with the old city's numbers.
-    return bind_many(context,{{"/root/city","labelProps.text",cities_.current().name},
+    std::vector<esp_brookesia::gui::BindingValueUpdate> values={{"/root/city","labelProps.text",cities_.current().name},
         {"/root/temperature","labelProps.text","--"},{"/root/range","labelProps.text","--"},
         {"/root/humidity","labelProps.text","--"},{"/root/icon","imageProps.src",""},
-        {"/root/status","labelProps.text",std::string("正在获取天气…")+(save_error_.empty()?"":" · "+save_error_)}});
+        {"/root/status","labelProps.text",std::string("正在获取天气…")+(save_error_.empty()?"":" · "+save_error_)}};
+    append_hourly(values,nullptr);
+    return bind_many(context,values);
 }
 std::expected<void,std::string> WeatherApp::on_start(Context &context)
 {
@@ -248,17 +277,23 @@ std::expected<void,std::string> WeatherApp::on_timer(Context &context,core::Time
 }
 std::expected<void,std::string> WeatherApp::show_status(Context &context,std::string_view text)
 {
-    return bind(context,"/root/status","labelProps.text",std::string(text)+(save_error_.empty()?"":" · "+save_error_));
+    std::vector<esp_brookesia::gui::BindingValueUpdate> values={{"/root/status","labelProps.text",std::string(text)+(save_error_.empty()?"":" · "+save_error_)}};
+    if(text.starts_with("天气不可用")) {
+        weather::Snapshot empty;append_hourly(values,&empty);
+    }
+    return bind_many(context,values);
 }
 std::expected<void,std::string> WeatherApp::show_snapshot(Context &context,const weather::Snapshot &snapshot)
 {
     if (snapshot.city_id!=cities_.current().id || snapshot.city!=cities_.current().name) return show_status(context,"天气不可用：城市不匹配");
     const auto status=(snapshot.stale?std::string("数据已过期"):snapshot.condition)+(save_error_.empty()?"":" · "+save_error_);
-    return bind_many(context,{{"/root/city","labelProps.text",snapshot.city},
+    std::vector<esp_brookesia::gui::BindingValueUpdate> values={{"/root/city","labelProps.text",snapshot.city},
         {"/root/temperature","labelProps.text",std::to_string(snapshot.temperature_c)+"°"},
         {"/root/range","labelProps.text","最高 "+std::to_string(snapshot.high_c)+"°  最低 "+std::to_string(snapshot.low_c)+"°"},
         {"/root/humidity","labelProps.text","湿度 "+std::to_string(snapshot.humidity_percent)+"%"},
-        {"/root/status","labelProps.text",status},{"/root/icon","imageProps.src",snapshot.icon}});
+        {"/root/status","labelProps.text",status},{"/root/icon","imageProps.src",snapshot.icon}};
+    append_hourly(values,&snapshot);
+    return bind_many(context,values);
 
 }
 std::expected<void,std::string> WeatherApp::show_picker(Context &context)
