@@ -15,6 +15,41 @@ SPEC.loader.exec_module(CHECK)
 
 
 class LauncherIconResources(unittest.TestCase):
+    def assert_native_icon_contract(self, source):
+        # C++ whitespace is insignificant around assignments and member access.
+        self.assertRegex(source, r'\bicon_id\s*=\s*"launcher_icon"\s*;')
+        self.assertRegex(source, r'\bicon_path\s*=\s*"images/index\.json"\s*;')
+        self.assertRegex(source, r'\bresource_dir\s*=\s*[A-Za-z_]\w*\s*\.\s*id\s*\+\s*"/res"\s*;')
+
+    def test_native_icon_contract_accepts_whitespace_and_rejects_wrong_declarations(self):
+        declarations = [
+            'm.icon_id="launcher_icon";',
+            'm.icon_path="images/index.json";',
+            'm.resource_dir=m.id+"/res";',
+        ]
+        for separator in ('', ' ', '\n\t'):
+            source = separator.join(declarations)
+            # Include whitespace within each declaration, as well as between them.
+            source = source.replace('=', separator + '=' + separator)
+            source = source.replace('+', separator + '+' + separator)
+            source = source.replace('m.', 'm' + separator + '.' + separator)
+            with self.subTest(whitespace=repr(separator)):
+                self.assert_native_icon_contract(source)
+        compact = ''.join(declarations)
+        invalid_sources = [
+            compact.replace('"launcher_icon"', '"wrong_icon"'),
+            compact.replace('"images/index.json"', '"images/wrong.json"'),
+            compact.replace('"images/index.json"', '"images/indexXjson"'),
+            compact.replace('"/res"', '"/wrong"'),
+            compact.replace('m.id+', 'm.other_id+'),
+            compact.replace('m.resource_dir=', 'm.other_dir='),
+            *(compact.replace(declaration, '') for declaration in declarations),
+        ]
+        for source in invalid_sources:
+            with self.subTest(invalid_source=source):
+                with self.assertRaises(AssertionError):
+                    self.assert_native_icon_contract(source)
+
     def test_artwork_hashes_and_native_manifest_contract(self):
         manifest = json.loads((ROOT / 'scripts/firmware/icons/manifest.json').read_text())
         self.assertEqual(hashlib.sha256((ROOT / manifest['header']).read_bytes()).hexdigest(),
@@ -27,9 +62,7 @@ class LauncherIconResources(unittest.TestCase):
                 continue
             app = ROOT / 'firmware/native_apps' / item['name']
             source = (app / 'src' / (item['name'] + '_app.cpp')).read_text()
-            self.assertIn('icon_id = "launcher_icon"', source)
-            self.assertIn('icon_path = "images/index.json"', source)
-            self.assertIn('.id + "/res"', source)
+            self.assert_native_icon_contract(source)
             CHECK.check_native_resources(app / 'resources/launcher')
 
     def test_runtime_launcher_icon_is_reachable_from_its_package(self):
