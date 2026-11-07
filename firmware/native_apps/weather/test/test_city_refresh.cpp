@@ -199,4 +199,69 @@ void full_favorites_flow()
     assert(app.on_stop(context));std::puts("actual picker max6/rejected selection retains saved/current city/delete-and-retry PASS");
 }
 
-int main() {model_contract();worker_contract();app_contract();full_favorites_flow();}
+// An old transport may finish after cancellation. The App must show an honest
+// terminal state on resume, then only restart when the user explicitly retries.
+struct PausedSearchSource final : Source {
+    std::mutex mutex; std::condition_variable changed;
+    size_t searches=0; bool release_old=false, old_returning=false;
+    Cancellation old_cancellation;
+    std::expected<Snapshot,std::string> fetch(const City &city,const Cancellation &) override {
+        return Snapshot{.city=city.name,.condition="晴",.icon="icon_clear",.temperature_c=20,
+                        .high_c=25,.low_c=15,.humidity_percent=50,.stale=false,.city_id=city.id};
+    }
+    std::expected<std::vector<City>,std::string> search(std::string_view,const Cancellation &cancelled) override {
+        std::unique_lock lock(mutex);const auto request=++searches;
+        if(request==1) old_cancellation=cancelled;
+        changed.notify_all();
+        if(request==1) {
+            changed.wait(lock,[&]{return release_old;});old_returning=true;changed.notify_all();
+            return std::vector<City>{builtin_cities()[0]}; // Deliberately late Beijing result.
+        }
+        return std::vector<City>{hangzhou()};
+    }
+    void cancel() noexcept override {changed.notify_all();}
+    void wait_for_search(size_t count) {
+        std::unique_lock lock(mutex);assert(changed.wait_for(lock,std::chrono::seconds(2),[&]{return searches>=count;}));
+    }
+    size_t count() {std::lock_guard lock(mutex);return searches;}
+    bool old_cancelled() {std::lock_guard lock(mutex);return old_cancellation && old_cancellation->load();}
+    void finish_old() {
+        std::unique_lock lock(mutex);release_old=true;changed.notify_all();
+        assert(changed.wait_for(lock,std::chrono::seconds(2),[&]{return old_returning;}));
+    }
+};
+void paused_search_flow()
+{
+    auto source=std::make_shared<PausedSearchSource>();espocket::WeatherApp app(source);core::AppContext context;
+    assert(app.on_start(context));tick(app,context,[&]{return context.gui_.labels["/root/temperature"]=="20°";});
+    assert(app.on_action(context,"weather.city.open_picker"));assert(app.on_action(context,"weather.city.search.open"));
+    auto old_keyboard=context.system_.keyboard_handler;
+    old_keyboard({context.system_.last_keyboard,1,true,"Hangzhou"});
+    assert(app.on_timer(context,99,"weather.tick"));source->wait_for_search(1);
+    assert(context.gui_.labels["/root/city_picker/scroll/status"]=="正在搜索…");
+    assert(app.on_pause(context));assert(source->old_cancelled());assert(app.on_resume(context));
+    const std::string status="/root/city_picker/scroll/status";
+    assert(context.gui_.labels[status]=="搜索已取消，请重试");
+    assert(context.gui_.labels["/root/city_picker"]=="false" && source->count()==1);
+    source->finish_old();
+    // Neither the late old result nor a revoked old keyboard callback can turn
+    // the terminal status back into a phantom pending search or visible result.
+    old_keyboard({999,1,true,"Beijing"});
+    for(int i=0;i<50;++i) {assert(app.on_timer(context,99,"weather.tick"));std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+    assert(context.gui_.labels[status]=="搜索已取消，请重试" && source->count()==1);
+    assert(context.gui_.labels["/root/city_picker/scroll/result_0"]=="true");
+    assert(context.gui_.labels["/root/city"]=="上海" && !context.system_.files.contains("state_v1.json"));
+    assert(app.on_action(context,"weather.city.search.open"));
+    context.system_.keyboard_handler({context.system_.last_keyboard,1,true,"Hangzhou"});
+    tick(app,context,[&]{return context.gui_.labels["/root/city_picker/scroll/result_0/label"].find("杭州")!=std::string::npos;});
+    assert(source->count()==2 && context.gui_.labels[status]=="选择城市并加入收藏");
+    assert(app.on_pause(context));assert(app.on_resume(context));
+    assert(source->count()==2 && context.gui_.labels[status]=="选择城市并加入收藏");
+    assert(app.on_action(context,"weather.city.search.select.0"));
+    tick(app,context,[&]{return context.gui_.labels["/root/city"]=="杭州" && context.gui_.labels["/root/temperature"]=="20°";});
+    assert(context.system_.files.at("state_v1.json").find("geo_1808926")!=std::string::npos);
+    assert(app.on_stop(context));
+    std::puts("actual App/Worker pending search pause cancellation/resume terminal/no implicit retry/late drop/explicit retry PASS");
+}
+
+int main() {model_contract();worker_contract();app_contract();full_favorites_flow();paused_search_flow();}

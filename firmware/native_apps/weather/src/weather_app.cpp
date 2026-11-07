@@ -109,6 +109,9 @@ void WeatherApp::close_keyboard(Context &context)
 }
 std::expected<void,std::string> WeatherApp::on_pause(Context &context)
 {
+    // A paused search is cancelled by the worker, so its pending UI must also
+    // become terminal. Keep the query for an explicit retry after resume.
+    if (searching_) search_status_="搜索已取消，请重试";
     running_=false; searching_=false; close_keyboard(context); return worker_->pause();
 }
 std::expected<void,std::string> WeatherApp::on_resume(Context &context)
