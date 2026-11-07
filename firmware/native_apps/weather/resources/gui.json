@@ -5,7 +5,8 @@
       "type": "viewScreen",
       "id": "root",
       "commonProps": {
-        "scrollable": false
+        "scrollable": false,
+        "clickable": true
       },
       "style": {
         "padding": 0,
@@ -43,6 +44,22 @@
             {
               "type": "clicked",
               "action": "weather.city.open_picker"
+            },
+            {
+              "type": "pressed",
+              "action": "weather.pointer.city"
+            },
+            {
+              "type": "pressing",
+              "action": "weather.pointer.city"
+            },
+            {
+              "type": "pressLost",
+              "action": "weather.pointer.city"
+            },
+            {
+              "type": "released",
+              "action": "weather.pointer.city"
             }
           ]
         },
@@ -57,7 +74,8 @@
             "recolorOpacity": 0
           },
           "bindings": {
-            "imageProps.src": "imageProps.src"
+            "imageProps.src": "imageProps.src",
+            "commonProps.hidden": "commonProps.hidden"
           },
           "placement": {
             "mode": "absolute",
@@ -81,7 +99,8 @@
             "longMode": "wrap"
           },
           "bindings": {
-            "labelProps.text": "labelProps.text"
+            "labelProps.text": "labelProps.text",
+            "commonProps.hidden": "commonProps.hidden"
           },
           "placement": {
             "mode": "absolute",
@@ -89,6 +108,9 @@
             "y": "130dp",
             "width": "300dp",
             "height": "58dp"
+          },
+          "commonProps": {
+            "clickable": false
           }
         },
         {
@@ -105,7 +127,8 @@
             "longMode": "wrap"
           },
           "bindings": {
-            "labelProps.text": "labelProps.text"
+            "labelProps.text": "labelProps.text",
+            "commonProps.hidden": "commonProps.hidden"
           },
           "placement": {
             "mode": "absolute",
@@ -113,6 +136,9 @@
             "y": "195dp",
             "width": "300dp",
             "height": "28dp"
+          },
+          "commonProps": {
+            "clickable": false
           }
         },
         {
@@ -129,7 +155,8 @@
             "longMode": "wrap"
           },
           "bindings": {
-            "labelProps.text": "labelProps.text"
+            "labelProps.text": "labelProps.text",
+            "commonProps.hidden": "commonProps.hidden"
           },
           "placement": {
             "mode": "absolute",
@@ -137,6 +164,9 @@
             "y": "226dp",
             "width": "300dp",
             "height": "26dp"
+          },
+          "commonProps": {
+            "clickable": false
           }
         },
         {
@@ -153,7 +183,8 @@
             "longMode": "wrap"
           },
           "bindings": {
-            "labelProps.text": "labelProps.text"
+            "labelProps.text": "labelProps.text",
+            "commonProps.hidden": "commonProps.hidden"
           },
           "placement": {
             "mode": "absolute",
@@ -161,6 +192,9 @@
             "y": "256dp",
             "width": "300dp",
             "height": "40dp"
+          },
+          "commonProps": {
+            "clickable": false
           }
         },
         {
@@ -181,7 +215,8 @@
             "longMode": "clip"
           },
           "bindings": {
-            "labelProps.text": "labelProps.text"
+            "labelProps.text": "labelProps.text",
+            "commonProps.hidden": "commonProps.hidden"
           },
           "placement": {
             "mode": "absolute",
@@ -1208,6 +1243,911 @@
                   }
                 }
               ]
+            }
+          ],
+          "bindings": {
+            "commonProps.hidden": "commonProps.hidden"
+          }
+        },
+        {
+          "type": "container",
+          "id": "details",
+          "commonProps": {
+            "hidden": true,
+            "clickable": true,
+            "scrollable": false
+          },
+          "style": {
+            "bgColor": "${color.bg.base}",
+            "padding": 0,
+            "borderWidth": 0
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "83dp",
+            "width": "300dp",
+            "height": "300dp"
+          },
+          "events": [
+            {
+              "type": "pressed",
+              "action": "weather.pointer.details"
+            },
+            {
+              "type": "pressing",
+              "action": "weather.pointer.details"
+            },
+            {
+              "type": "pressLost",
+              "action": "weather.pointer.details"
+            },
+            {
+              "type": "released",
+              "action": "weather.pointer.details"
+            }
+          ],
+          "bindings": {
+            "commonProps.hidden": "commonProps.hidden"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "title",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "天气详情  2 / 3"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "20sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "0dp",
+                "width": "300dp",
+                "height": "26dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "time",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "更新时间 --"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "14sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "28dp",
+                "width": "300dp",
+                "height": "20dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "feels",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "体感 -- °C"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "52dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "wind",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "风 -- km/h"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "81dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "uv_visibility",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "UV -- · 能见度 -- km"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "110dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "pressure",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "地面气压 -- hPa"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "139dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "sun",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "日出 --:-- · 日落 --:--"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "168dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "air",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "空气质量暂不可用"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "197dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "pm25",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "PM2.5 -- µg/m³"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "17sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "226dp",
+                "width": "300dp",
+                "height": "27dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "status",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "正在获取天气…"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "14sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "258dp",
+                "width": "300dp",
+                "height": "40dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            }
+          ]
+        },
+        {
+          "type": "container",
+          "id": "forecast",
+          "commonProps": {
+            "hidden": true,
+            "clickable": true,
+            "scrollable": false
+          },
+          "style": {
+            "bgColor": "${color.bg.base}",
+            "padding": 0,
+            "borderWidth": 0
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "83dp",
+            "y": "83dp",
+            "width": "300dp",
+            "height": "300dp"
+          },
+          "events": [
+            {
+              "type": "pressed",
+              "action": "weather.pointer.forecast"
+            },
+            {
+              "type": "pressing",
+              "action": "weather.pointer.forecast"
+            },
+            {
+              "type": "pressLost",
+              "action": "weather.pointer.forecast"
+            },
+            {
+              "type": "released",
+              "action": "weather.pointer.forecast"
+            }
+          ],
+          "bindings": {
+            "commonProps.hidden": "commonProps.hidden"
+          },
+          "children": [
+            {
+              "type": "label",
+              "id": "title",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "逐日预报  3 / 3"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "20sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "0dp",
+                "width": "300dp",
+                "height": "26dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "label",
+              "id": "time",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "更新时间 --"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "14sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "28dp",
+                "width": "300dp",
+                "height": "20dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
+            },
+            {
+              "type": "container",
+              "id": "day_0",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "52dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "day_1",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "81dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "day_2",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "110dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "day_3",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "139dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "day_4",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "168dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "day_5",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "197dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "container",
+              "id": "day_6",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "style": {
+                "bgColor": "${color.bg.base}",
+                "padding": 0,
+                "borderWidth": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "226dp",
+                "width": "300dp",
+                "height": "28dp"
+              },
+              "children": [
+                {
+                  "type": "image",
+                  "id": "icon",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "imageProps": {
+                    "src": ""
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "0dp",
+                    "y": "0dp",
+                    "width": "26dp",
+                    "height": "26dp"
+                  },
+                  "bindings": {
+                    "imageProps.src": "imageProps.src"
+                  }
+                },
+                {
+                  "type": "label",
+                  "id": "text",
+                  "commonProps": {
+                    "clickable": false
+                  },
+                  "labelProps": {
+                    "text": "--/--  -- / -- °C  --%"
+                  },
+                  "style": {
+                    "textColor": "${color.text.default}",
+                    "font": "${font.default}",
+                    "fontSize": "16sp",
+                    "textAlign": "center"
+                  },
+                  "placement": {
+                    "mode": "absolute",
+                    "x": "29dp",
+                    "y": "0dp",
+                    "width": "271dp",
+                    "height": "28dp"
+                  },
+                  "bindings": {
+                    "labelProps.text": "labelProps.text"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "label",
+              "id": "status",
+              "commonProps": {
+                "clickable": false
+              },
+              "labelProps": {
+                "text": "正在获取天气…"
+              },
+              "style": {
+                "textColor": "${color.text.default}",
+                "font": "${font.default}",
+                "fontSize": "14sp",
+                "textAlign": "center"
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "258dp",
+                "width": "300dp",
+                "height": "40dp"
+              },
+              "bindings": {
+                "labelProps.text": "labelProps.text"
+              }
             }
           ]
         },
@@ -2660,6 +3600,24 @@
               ]
             }
           ]
+        }
+      ],
+      "events": [
+        {
+          "type": "pressed",
+          "action": "weather.pointer.root"
+        },
+        {
+          "type": "pressing",
+          "action": "weather.pointer.root"
+        },
+        {
+          "type": "pressLost",
+          "action": "weather.pointer.root"
+        },
+        {
+          "type": "released",
+          "action": "weather.pointer.root"
         }
       ]
     },
