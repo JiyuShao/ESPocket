@@ -354,6 +354,7 @@ std::expected<void, std::string> System::on_init()
             auto app = weak.lock(); return app && app->present_page(from, to);
         });
     if (!weather_result) return std::unexpected("Failed to install Weather: " + weather_result.error());
+    weather->set_navigator(weather_result->navigator);
 
     auto solar = std::make_shared<SolarSystemApp>();
     auto solar_result = install_navigated_app(solar, solar->get_page_declaration(),
