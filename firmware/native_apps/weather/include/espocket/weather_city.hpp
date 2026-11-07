@@ -34,6 +34,7 @@ inline City default_city() { return builtin_cities()[1]; }
 bool valid_city(const City &city);
 std::expected<std::vector<City>, std::string> parse_geocoding(std::string_view body);
 std::expected<std::string,std::string> normalize_search_query(std::string_view query);
+std::string encode_url_component(std::string_view value);
 std::string geocoding_url(std::string_view query);
 
 class Cities {

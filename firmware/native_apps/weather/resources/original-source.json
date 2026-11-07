@@ -88,5 +88,29 @@
   "city_and_refresh_source": {
     "lifecycle.js": "6efb5316520c88d98c47192ae3ba9f53d98e8fb42cb96c69424cb3a9a0fe1198",
     "model.js": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549"
+  },
+  "hourly_forecast_source": {
+    "source_member": "app/weather/model.js",
+    "source_sha256": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549",
+    "fields": [
+      "hourly.time",
+      "hourly.temperature_2m",
+      "hourly.precipitation_probability",
+      "hourly.weather_code"
+    ],
+    "normal_display_indices": [
+      0,
+      3,
+      6,
+      9,
+      12,
+      15,
+      18,
+      21
+    ],
+    "bounded_request_hours": 24,
+    "missing_data_policy": "No repeated final time, copied temperature or invented0% fallback; missing/invalid units or values display--. Short input uses actual distinct slots.",
+    "time_policy": "Explicit selected-city timezone; validated city-local ISO times. Current observation shows its actual HH:MM update time, not a cached-now claim.",
+    "layout": "Eight static compact slots in466px round safe area; original six colored icons unchanged; no scroll/carousel/animation/new timer."
   }
 }

@@ -94,7 +94,7 @@ class SourceTest(unittest.TestCase):
         root = document['assets'][0]
         self.assertEqual(root['style']['bgColor'], '${color.bg.base}')
         labels = {node['id']: node for node in root['children']}
-        self.assertEqual(set(labels), {'city', 'icon', 'temperature', 'range', 'humidity', 'status', 'city_picker'})
+        self.assertEqual(set(labels), {'city', 'icon', 'temperature', 'range', 'humidity', 'status', 'city_picker', 'hourly', 'hourly_title'})
         self.assertEqual(labels['icon']['type'], 'image')
         self.assertEqual(labels['icon']['bindings'], {'imageProps.src': 'imageProps.src'})
         for key, size in {'city': 18, 'temperature': 48, 'range': 18,

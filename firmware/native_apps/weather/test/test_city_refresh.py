@@ -59,6 +59,11 @@ class CityRefreshTest(unittest.TestCase):
                 self.assertTrue(picker['common_props']['hidden'])
                 self.assertEqual(picker['style']['bg_color'], '${color.bg.base}')
                 self.assertEqual(len(spec['images']), 6)
+                hourly = next(child for child in root['children'] if child['id'] == 'hourly')
+                self.assertEqual(len(hourly['children']), 8)
+                for slot in hourly['children']:
+                    self.assertEqual({child['id'] for child in slot['children']},
+                                     {'time', 'icon', 'temperature', 'precipitation'})
                 self.assertEqual(len(next(child for child in picker['children']
                                           if child['id'] == 'scroll')['children']), 15)
 

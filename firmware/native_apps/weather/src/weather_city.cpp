@@ -91,7 +91,7 @@ std::expected<std::string,std::string> normalize_search_query(std::string_view q
     if (!length || *length<2 || *length>32) return std::unexpected("weather_search_query_invalid");
     return value;
 }
-std::string geocoding_url(std::string_view query)
+std::string encode_url_component(std::string_view query)
 {
     constexpr char hex[]="0123456789ABCDEF";
     std::string encoded;
@@ -99,6 +99,11 @@ std::string geocoding_url(std::string_view query)
         if ((c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='-' || c=='_' || c=='.' || c=='~') encoded+=static_cast<char>(c);
         else { encoded+='%'; encoded+=hex[c>>4]; encoded+=hex[c&15]; }
     }
+    return encoded;
+}
+std::string geocoding_url(std::string_view query)
+{
+    const auto encoded=encode_url_component(query);
     return "https://geocoding-api.open-meteo.com/v1/search?name="+encoded+"&count=5&language=zh&countryCode=CN&format=json";
 }
 std::expected<std::vector<City>,std::string> parse_geocoding(std::string_view body)
