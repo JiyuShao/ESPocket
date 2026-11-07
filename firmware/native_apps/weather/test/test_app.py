@@ -7,9 +7,17 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOST = Path(os.environ.get('ESPOCKET_WEATHER_BOOST_INCLUDE', str(ROOT.parents[1] / 'managed_components/espressif__esp-boost/src')))
+PRODUCT_INPUTS = Path(os.environ.get('ESPOCKET_WEATHER_PRODUCT_INPUTS',
+    str(ROOT.parents[1] / 'managed_components')))
+GUI_INCLUDES = [PRODUCT_INPUTS / ('brookesia_gui_interface' if os.environ.get('ESPOCKET_WEATHER_PRODUCT_INPUTS') else 'espressif__brookesia_gui_interface') / 'include',
+                PRODUCT_INPUTS / ('brookesia_lib_utils' if os.environ.get('ESPOCKET_WEATHER_PRODUCT_INPUTS') else 'espressif__brookesia_lib_utils') / 'include']
+NAV_SOURCE = ROOT.parents[1] / 'components/espocket_navigation/src/page_navigator.cpp'
+
 CORE = r'''
 #pragma once
 #include <cstdint>
+#include <brookesia/gui_interface/event.hpp>
+#include <brookesia/gui_interface/scoped_connection.hpp>
 #include <functional>
 #include <expected>
 #include <map>
@@ -64,6 +72,15 @@ struct System {
 };
 struct Gui {
  std::map<std::string,std::string> labels; std::vector<std::string> actions; int updates=0; bool fail=false;
+ std::map<std::string,std::function<void(const esp_brookesia::gui::Event&)>> handlers;
+ esp_brookesia::gui::ScopedConnection subscribe_action(std::string_view action,std::function<void(const esp_brookesia::gui::Event&)> handler) {
+  if(fail)return {};const std::string key(action);handlers[key]=std::move(handler);
+  return esp_brookesia::gui::ScopedConnection(std::function<void()>([this,key]{handlers.erase(key);}));
+ }
+ void pointer(esp_brookesia::gui::EventType type,int x,int y,std::string action="weather.pointer.root") {
+  esp_brookesia::gui::Event event;event.type=type;event.action=std::move(action);event.payload={{"x",x},{"y",y}};
+  if(auto it=handlers.find(event.action);it!=handlers.end())it->second(event);
+ }
  std::expected<void,std::string> set_binding_values(const std::vector<esp_brookesia::gui::BindingValueUpdate> &values) {
   if(fail)return std::unexpected("binding failed");
   for(const auto &v:values){auto result=set_binding_value(v.absolute_path,v.key,v.value);if(!result)return result;}return {};
@@ -71,7 +88,7 @@ struct Gui {
  std::expected<void,std::string> subscribe_actions(const std::vector<std::string> &value) {actions=value;return {};}
  std::expected<void,std::string> set_binding_value(std::string_view path, std::string_view key, std::string value) {
    if (fail) return std::unexpected("binding failed");
-   if(key != "labelProps.text" && key != "commonProps.hidden" && !(key == "imageProps.src" && (path == "/root/icon" || path.starts_with("/root/hourly/slot_")))) return std::unexpected("bad binding");
+   if(key != "labelProps.text" && key != "commonProps.hidden" && !(key == "imageProps.src" && (path == "/root/icon" || (path.starts_with("/root/hourly/slot_") || path.starts_with("/root/forecast/"))))) return std::unexpected("bad binding");
    labels[std::string(path)]=std::move(value); ++updates; return {};
  }
 };
@@ -99,12 +116,7 @@ struct IApp {
 };
 }
 '''
-NAVIGATION = r'''
-#pragma once
-#include <string>
-#include <vector>
-namespace espocket { struct PageDeclaration {std::string app_id,root_page_id; std::vector<std::string> page_ids;}; }
-'''
+NAVIGATION = (ROOT.parents[1] / 'components/espocket_navigation/include/espocket/page_navigator.hpp').read_text()
 
 
 class AppTest(unittest.TestCase):
@@ -121,6 +133,7 @@ class AppTest(unittest.TestCase):
             subprocess.run([
                 os.environ.get('CXX', 'clang++'), '-std=c++23', '-Wall', '-Wextra', '-Werror',
                 '-pthread', '-DBOOST_NO_USER_CONFIG', '-I', str(temp), '-I', str(ROOT / 'include'), '-I', str(BOOST),
+                *[flag for path in GUI_INCLUDES for flag in ('-I', str(path))], str(NAV_SOURCE),
                 str(ROOT / 'src/weather_client.cpp'), str(ROOT / 'src/weather_city.cpp'), str(temp / 'boost.cpp'), str(ROOT / 'src/weather_app.cpp'),
                 str(ROOT / 'test/test_app.cpp'), '-o', str(binary),
             ], check=True)

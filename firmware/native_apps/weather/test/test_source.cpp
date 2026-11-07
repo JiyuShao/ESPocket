@@ -22,10 +22,10 @@ int main()
     assert(result->high_c == 19 && result->low_c == 4);
     assert(result->icon == "icon_rain" && result->condition == "雨");
     assert(result->city == "上海");
-    assert(transport::offset == response.size() && transport::closed && transport::cleaned);
+    assert(transport::received.front() == response.size() && transport::closed && transport::cleaned);
     assert(transport::tls);
-    assert(transport::url.find("forecast_days=1") != std::string::npos);
-    assert(transport::url.find("latitude=31.2304&longitude=121.4737") != std::string::npos);
+    assert(transport::urls.front().find("forecast_days=10") != std::string::npos);
+    assert(transport::urls.front().find("latitude=31.2304&longitude=121.4737") != std::string::npos);
 
     auto fails = [&source](const char *error) {
         const auto failed = source->fetch();
@@ -76,7 +76,7 @@ int main()
     auto cancellation=std::make_shared<std::atomic_bool>(false);
     result=source->fetch(beijing,cancellation);
     assert(result && result->city=="北京" && result->city_id=="beijing");
-    assert(transport::url.find("latitude=39.9042&longitude=116.4074")!=std::string::npos);
+    assert(transport::urls.front().find("latitude=39.9042&longitude=116.4074")!=std::string::npos);
     transport::reset(R"({"results":[{"id":1808926,"name":"杭州","latitude":30.2741,"longitude":120.1551,"country_code":"CN"},
         {"id":9,"name":"Foreign","latitude":30,"longitude":120,"country_code":"US"}]})");
     auto cities=source->search("Hangzhou &",cancellation);
