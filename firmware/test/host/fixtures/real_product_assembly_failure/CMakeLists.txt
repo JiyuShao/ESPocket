@@ -25,7 +25,7 @@ execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/proces
     --output ${CMAKE_BINARY_DIR}/generated/orbit_texture_data.hpp
     --report ${CMAKE_BINARY_DIR}/generated/orbit_texture_data.json COMMAND_ERROR_IS_FATAL ANY)
 file(GLOB component_headers ${P}/components/*/include ${P}/native_apps/*/include ${INPUT_ROOT}/*/include)
-include_directories(BEFORE ${P}/native_apps/settings/include ${H} ${component_headers}
+include_directories(BEFORE ${P}/components/espocket_settings/include ${H} ${component_headers}
     ${INPUT_ROOT}/lvgl__lvgl ${P}/components/espocket_system/src ${CMAKE_BINARY_DIR}/generated)
 add_compile_definitions(LV_CONF_SKIP BOOST_NO_USER_CONFIG BOOST_THREAD_DONT_USE_ATOMIC)
 add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-include${H}/freertos/task.h>)
@@ -57,21 +57,21 @@ target_include_directories(actual_gui BEFORE PRIVATE ${H})
 target_link_libraries(actual_gui PUBLIC actual_lvgl gui_interface service_display)
 file(GLOB_RECURSE product_sources ${P}/components/espocket_system/src/*.cpp
  ${P}/components/espocket_navigation/src/*.cpp ${P}/components/espocket_semantics/src/*.cpp
- ${P}/components/espocket_test_adapter/src/*.cpp ${P}/native_apps/settings/src/*.cpp
+ ${P}/components/espocket_test_adapter/src/*.cpp ${P}/components/espocket_settings/src/*.cpp
  ${P}/components/shell_circular/src/*.cpp ${P}/components/espocket_app_effects/src/*.cpp
  ${P}/native_apps/*/src/*.cpp)
 list(FILTER product_sources EXCLUDE REGEX "/product_fonts.cpp$")
-file(GLOB settings_sources ${P}/native_apps/settings/src/*.cpp)
-set_source_files_properties(${settings_sources} PROPERTIES INCLUDE_DIRECTORIES ${P}/native_apps/settings/src)
+file(GLOB settings_sources ${P}/components/espocket_settings/src/*.cpp)
+set_source_files_properties(${settings_sources} PROPERTIES INCLUDE_DIRECTORIES ${P}/components/espocket_settings/src)
 file(GLOB_RECURSE shell_sources ${P}/components/shell_circular/src/*.cpp)
 set_source_files_properties(${shell_sources} PROPERTIES INCLUDE_DIRECTORIES ${P}/components/shell_circular/src)
 set_source_files_properties(${P}/components/espocket_test_adapter/src/display_screenshot.cpp
  PROPERTIES COMPILE_DEFINITIONS "CONFIG_BROOKESIA_SYSTEM_CORE_WORKER_PRIORITY=10;CONFIG_BROOKESIA_GUI_LVGL_DISPLAY_SOURCE_TASK_PRIORITY=6")
 add_library(actual_product OBJECT ${product_sources} ${P}/components/espocket_imu/src/imu_source.cpp ${P}/components/espocket_hid/src/mouse_model.cpp ${P}/components/espocket_hid/src/mouse_endpoint.cpp)
 target_link_libraries(actual_product PUBLIC system_core runtime_js actual_gui emulation_nes service_device app_store)
-target_include_directories(actual_product BEFORE PRIVATE ${P}/native_apps/settings/include ${H})
+target_include_directories(actual_product BEFORE PRIVATE ${P}/components/espocket_settings/include ${H})
 target_sources(native_proof PRIVATE $<TARGET_OBJECTS:actual_product> hardware.cpp ${CMAKE_BINARY_DIR}/generated/resources.cpp)
-target_include_directories(native_proof BEFORE PRIVATE ${P}/native_apps/settings/include ${H})
+target_include_directories(native_proof BEFORE PRIVATE ${P}/components/espocket_settings/include ${H})
 target_include_directories(native_proof PRIVATE ${P}/components/shell_circular/src)
 if(APPLE)
  target_link_options(native_proof PRIVATE -Wl,-export_dynamic)
