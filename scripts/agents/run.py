@@ -348,6 +348,8 @@ def parser():
     commands.add_parser("status")
     overview = commands.add_parser("overview")
     overview.add_argument("--output", type=Path)
+    overview.add_argument("--executions", action="store_true", help="Read-only execution JSON; excludes --output")
+    overview.add_argument("--execution", help="Select an execution in --executions mode")
     for command in ("claim", "release", "budget", "stop", "pause", "resume", "reserve-operation", "finish-operation", "authorize-effort"):
         child = commands.add_parser(command)
         child.add_argument("--owner", required=True)
@@ -383,13 +385,48 @@ def parser():
     return result
 
 
+def observation_route(argv):
+    """Return a selected observation exit code, or None for the unchanged legacy CLI."""
+    prefix = argparse.ArgumentParser(add_help=False)
+    prefix.add_argument("--root", action="append", default=[])
+    prefix.add_argument("command", nargs="?")
+    prefix.add_argument("arguments", nargs=argparse.REMAINDER)
+    selected, _ = prefix.parse_known_args(argv)
+    execution = selected.command == "execution-status"
+    projection = selected.command == "overview" and "--executions" in selected.arguments
+    if not execution and not projection:
+        return None
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--root", action="append", default=[])
+    roots, remaining = options.parse_known_args(selected.arguments)
+    roots = selected.root + roots.root
+    if len(roots) > 1:
+        prefix.error("Provide --root exactly once; duplicate/conflicting roots are not supported")
+    root = roots[0] if roots else str(ROOT)
+    if execution:
+        import execution_status
+        return execution_status.main(["--root", root, *remaining])
+    read = argparse.ArgumentParser(description="Read-only recorded execution observations")
+    read.add_argument("--executions", action="store_true", required=True)
+    read.add_argument("--execution")
+    args = read.parse_args(remaining)
+    from overview import main as execution_overview
+    tail = ["--execution", args.execution] if args.execution is not None else []
+    return execution_overview(["--root", root, *tail])
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    observed = observation_route(argv)
+    if observed is not None:
+        return observed
     # Extension CLIs retain their own help/schema and share the canonical Store.
     if argv and argv[0] in {"integration", "device", "control"}:
         import importlib
         return importlib.import_module(argv[0]).main(argv[1:])
     args = parser().parse_args(argv)
+    if args.command == "overview" and args.execution is not None:
+        parser().error("--execution requires --executions")
     try:
         store = Store(args.root)
         if args.command == "init":

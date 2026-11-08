@@ -1,5 +1,7 @@
 # Orchestrator：执行协调协议
 
+记录或查询独立执行观察时，读取 [Execution Status 协议](execution-status.md)。`run.py execution-status` 与 `overview --executions` 复用现有 journal；观察状态、Matt triage、资源占用和发布验收分别由各自权威持有。
+
 ## 入口与责任
 
 每次启动和恢复同时遵循[回合执行流程](execution-cycle.md)。该流程把 `control plan` 返回的动作落实为实际工具调用，记录结果和后继，并在退出前执行 `control plan --finish`；它不建立新的队列、调度器或 Owner。
