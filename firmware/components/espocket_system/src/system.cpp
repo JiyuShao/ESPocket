@@ -131,6 +131,14 @@ std::expected<void, std::string> System::init()
         .theme_id = "dark",
     };
     config.system_type = "espocket";
+    // Super has a separate startup document and Shell launch presentation;
+    // disabling Core's optional App transition does not disable either path.
+    config.startup_overlay.enabled = true;
+    config.startup_overlay.root_path = "circular/startup.json";
+    config.startup_overlay.screen_path = "/startup";
+    config.startup_overlay.target = {.display_id = {}, .layer = esp_brookesia::gui::GuiLayer::System};
+    config.startup_overlay.min_present_ms = 0;
+    config.app_launch_transition.enabled = false;
     config.app_presentation = round_app_presentation;
     config.native_pointer_access = [this](esp_brookesia::system::core::AppId app_id) -> std::optional<uint64_t> {
         if (stopping_.load(std::memory_order_acquire) || !shell_ ||

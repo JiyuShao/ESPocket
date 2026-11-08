@@ -46,7 +46,7 @@ struct AppContext {Gui g;Timer t;Gui& gui(){return g;}Timer& timer(){return t;}}
 namespace espocket {
 ''' + '\n'.join(f'constexpr auto {name}="{name}";' for name in actions) + r'''
 constexpr auto HOME_INTENT_TIMER="home";constexpr int HOME_INTENT_INTERVAL_MS=20;
-struct LoadingState {std::mutex mutex;void* overlay=nullptr;};struct KeyboardState {std::mutex mutex;void* overlay=nullptr;};struct MessageDialogState {std::mutex mutex;void* overlay=nullptr;};struct BackOverlayState {void* button=nullptr;void* card_hint=nullptr;};struct HomeGestureState {};
+struct LoadingState {std::mutex mutex;void* overlay=nullptr;struct Launch {bool active()const{return false;}bool cleanup_pending()const{return false;}} launch;};struct KeyboardState {std::mutex mutex;void* overlay=nullptr;};struct MessageDialogState {std::mutex mutex;void* overlay=nullptr;};struct BackOverlayState {void* button=nullptr;void* card_hint=nullptr;};struct HomeGestureState {};
 struct CircularShell {
 std::shared_ptr<PointerClickFilters> pointer_click_filters_;
 struct CallbackState{std::mutex mutex;CircularShell* owner=nullptr;};

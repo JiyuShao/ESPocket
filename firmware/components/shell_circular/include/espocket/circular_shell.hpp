@@ -226,6 +226,9 @@ private:
     std::expected<void, std::string> toggle_wifi();
     void set_status_text(std::string_view path, std::string text);
 
+    void hide_loading_with_context(esp_brookesia::system::core::AppId app_id, bool startup,
+                                   esp_brookesia::system::core::AppContext *cleanup_context);
+
     uint32_t display_output_id_;
     ShellHost host_;
     std::shared_ptr<HomeGestureState> home_gesture_state_;

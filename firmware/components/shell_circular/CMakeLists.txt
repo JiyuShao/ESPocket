@@ -35,3 +35,12 @@ idf_component_register(
 )
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_23)
+
+# This System document is independent from Core's optional App transition.
+# Configure-time copying tracks the asset and precedes LittleFS image creation;
+# Runtime App stage cleanup touches apps/, never this System resource tree.
+idf_component_get_property(espocket_shell_core_dir espressif__brookesia_system_core COMPONENT_DIR)
+include("${espocket_shell_core_dir}/cmake/runtime_paths.cmake")
+brookesia_system_core_get_esp_runtime_system_stage_root(espocket_shell_system_stage)
+include("${CMAKE_CURRENT_LIST_DIR}/tools/stage_startup.cmake")
+espocket_stage_circular_startup("${espocket_shell_system_stage}")
