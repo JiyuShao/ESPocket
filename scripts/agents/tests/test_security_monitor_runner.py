@@ -183,7 +183,10 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
     def test_invalid_identity_is_rejected_before_query_and_still_closed(self):
         for encoded in (None, "", "{'usb_serial': 'unit'}", '{}', '[]', 'null', '1',
                         json.dumps("unit"), '{"usb_serial":"a","usb_serial":"b"}',
-                        '{"usb_serial":NaN}', '{"usb_serial":Infinity}'):
+                        '{"usb_serial":NaN}', '{"usb_serial":Infinity}',
+                        '{"usb_serial":1e999}', '{"usb_serial":-1e999}',
+                        '{"usb_serial":{"value":1e999}}',
+                        '{"usb_serial":[{"value":-1e999}]}'):
             with self.subTest(encoded=encoded), tempfile.TemporaryDirectory() as directory:
                 with mock.patch.dict("os.environ", {}, clear=False):
                     if encoded is None:
@@ -200,6 +203,8 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
                 close.assert_called_once_with()
 
     def test_structured_identity_is_preserved_without_normalizing_fields(self):
+        self.identity["numeric"] = {"finite": [1.25, -1e308], "integer": 10**100}
+        os.environ["ESPOCKET_DEVICE_IDENTITY"] = json.dumps(self.identity, allow_nan=False)
         with tempfile.TemporaryDirectory() as directory:
             report = runner.run(object(), _Rpc(None), lambda: True, Path(directory) / "report.json")
         self.assertEqual(report["device_identity"], self.identity)

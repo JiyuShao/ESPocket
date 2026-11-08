@@ -100,6 +100,17 @@ class DeviceIdentityBoundaryTests(unittest.TestCase):
         self.assertFalse(report["query_sent"])
         self.assertEqual(result["status"], "FAIL")
 
+    def test_overflow_identity_fails_before_query(self):
+        for value in ('1e999', '-1e999', '{"value":1e999}', '[{"value":-1e999}]'):
+            with self.subTest(value=value):
+                result, report, _ = self.run_boundary('{"usb_serial":' + value + '}')
+                self.assertEqual(report["status"], "FAIL")
+                self.assertFalse(report["rom_sync_observed"])
+                self.assertFalse(report["query_sent"])
+                self.assertEqual(report["security_bytes"], 0)
+                self.assertEqual(report["cleanup_status"], "CLOSED")
+                self.assertEqual(result["status"], "FAIL")
+
     def test_other_stage_keeps_existing_environment_identity_semantics(self):
         result, _, _ = self.run_boundary(stage="monitor")
         self.assertEqual(result["status"], "RECORDED", result.get("error"))
