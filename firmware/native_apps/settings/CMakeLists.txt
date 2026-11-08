@@ -18,6 +18,8 @@ else()
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/pc_platform.cmake)
 endif()
 
+include("${COMPONENT_DIR}/cmake/product_version.cmake")
+
 if(NOT CMAKE_SCRIPT_MODE_FILE)
     set_source_files_properties(${COMPONENT_SRCS_C}
         PROPERTIES

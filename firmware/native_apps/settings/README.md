@@ -5,10 +5,10 @@
 
 ## Overview
 
-This directory is ESPocket's product-owned copy of the ESP-Brookesia Settings App 0.8.3.
+This directory is ESPocket's product-owned Native App copy of the ESP-Brookesia Settings App 0.8.3.
 It keeps the upstream Settings pages and adds the product bridge used by ESPocket System for
 screen timeout, device naming, power details, restart/factory reset, BLE pairing management,
-and an explicit Developer options page. The component is built from this directory; the
+and an explicit Developer options page. The Native App is built from this directory; the
 registry `brookesia_app_settings` copy is not used by the product firmware.
 
 The upstream implementation and license remain documented in `license.txt` and the component

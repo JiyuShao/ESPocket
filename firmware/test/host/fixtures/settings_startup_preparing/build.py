@@ -129,7 +129,7 @@ class Build:
         (assembly / 'CMakeLists.txt').write_text(
             'cmake_minimum_required(VERSION 3.20)\nproject(settings_preparing C CXX)\n'
             'include(' + json.dumps(str(ASSEMBLY / 'CMakeLists.txt')) + ')\n'
-            'target_include_directories(native_proof PRIVATE ' + json.dumps(str(ROOT / 'firmware/components/espocket_settings/src')) + ')\n'
+            'target_include_directories(native_proof PRIVATE ' + json.dumps(str(ROOT / 'firmware/native_apps/settings/src')) + ')\n'
             'get_target_property(preparing_definitions actual_product COMPILE_DEFINITIONS)\n'
             'target_compile_definitions(native_proof PRIVATE ${preparing_definitions})\n')
         for name in ('lifecycle.cpp', 'hardware.cpp'):
@@ -166,7 +166,7 @@ class Build:
             source = Path(entry['file'])
             if frozen_product in source.parents:
                 relative = source.relative_to(frozen_product).as_posix()
-                relative = relative.replace('firmware/native_apps/settings/', 'firmware/components/espocket_settings/', 1)
+                relative = relative.replace('firmware/components/espocket_settings/', 'firmware/native_apps/settings/', 1)
                 previous[relative] = sha(source)
         current_product = {Path(entry['source']).relative_to(ROOT).as_posix(): entry['source_sha256']
                            for entry in bindings if ROOT in Path(entry['source']).parents}

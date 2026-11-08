@@ -8,5 +8,5 @@
   "registry_checksums": "CHECKSUMS.json",
   "checksums_scope": "Original upstream archive only; product changes are versioned in Git.",
   "product_app_id": "brookesia.general.settings",
-  "product_component": "espocket_settings"
+  "product_component": "settings"
 }

@@ -195,7 +195,7 @@ class GuiParserAllocationTest(unittest.TestCase):
                 self.assertEqual(status, 0, spec)
 
     def test_product_settings_document_parses_with_product_parser(self):
-        source = ROOT / 'firmware/components/espocket_settings/package/res/root.json'
+        source = ROOT / 'firmware/native_apps/settings/package/res/root.json'
         status, _, spec = exercise(self.patched, source)
         self.assertEqual(status, 0, spec)
         paths = set()

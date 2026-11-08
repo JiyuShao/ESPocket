@@ -43,7 +43,7 @@ PATCH_SETS['store-candidate'] = PATCH_SETS['production']
 
 def patches_for(root, patch_set):
     """Return registry patches that still apply after Settings became product-owned."""
-    product_settings = (Path(root) / 'firmware/components/espocket_settings').is_dir()
+    product_settings = (Path(root) / 'firmware/native_apps/settings').is_dir()
     return tuple(
         item for item in PATCH_SETS[patch_set]
         if not (product_settings and item[0] == 'espressif__brookesia_app_settings')
@@ -352,7 +352,7 @@ def verify_registry_lock(original, generated, patch_set='production', root=ROOT)
         expected = merge_locked_dependencies(expected, extra)
     for component, _ in patches_for(root, patch_set):
         expected.pop(component.replace('__', '/'), None)
-    if (Path(root) / 'firmware/components/espocket_settings').is_dir():
+    if (Path(root) / 'firmware/native_apps/settings').is_dir():
         expected.pop('espressif/brookesia_app_settings', None)
     if actual != expected:
         changed = sorted(name for name in set(actual) | set(expected)
@@ -440,7 +440,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     shutil.copyfile(sdkconfig, firmware / 'sdkconfig')
     main_manifest = firmware / 'main/idf_component.yml'
     constraints = registry_lock(source / 'dependencies.lock')
-    if (source / 'components/espocket_settings').is_dir():
+    if (source / 'native_apps/settings').is_dir():
         constraints.pop('espressif/brookesia_app_settings', None)
     audio_extra = audio_dependencies(root) if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate') else {}
     constraints = merge_locked_dependencies(constraints, audio_extra)

@@ -2080,8 +2080,8 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
-      "file": "local/firmware/components/espocket_settings/license.txt",
-      "source": "firmware/components/espocket_settings/license.txt",
+      "file": "local/firmware/native_apps/settings/license.txt",
+      "source": "firmware/native_apps/settings/license.txt",
       "kind": "verbatim",
       "bytes": 11358,
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
