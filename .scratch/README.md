@@ -44,6 +44,7 @@
 | 036 | [AI 系统能力与执行策略方案](036-assistant-system-capabilities/spec.md) | 用户要求梳理 AI 能力并形成架构方案 |
 | 037 | [中英文 README 与分类界面图集](037-bilingual-readme/spec.md) | 用户要求英文优先的中英文 README、完整第三方来源与主要功能分类截图 |
 | 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
+| 042 | [日常刷机轻量路径与高级恢复隔离](042-flash-path-simplification/spec.md) | 用户 2026-11-08 明确要求恢复默认官方刷机路径并隔离高级安全恢复流程 |
 
 ## 当前工作入口
 
