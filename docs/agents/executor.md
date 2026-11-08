@@ -2,6 +2,8 @@
 
 收到任务包后，先核对原 ticket、完整基线、共享状态绝对路径、领取 token／代次、分配 worktree、允许写入范围、上下文、检查命令和证据限制。包中的验收引用回到原票，原票仍是权威。
 
+开始新任务前读取[固定输入准入](assigned-inputs.md)，核对任务包 inputs_manifest 与实际 assigned HEAD/context；从该固定 worktree 读取协议，主工作区文件不替代加载证据。既有 claim 继续按原身份恢复。
+
 ## 执行
 
 1. 在分配的独立 worktree 工作；配置、可写依赖、Runtime dist、构建和日志各自独立。读取 `CONTEXT.md` 和相关 ADR 后再修改领域。

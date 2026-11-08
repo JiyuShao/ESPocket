@@ -76,3 +76,5 @@ Blocked by: None.
 - [交互自动化测试协议](../../docs/development/interaction-test-protocol.md)
 - [Firmware README](../../firmware/README.md)
 - [012 测试自动化契约](../012-test-automation-contract/spec.md)
+
+[Goal 与 heartbeat 收件](records/2026-11-09-workflow-goal-heartbeat-receipt.md)分别记录配置、实际加载及未来唤醒；[当前组合 Host 失败与恢复](records/2026-11-09-current-combination-host-failure.md)保留原失败和新门禁后继。
