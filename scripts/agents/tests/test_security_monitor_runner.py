@@ -47,6 +47,23 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
         io = self._FrameIO(b"ESP-ROM:esp32s3-20231107\r\n\xc0abc\xc0")
         self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
 
+    def test_known_multi_line_rom_banner_is_skipped_before_slip_frame(self):
+        io = self._FrameIO(
+            b"ESP-ROM:esp32s3-20231107\r\n"
+            b"Build:Mar 27 2021\r\n"
+            b"rst:0x1 (POWERON),boot:0x8 (SPI_FAST_FLASH_BOOT)\r\n"
+            b"mode:DIO, clock div:1\r\n"
+            b"load:0x3fce3800,len:0x1234\r\n"
+            b"entry 0x403c98ac\r\n"
+            b"\xc0abc\xc0"
+        )
+        self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
+
+    def test_unknown_rom_preamble_line_remains_fail_closed(self):
+        io = self._FrameIO(b"ESP-ROM:esp32s3-20231107\r\nI (12) app booted\r\n")
+        with self.assertRaisesRegex(RuntimeError, "unexpected non-SLIP"):
+            runner.read_frame_allow_rom_banner(io, 32, 1)
+
     def test_second_rom_banner_is_not_resynchronized(self):
         io = self._FrameIO(b"ESP-ROM:esp32s3-20231107\r\n\xc0abc\xc0ESP-ROM:unexpected\r\n")
         self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
