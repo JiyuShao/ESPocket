@@ -59,6 +59,25 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
         )
         self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
 
+    def test_two_complete_rom_blocks_are_skipped_before_slip_frame(self):
+        io = self._FrameIO(
+            b"ESP-ROM:esp32s3-20231107\r\nBuild:Mar 27 2021\r\nrst:0x1\r\n"
+            b"Saved PC:0x403c98ac\r\nwaiting for download\r\n"
+            b"ESP-ROM:esp32s3-20231107\r\nBuild:Mar 27 2021\r\nrst:0x1\r\n"
+            b"Saved PC:0x403c98ac\r\nwaiting for download\r\n"
+            b"\xc0abc\xc0"
+        )
+        self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
+
+    def test_third_rom_block_is_rejected(self):
+        io = self._FrameIO(
+            b"ESP-ROM:one\r\nwaiting for download\r\n"
+            b"ESP-ROM:two\r\nwaiting for download\r\n"
+            b"ESP-ROM:three\r\n"
+        )
+        with self.assertRaisesRegex(RuntimeError, "unexpected non-SLIP"):
+            runner.read_frame_allow_rom_banner(io, 32, 1)
+
     def test_unknown_rom_preamble_line_remains_fail_closed(self):
         io = self._FrameIO(b"ESP-ROM:esp32s3-20231107\r\nI (12) app booted\r\n")
         with self.assertRaisesRegex(RuntimeError, "unexpected non-SLIP"):

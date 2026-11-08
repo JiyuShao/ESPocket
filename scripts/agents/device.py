@@ -34,7 +34,7 @@ SECURITY_MONITOR_DEVICE = "espocket-s3-a0f262e30b68"
 SECURITY_MONITOR_OPERATION = "operation-2b02d9a639d747568943dd1ca4b20b57"
 SECURITY_MONITOR_GENERATION = 12
 SECURITY_MONITOR_RUNNER = str(Path(__file__).with_name("security_monitor_runner.py"))
-SECURITY_MONITOR_RUNNER_SHA256 = "58335bae7eb9fbd3a2fbb17689bb3c2de918e83cc12a56092ba200473257c84e"
+SECURITY_MONITOR_RUNNER_SHA256 = "d6f36982f43f6de4aeda0af5966df5954b76ff6cc19250081f69882b8b9cb52c"
 # The security monitor must run in the validated ESP-IDF environment.  The
 # system Python on this host does not carry pyserial and is never a fallback.
 SECURITY_MONITOR_PYTHON = Path("/Users/jiyu/.espressif/python_env/idf6.0_py3.14_env/bin/python")

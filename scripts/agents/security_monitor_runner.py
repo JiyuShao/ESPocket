@@ -4,6 +4,7 @@ import argparse,base64,json,os,sys
 from pathlib import Path
 TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed/security-stage-split-v1')
 
+_MAX_ROM_BLOCKS = 2
 _MAX_ROM_BANNER_LINES = 8
 _ROM_CONTINUATION_PREFIXES = (
     'Build:', 'rst:', 'boot:', 'Saved PC:', 'mode:', 'load:', 'entry ',
@@ -17,6 +18,8 @@ def _rom_line_kind(line):
         return None
     if text.startswith('ESP-ROM:'):
         return 'header'
+    if text.lower() == 'waiting for download':
+        return 'end'
     if text.startswith(_ROM_CONTINUATION_PREFIXES):
         return 'continuation'
     return None
@@ -27,11 +30,12 @@ def read_frame_allow_rom_banner(io, max_wire, timeout):
     USB-JTAG serial can emit a short, known ESP ROM preamble before the first
     SLIP byte while the chip leaves reset.  The transport adapter intentionally
     rejects every non-SLIP byte, so the runner owns this finite filter.  The
-    first line must be ``ESP-ROM:...``; only known ROM continuation prefixes
-    are accepted afterward. Arbitrary ASCII firmware output is still rejected
-    and no byte resynchronization is attempted for it.
+    each block must start with ``ESP-ROM:...`` and end with ``waiting for
+    download``; at most two blocks are accepted. Arbitrary ASCII firmware
+    output is still rejected and no byte resynchronization is attempted.
     """
     banner_lines = int(getattr(io, '_rom_banner_lines', 0))
+    blocks_completed = int(getattr(io, '_rom_blocks_completed', 0))
     banner_complete = bool(getattr(io, '_rom_banner_complete', False))
     while True:
         io.check_fd()
@@ -47,7 +51,7 @@ def read_frame_allow_rom_banner(io, max_wire, timeout):
                 if len(wire) > max_wire:
                     raise RuntimeError('wire cap')
                 if value == 0xC0:
-                    if banner_lines:
+                    if banner_lines or blocks_completed:
                         io._rom_banner_complete = True
                     return bytes(wire)
         line = bytearray((first,))
@@ -59,12 +63,25 @@ def read_frame_allow_rom_banner(io, max_wire, timeout):
                 raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
             line.append(io.byte(left))
         kind = _rom_line_kind(line)
-        if banner_complete or banner_lines >= _MAX_ROM_BANNER_LINES:
+        if banner_complete or blocks_completed >= _MAX_ROM_BLOCKS:
             raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
-        if (banner_lines == 0 and kind != 'header') or (banner_lines > 0 and kind != 'continuation'):
+        if kind == 'header':
+            if banner_lines != 0:
+                raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
+        elif kind == 'end':
+            if banner_lines == 0 or banner_lines >= _MAX_ROM_BANNER_LINES:
+                raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
+            blocks_completed += 1
+            banner_lines = 0
+        elif kind == 'continuation':
+            if banner_lines == 0 or banner_lines >= _MAX_ROM_BANNER_LINES:
+                raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
+        else:
             raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
-        banner_lines += 1
+        if kind != 'end':
+            banner_lines += 1
         io._rom_banner_lines = banner_lines
+        io._rom_blocks_completed = blocks_completed
 
 def install_rom_banner_filter(io):
     """Install the narrow preamble filter on this single managed PortIO FD."""
