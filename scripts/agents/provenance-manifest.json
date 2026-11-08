@@ -1,10 +1,10 @@
 {
   "schema": "espocket-provenance-baseline/v3",
-  "authoritative_commit": "87b45cfdf82fa695623dcfe11d7009887533607f",
+  "authoritative_commit": "573c183e18575761edd86bafeefd41d7d6f5031f",
   "authoritative_repository": "/private/tmp/espocket-repair-isolation-20261108",
   "captured_from_workspace_head": "6937a6a0e452ebcf8685fa837d734b305897b52a",
-  "captured_workspace_device_sha256": "f2907a21c7a104d46345c5f12154f6b2ab0e190d04d2818e305fa4da89d42d81",
-  "captured_workspace_runner_sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2",
+  "captured_workspace_device_sha256": "ea101babfd6572d25bab25680a55df38a4aa10789c84c01b05b4b962496cacf3",
+  "captured_workspace_runner_sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b",
   "task_scope_sha256": "f31185aab0a61ad21e4386b487d7dc8c530da80060be144a21f61059357fad37",
   "files": [
     {
@@ -14,8 +14,8 @@
     },
     {
       "path": "scripts/agents/device.py",
-      "bytes": 99640,
-      "sha256": "ee5184db48eaa8330d976401c9319d4e0a79670250e7d177fef12b0ec5a6ae42"
+      "bytes": 99629,
+      "sha256": "ea101babfd6572d25bab25680a55df38a4aa10789c84c01b05b4b962496cacf3"
     },
     {
       "path": "scripts/agents/managed_runner.py",
@@ -34,8 +34,8 @@
     },
     {
       "path": "scripts/agents/security_monitor_runner.py",
-      "bytes": 5630,
-      "sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2"
+      "bytes": 5883,
+      "sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b"
     },
     {
       "path": "scripts/agents/tests/test_adapter.py",
@@ -74,8 +74,8 @@
     },
     {
       "path": "scripts/agents/tests/test_security_monitor_runner.py",
-      "bytes": 2119,
-      "sha256": "525e92f913249abc9fd9e944083feab73cd7909340713c6daba0cad01f8f7e34"
+      "bytes": 2437,
+      "sha256": "dd49d24642e20f62e7e38e69132f803037f232433f9d901c0f57ff52160d23d1"
     },
     {
       "path": "scripts/agents/tests/test_security_runner_chain.py",
@@ -85,13 +85,13 @@
   ],
   "source_provenance": {
     "device_py": "scripts/agents/device.py",
-    "device_py_sha256": "ee5184db48eaa8330d976401c9319d4e0a79670250e7d177fef12b0ec5a6ae42",
+    "device_py_sha256": "ea101babfd6572d25bab25680a55df38a4aa10789c84c01b05b4b962496cacf3",
     "security_monitor_runner": "scripts/agents/security_monitor_runner.py",
-    "security_monitor_runner_sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2",
+    "security_monitor_runner_sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b",
     "test_fresh_observation": "scripts/agents/tests/test_fresh_observation_admission.py",
     "test_fresh_observation_sha256": "bbed7a331cc3648080be7bc7231c84a1483f516e86e0bb1fc190878b1f689055",
     "test_security_monitor_runner": "scripts/agents/tests/test_security_monitor_runner.py",
-    "test_security_monitor_runner_sha256": "525e92f913249abc9fd9e944083feab73cd7909340713c6daba0cad01f8f7e34"
+    "test_security_monitor_runner_sha256": "dd49d24642e20f62e7e38e69132f803037f232433f9d901c0f57ff52160d23d1"
   },
   "note": "The verified workspace inputs were captured into immutable commits; this manifest points only to committed files and excludes generated pycache."
 }
