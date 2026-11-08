@@ -7,3 +7,10 @@
 - Every source file matched recorded SHA-256 and byte count before integration.
 - Scope is limited to the required `src/boost` include closure; no component-wide files were copied.
 - This restores the 041/05 test input only; it is not a product or device acceptance result.
+
+2026-11-08 correction: this record proves the include subset's source bytes, but
+does not make `managed_components/` versioned source. Commit `5e47cdf` tracked
+those 375 generated dependency files contrary to the repository layout contract.
+The [independent raw-input audit and tracking repair](2026-11-08-boost-generated-layout-repair.md)
+preserves the complete locked component as ignored local input and removes only
+the subset's Git tracking. Weather source and acceptance conditions are unchanged.
