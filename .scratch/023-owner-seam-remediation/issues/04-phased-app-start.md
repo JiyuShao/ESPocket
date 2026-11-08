@@ -29,5 +29,3 @@
 2026-10-08 审查收敛：同步与分阶段启动共用私有阶段操作和失败分类，developer-mode 提示一致性由修复前失败、修复后通过的真实入口回归验证。服务绑定与 GUI／Runtime 阻塞仍开放；见[共享实现证据](../records/2026-10-08-core-start-sharing.md)。
 
 2026-10-16：在无真机条件下完成本批离线收尾：分阶段启动、取消、迟到 GUI future、失败清理和重复实例回归继续通过；新增 Chat transcript UI 合并后不改变启动 Owner 边界。单阶段 Runtime/Native callback 的真实耗时与 250ms 顶部下拉/PWR 门槛仍保留设备验收。
-
-2026-11-08 successor 输入复核：当前 Host Bridge/Service Owner 仍只有同步 `ServiceManager::bind`，且 Host fixture 只能验证同步 `start_service`；缺少可取消的 pending bind、可控的晚到 completion 和引用计数观察点。因此本轮先记录精确 blocker，未发明异步 API。见[Host successor 输入闭合诊断](../records/2026-11-08-service-binding-async-input-blocker.md)。
