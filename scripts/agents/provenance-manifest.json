@@ -1,44 +1,12 @@
 {
-  "schema": "espocket-provenance-baseline/v2",
-  "authoritative_workspace": "/Users/jiyu/Code/personal/@projects/ESPocket",
-  "authoritative_workspace_head": "6937a6a0e452ebcf8685fa837d734b305897b52a",
+  "schema": "espocket-provenance-baseline/v3",
+  "authoritative_commit": "87b45cfdf82fa695623dcfe11d7009887533607f",
+  "authoritative_repository": "/private/tmp/espocket-repair-isolation-20261108",
+  "captured_from_workspace_head": "6937a6a0e452ebcf8685fa837d734b305897b52a",
+  "captured_workspace_device_sha256": "f2907a21c7a104d46345c5f12154f6b2ab0e190d04d2818e305fa4da89d42d81",
+  "captured_workspace_runner_sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2",
   "task_scope_sha256": "f31185aab0a61ad21e4386b487d7dc8c530da80060be144a21f61059357fad37",
   "files": [
-    {
-      "path": "scripts/agents/__pycache__/adapter.cpython-314.pyc",
-      "bytes": 37054,
-      "sha256": "9f02c59dbab6e1096d47614f48083e0aa9ea04da6967acbe539e416abb7167f4"
-    },
-    {
-      "path": "scripts/agents/__pycache__/device.cpython-314.pyc",
-      "bytes": 130091,
-      "sha256": "2dea2cea917a6518233f11c462c7d451ad6778b2971c7d476b8187729887d2b3"
-    },
-    {
-      "path": "scripts/agents/__pycache__/managed_runner.cpython-314.pyc",
-      "bytes": 11585,
-      "sha256": "64adae01bc3dd8dfdf796db97c07809a89cfefd22b1e1bd32cec39779e910372"
-    },
-    {
-      "path": "scripts/agents/__pycache__/plans.cpython-314.pyc",
-      "bytes": 9318,
-      "sha256": "212305f3fe5a2954d4ead4042ccf562d9e67f55da6dd5805edcdfd2e1b6e3aec"
-    },
-    {
-      "path": "scripts/agents/__pycache__/provenance-manifest.cpython-314.pyc",
-      "bytes": 3385,
-      "sha256": "63c9a136b1c8b2ccfdb528c31b9780dbb9d1741eee6d58beb6ecb8325a6e6bdc"
-    },
-    {
-      "path": "scripts/agents/__pycache__/security_monitor.cpython-314.pyc",
-      "bytes": 5050,
-      "sha256": "eb340f7b16c87a4d2acb520cf0a8ecae41ac8c93ccd10bd56b3a9e183c9c11f2"
-    },
-    {
-      "path": "scripts/agents/__pycache__/security_monitor_runner.cpython-314.pyc",
-      "bytes": 15176,
-      "sha256": "c2944a5bf6c66be9e6694deaa4f021f3c4018fb1c9bc3f363c5c98c90154831c"
-    },
     {
       "path": "scripts/agents/adapter.py",
       "bytes": 18705,
@@ -68,51 +36,6 @@
       "path": "scripts/agents/security_monitor_runner.py",
       "bytes": 5630,
       "sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_adapter.cpython-314.pyc",
-      "bytes": 11311,
-      "sha256": "1ef6da732310c3221a4e86c3f30b980b51f395d3cc15c7fea3bb85a9bb545f12"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_device_security_monitor_cli.cpython-314.pyc",
-      "bytes": 4293,
-      "sha256": "72e5413f61be0c28324e94e91c0ad894dcd739b84c209a81eb94a2fe8cfd854f"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_device_security_monitor_integration.cpython-314.pyc",
-      "bytes": 9088,
-      "sha256": "16223b8ccf621d1491260eca58a790eeb24b96addf610db4de1fb1e8198ba311"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_fresh_observation_admission.cpython-314.pyc",
-      "bytes": 7674,
-      "sha256": "68cebcc6a33d83ebed03abf107820ab71499142a5b3e22c33c20fb7e2a99a7a1"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_managed_runner_security_stop.cpython-314.pyc",
-      "bytes": 3036,
-      "sha256": "80aab67b62b545b185dc1a6b8e51c23aa55cffc15fdc0fb6b2738d3db28af908"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_security_gate_split.cpython-314.pyc",
-      "bytes": 3251,
-      "sha256": "f4a734ed6de481a652e3f66cc7ca4f145a555c735c1e7018b82a78dc28e598f1"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_security_monitor.cpython-314.pyc",
-      "bytes": 4798,
-      "sha256": "db5b561718bf43741a5ed5c33503c216cf9a45daaace1315444517ad92e951bd"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_security_monitor_runner.cpython-314.pyc",
-      "bytes": 4889,
-      "sha256": "465b9300be12c957b82876d71ec1d7d2085fc3deb101365ec51eeca49da33c61"
-    },
-    {
-      "path": "scripts/agents/tests/__pycache__/test_security_runner_chain.cpython-314.pyc",
-      "bytes": 4547,
-      "sha256": "501832dc91fbad4a4d82f7a969214820db094c5ed812decaff68d7a6441acfd6"
     },
     {
       "path": "scripts/agents/tests/test_adapter.py",
@@ -161,14 +84,14 @@
     }
   ],
   "source_provenance": {
-    "device_py": "/Users/jiyu/Code/personal/@projects/ESPocket/scripts/agents/device.py",
-    "device_py_sha256": "f2907a21c7a104d46345c5f12154f6b2ab0e190d04d2818e305fa4da89d42d81",
-    "security_monitor_runner": "/Users/jiyu/Code/personal/@projects/ESPocket/scripts/agents/security_monitor_runner.py",
+    "device_py": "scripts/agents/device.py",
+    "device_py_sha256": "ee5184db48eaa8330d976401c9319d4e0a79670250e7d177fef12b0ec5a6ae42",
+    "security_monitor_runner": "scripts/agents/security_monitor_runner.py",
     "security_monitor_runner_sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2",
-    "test_security_monitor_runner": "/Users/jiyu/Code/personal/@projects/ESPocket/scripts/agents/tests/test_security_monitor_runner.py",
-    "test_security_monitor_runner_sha256": "525e92f913249abc9fd9e944083feab73cd7909340713c6daba0cad01f8f7e34",
-    "test_device_admission_record": "/Users/jiyu/Code/personal/@projects/ESPocket/scripts/agents/tests/test_device_admission_record.py",
-    "test_device_admission_record_sha256": "4a5f402c3627899824206ef224ad92e20e177a7143291cd8deef5468d16971c9"
+    "test_fresh_observation": "scripts/agents/tests/test_fresh_observation_admission.py",
+    "test_fresh_observation_sha256": "bbed7a331cc3648080be7bc7231c84a1483f516e86e0bb1fc190878b1f689055",
+    "test_security_monitor_runner": "scripts/agents/tests/test_security_monitor_runner.py",
+    "test_security_monitor_runner_sha256": "525e92f913249abc9fd9e944083feab73cd7909340713c6daba0cad01f8f7e34"
   },
-  "note": "The current verified workspace files are authoritative inputs. The clone files include the reviewed successor fixes; their hashes are listed above separately from source_provenance."
+  "note": "The verified workspace inputs were captured into immutable commits; this manifest points only to committed files and excludes generated pycache."
 }

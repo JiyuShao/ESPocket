@@ -1,7 +1,7 @@
 # Security monitor provenance baseline
 
-The authoritative inputs for this successor are the current verified workspace files at `/Users/jiyu/Code/personal/@projects/ESPocket`, HEAD `6937a6a0e452ebcf8685fa837d734b305897b52a`. Their exact SHA-256 values and the reviewed clone file hashes are recorded in `provenance-manifest.json`.
+The Tech Lead selected the current verified workspace files as authoritative inputs. Those inputs were captured into immutable commits `5b1c5cd`, `ee600d5`, `3418806`, and `87b45cf`; the final immutable binding is `87b45cfdf82fa695623dcfe11d7009887533607f` in this clone. `provenance-manifest.json` lists only committed source/test files and excludes generated `__pycache__` artifacts.
 
-The historical final-successor snapshot remains preserved by baseline commit `5b1c5cd0507db18cc2c1dad406e584fa79a25182` for ancestry and review context. It is no longer used as the authoritative source after the Tech Lead decision; its stale manifest entries are not silently reused.
+The manifest records the captured workspace HEAD and source hashes for traceability, while `source_provenance` points to the committed files used by the re-review. No dirty workspace path is used as an immutable source reference.
 
-The successor commits add fresh-observation admission, observation evidence persistence, explicit port binding through admission and runner, fixed ESP-IDF Python preflight, and tests. No device operation is implied by this source provenance.
+This source provenance does not authorize serial, device, flash, erase, release, or reconnect operations.
