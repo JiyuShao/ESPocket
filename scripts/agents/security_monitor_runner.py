@@ -112,7 +112,7 @@ def query_once(rpc,report):
         rpc.sync()
     report['rom_sync_observed']=True
     report['query_sent']=True
-    _,raw,_=rpc.command(20,response_bytes=20)
+    _,raw,_=rpc.command(20,response_bytes=20,status_bytes=4)
     if not isinstance(raw,(bytes,bytearray)) or len(raw)!=20: raise RuntimeError('security response length')
     return bytes(raw)
 

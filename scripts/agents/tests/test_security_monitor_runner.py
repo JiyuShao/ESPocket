@@ -15,12 +15,14 @@ spec.loader.exec_module(runner)
 class _Rpc:
     def __init__(self, fail_at):
         self.fail_at = fail_at
+        self.calls = []
 
     def sync(self):
         if self.fail_at == "sync":
             raise RuntimeError("application log before ROM")
 
     def command(self, *args, **kwargs):
+        self.calls.append((args, kwargs))
         if self.fail_at == "query":
             raise RuntimeError("query was not answered")
         return (1, b"X" * 20, b"")
@@ -160,6 +162,14 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
         self.assertTrue(report["rom_sync_observed"])
         self.assertTrue(report["query_sent"])
         self.assertEqual(report["boot_log_classification"], "binary_or_empty")
+
+    def test_query_uses_four_byte_status_tail(self):
+        with tempfile.NamedTemporaryFile() as output:
+            rpc = _Rpc(None)
+            report = runner.run(object(), rpc, lambda: True, Path(output.name))
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(rpc.calls[-1][0][0], 20)
+            self.assertEqual(rpc.calls[-1][1], {"response_bytes": 20, "status_bytes": 4})
 
 
 if __name__ == "__main__":
