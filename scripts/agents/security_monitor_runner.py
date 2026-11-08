@@ -4,6 +4,57 @@ import argparse,base64,json,os,sys
 from pathlib import Path
 TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed/security-stage-split-v1')
 
+def _is_rom_banner(line):
+    """Accept only the ESP ROM banner; ordinary firmware logs stay fail-closed."""
+    try:
+        text = bytes(line).decode('ascii').strip()
+    except (UnicodeDecodeError, TypeError):
+        return False
+    return text.startswith('ESP-ROM:')
+
+def read_frame_allow_rom_banner(io, max_wire, timeout):
+    """Read one SLIP frame, discarding at most one recognized ROM banner line.
+
+    USB-JTAG serial can emit ``ESP-ROM:...`` before the first SLIP byte while
+    the chip leaves reset.  The transport adapter intentionally rejects every
+    non-SLIP byte, so the runner owns this narrow preamble filter.  Arbitrary
+    ASCII firmware output is still rejected and no byte resynchronization is
+    attempted for it.
+    """
+    banner_seen = bool(getattr(io, '_rom_banner_seen', False))
+    while True:
+        io.check_fd()
+        first = io.byte(timeout)
+        if first == 0xC0:
+            wire = bytearray((first,))
+            while True:
+                left = min(io.clock.left(timeout), timeout)
+                if left <= 0:
+                    raise RuntimeError('frame deadline')
+                value = io.byte(left)
+                wire.append(value)
+                if len(wire) > max_wire:
+                    raise RuntimeError('wire cap')
+                if value == 0xC0:
+                    return bytes(wire)
+        line = bytearray((first,))
+        while line[-1] != 10:
+            if len(line) > 256:
+                raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
+            left = min(io.clock.left(timeout), timeout)
+            if left <= 0:
+                raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
+            line.append(io.byte(left))
+        if banner_seen or not _is_rom_banner(line):
+            raise RuntimeError('unexpected non-SLIP byte; no discard/resync')
+        banner_seen = True
+        io._rom_banner_seen = True
+
+def install_rom_banner_filter(io):
+    """Install the narrow preamble filter on this single managed PortIO FD."""
+    io.read_frame = lambda max_wire, timeout: read_frame_allow_rom_banner(io, max_wire, timeout)
+    return io
+
 def query_once(rpc,report):
     rpc.sync(); report['rom_sync_observed']=True
     report['query_sent']=True
@@ -85,7 +136,7 @@ def main(argv=None):
   rx=fr(8,b'') + fr(8,b'\x00'*4,b'')*7 + fr(20,b'X'*20)
   base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=_FakePort(rx); io=adapter.PortIO(port,cap,clock); result=None
   try:
-   io.open(); rpc=adapter.RPC(io,_Host(),clock,_Budget()); io.entered=True; result=run(io,rpc,lambda:(io.close() is None),a.report)
+   io.open(); install_rom_banner_filter(io); rpc=adapter.RPC(io,_Host(),clock,_Budget()); io.entered=True; result=run(io,rpc,lambda:(io.close() is None),a.report)
   finally:
    if not io.closed:
     try: io.close()
@@ -97,7 +148,7 @@ def main(argv=None):
  base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=serial.Serial(port=None,baudrate=115200,timeout=.05,write_timeout=1,exclusive=True,rtscts=False,dsrdtr=False,xonxoff=False); port.port=selected_port(a.port)
  io=adapter.PortIO(port,cap,clock); result=None
  try:
-  io.open()
+  io.open(); install_rom_banner_filter(io)
   rpc=adapter.RPC(io,host,clock,_Budget()); io.enter_rom(); result=run(io,rpc,lambda:(io.close() is None),a.report)
  finally:
   if not io.closed:

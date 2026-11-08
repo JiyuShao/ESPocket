@@ -26,6 +26,38 @@ class _Rpc:
 
 
 class SecurityMonitorRunnerTests(unittest.TestCase):
+    class _Clock:
+        def left(self, _timeout):
+            return 1.0
+
+    class _FrameIO:
+        def __init__(self, data):
+            self.data = bytearray(data)
+            self.clock = SecurityMonitorRunnerTests._Clock()
+
+        def check_fd(self):
+            return None
+
+        def byte(self, _timeout):
+            if not self.data:
+                raise RuntimeError("frame deadline")
+            return self.data.pop(0)
+
+    def test_rom_banner_is_skipped_before_slip_frame(self):
+        io = self._FrameIO(b"ESP-ROM:esp32s3-20231107\r\n\xc0abc\xc0")
+        self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
+
+    def test_second_rom_banner_is_not_resynchronized(self):
+        io = self._FrameIO(b"ESP-ROM:esp32s3-20231107\r\n\xc0abc\xc0ESP-ROM:unexpected\r\n")
+        self.assertEqual(runner.read_frame_allow_rom_banner(io, 32, 1), b"\xc0abc\xc0")
+        with self.assertRaisesRegex(RuntimeError, "unexpected non-SLIP"):
+            runner.read_frame_allow_rom_banner(io, 32, 1)
+
+    def test_arbitrary_ascii_log_remains_fail_closed(self):
+        io = self._FrameIO(b"I (123) app booted\r\n")
+        with self.assertRaisesRegex(RuntimeError, "unexpected non-SLIP"):
+            runner.read_frame_allow_rom_banner(io, 32, 1)
+
     def test_explicit_port_wins_over_legacy_default(self):
         with mock.patch.dict("os.environ", {"ESPOCKET_DEVICE_PORT": "/dev/cu.usbmodem2101"}, clear=False):
             self.assertEqual(runner.selected_port("/dev/cu.usbmodem2101"), "/dev/cu.usbmodem2101")
