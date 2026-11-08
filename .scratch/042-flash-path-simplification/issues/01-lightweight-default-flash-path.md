@@ -28,3 +28,9 @@ Sequence: 01
 ## Comments
 
 - 2026-11-08 用户明确决定：ESP32-S3 日常刷机不需要复杂 security runner；默认恢复轻量官方刷机路径，高级自动化恢复模式不得阻塞普通刷机。
+
+## Validation
+
+- Lightweight/security/full `scripts/agents` tests: 48/48 passed.
+- Independent review of HEAD `31dafda`: APPROVE.
+- Markdown check remains blocked by pre-existing missing firmware references and unindexed historical records; no new actionable failure was introduced by this ticket.
