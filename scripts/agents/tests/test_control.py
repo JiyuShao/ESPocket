@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import control
+import input_fixtures
 import pr_checks
 import pr_delivery
 import run as coordinator
@@ -849,6 +850,7 @@ class ControlTests(unittest.TestCase):
                 (directory / "issues" / f"{number:02d}-work.md").write_text(
                     "# Work\n**Status:** ready-for-human\n**Blocked by:** None.\n")
         self.ticket = self.effort + "/issues/01-work.md"
+        input_fixtures.rules(self.root)
         self.git("add", ".")
         self.git("commit", "-qm", "fixture")
         self.baseline = git(self.root, "rev-parse", "HEAD")
@@ -856,6 +858,7 @@ class ControlTests(unittest.TestCase):
         self.git("worktree", "add", "-qb", "feature/control", str(self.worktree))
         self.store = Store(self.root)
         coordinator.initialize(self.store, "main", 3, efforts=[self.old_effort])
+        input_fixtures.policy(self.store, self.baseline)
         self.clock = "2026-10-22T06:00:00+00:00"
         self.record = self.root / self.effort / "records" / "control.md"
         self.payload = {"schema_version": 1, "id": "request-1", "action": "execute",
@@ -885,10 +888,13 @@ class ControlTests(unittest.TestCase):
         return [item["action"] for item in self.plan(paths, at)["actions"]]
 
     def package(self):
-        return {"ticket": self.ticket, "owner": "worker", "kind": "developer",
+        value = {"ticket": self.ticket, "owner": "worker", "kind": "developer",
                 "baseline": self.baseline, "worktree": str(self.worktree), "branch": "feature/control",
                 "scopes": ["docs"], "context": ["CONTEXT.md"], "check_commands": [["python3", "--version"]],
                 "environment": {"offline": "true"}, "limits": ["No device evidence"], "next_step": "Implement"}
+        value = input_fixtures.package(self.store, value)
+        self.baseline = value["baseline"]
+        return value
 
     def claim(self):
         return coordinator.claim(self.store, "main", 1, self.package())
@@ -946,7 +952,7 @@ class ControlTests(unittest.TestCase):
         path.write_text(path.read_text().replace("ready-for-human", "ready-for-agent"))
         result = self.plan()
         self.assertIn({"action": "dispatch", "ticket": sibling}, result["actions"])
-        package = {**self.package(), "ticket": sibling}
+        package = input_fixtures.package(self.store, {**self.package(), "ticket": sibling})
         package_path = Path(self.temp.name) / "sibling-package.json"
         package_path.write_text(json.dumps(package))
         command = subprocess.run([sys.executable, coordinator.__file__, "--root", str(self.root),
@@ -1450,7 +1456,7 @@ class ControlTests(unittest.TestCase):
                     "native_evidence": native_evidence(native),
                 })
         document = self.worktree / "docs" / "result.md"
-        document.parent.mkdir()
+        document.parent.mkdir(exist_ok=True)
         document.write_text("# Fixed delivery\n")
         git(self.worktree, "add", "docs/result.md")
         git(self.worktree, "commit", "-qm", "fixed result")

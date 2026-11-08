@@ -115,15 +115,22 @@ def _history(store, db, execution_id):
     return rows
 
 
-def _ticket(store, ticket):
+def _ticket(store, ticket, assigned_root=None):
     if not isinstance(ticket, str):
         raise WorkflowError("Original ticket required")
     relative = Path(ticket)
-    path = store.root / relative
+    root = Path(assigned_root).resolve() if assigned_root else store.root
+    path = root / relative
     if (relative.is_absolute() or ".." in relative.parts or len(relative.parts) != 4
             or relative.parts[0] != ".scratch" or relative.parts[2] != "issues"
-            or relative.suffix != ".md" or not path.resolve().is_relative_to(store.root)):
+            or relative.suffix != ".md" or not path.resolve().is_relative_to(root)):
         raise WorkflowError("Ticket must be a repository .scratch effort issue")
+    if assigned_root:
+        try:
+            from .assigned_inputs import file
+        except ImportError:
+            from assigned_inputs import file
+        path = file(root, ticket)
     try:
         return hashlib.sha256(path.read_bytes()).hexdigest()
     except OSError as error:
@@ -240,6 +247,21 @@ def _terminal(store, db, reference, admission, target):
             "outcome": row["status"], "meaning": "Recorded action only; no product/physical acceptance"}
 
 
+def initial_claim(store, db, owner, generation, claim):
+    """Initial observation in the caller's admission transaction, with no launch claim."""
+    record = {"id": claim["execution_record_id"], "execution_id": claim["execution_id"],
+              "revision": 1, "previous": None, "status": "planned", "ticket": claim["ticket"],
+              "ticket_sha256": claim["ticket_sha256"], "observed_ticket_sha256": claim["ticket_sha256"],
+              "activity": "integration" if claim["kind"] == "integration" else "host",
+              "coordinator_owner": owner, "coordinator_generation": generation, "created_at": now(),
+              "admission": {"id": claim["id"], "generation": claim["generation"],
+                            "owner": claim["owner"], "coordinator_generation": generation},
+              "observation": None, "evidence": None, "reason": None, "responsible": None,
+              "next_action": claim["next_step"], "recovery_conditions": None,
+              "limitations": ["Admission recorded only; native execution and acceptance not observed"]}
+    return store.save_record(db, KIND, record["id"], record)
+
+
 def transition(store, owner, generation, execution_id, target, *, expected, ticket=None,
                activity=None, claim_id=None, evidence=None, reason=None, responsible=None,
                next_action=None, recovery_conditions=None, limitations=None):
@@ -268,7 +290,9 @@ def transition(store, owner, generation, execution_id, target, *, expected, tick
             ticket, activity = previous["ticket"], previous["activity"]
         elif activity not in ACTIVITIES:
             raise WorkflowError("Explicit supported activity required")
-        current_sha = _ticket(store, ticket)
+        admitted = store.read(db, "claim", (previous.get("admission") or {}).get("id", "")) if previous else None
+        assigned_root = admitted["worktree"] if admitted and admitted.get("assigned_inputs") else None
+        current_sha = _ticket(store, ticket, assigned_root)
         ticket_sha = previous["ticket_sha256"] if previous else current_sha
         admission = previous.get("admission") if previous else None
         observation = terminal = None

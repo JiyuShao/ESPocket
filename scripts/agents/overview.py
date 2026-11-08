@@ -24,12 +24,12 @@ def cell(value):
 
 def project(store, stale_after=300):
     with store.transaction() as db:
+        coordinator = store.read(db, "control", "coordinator")
         facts = {kind: store.rows(db, kind) for kind in
                  ("control", "claim", "operation", "delivery", "check", "review", "integration", "batch", "build", "device", "device_attempt")}
     if facts["device"]:
         from device import device_status
         facts["device"] = device_status(store)
-    coordinator = next((item for item in facts["control"] if "owner" in item), None)
     tickets = tracker.load(store.root)
     selected = [item for key, item in tickets.items() if not coordinator or any(
         key.startswith(effort + "/issues/") for effort in coordinator["efforts"])]
@@ -62,7 +62,7 @@ def project(store, stale_after=300):
                 fact["record_integrity"] = "verified"
             except (WorkflowError, OSError, ValueError, KeyError, TypeError):
                 fact["record_integrity"] = "STALE / missing or changed evidence"
-    return {"primary_root": str(store.root), "tickets": selected, "facts": facts, "events": events}
+    return {"primary_root": str(store.root), "coordinator": coordinator, "tickets": selected, "facts": facts, "events": events}
 
 
 def html_view(data, generated_at):
@@ -77,7 +77,7 @@ def html_view(data, generated_at):
                 "</tbody></table></div>")
     def panel(title, body):
         return "<section><h2>" + esc(title) + "</h2>" + body + "</section>"
-    coordinator = next((item for item in facts["control"] if "owner" in item), {})
+    coordinator = data.get("coordinator") or {}
     budget = next((item for item in facts["control"] if "runtime_limit" in item), {})
     occupied = {}
     for item in facts["claim"] + facts["operation"]:
