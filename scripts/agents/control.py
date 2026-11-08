@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+from assigned_inputs import retired
 import work_frontier
 import device as device_flow
 import pr_delivery
@@ -42,6 +43,8 @@ def discover(root, thread_id):
     instructions = {}
     tickets = tracker.load(root)
     for path in sorted(root.glob(".scratch/*/records/*.md")):
+        if retired(path.relative_to(root).as_posix()):
+            continue
         blocks = BLOCK.findall(path.read_text())
         if not blocks:
             continue
@@ -60,6 +63,8 @@ def discover(root, thread_id):
                 not isinstance(value.get("tickets"), list) or not value["tickets"] or
                 any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
             raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+        if all(retired(ticket) for ticket in value["tickets"]):
+            continue
         work_frontier.descriptions(value)
         value["tickets"] = sorted(set(value["tickets"]))
         digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
@@ -107,7 +112,7 @@ def sync(store, owner, generation, thread_id):
             if previous:
                 received.append({"id": identifier, "receipt": "already-received"})
                 continue
-            efforts = {str(Path(ticket).parents[1]) for ticket in source["instruction"]["tickets"]}
+            efforts = {str(Path(ticket).parents[1]) for ticket in source["instruction"]["tickets"] if not retired(ticket)}
             for effort in efforts:
                 if not (store.root / effort / "spec.md").is_file():
                     raise WorkflowError("Instruction effort needs its original Spec: " + effort)
@@ -120,7 +125,7 @@ def sync(store, owner, generation, thread_id):
             received.append({"id": identifier, "receipt": "received"})
         # Ready is project-wide authorization; receipts remain special handoffs.
         ready_efforts = {str(Path(ticket).parents[1]) for ticket, item in tracker.load(store.root).items()
-                         if item["status"] == "ready-for-agent"}
+                         if item["status"] == "ready-for-agent" and not retired(ticket)}
         for effort in ready_efforts:
             if not (store.root / effort / "spec.md").is_file():
                 raise WorkflowError("Ready effort needs its original Spec: " + effort)
@@ -136,6 +141,8 @@ def sync(store, owner, generation, thread_id):
 
 def authorized_ticket(store, db, ticket):
     """Ready tickets are user-authorized; records add explicit handoff scope."""
+    if retired(ticket):
+        return False
     # An acknowledged instruction cannot silently change or disappear. Fence
     # its own tickets while reconciling it, without denying ready siblings.
     for receipt in store.rows(db, "instruction"):
@@ -530,7 +537,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
         receipts = {item["id"]: item for item in store.rows(db, "instruction")
-                    if item["instruction"]["target_thread_id"] == thread_id}
+                    if item["instruction"]["target_thread_id"] == thread_id
+                    and any(not retired(ticket) for ticket in item["instruction"]["tickets"])}
         for identifier in sorted(set(sources) | set(receipts)):
             source, receipt = sources.get(identifier), receipts.get(identifier)
             if receipt is None:
@@ -543,8 +551,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
             return {"can_finish": not actions, "outcome": "action_required" if actions else "recovering",
                     "actions": actions, "waiting": waiting, "progress": progress}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
-        requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
-        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent"}
+        requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"] if not retired(ticket)}
+        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent" and not retired(ticket)}
         missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets} - set(current["efforts"]))
         if missing_efforts and not current.get("stopping"):
             actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
