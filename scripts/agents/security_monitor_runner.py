@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed security-only runner: PortIO open, ROM sync, one op20/20B, close."""
-import argparse,base64,json,os,struct,sys
+import argparse,base64,json,math,os,struct,sys
 from pathlib import Path
 TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed/security-stage-split-v1')
 
@@ -137,10 +137,34 @@ def configure_transport_port(adapter, explicit=None):
     adapter.PORT = port
     return port
 
+def _identity_object(pairs):
+    identity = {}
+    for key, value in pairs:
+        if key in identity:
+            raise ValueError('Duplicate device identity field')
+        identity[key] = value
+    return identity
+
+def _reject_identity_constant(value):
+    raise ValueError('Nonfinite device identity value')
+
+def _finite_identity_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError('Nonfinite device identity value')
+    return number
+
 def run(io,rpc,close,report_path):
     counts={k:0 for k in ('spi_attach_count','geometry_count','rdid_count','ram_load_count','stub_load_count','collector_count','hello_count','rtc_rts_count')}
-    report={'status':'FAIL','device_identity':os.environ.get('ESPOCKET_DEVICE_IDENTITY',''),'security_bytes':0,**counts,'restore_ok':False,'final_settings':'UNKNOWN','final_runtime_mode_after_close':'UNKNOWN','postboot_data_equality':'UNKNOWN','cleanup_status':'HOLD','occupancy_unknown':True,'device_go':False,'rom_sync_observed':False,'query_sent':False}
+    report={'status':'FAIL','device_identity':None,'security_bytes':0,**counts,'restore_ok':False,'final_settings':'UNKNOWN','final_runtime_mode_after_close':'UNKNOWN','postboot_data_equality':'UNKNOWN','cleanup_status':'HOLD','occupancy_unknown':True,'device_go':False,'rom_sync_observed':False,'query_sent':False}
     try:
+        identity=json.loads(os.environ.get('ESPOCKET_DEVICE_IDENTITY',''),
+                            object_pairs_hook=_identity_object,
+                            parse_constant=_reject_identity_constant,
+                            parse_float=_finite_identity_float)
+        if not isinstance(identity,dict) or not identity:
+            raise ValueError('Device identity must be a nonempty JSON object')
+        report['device_identity']=identity
         raw=query_once(rpc,report); report.update(status='PASS',security_bytes=20,security_raw_b64=base64.b64encode(raw).decode())
     except Exception as exc: report['error']=f'{type(exc).__name__}: {exc}'
     try:

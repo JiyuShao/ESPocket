@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import os
 import struct
 import tempfile
 import unittest
@@ -29,6 +31,13 @@ class _Rpc:
 
 
 class SecurityMonitorRunnerTests(unittest.TestCase):
+    def setUp(self):
+        self.identity = {"usb_serial": "offline-unit-a"}
+        self.environment = mock.patch.dict("os.environ", {
+            "ESPOCKET_DEVICE_IDENTITY": json.dumps(self.identity)})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+
     class _SyncHost:
         @staticmethod
         def slip_decode(frame, _size):
@@ -170,6 +179,36 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
             self.assertEqual(report["status"], "PASS")
             self.assertEqual(rpc.calls[-1][0][0], 20)
             self.assertEqual(rpc.calls[-1][1], {"response_bytes": 20, "status_bytes": 4})
+
+    def test_invalid_identity_is_rejected_before_query_and_still_closed(self):
+        for encoded in (None, "", "{'usb_serial': 'unit'}", '{}', '[]', 'null', '1',
+                        json.dumps("unit"), '{"usb_serial":"a","usb_serial":"b"}',
+                        '{"usb_serial":NaN}', '{"usb_serial":Infinity}',
+                        '{"usb_serial":1e999}', '{"usb_serial":-1e999}',
+                        '{"usb_serial":{"value":1e999}}',
+                        '{"usb_serial":[{"value":-1e999}]}'):
+            with self.subTest(encoded=encoded), tempfile.TemporaryDirectory() as directory:
+                with mock.patch.dict("os.environ", {}, clear=False):
+                    if encoded is None:
+                        os.environ.pop("ESPOCKET_DEVICE_IDENTITY", None)
+                    else:
+                        os.environ["ESPOCKET_DEVICE_IDENTITY"] = encoded
+                    rpc = _Rpc(None)
+                    close = mock.Mock(return_value=True)
+                    report = runner.run(object(), rpc, close, Path(directory) / "report.json")
+                self.assertEqual(report["status"], "FAIL")
+                self.assertIsNone(report["device_identity"])
+                self.assertEqual(rpc.calls, [])
+                self.assertFalse(report["query_sent"])
+                close.assert_called_once_with()
+
+    def test_structured_identity_is_preserved_without_normalizing_fields(self):
+        self.identity["numeric"] = {"finite": [1.25, -1e308], "integer": 10**100}
+        os.environ["ESPOCKET_DEVICE_IDENTITY"] = json.dumps(self.identity, allow_nan=False)
+        with tempfile.TemporaryDirectory() as directory:
+            report = runner.run(object(), _Rpc(None), lambda: True, Path(directory) / "report.json")
+        self.assertEqual(report["device_identity"], self.identity)
+        self.assertEqual(report["status"], "PASS")
 
 
 if __name__ == "__main__":

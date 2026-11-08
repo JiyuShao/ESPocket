@@ -34,7 +34,7 @@ SECURITY_MONITOR_DEVICE = "espocket-s3-a0f262e30b68"
 SECURITY_MONITOR_OPERATION = "operation-2b02d9a639d747568943dd1ca4b20b57"
 SECURITY_MONITOR_GENERATION = 12
 SECURITY_MONITOR_RUNNER = str(Path(__file__).with_name("security_monitor_runner.py"))
-SECURITY_MONITOR_RUNNER_SHA256 = "098b82b20ac93ac6a8eaafcc7c5ab57cf3d009135227d0098fdb13b7ecb86458"
+SECURITY_MONITOR_RUNNER_SHA256 = "275befcfe5d94c62d118b9199b2383b232f227234523fc651652b91538cc8473"
 # The security monitor must run in the validated ESP-IDF environment.  The
 # system Python on this host does not carry pyserial and is never a fallback.
 SECURITY_MONITOR_PYTHON = Path("/Users/jiyu/.espressif/python_env/idf6.0_py3.14_env/bin/python")
@@ -1076,7 +1076,8 @@ class DeviceManager:
                 env = {**os.environ, "ESPOCKET_DEVICE_ROOT": str(self.store.root),
                        "ESPOCKET_DEVICE_ID": device_id, "ESPOCKET_DEVICE_TOKEN": token,
                        "ESPOCKET_DEVICE_GENERATION": str(generation),
-                       "ESPOCKET_DEVICE_IDENTITY": str(lease.get("identity", "")),
+                       "ESPOCKET_DEVICE_IDENTITY": (json.dumps(lease["identity"], allow_nan=False)
+                           if stage == "security-monitor" else str(lease.get("identity", ""))),
                        "ESPOCKET_DEVICE_REPORT": str(report_path),
                        "ESPOCKET_DEVICE_PORT": active_port}
                 process = subprocess.Popen([sys.executable, "-c", _GATE, str(gate), *command],
