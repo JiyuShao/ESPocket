@@ -21,6 +21,12 @@ spec.loader.exec_module(device)
 
 
 class FreshObservationAdmissionTests(unittest.TestCase):
+    def test_runner_pin_matches_committed_runner(self):
+        runner = ROOT / "security_monitor_runner.py"
+        import hashlib
+        self.assertEqual(device.SECURITY_MONITOR_RUNNER_SHA256,
+                         hashlib.sha256(runner.read_bytes()).hexdigest())
+
     def setUp(self):
         self.lease = {
             "device_id": "espocket-s3-a0f262e30b68",
