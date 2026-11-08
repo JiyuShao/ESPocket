@@ -13,15 +13,15 @@ ROOT = Path(__file__).resolve().parents[4]
 COMPONENT = ROOT / "firmware/components/espocket_system"
 SETTINGS = Path(os.environ.get(
     "ESPOCKET_SETTINGS_COMPONENT_DIR",
-    str(ROOT / "firmware/components/espocket_settings" if
-        (ROOT / "firmware/components/espocket_settings").is_dir() else
+    str(ROOT / "firmware/native_apps/settings" if
+        (ROOT / "firmware/native_apps/settings").is_dir() else
         ROOT / "firmware/managed_components/espressif__brookesia_app_settings")
 ))
 
 
 class SettingsCompatibility(unittest.TestCase):
     def test_locked_resources_match_adapter(self):
-        product_owned = SETTINGS.resolve() == (ROOT / "firmware/components/espocket_settings").resolve()
+        product_owned = SETTINGS.resolve() == (ROOT / "firmware/native_apps/settings").resolve()
         lock = (ROOT / "firmware/dependencies.lock").read_text()
         main = (ROOT / "firmware/main/idf_component.yml").read_text()
         if product_owned:
@@ -76,7 +76,7 @@ class SettingsCompatibility(unittest.TestCase):
         self.assertTrue(required <= routes)
 
     def test_approved_local_override_rejects_unexpected_source(self):
-        if SETTINGS.resolve() == (ROOT / "firmware/components/espocket_settings").resolve():
+        if SETTINGS.resolve() == (ROOT / "firmware/native_apps/settings").resolve():
             self.skipTest("product-owned Settings component does not use the registry override flow")
         import shutil
         import sys

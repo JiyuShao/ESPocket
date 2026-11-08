@@ -53,9 +53,9 @@ endforeach()
 get_property(runtime_app_stage_targets GLOBAL PROPERTY BROOKESIA_RUNTIME_APP_STAGE_TARGETS)
 list(REMOVE_DUPLICATES runtime_app_stage_targets)
 # Validate real package inputs at configure time and staged bytes before imaging.
-# Settings is a product-owned component.  Keep the resource checker pointed at
+# Settings is a product-owned Native App.  Keep the resource checker pointed at
 # the same source selected by the firmware build instead of the registry copy.
-idf_component_get_property(espocket_settings_dir espocket_settings COMPONENT_DIR)
+idf_component_get_property(espocket_settings_dir settings COMPONENT_DIR)
 idf_component_get_property(espocket_store_dir espressif__brookesia_app_store COMPONENT_DIR)
 set(espocket_resource_check
     "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/check_resources.py"

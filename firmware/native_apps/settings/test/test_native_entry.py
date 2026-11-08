@@ -16,19 +16,18 @@ from build_patched_firmware import patches_for
 
 class NativeEntryTest(unittest.TestCase):
     def test_native_is_the_only_product_selection(self):
-        self.assertEqual(APP, ROOT/'firmware/components/espocket_settings')
-        self.assertFalse((ROOT/'firmware/native_apps/settings').exists())
+        self.assertFalse((ROOT/'firmware/components/espocket_settings').exists())
         self.assertTrue(APP.is_dir())
         for profile in ('production','audio-candidate','display-candidate','gui-candidate'):
             self.assertNotIn('espressif__brookesia_app_settings', [p[0] for p in patches_for(ROOT,profile)])
         main=(ROOT/'firmware/main/CMakeLists.txt').read_text()
         system=(ROOT/'firmware/components/espocket_system/CMakeLists.txt').read_text()
-        self.assertIn('espocket_settings_dir espocket_settings COMPONENT_DIR', main)
-        self.assertIn('espocket_settings_component_dir espocket_settings COMPONENT_DIR',system)
-        self.assertIn('        espocket_settings brookesia_app_store', system)
+        self.assertIn('espocket_settings_dir settings COMPONENT_DIR', main)
+        self.assertIn('espocket_settings_component_dir settings COMPONENT_DIR',system)
+        self.assertIn('        settings brookesia_app_store', system)
         provenance=json.loads((APP/'upstream.json').read_text())
         self.assertEqual(provenance['product_app_id'],'brookesia.general.settings')
-        self.assertEqual(provenance['product_component'],'espocket_settings')
+        self.assertEqual(provenance['product_component'],'settings')
         self.assertIn('Apache License',(APP/provenance['license']).read_text())
         self.assertIn('brookesia.general.settings',(APP/'src/private/settings_app_internal.hpp').read_text())
 

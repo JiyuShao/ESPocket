@@ -45,10 +45,10 @@ COMPONENTS = (
 PRODUCT_COMPONENTS = (
     'espocket_system', 'espocket_navigation', 'espocket_semantics',
     'espocket_test_adapter', 'shell_circular',
-    'espocket_app_effects', 'espocket_imu', 'espocket_hid', 'espocket_settings',
+    'espocket_app_effects', 'espocket_imu', 'espocket_hid',
 )
 NATIVE_APPS = ('hello', 'bubble_wrap', 'brick_breaker', 'pinball', 'water',
-               'solar_system', 'gravity_maze', 'ble_remote', 'nes_mario', 'badge', 'weather')
+               'solar_system', 'gravity_maze', 'ble_remote', 'nes_mario', 'badge', 'weather', 'settings')
 MODES = ('normal', 'fonts_before', 'fonts_after', 'shell_lock', 'display_unavailable')
 
 
@@ -108,7 +108,7 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
             firmware = product / 'firmware'
             for name in NATIVE_APPS:
                 shutil.copytree(ROOT/'firmware/native_apps'/name, firmware/'native_apps'/name)
-            for name in ('espocket_system', 'shell_circular', 'espocket_settings'):
+            for name in ('espocket_system', 'shell_circular'):
                 shutil.copytree(ROOT/'firmware/components'/name, firmware/'components'/name)
             shutil.copytree(ROOT/'firmware/runtime_apps', firmware/'runtime_apps',
                             ignore=shutil.ignore_patterns('node_modules', '__pycache__', '.pytest_cache'))
