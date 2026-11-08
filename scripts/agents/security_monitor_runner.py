@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fixed security-only runner: PortIO open, ROM sync, one op20/20B, close."""
-import argparse,base64,json,os,sys
+import argparse,base64,json,os,struct,sys
 from pathlib import Path
 TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed/security-stage-split-v1')
 
@@ -88,8 +88,29 @@ def install_rom_banner_filter(io):
     io.read_frame = lambda max_wire, timeout: read_frame_allow_rom_banner(io, max_wire, timeout)
     return io
 
+def sync_once(rpc):
+    """Perform one ROM sync with the ESP32-S3 12-byte first response shape."""
+    value, payload, _ = rpc.command(
+        8, b'\x07\x07\x12\x20' + 32 * b'\x55', response_bytes=4, status_bytes=0)
+    if value == 0 or payload != b'\0' * 4:
+        raise RuntimeError('ROM sync response/stub detection')
+    for _ in range(7):
+        raw = rpc.io.read_frame(26, rpc.clock.left())
+        decoded = rpc.host.slip_decode(raw, 12)
+        if len(decoded) != 12:
+            raise RuntimeError('sync response length')
+        direction, op, length, value = struct.unpack('<BBHI', decoded[:8])
+        if (direction, op, length) != (1, 8, 4) or value == 0 or decoded[8:] != b'\0' * 4:
+            raise RuntimeError('ROM sync response/stub detection')
+
 def query_once(rpc,report):
-    rpc.sync(); report['rom_sync_observed']=True
+    if hasattr(rpc, 'io'):
+        sync_once(rpc)
+    else:
+        # Narrow test doubles and reviewed offline callers may expose the
+        # adapter's original sync method without transport internals.
+        rpc.sync()
+    report['rom_sync_observed']=True
     report['query_sent']=True
     _,raw,_=rpc.command(20,response_bytes=20)
     if not isinstance(raw,(bytes,bytearray)) or len(raw)!=20: raise RuntimeError('security response length')
@@ -166,7 +187,7 @@ def main(argv=None):
  if os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE')=='1' and a.test_only:
   import struct
   def fr(op,payload,status=b'\x00\x00'): return b'\xc0'+struct.pack('<BBHI',1,op,len(payload)+len(status),1)+payload+status+b'\xc0'
-  rx=fr(8,b'') + fr(8,b'\x00'*4,b'')*7 + fr(20,b'X'*20)
+  rx=fr(8,b'\x00'*4,b'') + fr(8,b'\x00'*4,b'')*7 + fr(20,b'X'*20)
   base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=_FakePort(rx); io=adapter.PortIO(port,cap,clock); result=None
   try:
    io.open(); install_rom_banner_filter(io); rpc=adapter.RPC(io,_Host(),clock,_Budget()); io.entered=True; result=run(io,rpc,lambda:(io.close() is None),a.report)

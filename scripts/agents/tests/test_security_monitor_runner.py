@@ -1,4 +1,5 @@
 import importlib.util
+import struct
 import tempfile
 import unittest
 from unittest import mock
@@ -26,6 +27,29 @@ class _Rpc:
 
 
 class SecurityMonitorRunnerTests(unittest.TestCase):
+    class _SyncHost:
+        @staticmethod
+        def slip_decode(frame, _size):
+            return frame[1:-1]
+
+    class _SyncIO:
+        def __init__(self, frames):
+            self.frames = list(frames)
+
+        def read_frame(self, *_args):
+            return self.frames.pop(0)
+
+    class _SyncRpc:
+        def __init__(self, frames):
+            self.io = SecurityMonitorRunnerTests._SyncIO(frames)
+            self.host = SecurityMonitorRunnerTests._SyncHost()
+            self.clock = type("Clock", (), {"left": lambda _self: 1.0})()
+            self.calls = []
+
+        def command(self, *args, **kwargs):
+            self.calls.append((args, kwargs))
+            return (0x20120707, b"\0" * 4, b"")
+
     class _Clock:
         def left(self, _timeout):
             return 1.0
@@ -97,6 +121,18 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
     def test_explicit_port_wins_over_legacy_default(self):
         with mock.patch.dict("os.environ", {"ESPOCKET_DEVICE_PORT": "/dev/cu.usbmodem2101"}, clear=False):
             self.assertEqual(runner.selected_port("/dev/cu.usbmodem2101"), "/dev/cu.usbmodem2101")
+
+    def test_sync_accepts_real_twelve_byte_first_frame(self):
+        def frame(value=0x20120707):
+            body = struct.pack("<BBHI", 1, 8, 4, value) + b"\0" * 4
+            return b"\xc0" + body + b"\xc0"
+
+        rpc = self._SyncRpc([frame()] * 8)
+        runner.sync_once(rpc)
+        self.assertEqual(len(rpc.calls), 1)
+        args, kwargs = rpc.calls[0]
+        self.assertEqual(args[0], 8)
+        self.assertEqual(kwargs, {"response_bytes": 4, "status_bytes": 0})
 
     def test_explicit_port_propagates_into_transport_adapter(self):
         adapter = type("Adapter", (), {"PORT": "/dev/cu.usbmodem101"})
