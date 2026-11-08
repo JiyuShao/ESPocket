@@ -29,3 +29,5 @@
 2026-10-08 审查收敛：同步与分阶段启动共用私有阶段操作和失败分类，developer-mode 提示一致性由修复前失败、修复后通过的真实入口回归验证。服务绑定与 GUI／Runtime 阻塞仍开放；见[共享实现证据](../records/2026-10-08-core-start-sharing.md)。
 
 2026-10-16：在无真机条件下完成本批离线收尾：分阶段启动、取消、迟到 GUI future、失败清理和重复实例回归继续通过；新增 Chat transcript UI 合并后不改变启动 Owner 边界。单阶段 Runtime/Native callback 的真实耗时与 250ms 顶部下拉/PWR 门槛仍保留设备验收。
+
+2026-11-08 来源纠正：当前 raw `managed_components` 不是已接受产品补丁的最终源码；主票已批准并接受的 `start_service_async`、限定 Chat provider lane、epoch 撤销与晚到 binding 回收闭包已恢复。先前 raw-snapshot blocker 结论已显式撤销，恢复映射、真实 Host 复验及剩余边界见[纠正后的来源闭合记录](../records/2026-11-08-restored-async-service-binding-closure.md)。原整票验收保持开放，不覆盖主 checkout 中更晚的 ticket 状态。

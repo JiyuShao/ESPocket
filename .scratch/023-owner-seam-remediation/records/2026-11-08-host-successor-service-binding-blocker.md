@@ -1,5 +1,10 @@
 # 023 Host successor — service-binding async frontier (2026-11-08)
 
+> Superseded by [the corrected accepted-source closure](2026-11-08-restored-async-service-binding-closure.md).
+> The raw managed-component snapshot below omitted accepted product patches.
+> Its API/fixture blocker conclusion is withdrawn; the existing approval and
+> accepted async implementation remain authoritative.
+
 ## Claim
 
 Claim `host-successor-023-service-binding-frontier-20261108` runs under owner
