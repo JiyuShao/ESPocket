@@ -60,6 +60,15 @@ Blocked by: None.
 - [05 — 风险门禁与不可变证据](issues/05-risk-gates-and-evidence.md)
 - [06 — 端到端试运行](issues/06-e2e-pilot.md)
 
+## Workflow-02：当前执行证据准入修复
+
+用户交接tech-lead-20261109-workflow-02在本Effort下增加两个独立机制票，取代新机制借035产品票的做法。只修现有协调后端的输入/证据准入，不创建第二调度器；永久Workflow Goal仍由唯一Orchestrator执行，PR merge保留人工，设备/生产/UNKNOWN与云CI边界保持。
+
+- [07 — 042独立机制归属](issues/07-observation-port-attribution.md)
+- [08 — 固定输入与原子准入](issues/08-assigned-worktree-admission.md)
+
+[固定输入收件](records/2026-11-09-workflow-02-receipt.md)持有来源、规则快照与七项当前进度。
+
 ## Further Notes
 
 - [测试体系](../../docs/development/testing-strategy.md)
