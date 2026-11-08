@@ -105,7 +105,7 @@ def validate_contract(store, contract):
     if contract["kind"] not in KINDS or not contract["owner"] or not contract["next_step"]:
         raise WorkflowError("Task kind, executor and next step are required")
     worktree = Path(contract["worktree"])
-    if not worktree.is_absolute() or not worktree.is_dir() or worktree.resolve() == store.root:
+    if not worktree.is_absolute() or worktree.is_symlink() or not worktree.is_dir() or worktree.resolve() == store.root:
         raise WorkflowError("Executor needs an existing independent absolute worktree")
     if Path(git(worktree, "rev-parse", "--show-toplevel")).resolve() != worktree.resolve():
         raise WorkflowError("Executor directory must be the root of an independent Git worktree")
@@ -207,8 +207,11 @@ def claim(store, owner, generation, contract):
                 "state_path": str(store.db_path), "primary_root": str(store.root)}
         item["execution_id"] = item["id"]
         item["execution_record_id"] = new_id("execution")
-        created.extend([store.runtime_dir / "records/task" / (item["id"] + ".json"),
-                        store.runtime_dir / "records/execution" / (item["execution_record_id"] + ".json")])
+        paths = [store.runtime_dir / "records/task" / (item["id"] + ".json"),
+                 store.runtime_dir / "records/execution" / (item["execution_record_id"] + ".json")]
+        if any(path.exists() or path.is_symlink() for path in paths):
+            raise WorkflowError("Admission immutable record path already exists")
+        created.extend(paths)
         reference = store.save_record(db, "task", item["id"], item)
         item["package_path"] = reference["record_path"]
         store.put(db, "claim", item["id"], item)

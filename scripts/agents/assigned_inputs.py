@@ -73,6 +73,8 @@ def committed_rules(root, revision):
 
 
 def configure(store, owner, generation, canonical_develop, rules_commit, reason, accepted_dependency=None):
+    if type(generation) is not int or generation < 1:
+        raise WorkflowError('Fixed input policy needs a positive integer coordinator generation')
     if not isinstance(reason, str) or not reason.strip():
         raise WorkflowError('Fixed input policy needs an acceptance reason')
     with store.transaction() as db:
@@ -109,7 +111,7 @@ def snapshot(store, db, contract):
     if git(store.root, 'rev-parse', 'refs/remotes/origin/develop') != policy['canonical_develop']:
         raise WorkflowError('Canonical develop reference drift; configure accepted inputs again')
     root = Path(contract['worktree'])
-    if (not root.is_absolute() or not root.is_dir() or root.resolve() == store.root
+    if (not root.is_absolute() or root.is_symlink() or not root.is_dir() or root.resolve() == store.root
             or Path(git(root, 'rev-parse', '--show-toplevel')).resolve() != root.resolve()):
         raise WorkflowError('Input root must be an independent worktree root')
     if primary_root(root) != store.root:
@@ -169,6 +171,8 @@ def validate(store, db, contract):
         value = json.loads(content)
     except (OSError, ValueError) as error:
         raise WorkflowError('Assigned manifest unavailable or invalid') from error
+    if not isinstance(value, dict) or type(value.get('schema_version')) is not int or value['schema_version'] != 1:
+        raise WorkflowError('Unsupported assigned manifest schema_version')
     if len(content) > 1024 * 1024 or sha(content) != reference['sha256']:
         raise WorkflowError('Assigned manifest hash/size mismatch')
     if value != snapshot(store, db, contract):

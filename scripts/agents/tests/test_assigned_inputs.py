@@ -52,10 +52,11 @@ class AssignedInputsTests(unittest.TestCase):
             with self.subTest(reference=reference), self.assertRaises(WorkflowError):
                 self.claim(package)
         value = self.validate()
-        value['schema_version'] = 0
-        self.manifest(value)
-        with self.assertRaisesRegex(WorkflowError, 'differs'):
-            self.claim()
+        for version in (0, True, 1.0, '1'):
+            value['schema_version'] = version
+            self.manifest(value)
+            with self.subTest(version=version), self.assertRaisesRegex(WorkflowError, 'schema_version'):
+                self.claim()
         with self.store.transaction() as db:
             db.execute("DELETE FROM objects WHERE kind='control' AND id='admission-inputs'")
         with self.assertRaisesRegex(WorkflowError, 'configured'):
@@ -116,6 +117,10 @@ class AssignedInputsTests(unittest.TestCase):
                 self.validate({**self.package, 'worktree': str(other.worktrees[0])})
         finally:
             other.doCleanups()
+        alias = Path(self.e.temporary.name) / 'root-alias'
+        alias.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaisesRegex(WorkflowError, 'worktree root'):
+            self.validate({**self.package, 'worktree': str(alias)})
         (self.root / 'new-source.txt').write_text('HEAD drift\n')
         git(self.root, 'add', 'new-source.txt')
         git(self.root, 'commit', '-qm', 'Real HEAD drift')
@@ -168,6 +173,13 @@ class AssignedInputsTests(unittest.TestCase):
                 self.assertEqual(self.store.list(kind), [])
                 self.assertEqual(list((self.store.runtime_dir / 'records' / kind).glob('*.json')), [])
             self.assertEqual(self.store.events(1000), before)
+        retained = self.store.runtime_dir / 'records/task/claim-preexisting.json'
+        retained.write_text('Unindexed immutable historical orphan\n')
+        with mock.patch.object(run, 'new_id', side_effect=['claim-preexisting', 'lease-test', 'execution-test']), \
+                self.assertRaisesRegex(WorkflowError, 'already exists'):
+            self.claim()
+        self.assertEqual(retained.read_text(), 'Unindexed immutable historical orphan\n')
+        self.assertEqual(self.store.list('claim'), [])
         claim = self.claim()
         history = execution_status.history(self.store, claim['execution_id'])
         self.assertEqual(len(history), 1)
