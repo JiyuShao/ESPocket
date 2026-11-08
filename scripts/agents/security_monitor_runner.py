@@ -26,6 +26,12 @@ def classify_rx(report, report_path):
 def selected_port(explicit=None):
     return explicit or os.environ.get('ESPOCKET_DEVICE_PORT') or os.environ.get('ESPOCKET_SECURITY_MONITOR_PORT') or '/dev/cu.usbmodem101'
 
+def configure_transport_port(adapter, explicit=None):
+    """Propagate the admitted callout path into the fixed transport adapter."""
+    port = selected_port(explicit)
+    adapter.PORT = port
+    return port
+
 def run(io,rpc,close,report_path):
     counts={k:0 for k in ('spi_attach_count','geometry_count','rdid_count','ram_load_count','stub_load_count','collector_count','hello_count','rtc_rts_count')}
     report={'status':'FAIL','device_identity':os.environ.get('ESPOCKET_DEVICE_IDENTITY',''),'security_bytes':0,**counts,'restore_ok':False,'final_settings':'UNKNOWN','final_runtime_mode_after_close':'UNKNOWN','postboot_data_equality':'UNKNOWN','cleanup_status':'HOLD','occupancy_unknown':True,'device_go':False,'rom_sync_observed':False,'query_sent':False}
@@ -87,6 +93,7 @@ def main(argv=None):
    cap.close()
   return 0 if result and result.get('status')=='PASS' else 2
  import serial
+ configure_transport_port(adapter, a.port)
  base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=serial.Serial(port=None,baudrate=115200,timeout=.05,write_timeout=1,exclusive=True,rtscts=False,dsrdtr=False,xonxoff=False); port.port=selected_port(a.port)
  io=adapter.PortIO(port,cap,clock); result=None
  try:

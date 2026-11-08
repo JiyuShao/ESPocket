@@ -30,6 +30,11 @@ class SecurityMonitorRunnerTests(unittest.TestCase):
         with mock.patch.dict("os.environ", {"ESPOCKET_DEVICE_PORT": "/dev/cu.usbmodem2101"}, clear=False):
             self.assertEqual(runner.selected_port("/dev/cu.usbmodem2101"), "/dev/cu.usbmodem2101")
 
+    def test_explicit_port_propagates_into_transport_adapter(self):
+        adapter = type("Adapter", (), {"PORT": "/dev/cu.usbmodem101"})
+        self.assertEqual(runner.configure_transport_port(adapter, "/dev/cu.usbmodem2101"), "/dev/cu.usbmodem2101")
+        self.assertEqual(adapter.PORT, "/dev/cu.usbmodem2101")
+
     def run_case(self, fail_at, rx):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

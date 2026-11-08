@@ -34,7 +34,7 @@ SECURITY_MONITOR_DEVICE = "espocket-s3-a0f262e30b68"
 SECURITY_MONITOR_OPERATION = "operation-2b02d9a639d747568943dd1ca4b20b57"
 SECURITY_MONITOR_GENERATION = 12
 SECURITY_MONITOR_RUNNER = str(Path(__file__).with_name("security_monitor_runner.py"))
-SECURITY_MONITOR_RUNNER_SHA256 = "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2"
+SECURITY_MONITOR_RUNNER_SHA256 = "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b"
 # The security monitor must run in the validated ESP-IDF environment.  The
 # system Python on this host does not carry pyserial and is never a fallback.
 SECURITY_MONITOR_PYTHON = Path("/Users/jiyu/.espressif/python_env/idf6.0_py3.14_env/bin/python")
@@ -1479,8 +1479,8 @@ def main(argv=None):
             monitor_python = security_monitor_python()
             if args.device_id != binding.get("device_id") or args.generation != binding.get("device_generation"):
                 raise WorkflowError("Security monitor CLI lease mismatch")
-            # The fixed runner currently fails closed before transport injection;
-            # DeviceManager still creates an immutable recovery attempt and owns cleanup.
+            # DeviceManager still creates the immutable recovery attempt and owns cleanup;
+            # the fixed runner receives the admitted port explicitly.
             store = Store(args.root)
             manager = DeviceManager(store, args.owner or binding.get("owner", ""), args.coordinator_generation or binding.get("coordinator_generation", 0))
             active_port = args.port or os.environ.get("ESPOCKET_DEVICE_PORT")
