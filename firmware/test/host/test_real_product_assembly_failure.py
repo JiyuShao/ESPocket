@@ -24,6 +24,7 @@ REFERENCE = ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle'
 sys.path.insert(0, str(FIXTURE))
 from process_control import cmake_group_options, process_table, spawn_command, stop_command, verify_ninja_console_jobs
 from interruption_control import run_controls
+from texture_provenance import texture_source_report
 
 sys.path.insert(0, str(REFERENCE))
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
@@ -284,18 +285,21 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
         report['try_compile_ninja_jobs'] = {str(path.parent): verify_ninja_console_jobs(path.parent)
             for path in (attempt/'build/CMakeFiles/CMakeScratch').glob('TryCompile-*/build.ninja')}
         report['generator_processes'] = {name: json.loads((attempt/'build/generated'/(name+'-process.json')).read_text())
-            for name in ('resource', 'texture')}
+            for name in ('resource',)}
         self.assertTrue(report['try_compile_ninja_jobs'], 'Real compiler probes must be retained and audited')
         for process in report['generator_processes'].values():
             self.assertEqual(process['pgid'], os.getpgrp())
             self.assertEqual(process['exit_code'], 0)
             self.assertTrue(process['waited'])
+        translation_units = json.loads((attempt/'build/compile_commands.json').read_text())
+        report['texture_input_report'] = texture_source_report(
+            product, frozen['product'], translation_units, attempt/'build/generated')
+        report['production_translation_units'] = translation_units
         save()
         run(['cmake', '--build', attempt/'build', '--target', 'native_proof', '-j1'], 1200)
         binary = attempt/'build/native_proof'
-        report.update(binary_sha256=digest(binary), production_translation_units=json.loads((attempt/'build/compile_commands.json').read_text()),
-                      generated_resources=json.loads((attempt/'build/generated/resource-inputs.json').read_text()),
-                      texture_input_report=json.loads((attempt/'build/generated/orbit_texture_data.json').read_text()))
+        report.update(binary_sha256=digest(binary),
+                      generated_resources=json.loads((attempt/'build/generated/resource-inputs.json').read_text()))
         save()
         for mode in MODES:
             case = attempt/('case-'+mode)
