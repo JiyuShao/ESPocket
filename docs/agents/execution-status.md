@@ -1,6 +1,6 @@
 # Execution Status：执行事实记录
 
-记录、查询具体 Host、集成、设备或人工工作的执行状态时使用本协议。入口为 `scripts/agents/execution_status.py`；准入与协调权沿[项目团队入口](team.md)读取现有后端与职责。状态记录复用同一 Store/journal，只追加 `execution` 不可变记录。
+记录、查询具体 Host、集成、设备或人工工作的执行状态时使用本协议。固定版本入口为 `scripts/agents/run.py execution-status`，独立模块入口为 `scripts/agents/execution_status.py`；准入与协调权沿[项目团队入口](team.md)读取现有后端与职责。状态记录复用同一 Store/journal，只追加 `execution` 不可变记录。
 
 ## 操作顺序
 
@@ -19,6 +19,23 @@ python3 scripts/agents/execution_status.py --root "$REPO" transition \
 ```
 
 后继转换的 `--expected` 必须是最后一条不可变记录 ID；`--claim` 用于 ready/running，终态使用 `--evidence-kind check|integration` 与 `--evidence-id`。阻塞分支使用 `--reason`、`--responsible`、`--next-action`、`--recovery-conditions`。其余参数由 CLI `--help` 查询。
+
+## 安全 CLI 与只读概览
+
+本固定版本的 `scripts/agents/run.py` 只路由 `execution-status` 和 `overview`，直接加载同目录已跟踪模块，传递参数与退出码。协调、集成、设备等旧命令不在此窄入口内，调用会显式报错。既有主 checkout 的绝对路径后端仍持有其原执行权；此入口不导入或 fallback 到主目录未固定的后端，不替换该后端。完整发布阶段与新增资源锁不属于此机制。
+
+```sh
+python3 scripts/agents/run.py --root "$REPO" execution-status history --execution work-example
+python3 scripts/agents/run.py execution-status --root "$REPO" history --execution work-example
+python3 scripts/agents/run.py --root "$REPO" overview
+python3 scripts/agents/overview.py --root "$REPO" --execution work-example
+```
+
+run 的 `--root` 可在 route 前或后提供一次；重复或冲突 root 显式报错。run 与独立 overview 省略 root 时使用当前工作目录，经 Git common directory 解析到同一 primary journal。原独立 execution_status CLI 仍要求显式 root，其 history 保留 Store 既有初始化行为；需要保证只读时使用 overview。
+
+overview 先确认 primary 已有 `state.sqlite3`，再以 SQLite `mode=ro`、`query_only` 和同一读事务读取索引，通过原模块 history 核验每条不可变链。无 journal 时返回错误且不创建运行目录或数据库；已有空 journal 返回空列表；指定不存在的 execution、损坏索引／记录／链或未知状态均返回错误，不修复、不回填。数据库索引在一次查询中保持一致快照；外部不可变文件的校验仍可能因同时篡改而失败，调用方应保留失败并重新核查。
+
+输出每个 execution 的最新 `record_id`、`revision`、`recorded_status`、原票、活动、`recorded_at`、`observed_at`、coordinator owner/generation、准入引用和原有限制。running 的 observed_at 是原生快照时间，其余状态使用该记录时间；查询时间单列 `queried_at`。`recorded_status` 表示保留的历史观察，即使是 running 也不宣称当前实时活动；概览不推断 Matt Status、候选发布状态或设备 PASS，也不改任何旧行、事件、资源和原票。
 
 ## 状态与转换
 
