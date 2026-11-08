@@ -2,18 +2,35 @@
 """Fixed security-only runner: PortIO open, ROM sync, one op20/20B, close."""
 import argparse,base64,json,os,sys
 from pathlib import Path
-TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed')
+TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed/security-stage-split-v1')
 
-def query_once(rpc):
-    rpc.sync(); _,raw,_=rpc.command(20,response_bytes=20)
+def query_once(rpc,report):
+    rpc.sync(); report['rom_sync_observed']=True
+    report['query_sent']=True
+    _,raw,_=rpc.command(20,response_bytes=20)
     if not isinstance(raw,(bytes,bytearray)) or len(raw)!=20: raise RuntimeError('security response length')
     return bytes(raw)
 
+def classify_rx(report, report_path):
+    """Classify retained bytes without changing the strict decoder contract."""
+    path=Path(report_path).resolve().parent/'rx.raw'
+    try: raw=path.read_bytes()[:64]
+    except OSError: raw=b''
+    report['rx_prefix']=raw.hex()
+    printable=sum(32 <= b < 127 or b in (9,10,13) for b in raw)
+    report['ascii_boot_log']=bool(raw) and printable >= max(1, len(raw)*3//4)
+    report['boot_log_classification']=(
+        'ascii_boot_log' if report['ascii_boot_log'] else
+        ('binary_or_empty' if raw else 'empty'))
+
+def selected_port(explicit=None):
+    return explicit or os.environ.get('ESPOCKET_DEVICE_PORT') or os.environ.get('ESPOCKET_SECURITY_MONITOR_PORT') or '/dev/cu.usbmodem101'
+
 def run(io,rpc,close,report_path):
     counts={k:0 for k in ('spi_attach_count','geometry_count','rdid_count','ram_load_count','stub_load_count','collector_count','hello_count','rtc_rts_count')}
-    report={'status':'FAIL','device_identity':os.environ.get('ESPOCKET_DEVICE_IDENTITY',''),'security_bytes':0,**counts,'restore_ok':False,'final_settings':'UNKNOWN','final_runtime_mode_after_close':'UNKNOWN','postboot_data_equality':'UNKNOWN','cleanup_status':'HOLD','occupancy_unknown':True,'device_go':False}
+    report={'status':'FAIL','device_identity':os.environ.get('ESPOCKET_DEVICE_IDENTITY',''),'security_bytes':0,**counts,'restore_ok':False,'final_settings':'UNKNOWN','final_runtime_mode_after_close':'UNKNOWN','postboot_data_equality':'UNKNOWN','cleanup_status':'HOLD','occupancy_unknown':True,'device_go':False,'rom_sync_observed':False,'query_sent':False}
     try:
-        raw=query_once(rpc); report.update(status='PASS',security_bytes=20,security_raw_b64=base64.b64encode(raw).decode())
+        raw=query_once(rpc,report); report.update(status='PASS',security_bytes=20,security_raw_b64=base64.b64encode(raw).decode())
     except Exception as exc: report['error']=f'{type(exc).__name__}: {exc}'
     try:
         if not close(): report['status']='HOLD';report['cleanup_status']='HOLD';report['occupancy_unknown']=True
@@ -21,6 +38,7 @@ def run(io,rpc,close,report_path):
         else: report['cleanup_status']='CLOSED';report['occupancy_unknown']=False
     except Exception as exc:
         report['status']='HOLD';report['cleanup_status']='HOLD';report['occupancy_unknown']=True;report['close_error']=f'{type(exc).__name__}: {exc}'
+    classify_rx(report, report_path)
     Path(report_path).write_text(json.dumps(report)+'\n'); return report
 
 class _Host:
@@ -51,8 +69,9 @@ class _FakePort:
  def setRTS(self,v): self.rts=v
 
 def main(argv=None):
- ap=argparse.ArgumentParser();ap.add_argument('--report',required=True);ap.add_argument('--test-only',action='store_true');a=ap.parse_args(argv)
+ ap=argparse.ArgumentParser();ap.add_argument('--report',required=True);ap.add_argument('--port');ap.add_argument('--test-only',action='store_true');a=ap.parse_args(argv)
  sys.path.insert(0,str(TRANSPORT_ROOT)); import adapter
+ host=adapter.fixed_host()[0]
  if os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE')=='1' and not a.test_only: raise SystemExit('FAKE transport is test-only')
  if os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE')=='1' and a.test_only:
   import struct
@@ -68,11 +87,11 @@ def main(argv=None):
    cap.close()
   return 0 if result and result.get('status')=='PASS' else 2
  import serial
- base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=serial.Serial(port=None,baudrate=115200,timeout=.05,write_timeout=1,exclusive=True,rtscts=False,dsrdtr=False,xonxoff=False); port.port='/dev/cu.usbmodem101'
+ base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=serial.Serial(port=None,baudrate=115200,timeout=.05,write_timeout=1,exclusive=True,rtscts=False,dsrdtr=False,xonxoff=False); port.port=selected_port(a.port)
  io=adapter.PortIO(port,cap,clock); result=None
  try:
   io.open()
-  rpc=adapter.RPC(io,adapter.fixed_host()[0],clock,_Budget()); io.enter_rom(); result=run(io,rpc,lambda:(io.close() is None),a.report)
+  rpc=adapter.RPC(io,host,clock,_Budget()); io.enter_rom(); result=run(io,rpc,lambda:(io.close() is None),a.report)
  finally:
   if not io.closed:
    try: io.close()
