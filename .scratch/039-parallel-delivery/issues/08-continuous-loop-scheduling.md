@@ -1,6 +1,8 @@
 # 08 — 持续 loop 调度、优先级与自动补位
 
-**Status:** ready-for-agent
+**Status:** wontfix
+
+> 039 用户取消／退休后的范围收敛；原历史结果、未验条件和业务／设备责任保留。此状态不是验收通过，也不授权新增039实施。
 **Blocked by:** [07 分支流程迁移](07-development-release-promotion.md)；[040/01 测试与需求矩阵](../../040-testing-strategy/issues/01-testing-strategy-and-matrix.md)。
 
 ## Scope

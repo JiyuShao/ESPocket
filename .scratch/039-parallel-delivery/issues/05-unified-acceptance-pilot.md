@@ -1,6 +1,8 @@
 # 05 — 统一验收试运行
 
-**Status:** needs-info
+**Status:** wontfix
+
+> 039 用户取消／退休后的范围收敛；原历史结果、未验条件和业务／设备责任保留。此状态不是验收通过，也不授权新增039实施。
 **Blocked by:** [02 隔离集成](02-isolated-integration.md)、[03 用户概览](03-observable-overview.md)、[04 设备独占](04-device-ownership.md)、[06 Production 候选验证](06-production-candidate-validation.md)；试运行前选定业务票、设备条件和人工范围。
 
 ## Scope
