@@ -72,3 +72,7 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 2026-10-18：用户要求先确定全局 Agent 与系统功能接口的实现边界。职责与最小交接提案见[调用契约](../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)：03/08 承担全局 Assistant，04/05 承担系统功能执行，首轮以亮度真实联调汇合。两条线可分别通过替身或可信测试入口验证；当前整票 blocker 尚未细化，分工提案不表示已经开放 AI 写入或启动 firmware 实施。
 
 2026-11-09：[恢复前沿收件](records/2026-11-09-resume-frontier.md)固定当前develop依赖与分诊边界，01/02不重做，07/08不越过needs-info。
+
+[assigned分诊栅栏](records/2026-11-09-assigned-triage-fence.md)记录develop与活动票差异；03–06保持needs-triage待实际分诊，不按旧ready派工。
+
+[当前入口源码分诊](records/2026-11-09-current-entry-source-audit.md)核对已有实现和剩余门槛，不改变活动票授权或勾选。

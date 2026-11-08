@@ -2,9 +2,9 @@
 
 **What to build:** 由系统控制的 single-turn 本地入口，可将已确认用户目标映射到 brightness semantic Action，不选择 network 或 voice Provider。
 
-**Blocked by:** 02 — 构建 brightness semantic Adapter。
+**Blocked by:** [02 — 构建 brightness semantic Adapter](02-build-display-brightness-adapter.md)；10-18 分工与最小可信交接公开契约待用户确认，BOOT 接线与采样待核实。
 
-**Status:** ready-for-agent
+**Status:** needs-triage
 
 - [ ] 直接 brightness goal 可以执行并报告结果。
 - [ ] “我看不清”等模糊目标在任何 Action 前请求澄清。

@@ -2,9 +2,9 @@
 
 **What to build:** Action 执行取已确认 User Intent 或 Scoped Grant 与 caller、risk、Owner 和 framework admission 的交集。
 
-**Blocked by:** 03 — 增加本地 Assistant 入口。
+**Blocked by:** [03 原前置票](03-add-local-assistant-entry.md)。
 
-**Status:** ready-for-agent
+**Status:** needs-triage
 
 - [ ] App 或 Agent 文本本身永远不能授权 Action。
 - [ ] Denied 与 high-impact path 明确。
