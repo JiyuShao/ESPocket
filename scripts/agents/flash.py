@@ -79,7 +79,10 @@ def probe(port: str, *, runner=subprocess.run) -> subprocess.CompletedProcess:
     result = runner(command, check=False, text=True)
     if result.returncode != 0:
         raise FlashError(result.stderr.strip() or "ROM handshake/chip probe failed")
-    output = (result.stdout or "").lower()
+    # esptool versions differ: chip identification may be printed on stdout
+    # or stderr even when the command succeeds.  Both streams are probe
+    # evidence; a nonzero exit remains a hard failure above.
+    output = f"{result.stdout or ''}\n{result.stderr or ''}".lower()
     if "esp32-s3" not in output and "esp32s3" not in output:
         raise FlashError("ROM probe did not identify ESP32-S3")
     return result

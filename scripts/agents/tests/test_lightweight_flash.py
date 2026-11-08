@@ -34,6 +34,15 @@ class LightweightFlashTests(unittest.TestCase):
             self.assertEqual(calls[0][:2], ["lsof", "--"])
             self.assertIn("chip-id", calls[1])
 
+    def test_probe_accepts_chip_identity_on_stderr(self):
+        def runner(command, **kwargs):
+            if command[0] == "lsof":
+                return Result(1, "", "")
+            return Result(0, "", "Chip is ESP32-S3\n")
+
+        result = flash.probe("/dev/null", runner=runner)
+        self.assertIn("ESP32-S3", result.stderr)
+
     def test_occupied_port_is_rejected_before_probe(self):
         with tempfile.TemporaryDirectory() as directory:
             port = "/dev/null"
