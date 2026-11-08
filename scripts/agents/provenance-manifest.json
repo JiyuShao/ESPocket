@@ -54,8 +54,8 @@
     },
     {
       "path": "scripts/agents/tests/test_fresh_observation_admission.py",
-      "bytes": 3880,
-      "sha256": "bbed7a331cc3648080be7bc7231c84a1483f516e86e0bb1fc190878b1f689055"
+      "bytes": 4151,
+      "sha256": "5377145c75bf053cf5727f88fd9438d76f91bde5466598e88f5e89709109bc6e"
     },
     {
       "path": "scripts/agents/tests/test_managed_runner_security_stop.py",
@@ -89,7 +89,7 @@
     "security_monitor_runner": "scripts/agents/security_monitor_runner.py",
     "security_monitor_runner_sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b",
     "test_fresh_observation": "scripts/agents/tests/test_fresh_observation_admission.py",
-    "test_fresh_observation_sha256": "bbed7a331cc3648080be7bc7231c84a1483f516e86e0bb1fc190878b1f689055",
+    "test_fresh_observation_sha256": "5377145c75bf053cf5727f88fd9438d76f91bde5466598e88f5e89709109bc6e",
     "test_security_monitor_runner": "scripts/agents/tests/test_security_monitor_runner.py",
     "test_security_monitor_runner_sha256": "dd49d24642e20f62e7e38e69132f803037f232433f9d901c0f57ff52160d23d1"
   },
