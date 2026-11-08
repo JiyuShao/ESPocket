@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from test_app import BOOST, CORE, NAVIGATION, ROOT
+from test_app import BOOST, CORE, NAVIGATION, ROOT, GUI_INCLUDES, NAV_SOURCE
 from test_source import HTTP_STUB
 
 
@@ -30,7 +30,8 @@ class HourlyTest(unittest.TestCase):
                     '-I', str(ROOT / 'include'), str(ROOT / 'src/weather_client.cpp'),
                     str(ROOT / 'src/weather_city.cpp'), str(temp / 'boost.cpp')]
             if app:
-                argv += [str(ROOT / 'src/weather_app.cpp')]
+                argv += [str(ROOT / 'src/weather_app.cpp'), str(NAV_SOURCE),
+                         *[flag for path in GUI_INCLUDES for flag in ('-I', str(path))]]
             else:
                 argv += ['-DESP_PLATFORM']
             argv += [str(ROOT / 'test' / name), '-o', str(temp / 'test')]

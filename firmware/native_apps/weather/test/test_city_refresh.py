@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from test_app import BOOST, CORE, NAVIGATION, ROOT
+from test_app import BOOST, CORE, NAVIGATION, ROOT, GUI_INCLUDES, NAV_SOURCE
 
 
 class CityRefreshTest(unittest.TestCase):
@@ -25,6 +25,7 @@ class CityRefreshTest(unittest.TestCase):
             subprocess.run([
                 os.environ.get('CXX', 'clang++'), '-std=c++23', '-Wall', '-Wextra', '-Werror',
                 '-pthread', '-DBOOST_NO_USER_CONFIG', '-I', str(temp), '-I', str(BOOST),
+                *[flag for path in GUI_INCLUDES for flag in ('-I', str(path))], str(NAV_SOURCE),
                 '-I', str(ROOT / 'include'), str(ROOT / 'src/weather_client.cpp'),
                 str(ROOT / 'src/weather_city.cpp'), str(ROOT / 'src/weather_app.cpp'),
                 str(ROOT / 'test/test_city_refresh.cpp'), str(temp / 'boost.cpp'), '-o', str(binary),
@@ -71,8 +72,10 @@ class CityRefreshTest(unittest.TestCase):
         document = json.loads((ROOT / 'resources/gui.json').read_text())
         root = document['assets'][0]
         nodes = {node['id']: node for node in root['children']}
-        self.assertEqual(nodes['city']['events'], [
-            {'type': 'clicked', 'action': 'weather.city.open_picker'}])
+        self.assertEqual(nodes['city']['events'][0],
+            {'type': 'clicked', 'action': 'weather.city.open_picker'})
+        self.assertEqual({event['type'] for event in nodes['city']['events'][1:]},
+                         {'pressed', 'pressing', 'pressLost', 'released'})
         picker = nodes['city_picker']
         self.assertTrue(picker['commonProps']['hidden'])
         children = {node['id']: node for node in picker['children']}

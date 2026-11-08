@@ -29,9 +29,9 @@ int main()
     assert(s.hourly[0].temperature_c==13 && s.hourly[0].precipitation_percent==0);
     assert(s.hourly[1].local_time=="2026-11-03T15:00" && s.hourly[1].temperature_c==-9 && s.hourly[1].precipitation_percent==12);
     assert(s.hourly[7].local_time=="2026-11-04T09:00" && s.hourly[7].temperature_c==9);
-    assert(transport::url.find("forecast_hours=24")!=std::string::npos);
-    assert(transport::url.find("hourly=temperature_2m,precipitation_probability,weather_code")!=std::string::npos);
-    assert(transport::url.find("timezone=Asia%2FShanghai")!=std::string::npos && transport::url.find("temperature_unit=celsius")!=std::string::npos);
+    assert(transport::urls.front().find("forecast_hours=24")!=std::string::npos);
+    assert(transport::urls.front().find("hourly=temperature_2m,precipitation_probability,weather_code")!=std::string::npos);
+    assert(transport::urls.front().find("timezone=Asia%2FShanghai")!=std::string::npos && transport::urls.front().find("temperature_unit=celsius")!=std::string::npos);
     for(const auto &[code,icon]:{std::pair{0,"icon_clear"},{2,"icon_partly_cloudy"},{3,"icon_overcast"},{45,"icon_overcast"},
           {51,"icon_rain"},{61,"icon_rain"},{71,"icon_snow"},{95,"icon_thunder"},{99,"icon_thunder"}}) {
         auto body=normal;body["hourly"].as_object()["weather_code"].as_array()[3]=code;
@@ -65,6 +65,6 @@ int main()
     body=normal;body["timezone"]="Asia/Urumqi";
     transport::reset(boost::json::serialize(body));auto r=source->fetch(city,std::make_shared<std::atomic_bool>(false));
     assert(r && r->city_id==city.id && r->hourly[0].local_time=="2026-11-03T12:15");
-    assert(transport::url.find("timezone=Asia%2FUrumqi")!=std::string::npos);
+    assert(transport::urls.front().find("timezone=Asia%2FUrumqi")!=std::string::npos);
     std::puts("actual HTTP hourly: original8slots/24h/CNtimezone/units/WMO/zero/missing/short/empty/malformed PASS");
 }

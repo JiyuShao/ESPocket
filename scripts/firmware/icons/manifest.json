@@ -118,6 +118,15 @@
       "png_sha256": "294d2c69991a8e645e43cdc9866a6a27aefec6331f8f07373528f8806df0be6a",
       "width": 64,
       "height": 64
+    },
+    {
+      "name": "weather",
+      "svg": "firmware/native_apps/weather/resources/launcher/source/weather.svg",
+      "svg_sha256": "2abc71d5234165b51aa4412ec298dd5b7ee4eea373360c7b1d69040ea28cbe93",
+      "png": "firmware/native_apps/weather/resources/launcher/res/images/launcher_icon.png",
+      "png_sha256": "3181920379caca1334876e6a3b392baa0dc4cb48daa8c25b3c32b137b15b09b9",
+      "width": 64,
+      "height": 64
     }
   ],
   "header": "firmware/components/shell_circular/src/launcher_icons_generated.hpp",

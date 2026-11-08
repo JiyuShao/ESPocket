@@ -1,6 +1,10 @@
 #include "espocket/weather_app.hpp"
 #include <algorithm>
 #include <charconv>
+#include <sstream>
+#include <iomanip>
+#include <array>
+#include <cmath>
 
 namespace espocket {
 namespace core = esp_brookesia::system::core;
@@ -21,9 +25,62 @@ WeatherApp::WeatherApp(std::shared_ptr<weather::Source> source,weather::Clock cl
     : source_(std::move(source)),clock_(std::move(clock)),worker_(std::make_unique<weather::Worker>(source_,clock_)) {}
 WeatherApp::~WeatherApp() = default;
 PageDeclaration WeatherApp::get_page_declaration() const
-{ return {.app_id="espocket.app.weather",.root_page_id="root",.page_ids={"root"}}; }
-bool WeatherApp::present_page(std::string_view from,std::string_view to) const
-{ return from.empty() && to=="root"; }
+{ return {.app_id="espocket.app.weather",.root_page_id="root",.page_ids={"root","details","forecast","picker"}}; }
+bool WeatherApp::present_page(std::string_view from,std::string_view to)
+{
+    static const std::array<std::string_view,3> pages={"root","details","forecast"};
+    if(to=="picker") {
+        if(!context_ || !running_ || picker_open_ || from!=pages[page_]) return false;
+        if(!bind(*context_,"/root/city_picker","commonProps.hidden","false")) return false;
+        picker_open_=true;return true;
+    }
+    const auto it=std::find(pages.begin(),pages.end(),to);
+    if(it==pages.end()) return false;
+    const size_t index=static_cast<size_t>(it-pages.begin());
+    if(!context_ || (!running_ && !from.empty())) return false;
+    std::vector<esp_brookesia::gui::BindingValueUpdate> values;
+    for(const auto *id:{"icon","temperature","range","humidity","status","hourly_title","hourly"})
+        values.push_back({std::string("/root/")+id,"commonProps.hidden",index==0?"false":"true"});
+    values.push_back({"/root/details","commonProps.hidden",index==1?"false":"true"});
+    values.push_back({"/root/forecast","commonProps.hidden",index==2?"false":"true"});
+    if(from=="picker") values.push_back({"/root/city_picker","commonProps.hidden","true"});
+    if(!bind_many(*context_,values)) return false;
+    if(from=="picker") {
+        picker_open_=searching_=false;worker_->cancel_search();close_keyboard(*context_);
+        if(pointer_) {std::lock_guard lock(pointer_->mutex);pointer_->gesture={};}
+    }
+    page_=index;return true;
+}
+std::expected<void,std::string> WeatherApp::connect_pointer(Context &context)
+{
+    disconnect_pointer();pointer_=std::make_shared<PointerMailbox>();
+    const auto weak=std::weak_ptr<PointerMailbox>(pointer_);
+    for(const auto *action:{"weather.pointer.root","weather.pointer.city","weather.pointer.details","weather.pointer.forecast"}) {
+    auto connection=context.gui().subscribe_action(action,[weak](const esp_brookesia::gui::Event &event) {
+        auto mailbox=weak.lock();if(!mailbox) return;
+        std::lock_guard lock(mailbox->mutex);
+        using Phase=weather::PagingGesture::Phase;using Type=esp_brookesia::gui::EventType;
+        if(event.type==Type::PressLost) {mailbox->gesture.input(Phase::Cancel,0,0);return;}
+        const auto x=event.get_int64("x"),y=event.get_int64("y");
+        if(!x || !y || *x<0 || *x>466 || *y<0 || *y>466) {mailbox->gesture.input(Phase::Cancel,0,0);return;}
+        const auto phase=event.type==Type::Pressed?Phase::Press:event.type==Type::Pressing?Phase::Move:event.type==Type::Released?Phase::Release:Phase::Cancel;
+        mailbox->gesture.input(phase,static_cast<int>(*x),static_cast<int>(*y));
+    });
+    if(!connection.connected()) {disconnect_pointer();return std::unexpected("weather_pointer_subscription_failed");}
+    pointer_connections_.push_back(std::move(connection));
+    }
+    return {};
+}
+void WeatherApp::disconnect_pointer() {pointer_connections_.clear();pointer_.reset();}
+std::expected<void,std::string> WeatherApp::turn_page(int direction)
+{
+    if(picker_open_ || !direction || (direction<0 && page_==0) || (direction>0 && page_==2)) return {};
+    auto navigator=navigator_.lock();if(!navigator) return std::unexpected("weather_navigation_unavailable");
+    const auto target=direction>0?page_+1:page_-1;
+    const auto result=target==0?navigator->pop():page_==0?navigator->push("details"):navigator->replace(target==1?"details":"forecast");
+    if(!result) return std::unexpected("weather_page_presentation_failed");
+    return {};
+}
 core::AppManifest WeatherApp::get_manifest() const
 {
     core::AppManifest m; m.id="espocket.app.weather"; m.icon_id="launcher_icon"; m.icon_path="images/index.json";
@@ -84,6 +141,39 @@ void WeatherApp::append_hourly(std::vector<esp_brookesia::gui::BindingValueUpdat
         values.push_back({base+"/icon","imageProps.src",icon});
     }
 }
+void WeatherApp::append_details(std::vector<esp_brookesia::gui::BindingValueUpdate> &values,const weather::Snapshot *snapshot) const
+{
+    const auto number=[](std::optional<double> value,int precision=1) {
+        if(!value) return std::string("--");
+        std::ostringstream text;text.imbue(std::locale::classic());text<<std::fixed<<std::setprecision(precision)<<*value;return text.str();
+    };
+    const auto integer=[](std::optional<int> value) {return value?std::to_string(*value):std::string("--");};
+    const weather::Details empty;const auto &data=snapshot?snapshot->details:empty;
+    const auto time=[](const std::string &iso) {return iso.size()==16?iso.substr(11,5):std::string("--:--");};
+    const auto label=[&](std::string path,std::string value) {values.push_back({std::move(path),"labelProps.text",std::move(value)});};
+    const auto observed=data.observed_local.empty()?"更新时间 --":data.observed_local.substr(5,5)+" "+time(data.observed_local)+" "+data.timezone;
+    label("/root/details/time",observed);label("/root/forecast/time",observed);
+    label("/root/details/feels","体感 "+number(data.apparent_c)+" °C");
+    std::string direction="--";
+    if(data.wind_degrees) {static const std::array<const char*,8> names={"北","东北","东","东南","南","西南","西","西北"};direction=names[static_cast<size_t>((*data.wind_degrees+22.5)/45)%8];}
+    label("/root/details/wind","风 "+direction+" "+number(data.wind_kmh)+" km/h");
+    label("/root/details/uv_visibility","UV "+number(data.uv_index)+" · 能见度 "+number(data.visibility_m?std::optional<double>(*data.visibility_m/1000):std::nullopt)+" km");
+    label("/root/details/pressure","地面气压 "+number(data.pressure_hpa)+" hPa");
+    label("/root/details/sun","日出 "+time(data.sunrise_local)+" · 日落 "+time(data.sunset_local));
+    std::string air="空气质量暂不可用";
+    if(data.air_status=="live") {
+        std::string category;
+        if(data.us_aqi) {const auto aqi=std::lround(*data.us_aqi);category=aqi<=50?"优":aqi<=100?"中等":aqi<=150?"敏感人群":aqi<=200?"不健康":aqi<=300?"很不健康":"危险";}
+        air="US AQI "+number(data.us_aqi,0)+(category.empty()?"":" "+category)+" · "+time(data.air_observed_local);
+    }
+    label("/root/details/air",std::move(air));
+    label("/root/details/pm25","PM2.5 "+number(data.pm25)+" µg/m³");
+    for(size_t i=0;i<data.daily.size();++i) {
+        const auto &day=data.daily[i];const auto base="/root/forecast/day_"+std::to_string(i);
+        label(base+"/text",(day.local_date.empty()?std::string("--/--"):day.local_date.substr(5,5))+"  "+integer(day.low_c)+" / "+integer(day.high_c)+" °C  "+integer(day.precipitation_percent)+"%");
+        values.push_back({base+"/icon","imageProps.src",day.icon});
+    }
+}
 std::expected<void,std::string> WeatherApp::clear_weather(Context &context)
 {
     // Publish one city-consistent snapshot, including the loading state. A failed
@@ -93,12 +183,14 @@ std::expected<void,std::string> WeatherApp::clear_weather(Context &context)
         {"/root/humidity","labelProps.text","--"},{"/root/icon","imageProps.src",""},
         {"/root/status","labelProps.text",std::string("正在获取天气…")+(save_error_.empty()?"":" · "+save_error_)}};
     append_hourly(values,nullptr);
+    append_details(values,nullptr);
     return bind_many(context,values);
 }
 std::expected<void,std::string> WeatherApp::on_start(Context &context)
 {
     const auto state=context.system_service().execution_state();
     if (!state) return std::unexpected("Running instance unavailable");
+    context_=&context;page_=0;
     instance_=state->instance; cities_={}; bindings_.clear(); search_results_.clear(); query_.clear();
     save_error_.clear(); dirty_=false; searching_=picker_open_=presented_=false;
     search_status_="输入英文名或拼音搜索中国城市";
@@ -120,6 +212,7 @@ std::expected<void,std::string> WeatherApp::on_start(Context &context)
     for (size_t i=0;i<weather::max_search_results;++i) actions.push_back("weather.city.search.select."+std::to_string(i));
     if (auto result=context.gui().subscribe_actions(actions); !result) return result;
     if (auto result=bind(context,"/root/city_picker","commonProps.hidden","true"); !result) return result;
+    if(!present_page({},"root")) return std::unexpected("weather_root_presentation_failed");
     if (auto result=clear_weather(context); !result) return result;
     if (auto result=show_status(context,"正在获取天气…"); !result) return result;
     auto timer=context.timer().start_periodic("weather.tick",100);
@@ -127,7 +220,12 @@ std::expected<void,std::string> WeatherApp::on_start(Context &context)
     timer_=*timer;
     auto started=worker_->start(instance_,cities_.current());
     if (!started) { context.timer().stop(timer_); timer_=0; return started; }
-    running_=true; last_ui_refresh_=clock_(); cache_revision_=worker_->cache_revision(); return {};
+    running_=true; last_ui_refresh_=clock_(); cache_revision_=worker_->cache_revision();
+    if(auto input=connect_pointer(context);!input) {
+        running_=false;worker_->stop();context.timer().stop(timer_);timer_=0;
+        context_=nullptr;return input;
+    }
+    return {};
 }
 void WeatherApp::close_keyboard(Context &context)
 {
@@ -141,6 +239,7 @@ std::expected<void,std::string> WeatherApp::on_pause(Context &context)
     // A paused search is cancelled by the worker, so its pending UI must also
     // become terminal. Keep the query for an explicit retry after resume.
     if (searching_) search_status_="搜索已取消，请重试";
+    disconnect_pointer();
     running_=false; searching_=false; close_keyboard(context); return worker_->pause();
 }
 std::expected<void,std::string> WeatherApp::on_resume(Context &context)
@@ -150,12 +249,19 @@ std::expected<void,std::string> WeatherApp::on_resume(Context &context)
     instance_=state->instance; presented_=false;
     auto result=worker_->resume(instance_); running_=result.has_value(); last_ui_refresh_=clock_();
     if (!result) return result;
-    if (auto cleared=clear_weather(context); !cleared) return cleared;
-    if (picker_open_) { worker_->warm(cities_.favorites()); return show_picker(context); }
-    return show_status(context,"正在获取天气…");
+    const auto fail=[&](std::string error)->std::expected<void,std::string> {
+        disconnect_pointer();running_=false;worker_->pause();return std::unexpected(std::move(error));
+    };
+    if(auto input=connect_pointer(context);!input) return fail(input.error());
+    if (auto cleared=clear_weather(context); !cleared) return fail(cleared.error());
+    if (picker_open_) worker_->warm(cities_.favorites());
+    auto shown=picker_open_?show_picker(context):show_status(context,"正在获取天气…");
+    return shown?shown:fail(shown.error());
 }
 std::expected<void,std::string> WeatherApp::on_stop(Context &context)
 {
+    disconnect_pointer();
+    context_=nullptr;
     running_=false; instance_=0; presented_=false; searching_=false;
     close_keyboard(context); keyboard_.reset();
     if (timer_) context.timer().stop(timer_);
@@ -172,9 +278,15 @@ void WeatherApp::save_state(Context &context)
 }
 std::expected<void,std::string> WeatherApp::close_picker(Context &context)
 {
+    if(auto navigator=navigator_.lock();picker_open_ && navigator && navigator->snapshot().page_id=="picker") {
+        if(!navigator->pop()) return std::unexpected("weather_picker_presentation_failed");
+        return {};
+    }
     auto result=bind(context,"/root/city_picker","commonProps.hidden","true");
     if (!result) return result;
-    picker_open_=searching_=false; worker_->cancel_search(); close_keyboard(context); return {};
+    picker_open_=searching_=false; worker_->cancel_search(); close_keyboard(context);
+    if(pointer_) {std::lock_guard lock(pointer_->mutex);pointer_->gesture={};}
+    return {};
 }
 std::expected<void,std::string> WeatherApp::select_city(Context &context,weather::Cities next)
 {
@@ -188,11 +300,20 @@ std::expected<void,std::string> WeatherApp::select_city(Context &context,weather
 std::expected<void,std::string> WeatherApp::on_action(Context &context,std::string_view action)
 {
     if (!valid_instance(context)) return {};
+    if(pointer_) {std::lock_guard lock(pointer_->mutex);if(pointer_->gesture.suppress_click()) return {};}
     if (action=="weather.city.open_picker") {
+        if(picker_open_) return {};
         if (auto result=show_picker(context); !result) return result;
-        auto result=bind(context,"/root/city_picker","commonProps.hidden","false");
-        if (result) { picker_open_=true; worker_->warm(cities_.favorites()); }
-        return result;
+        if(auto navigator=navigator_.lock()) {
+            if(!navigator->push("picker")) return std::unexpected("weather_picker_presentation_failed");
+        } else {
+            // Existing standalone city fixtures have no installation navigator.
+            // Production injection is owned by the System installation.
+            if(auto result=bind(context,"/root/city_picker","commonProps.hidden","false");!result) return result;
+            picker_open_=true;
+        }
+        if(pointer_) {std::lock_guard lock(pointer_->mutex);pointer_->gesture={};}
+        worker_->warm(cities_.favorites());return {};
     }
     if (!picker_open_) return {};
     if (action=="weather.city.cancel") return close_picker(context);
@@ -232,6 +353,11 @@ std::expected<void,std::string> WeatherApp::on_action(Context &context,std::stri
 std::expected<void,std::string> WeatherApp::on_timer(Context &context,core::TimerId id,std::string_view)
 {
     if (id!=timer_ || !valid_instance(context)) return {};
+    if(pointer_) {
+        std::optional<int> direction;
+        {std::lock_guard lock(pointer_->mutex);direction=pointer_->gesture.take();}
+        if(direction && !picker_open_) if(auto result=turn_page(*direction);!result) return result;
+    }
     if (keyboard_) {
         std::optional<core::KeyboardResult> keyboard;
         { std::lock_guard lock(keyboard_->mutex); keyboard.swap(keyboard_->result); }
@@ -278,8 +404,11 @@ std::expected<void,std::string> WeatherApp::on_timer(Context &context,core::Time
 std::expected<void,std::string> WeatherApp::show_status(Context &context,std::string_view text)
 {
     std::vector<esp_brookesia::gui::BindingValueUpdate> values={{"/root/status","labelProps.text",std::string(text)+(save_error_.empty()?"":" · "+save_error_)}};
+    const auto status=std::string(text)+(save_error_.empty()?"":" · "+save_error_);
+    values.push_back({"/root/details/status","labelProps.text",status});
+    values.push_back({"/root/forecast/status","labelProps.text",status});
     if(text.starts_with("天气不可用")) {
-        weather::Snapshot empty;append_hourly(values,&empty);
+        weather::Snapshot empty;append_hourly(values,&empty);append_details(values,&empty);
     }
     return bind_many(context,values);
 }
@@ -292,7 +421,10 @@ std::expected<void,std::string> WeatherApp::show_snapshot(Context &context,const
         {"/root/range","labelProps.text","最高 "+std::to_string(snapshot.high_c)+"°  最低 "+std::to_string(snapshot.low_c)+"°"},
         {"/root/humidity","labelProps.text","湿度 "+std::to_string(snapshot.humidity_percent)+"%"},
         {"/root/status","labelProps.text",status},{"/root/icon","imageProps.src",snapshot.icon}};
+    values.push_back({"/root/details/status","labelProps.text",status});
+    values.push_back({"/root/forecast/status","labelProps.text",status});
     append_hourly(values,&snapshot);
+    append_details(values,&snapshot);
     return bind_many(context,values);
 
 }

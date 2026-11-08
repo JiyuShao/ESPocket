@@ -26,6 +26,18 @@ using HourlyForecast = std::array<HourSlot,hourly_slot_count>;
 // Original0.2.0 display indices0,3,...21 for24 samples. Short input uses only
 // available distinct samples; it never repeats the last timestamp or fills0%.
 HourlyForecast compact_hourly(const std::vector<HourSlot> &samples);
+struct DailyForecast {
+    std::string local_date;
+    std::optional<int> high_c, low_c, precipitation_percent;
+    std::string icon;
+};
+struct Details {
+    std::string observed_local, timezone, sunrise_local, sunset_local, air_observed_local;
+    std::optional<double> apparent_c, wind_kmh, wind_degrees, visibility_m, pressure_hpa, uv_index;
+    std::optional<double> us_aqi, pm25;
+    std::string air_status = "missing";
+    std::array<DailyForecast,7> daily{};
+};
 struct Snapshot {
     std::string city;
     std::string condition;
@@ -37,6 +49,7 @@ struct Snapshot {
     bool stale = false;
     std::string city_id;
     HourlyForecast hourly{};
+    Details details{};
 };
 using Cancellation = std::shared_ptr<std::atomic_bool>;
 using Clock = std::function<uint64_t()>;

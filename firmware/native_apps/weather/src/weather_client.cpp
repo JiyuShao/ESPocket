@@ -120,6 +120,89 @@ HourlyForecast parse_hourly(const boost::json::object &document,const City &city
     return compact_hourly(samples);
 }
 
+bool unit_is(const boost::json::object &document,const char *group,const char *key,std::string_view expected)
+{
+    const auto *units=document.if_contains(group);
+    if(!units || !units->is_object()) return false;
+    const auto *value=units->as_object().if_contains(key);
+    return value && value->is_string() && value->as_string()==expected;
+}
+bool same_zone(const boost::json::object &document,const City &city)
+{
+    const auto *zone=document.if_contains("timezone");
+    return zone && zone->is_string() && zone->as_string()==city.timezone;
+}
+Details parse_details(const boost::json::object &document,const City &city,std::string_view observed)
+{
+    Details result;
+    if(!same_zone(document,city) || !local_minute(observed) || !unit_is(document,"current_units","time","iso8601")) return result;
+    result.observed_local=observed;result.timezone=city.timezone;
+    const auto &current=document.at("current").as_object();const auto &daily=document.at("daily").as_object();
+    const auto metric=[&](const char *key,std::string_view unit,double low,double high) {
+        return unit_is(document,"current_units",key,unit)?number(current.if_contains(key),low,high):std::nullopt;
+    };
+    result.apparent_c=metric("apparent_temperature","°C",-100,100);
+    result.wind_kmh=metric("wind_speed_10m","km/h",0,500);
+    result.wind_degrees=metric("wind_direction_10m","°",0,360);
+    result.visibility_m=metric("visibility","m",0,1000000);
+    result.pressure_hpa=metric("surface_pressure","hPa",0,1500);
+    const auto at=[&](const char *key,size_t i)->const boost::json::value* {
+        const auto *values=daily.if_contains(key);
+        return values && values->is_array() && i<values->as_array().size()?&values->as_array()[i]:nullptr;
+    };
+    const auto *dates=daily.if_contains("time");
+    if(!dates || !dates->is_array() || dates->as_array().empty() || dates->as_array().size()>10 || !unit_is(document,"daily_units","time","iso8601")) return result;
+    std::optional<int64_t> previous;
+    for(size_t i=0;i<dates->as_array().size();++i) {
+        const auto &date=dates->as_array()[i];
+        if(!date.is_string() || date.as_string().size()!=10) return result;
+        const std::string value(date.as_string());const auto minute=local_minute(value+"T00:00");
+        if(!minute || (previous && *minute!=*previous+1440) || (i==0 && value!=observed.substr(0,10))) return result;
+        previous=minute;
+    }
+    const auto first_metric=[&](const char *key,std::string_view unit,double low,double high) {
+        return unit_is(document,"daily_units",key,unit)?number(at(key,0),low,high):std::nullopt;
+    };
+    result.uv_index=first_metric("uv_index_max","",0,50);
+    const auto sun=[&](const char *key) {
+        const auto *value=at(key,0);
+        if(!unit_is(document,"daily_units",key,"iso8601") || !value || !value->is_string()) return std::string{};
+        const std::string text(value->as_string());
+        return local_minute(text) && text.substr(0,10)==observed.substr(0,10)?text:std::string{};
+    };
+    result.sunrise_local=sun("sunrise");result.sunset_local=sun("sunset");
+    if(!result.sunrise_local.empty() && !result.sunset_local.empty() && result.sunrise_local>=result.sunset_local) {result.sunrise_local.clear();result.sunset_local.clear();}
+    for(size_t i=0;i<std::min(result.daily.size(),dates->as_array().size());++i) {
+        auto &day=result.daily[i];day.local_date=std::string(dates->as_array()[i].as_string());
+        const auto value=[&](const char *key,std::string_view unit,double low,double high)->std::optional<int> {
+            const auto n=unit_is(document,"daily_units",key,unit)?number(at(key,i),low,high):std::nullopt;
+            return n?std::optional<int>(static_cast<int>(std::lround(*n))):std::nullopt;
+        };
+        day.high_c=value("temperature_2m_max","°C",-100,100);day.low_c=value("temperature_2m_min","°C",-100,100);
+        if(day.high_c && day.low_c && *day.high_c<*day.low_c) {day.high_c.reset();day.low_c.reset();}
+        day.precipitation_percent=value("precipitation_probability_max","%",0,100);
+        const auto *code=at("weather_code",i);const auto n=unit_is(document,"daily_units","weather_code","wmo code")?number(code,0,99):std::nullopt;
+        if(n && std::floor(*n)==*n) {const auto visual=weather_visual(static_cast<int>(*n));if(visual.condition!="未知天气")day.icon=visual.icon;}
+    }
+    return result;
+}
+void parse_air(std::string_view body,const City &city,Details &details)
+{
+    details.air_status="unavailable";
+    if(details.observed_local.empty()) return;
+    boost::system::error_code error;const auto value=boost::json::parse(body,error);
+    if(error || !value.is_object()) return;
+    const auto &document=value.as_object();const auto *current=document.if_contains("current");
+    if(document.if_contains("error") || !same_zone(document,city) || !current || !current->is_object() || !unit_is(document,"current_units","time","iso8601")) return;
+    const auto *time=current->as_object().if_contains("time");if(!time || !time->is_string()) return;
+    const std::string text(time->as_string());const auto minute=local_minute(text),weather=local_minute(details.observed_local);
+    if(!minute || !weather || *minute>*weather || *weather-*minute>=60) return;
+    details.air_observed_local=text;
+    if(unit_is(document,"current_units","us_aqi","USAQI")) details.us_aqi=number(current->as_object().if_contains("us_aqi"),0,1000);
+    if(unit_is(document,"current_units","pm2_5","μg/m³") || unit_is(document,"current_units","pm2_5","µg/m³")) details.pm25=number(current->as_object().if_contains("pm2_5"),0,1000000);
+    if(details.us_aqi || details.pm25) details.air_status="live";
+}
+
 std::expected<Snapshot, std::string> parse_response(std::string_view body, const City &city)
 {
     boost::system::error_code error;
@@ -158,6 +241,7 @@ std::expected<Snapshot, std::string> parse_response(std::string_view body, const
     const auto visual=weather_visual(static_cast<int>(*code));
     result.condition=visual.condition;result.icon=visual.icon;
     result.hourly=parse_hourly(document.as_object(),city,result,std::string_view(time->as_string()));
+    result.details=parse_details(document.as_object(),city,std::string_view(time->as_string()));
     return result;
 }
 #endif
@@ -172,9 +256,20 @@ public:
         url.imbue(std::locale::classic());
         url << std::setprecision(10) << "https://api.open-meteo.com/v1/forecast?latitude=" << city.latitude
             << "&longitude=" << city.longitude
-            << "&current=temperature_2m,relative_humidity_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&hourly=temperature_2m,precipitation_probability,weather_code&forecast_days=1&forecast_hours=24&temperature_unit=celsius&timezone=" << encode_url_component(city.timezone);
+            << "&current=temperature_2m,relative_humidity_2m,weather_code,apparent_temperature,wind_speed_10m,wind_direction_10m,visibility,surface_pressure&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset,uv_index_max&hourly=temperature_2m,precipitation_probability,weather_code&forecast_days=10&forecast_hours=24&temperature_unit=celsius&wind_speed_unit=kmh&timezone=" << encode_url_component(city.timezone);
         auto body=request(url.str(),cancelled);
-        return body ? parse_response(*body,city) : std::expected<Snapshot,std::string>(std::unexpected(body.error()));
+        if(!body) return std::unexpected(body.error());
+        auto snapshot=parse_response(*body,city);
+        if(!snapshot) return snapshot;
+        if(cancelled->load()) return std::unexpected("weather_request_cancelled");
+        std::ostringstream air_url;air_url.imbue(std::locale::classic());
+        air_url<<std::setprecision(10)<<"https://air-quality-api.open-meteo.com/v1/air-quality?latitude="<<city.latitude
+               <<"&longitude="<<city.longitude<<"&current=us_aqi,pm2_5&forecast_days=1&timezone="<<encode_url_component(city.timezone);
+        auto air=request(air_url.str(),cancelled);
+        if(cancelled->load()) return std::unexpected("weather_request_cancelled");
+        snapshot->details.air_status="unavailable";
+        if(air) parse_air(*air,city,snapshot->details);
+        return snapshot;
 #else
         (void)cancelled; return std::unexpected("weather_network_requires_device");
 #endif
