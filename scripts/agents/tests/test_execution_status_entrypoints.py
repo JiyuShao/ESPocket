@@ -217,6 +217,24 @@ class EntrypointTests(unittest.TestCase):
         self.assert_cli_error(self.cli('overview'))
         self.assertEqual(self.snapshot(), before)
 
+    def test_history_and_overview_reject_alias_and_counterfeit_index_without_repair(self):
+        for alias_key in (True, False):
+            with self.subTest(alias_key=alias_key):
+                # Each corrupt fixture is retained unchanged by every public query route.
+                self.setUp()
+                planned = self.fixture.planned()
+                with self.store.transaction() as db:
+                    counterfeit = dict(self.store.read(db, "execution", planned["id"]))
+                    counterfeit.update(execution_id="forged-alias", status="succeeded")
+                    self.store.put(db, "execution", "execution-corrupt-alias" if alias_key else planned["id"], counterfeit)
+                before = self.snapshot()
+                for args, script in [(("execution-status", "history", "--execution", "forged-alias"), RUN),
+                                     (("overview", "--execution", "forged-alias"), RUN),
+                                     (("overview",), RUN), (("--execution", "forged-alias"), OVERVIEW)]:
+                    self.assert_cli_error(self.cli(*args, script=script))
+                    self.assertEqual(self.snapshot(), before)
+                self.assertEqual(json.loads(Path(planned["record_path"]).read_text())["status"], "planned")
+
     def test_overview_uses_one_database_snapshot_across_execution_histories(self):
         self.fixture.planned()
         another = fixtures.execution.transition(self.store, "lead", 2, "another-task", "planned",

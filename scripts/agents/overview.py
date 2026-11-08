@@ -19,7 +19,6 @@ except ImportError:
 class _ReadOnlyJournal:
     """The read interface needed by history; deliberately never calls Store.__init__."""
     read = staticmethod(Store.read)
-    rows = staticmethod(Store.rows)
 
     def __init__(self, root):
         self.root = primary_root(root)
@@ -49,7 +48,7 @@ class _ReadOnlyJournal:
 def overview(root, execution_id=None):
     journal = _ReadOnlyJournal(root)
     with journal.transaction() as db:
-        indexed = journal.rows(db, execution_status.KIND)
+        indexed = execution_status.records(journal, db)
         identifiers = set()
         for row in indexed:
             if (not isinstance(row, dict) or not isinstance(row.get("execution_id"), str)

@@ -362,6 +362,25 @@ class ExecutionStatusTests(unittest.TestCase):
         self.assertEqual(bad.returncode, 2)
         self.assert_preserved()
 
+    def test_real_history_cli_rejects_sql_alias_and_counterfeit_payload_without_writes(self):
+        for alias_key in (True, False):
+            with self.subTest(alias_key=alias_key):
+                self.setUp()
+                planned = self.planned()
+                with self.store.transaction() as db:
+                    counterfeit = dict(self.store.read(db, "execution", planned["id"]))
+                    counterfeit.update(execution_id="forged-alias", status="succeeded")
+                    self.store.put(db, "execution", "execution-corrupt-alias" if alias_key else planned["id"], counterfeit)
+                self.old_rows, self.old_events = self.database_snapshot()
+                self.old_files = self.files_snapshot()
+                result = subprocess.run([sys.executable, "-B", str(CLI), "--root", str(self.root),
+                    "history", "--execution", "forged-alias"], capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn("error", json.loads(result.stdout))
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertEqual(json.loads(Path(planned["record_path"]).read_text())["status"], "planned")
+                self.assert_preserved(no_new_execution=True)
+
     def test_validation_precedes_save_and_new_records_are_write_once(self):
         with mock.patch.object(self.store, "save_record", wraps=self.store.save_record) as save:
             with self.assertRaises(execution.WorkflowError):

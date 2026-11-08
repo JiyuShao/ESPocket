@@ -83,12 +83,32 @@ def _immutable(store, db, kind, identifier):
     return row
 
 
+def records(store, db):
+    """Bind every actual SQL execution key to its complete canonical record."""
+    verified = []
+    for indexed in db.execute("SELECT kind,id,payload FROM objects WHERE kind=? ORDER BY id", (KIND,)):
+        try:
+            payload = json.loads(indexed["payload"])
+        except (TypeError, ValueError) as error:
+            raise WorkflowError("Invalid execution index JSON") from error
+        if (not isinstance(payload, dict) or indexed["kind"] != KIND
+                or indexed["id"] != payload.get("id")):
+            raise WorkflowError("Execution index key differs from payload identity")
+        canonical = _immutable(store, db, KIND, indexed["id"])
+        if canonical != payload:
+            raise WorkflowError("Execution index differs from canonical record")
+        if (not isinstance(payload.get("execution_id"), str)
+                or type(payload.get("revision")) is not int or payload["revision"] < 1):
+            raise WorkflowError("Invalid execution index history fields")
+        verified.append(canonical)
+    return verified
+
+
 def _history(store, db, execution_id):
-    rows = [row for row in store.rows(db, KIND) if row.get("execution_id") == execution_id]
+    rows = [row for row in records(store, db) if row.get("execution_id") == execution_id]
     rows.sort(key=lambda row: row["revision"])
     previous = None
     for revision, row in enumerate(rows, 1):
-        _immutable(store, db, KIND, row["id"])
         if row["revision"] != revision or row.get("previous") != previous:
             raise WorkflowError("Execution history is forked or incomplete")
         previous = row["id"]
