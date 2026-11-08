@@ -21,7 +21,7 @@
 | 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
 | 回合内调度、持久控制与低频监督 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)：按“计划动作→实际工具→结果→后继→退出”持续推进；原 goal 承接执行，Tech Lead 每 30 分钟监督 |
 
-记录或查询具体工作的执行状态、恢复 stale／blocked、核对终态证据时，读取 [Execution Status 协议](execution-status.md)。
+使用固定版本 run 的 execution-status 路由、只读 overview、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)及其窄入口边界。
 
 ## 后端与写入责任
 
