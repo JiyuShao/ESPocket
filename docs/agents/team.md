@@ -19,7 +19,7 @@
 | 专业子 Agent 任务包与交付 | [执行者协议](executor.md) |
 | 真机验证、设备任务与反馈 | 按需派发 Device Operator 原生子 Agent；历史配置与首次接入由 [039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)持有 |
 | 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
-| 回合内调度、持久控制与后台唤醒 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)：回合内调度已接入，按“计划动作→实际工具→结果→后继→退出”推进，后台唤醒沿本页指定的原生 heartbeat 核对 |
+| 当前机制、持久控制与后台唤醒 | [040/07](../../.scratch/040-testing-strategy/issues/07-observation-port-attribution.md)、[040/08](../../.scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)；后台唤醒沿本页指定的原生 heartbeat 核对 |
 
 使用 execution-status 路由、只读 `overview --executions`、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)。原有 CLI 后端与概览仍按下述责任运行。
 

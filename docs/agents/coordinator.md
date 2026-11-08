@@ -54,12 +54,12 @@ python3 scripts/agents/run.py status
 
 ```json
 {
-  "ticket": ".scratch/039-parallel-delivery/issues/03-observable-overview.md",
-  "owner": "overview-worker", "kind": "developer",
+  "ticket": ".scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md",
+  "owner": "assigned-inputs-worker", "kind": "developer",
   "baseline": "填写完整 commit SHA",
   "worktree": "/absolute/path/to/isolated-worktree",
-  "branch": "feature/039-03-overview",
-  "scopes": ["scripts/agents/overview.py"],
+  "branch": "feature/040-08-assigned-inputs",
+  "scopes": ["scripts/agents/assigned_inputs.py"],
   "context": ["CONTEXT.md", "docs/agents/executor.md"],
   "check_commands": [["python3", "-B", "-m", "unittest", "discover", "-s", "scripts/agents/tests"]],
   "environment": {"offline": "true"},
