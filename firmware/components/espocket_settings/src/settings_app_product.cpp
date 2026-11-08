@@ -62,6 +62,8 @@ std::expected<void, std::string> SettingsApp::update_product_refresh_timer(syste
 std::expected<void, std::string> SettingsApp::on_pause(system::core::AppContext &context)
 {
     product_refresh_active_ = false;
+    cancel_product_ble_pairing();
+    cancel_product_ble_confirmation(context);
     cancel_product_refresh_timer(context);
     return {};
 }
@@ -140,8 +142,9 @@ std::expected<void, std::string> SettingsApp::refresh_product_ble_state(
     if (product_bridge_.ble_state_read) {
         auto state = product_bridge_.ble_state_read();
         if (state) product_ui_state_.ble = std::move(*state);
+        else product_ui_state_.ble.phase = state.error();
     }
-    std::string phase = product_ui_state_.ble.available ? product_ui_state_.ble.phase :
+    std::string phase = !product_ui_state_.ble.phase.empty() ? product_ui_state_.ble.phase :
                         localized_text(current_locale_, "ble_unavailable");
     std::string connection = product_ui_state_.ble.connected ?
                               localized_text(current_locale_, "ble_connected") :
@@ -339,6 +342,34 @@ void SettingsApp::handle_product_prompt_result(
     if (!restart) show_restart_failure(context, restart.error());
 }
 
+void SettingsApp::cancel_product_ble_pairing()
+{
+    if (!product_bridge_.ble_pairing_cancel) return;
+    if (auto result = product_bridge_.ble_pairing_cancel(); !result) {
+        BROOKESIA_LOGW("Failed to cancel Settings BLE pairing intent: %1%", result.error());
+    }
+}
+
+void SettingsApp::cancel_product_ble_confirmation(system::core::AppContext &context)
+{
+    if (product_prompt_kind_ != Impl::ProductPromptKind::BleForget) return;
+    product_prompt_kind_ = Impl::ProductPromptKind::None;
+    pending_ble_forget_peer_.clear();
+    hide_message_dialog_if_visible(context);
+}
+
+void SettingsApp::handle_product_ble_forget_result(
+    system::core::AppContext &context, const system::core::MessageDialogResult &result)
+{
+    auto peer = std::exchange(pending_ble_forget_peer_, {});
+    product_prompt_kind_ = Impl::ProductPromptKind::None;
+    if (result.reason != system::core::MessageDialogCloseReason::Button || result.button_index != 0 || peer.empty()) return;
+    const auto forgotten = product_bridge_.ble_forget_peer ? product_bridge_.ble_forget_peer(std::move(peer)) :
+                           std::expected<void, std::string>(std::unexpected("BLE forget is unavailable"));
+    if (!forgotten) ensure_message_dialog(context, forgotten.error(), system::core::MessageDialogIcon::Warning, 2500);
+    (void)refresh_product_ble_state(context);
+}
+
 void SettingsApp::handle_product_ble_action(system::core::AppContext &context, std::string_view action)
 {
     std::expected<void, std::string> result;
@@ -356,7 +387,19 @@ void SettingsApp::handle_product_ble_action(system::core::AppContext &context, s
         if (selected.empty() || !product_bridge_.ble_forget_peer) {
             result = std::unexpected("No paired BLE device is selected");
         } else {
-            result = product_bridge_.ble_forget_peer(std::move(selected));
+            // Bind confirmation to this peer, even if a periodic refresh changes selection.
+            pending_ble_forget_peer_ = std::move(selected);
+            product_prompt_kind_ = Impl::ProductPromptKind::BleForget;
+            ensure_message_dialog(context,
+                localized_text(current_locale_, "ble_forget_confirm") + " " + pending_ble_forget_peer_,
+                system::core::MessageDialogIcon::Question, 0,
+                {{.text = localized_text(current_locale_, "yes"), .role = system::core::MessageDialogButtonRole::Accept},
+                 {.text = localized_text(current_locale_, "no"), .role = system::core::MessageDialogButtonRole::Reject}});
+            if (message_dialog_request_id_ == system::core::INVALID_MESSAGE_DIALOG_REQUEST_ID) {
+                product_prompt_kind_ = Impl::ProductPromptKind::None;
+                pending_ble_forget_peer_.clear();
+            }
+            return;
         }
     } else if (action == ACTION_PRODUCT_BLE_SELECT) {
         if (product_ui_state_.ble.peers.empty() || !product_bridge_.ble_select_peer) {

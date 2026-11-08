@@ -41,15 +41,25 @@ void SettingsApp::ensure_message_dialog(
     auto request_id = context.system_service().show_message_dialog(
                           std::move(options),
     [this](const system::core::MessageDialogResult & result) {
+        if (message_dialog_request_id_ != result.request_id) return;
         const auto prompt_kind = restart_prompt_kind_;
         if (message_dialog_request_id_ == result.request_id) {
             message_dialog_request_id_ = system::core::INVALID_MESSAGE_DIALOG_REQUEST_ID;
         }
-        if (context_ != nullptr && product_prompt_kind_ != Impl::ProductPromptKind::None) {
+        if (context_ != nullptr && product_prompt_kind_ == Impl::ProductPromptKind::BleForget) {
+            handle_product_ble_forget_result(*context_, result);
+        } else if (context_ != nullptr && product_prompt_kind_ != Impl::ProductPromptKind::None) {
             const bool factory_reset = product_prompt_kind_ == Impl::ProductPromptKind::FactoryReset;
             handle_product_prompt_result(*context_, factory_reset, result);
         } else if (context_ != nullptr && prompt_kind != RestartPromptKind::None) {
             handle_restart_dialog_result(*context_, prompt_kind, result);
+        } else if (context_ != nullptr && settings_preparation_dialog_active_) {
+            settings_preparation_dialog_active_ = false;
+            if (result.reason == system::core::MessageDialogCloseReason::Button && result.button_index == 0) {
+                begin_settings_preparation(*context_);
+            } else {
+                (void)context_->system_service().request_close_app(context_->app_id());
+            }
         }
     }
                       );

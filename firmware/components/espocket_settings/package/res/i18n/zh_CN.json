@@ -98,7 +98,8 @@
         "factory_reset_confirm": "清除 ESPocket 设置并重启？",
         "factory_reset_failed": "恢复出厂失败",
         "screen_timeout": "息屏时间",
-        "screen_timeout_save_failed": "无法保存息屏时间"
+        "screen_timeout_save_failed": "无法保存息屏时间",
+        "ble_forget_confirm": "忘记这台已配对的电脑？"
     },
     "updates": [
         {

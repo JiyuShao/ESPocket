@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -319,6 +321,17 @@ inline constexpr const char *DEBUG_KEY_THREAD_IDLE_CPU_PERCENT_THRESHOLD = "Debu
 inline constexpr const char *DEBUG_KEY_THREAD_STACK_HIGH_WATER_MARK_THRESHOLD_BYTES =
     "Debug.ThreadStackHighWaterMarkThresholdBytes";
 inline constexpr uint32_t SETTINGS_STORAGE_TIMEOUT_MS = WIFI_SERVICE_TIMEOUT_MS;
+inline constexpr uint32_t SETTINGS_PREPARATION_TIMEOUT_MS = 5000;
+inline constexpr int SETTINGS_PREPARATION_POLL_MS = 10;
+inline constexpr const char *SETTINGS_PREPARATION_TIMER_NAME = "settings.preparation.result";
+inline constexpr std::array<const char *, 13> SETTINGS_PREFERENCE_KEYS = {
+    WIFI_ENABLED_STORAGE_KEY, DEBUG_KEY_MEMORY_ENABLED, DEBUG_KEY_THREAD_ENABLED,
+    DEBUG_KEY_GUI_VIEW_DEBUG_ENABLED, DEBUG_KEY_MEMORY_SAMPLE_INTERVAL_MS,
+    DEBUG_KEY_MEMORY_INTERNAL_FREE_PERCENT_THRESHOLD, DEBUG_KEY_MEMORY_INTERNAL_LARGEST_FREE_BLOCK_THRESHOLD_KB,
+    DEBUG_KEY_MEMORY_EXTERNAL_FREE_PERCENT_THRESHOLD, DEBUG_KEY_MEMORY_EXTERNAL_LARGEST_FREE_BLOCK_THRESHOLD_KB,
+    DEBUG_KEY_THREAD_PROFILING_INTERVAL_MS, DEBUG_KEY_THREAD_SAMPLING_DURATION_MS,
+    DEBUG_KEY_THREAD_IDLE_CPU_PERCENT_THRESHOLD, DEBUG_KEY_THREAD_STACK_HIGH_WATER_MARK_THRESHOLD_BYTES,
+};
 
 inline constexpr std::array<const char *, 26> NAVIGATION_ACTIONS = {
     ACTION_OPEN_HOME,
@@ -558,9 +571,26 @@ struct SettingsApp::Impl {
     std::string current_locale;
     std::string current_theme_id;
     bool utils_debug_unavailable_logged = false;
+    bool settings_preparing = false;
+    bool settings_preparation_failed = false;
+    bool settings_preparation_dialog_active = false;
+    uint64_t settings_preparation_generation = 0;
+    std::string settings_preparation_error;
+    // Storage completion owns only this mailbox, never an App/Context pointer.
+    struct SettingsPreparationResult {
+        std::mutex mutex;
+        bool live = true;
+        std::optional<service::FunctionResult> result;
+    };
+    std::shared_ptr<SettingsPreparationResult> settings_preparation;
+    detail::SteadyTimePoint settings_preparation_deadline;
+    std::string settings_preparation_namespace;
+    std::vector<std::string> settings_preparation_keys;
+    system::core::TimerId settings_preparation_timer_id = system::core::INVALID_TIMER_ID;
     ProductUiState product_ui_state;
-    enum class ProductPromptKind { None, Restart, FactoryReset };
+    enum class ProductPromptKind { None, Restart, FactoryReset, BleForget };
     ProductPromptKind product_prompt_kind = ProductPromptKind::None;
+    std::string pending_ble_forget_peer;
 };
 
 } // namespace esp_brookesia::app::settings
@@ -628,3 +658,15 @@ struct SettingsApp::Impl {
 #define utils_debug_unavailable_logged_ impl_->utils_debug_unavailable_logged
 #define product_ui_state_ impl_->product_ui_state
 #define product_prompt_kind_ impl_->product_prompt_kind
+#define settings_preparing_ impl_->settings_preparing
+#define settings_preparation_failed_ impl_->settings_preparation_failed
+#define settings_preparation_dialog_active_ impl_->settings_preparation_dialog_active
+#define settings_preparation_generation_ impl_->settings_preparation_generation
+#define settings_preparation_error_ impl_->settings_preparation_error
+#define settings_preparation_ impl_->settings_preparation
+#define settings_preparation_deadline_ impl_->settings_preparation_deadline
+#define settings_preparation_namespace_ impl_->settings_preparation_namespace
+#define settings_preparation_keys_ impl_->settings_preparation_keys
+#define settings_preparation_timer_id_ impl_->settings_preparation_timer_id
+
+#define pending_ble_forget_peer_ impl_->pending_ble_forget_peer

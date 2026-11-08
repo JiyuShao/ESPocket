@@ -53,19 +53,19 @@ std::expected<void, std::string> SettingsApp::on_install(system::core::AppContex
     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
     bind_storage_service();
     bind_wifi_service();
-    wifi_ui_state_.enabled = load_wifi_enabled_preference();
-    apply_wifi_enabled_preference_to_service();
-    refresh_utils_debug_capabilities();
-    debug_ui_state_ = load_debug_preferences();
-    if (auto push_result = push_debug_config_to_utils(); !push_result) {
-        BROOKESIA_LOGD("Failed to push Settings debug preferences on install: %1%", push_result.error());
-    }
+    // Preferences are loaded asynchronously from on_start.  Installation
+    // must not block the app manager on a Storage call.
+    wifi_ui_state_.enabled = false;
+    debug_ui_state_ = DebugUiState{};
     return {};
 }
 
-void SettingsApp::on_uninstall(system::core::AppContext &)
+void SettingsApp::on_uninstall(system::core::AppContext &context)
 {
     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+    cancel_settings_preparation(context);
+    cancel_product_ble_pairing();
+    cancel_product_ble_confirmation(context);
     disconnect_sntp_events();
     disconnect_wifi_events();
     release_sntp_service();
@@ -90,6 +90,13 @@ std::expected<void, std::string> SettingsApp::on_start(system::core::AppContext 
 
     auto stage_started_at = SteadyClock::now();
     context_ = &context;
+    cancel_product_ble_pairing();
+    cancel_settings_preparation(context);
+    settings_preparing_ = true;
+    settings_preparation_failed_ = false;
+    settings_preparation_dialog_active_ = false;
+    settings_preparation_error_.clear();
+    (void)refresh_settings_preparation_ui(context);
     product_refresh_active_ = true;
     const auto active_gui = context.gui().get_theme_language();
     current_locale_ = normalize_locale(active_gui.language);
@@ -164,20 +171,7 @@ std::expected<void, std::string> SettingsApp::on_start(system::core::AppContext 
 
     stage_started_at = SteadyClock::now();
     refresh_utils_debug_capabilities();
-    debug_ui_state_ = load_debug_preferences();
-    auto gui_debug_result = context.gui().set_view_debug_enabled(debug_ui_state_.gui_view_debug_enabled);
-    if (!gui_debug_result) {
-        return std::unexpected("Failed to restore GUI debug preference: " + gui_debug_result.error());
-    }
-    if (auto push_result = push_debug_config_to_utils(); !push_result) {
-        BROOKESIA_LOGD("Failed to push Settings debug preferences on start: %1%", push_result.error());
-    }
-    log_start_profile("debug_preferences", stage_started_at, start_profile_started_at);
-
-    stage_started_at = SteadyClock::now();
-    wifi_ui_state_.enabled = load_wifi_enabled_preference();
-    apply_wifi_enabled_preference_to_service();
-    log_start_profile("wifi_preference", stage_started_at, start_profile_started_at);
+    log_start_profile("debug_capabilities", stage_started_at, start_profile_started_at);
 
     stage_started_at = SteadyClock::now();
     result = refresh_device_state(context);
@@ -186,7 +180,13 @@ std::expected<void, std::string> SettingsApp::on_start(system::core::AppContext 
         BROOKESIA_LOGW("Failed to refresh Device service state: %1%", result.error());
     }
     wifi_ui_state_.service_ready = wifi_service_binding_.is_valid() && WifiHelper::is_running();
-    if (wifi_ui_state_.enabled) {
+    if (settings_preparing_) {
+        available_wifi_networks_.clear();
+        last_wifi_scan_ap_infos_.clear();
+        reset_available_wifi_scan_visibility();
+        result = refresh_wifi_page_state(context);
+        if (!result) return result;
+    } else if (wifi_ui_state_.enabled) {
         stage_started_at = SteadyClock::now();
         result = refresh_wifi_service_state(context);
         log_start_profile("refresh_wifi_service_state", stage_started_at, start_profile_started_at);
@@ -233,6 +233,7 @@ std::expected<void, std::string> SettingsApp::on_start(system::core::AppContext 
     stage_started_at = SteadyClock::now();
     subscribe_sntp_events();
     log_start_profile("subscribe_sntp_events", stage_started_at, start_profile_started_at);
+    begin_settings_preparation(context);
     start_profile_succeeded = true;
     return {};
 }
@@ -240,6 +241,13 @@ std::expected<void, std::string> SettingsApp::on_start(system::core::AppContext 
 std::expected<void, std::string> SettingsApp::on_stop(system::core::AppContext &context)
 {
     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+    cancel_settings_preparation(context);
+    cancel_product_ble_pairing();
+    cancel_product_ble_confirmation(context);
+    settings_preparing_ = false;
+    settings_preparation_failed_ = false;
+    settings_preparation_dialog_active_ = false;
+    settings_preparation_error_.clear();
     product_refresh_active_ = false;
     cancel_product_refresh_timer(context);
     ++wifi_operation_generation_;
@@ -316,6 +324,10 @@ std::expected<void, std::string> SettingsApp::on_timer(
 )
 {
     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+    if (name == SETTINGS_PREPARATION_TIMER_NAME) {
+        if (timer_id == settings_preparation_timer_id_ && settings_preparing_) poll_settings_preparation(context);
+        return {};
+    }
     if (name == PRODUCT_REFRESH_TIMER_NAME) {
         if (timer_id != product_refresh_timer_id_ || !product_refresh_active_ ||
                 (current_page_ != PAGE_BLE && current_page_ != PAGE_POWER)) return {};
@@ -381,11 +393,181 @@ std::expected<void, std::string> SettingsApp::on_timer(
     return {};
 }
 
+void SettingsApp::cancel_settings_preparation(system::core::AppContext &context)
+{
+    ++settings_preparation_generation_;
+    if (settings_preparation_) {
+        std::lock_guard lock(settings_preparation_->mutex);
+        settings_preparation_->live = false;
+        settings_preparation_->result.reset();
+    }
+    settings_preparation_.reset();
+    if (settings_preparation_timer_id_ != system::core::INVALID_TIMER_ID) {
+        (void)context.timer().stop(settings_preparation_timer_id_);
+        settings_preparation_timer_id_ = system::core::INVALID_TIMER_ID;
+    }
+}
+
+void SettingsApp::begin_settings_preparation(system::core::AppContext &context)
+{
+    cancel_settings_preparation(context);
+    settings_preparing_ = true;
+    settings_preparation_failed_ = false;
+    settings_preparation_dialog_active_ = false;
+    settings_preparation_error_.clear();
+    settings_preparation_namespace_.clear();
+    settings_preparation_keys_.clear();
+    settings_preparation_ = std::make_shared<Impl::SettingsPreparationResult>();
+    settings_preparation_deadline_ = SteadyClock::now() + std::chrono::milliseconds(SETTINGS_PREPARATION_TIMEOUT_MS);
+    (void)refresh_settings_preparation_ui(context);
+    // Polling is installed by the Owner, before submitting any Storage work.
+    // An immediate completion cannot lose its wakeup while Core commits Running.
+    auto timer = context.timer().start_periodic(SETTINGS_PREPARATION_TIMER_NAME, SETTINGS_PREPARATION_POLL_MS);
+    if (!timer) {
+        apply_settings_preparation_result(context, settings_preparation_generation_, false, false, {}, timer.error());
+        return;
+    }
+    settings_preparation_timer_id_ = *timer;
+    bind_storage_service();
+    if (!storage_service_binding_.is_valid()) {
+        apply_settings_preparation_result(context, settings_preparation_generation_, false, false, {}, "Storage service is unavailable");
+        return;
+    }
+    submit_settings_preparation_read(context);
+}
+
+void SettingsApp::submit_settings_preparation_read(system::core::AppContext &context)
+{
+    const auto mailbox = settings_preparation_;
+    const auto completed = [mailbox](service::FunctionResult &&result) {
+        std::lock_guard lock(mailbox->mutex);
+        if (mailbox->live) mailbox->result = std::move(result);
+    };
+    bool submitted;
+    if (settings_preparation_namespace_.empty()) {
+        submitted = StorageHelper::call_function_async(StorageHelper::FunctionId::MakeKVNamespace,
+            boost::json::array{SETTINGS_STORAGE_NAMESPACE}, ".", completed);
+    } else if (settings_preparation_keys_.size() < SETTINGS_PREFERENCE_KEYS.size()) {
+        submitted = StorageHelper::call_function_async(StorageHelper::FunctionId::MakeKVKey,
+            boost::json::array{SETTINGS_PREFERENCE_KEYS[settings_preparation_keys_.size()]}, ".", completed);
+    } else {
+        boost::json::array keys;
+        for (const auto &key : settings_preparation_keys_) keys.emplace_back(key);
+        submitted = StorageHelper::call_function_async(StorageHelper::FunctionId::KVGet,
+            settings_preparation_namespace_, std::move(keys), completed);
+    }
+    if (!submitted) apply_settings_preparation_result(context, settings_preparation_generation_, false, false, {}, "Failed to submit Settings preparation");
+}
+
+void SettingsApp::poll_settings_preparation(system::core::AppContext &context)
+{
+    const auto generation = settings_preparation_generation_;
+    if (SteadyClock::now() >= settings_preparation_deadline_) {
+        apply_settings_preparation_result(context, generation, false, false, {}, "Settings preparation timed out");
+        return;
+    }
+    std::optional<service::FunctionResult> result;
+    {
+        std::lock_guard lock(settings_preparation_->mutex);
+        result = std::move(settings_preparation_->result);
+        settings_preparation_->result.reset();
+    }
+    if (!result) return;
+    if (!result->success || !result->data.has_value()) {
+        apply_settings_preparation_result(context, generation, false, false, {},
+            result->error_message.empty() ? "Settings preparation returned no data" : result->error_message);
+        return;
+    }
+    try {
+        const auto &object = result->get_data<boost::json::object>();
+        if (settings_preparation_namespace_.empty() || settings_preparation_keys_.size() < SETTINGS_PREFERENCE_KEYS.size()) {
+            const auto &name = object.at("name").as_string();
+            if (name.empty()) throw std::runtime_error("Storage returned an empty preference name");
+            if (settings_preparation_namespace_.empty()) settings_preparation_namespace_ = std::string(name);
+            else settings_preparation_keys_.emplace_back(name);
+            submit_settings_preparation_read(context);
+            return;
+        }
+        // Restore raw names for decoding; Storage remains the sole name/hash authority.
+        boost::json::object values;
+        for (size_t i = 0; i < SETTINGS_PREFERENCE_KEYS.size(); ++i) {
+            if (const auto *value = object.if_contains(settings_preparation_keys_[i])) values[SETTINGS_PREFERENCE_KEYS[i]] = *value;
+        }
+        bool wifi_enabled = false;
+        if (const auto *value = values.if_contains(WIFI_ENABLED_STORAGE_KEY)) wifi_enabled = value->as_bool();
+        auto debug = decode_debug_preferences(values);
+        if (!debug) throw std::runtime_error(debug.error());
+        apply_settings_preparation_result(context, generation, true, wifi_enabled, *debug, {});
+    } catch (const std::exception &error) {
+        apply_settings_preparation_result(context, generation, false, false, {}, error.what());
+    }
+}
+
+void SettingsApp::apply_settings_preparation_result(system::core::AppContext &context, uint64_t generation,
+                                                     bool success, bool wifi_enabled, DebugUiState debug, std::string error)
+{
+    if (context_ == nullptr || generation != settings_preparation_generation_) return;
+    cancel_settings_preparation(context);
+    if (success) {
+        auto result = context.gui().set_view_debug_enabled(debug.gui_view_debug_enabled);
+        if (!result) { success = false; error = result.error(); }
+    }
+    if (success) {
+        wifi_ui_state_.enabled = wifi_enabled;
+        debug_ui_state_ = debug;
+        if (auto debug_result = push_debug_config_to_utils(true); !debug_result) {
+            BROOKESIA_LOGD("Failed to restore Utils debug configuration: %1%", debug_result.error());
+        }
+    }
+    settings_preparing_ = false;
+    settings_preparation_failed_ = !success;
+    settings_preparation_error_ = std::move(error);
+    (void)context.system_service().hide_loading();
+    if (success) {
+        (void)refresh_wifi_page_state(context);
+        (void)refresh_wifi_summary_state(context);
+        if (current_page_ == PAGE_DEBUG) (void)refresh_debug_state(context);
+        // No preference read or default-value side effect occurs before this receipt.
+        apply_wifi_enabled_preference_to_service();
+        if (wifi_ui_state_.enabled && !saved_wifi_networks_loaded_) request_saved_wifi_networks_refresh();
+    }
+    (void)refresh_settings_preparation_ui(context);
+}
+
+std::expected<void, std::string> SettingsApp::refresh_settings_preparation_ui(system::core::AppContext &context)
+{
+    if (settings_preparing_) {
+        (void)refresh_wifi_summary_state(context);
+        return context.system_service().show_loading();
+    }
+    if (settings_preparation_failed_) {
+        (void)refresh_wifi_summary_state(context);
+        settings_preparation_dialog_active_ = true;
+        ensure_message_dialog(
+            context,
+            settings_preparation_error_.empty() ? "Settings preparation failed" : settings_preparation_error_,
+            system::core::MessageDialogIcon::Warning,
+            0,
+            {
+                {.text = "Retry", .role = system::core::MessageDialogButtonRole::Accept},
+                {.text = "Exit", .role = system::core::MessageDialogButtonRole::Reject},
+            }
+        );
+    }
+    return {};
+}
+
 std::expected<void, std::string> SettingsApp::on_action(
     system::core::AppContext &context,
     std::string_view action
 )
 {
+    if (settings_preparing_) return {};
+    if (settings_preparation_failed_) {
+        // Retry/exit is selected through the failure dialog. Consume ordinary
+        // app actions while that dialog is visible.
+        return {};
+    }
     BROOKESIA_LOGD("Settings action: %1%", action);
     std::string effective_action_storage;
     std::string_view effective_action = action;
@@ -543,6 +725,10 @@ std::expected<void, std::string> SettingsApp::on_action(
         }
         if (const auto page = get_navigation_page(effective_action); page.has_value()) {
             current_page_ = *page;
+            if (previous_page == PAGE_BLE && current_page_ != PAGE_BLE) {
+                cancel_product_ble_pairing();
+                cancel_product_ble_confirmation(context);
+            }
         }
         if (auto timer_result = update_product_refresh_timer(context); !timer_result) {
             BROOKESIA_LOGW("Failed to schedule product Settings refresh: %1%", timer_result.error());
@@ -619,7 +805,6 @@ std::expected<void, std::string> SettingsApp::on_action(
         }
         if (current_page_ == PAGE_DEBUG) {
             refresh_utils_debug_capabilities();
-            debug_ui_state_ = load_debug_preferences();
             if (auto gui_debug_result =
                     context.gui().set_view_debug_enabled(debug_ui_state_.gui_view_debug_enabled);
                     !gui_debug_result) {
@@ -779,6 +964,12 @@ std::expected<void, std::string> SettingsApp::subscribe_actions(system::core::Ap
         });
     }
 
+    for (auto &subscription : subscriptions) {
+        auto handler = std::move(subscription.handler);
+        subscription.handler = [this, handler = std::move(handler)](const gui::Event &event) {
+            if (context_ != nullptr && !settings_preparing_ && !settings_preparation_failed_) handler(event);
+        };
+    }
     auto connections = context.gui().subscribe_actions(subscriptions);
     if (connections.size() != subscriptions.size()) {
         return std::unexpected("Failed to subscribe Settings action handlers");
