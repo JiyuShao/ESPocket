@@ -10,3 +10,5 @@ This directory is a provenance baseline imported from the recorded immutable suc
 - Prior fixes represented by this baseline: security-stage split, monitor-only query/close contract, fixed runner hash pin, fake transport test boundary, managed report/identity propagation, and cleanup/retention checks documented by the snapshot report.
 
 The following commit will contain the current worktree successor delta (including fresh-observation admission and explicit port/Python handling). That later commit must not be described as a pure mechanism-only change; this baseline records the inherited predecessor scope explicitly.
+
+The authoritative snapshot is the final-successor directory above. Its historical manifest was internally stale for three file entries; `provenance-manifest.json` is the corrected immutable binding used by the baseline and records the actual imported file hashes.

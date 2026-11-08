@@ -63,6 +63,31 @@ class FreshObservationAdmissionTests(unittest.TestCase):
             with self.assertRaises(WorkflowError):
                 device._fresh_observation(path, self.lease, self.lease["port"])
 
+    def test_recovery_lease_retains_observation_reference_for_attempt(self):
+        class Store:
+            def __init__(self, lease):
+                self.lease = lease
+
+            def check_coordinator(self, db, owner, generation):
+                return {"owner": owner, "generation": generation, "stopping": False}
+
+            def read(self, db, kind, key):
+                return dict(self.lease)
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "observation.json"
+            path.write_text(json.dumps(self.observation()))
+            lease = dict(self.lease, token="token", generation=12, state="recovery",
+                         coordinator_owner="codex-01a153ef", coordinator_generation=2,
+                         command={}, attempts=[], batch="batch")
+            manager = device.DeviceManager(Store(lease), "codex-01a153ef", 2)
+            recovered = manager._prepare_recovery(
+                None, lease["device_id"], lease["token"], lease["generation"],
+                confirmed_stopped=True, stop_old=False,
+                fresh_observation=path, active_port=lease["port"])
+            self.assertEqual(recovered["fresh_observation"]["sha256"],
+                             device._fresh_observation(path, lease, lease["port"])["sha256"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -923,6 +923,10 @@ class DeviceManager:
             lease["attempts"].append(abandoned_id)
         lease.update(state="recovery", command=None, coordinator_owner=self.owner,
                      coordinator_generation=self.coordinator_generation)
+        if observation_ref:
+            # Keep the exact input and digest on the retained lease so the
+            # immutable attempt can prove which passive admission was used.
+            lease["fresh_observation"] = observation_ref
         # Reservation, token, lease generation and operation are deliberately retained.
         return lease
 
@@ -996,7 +1000,8 @@ class DeviceManager:
             raise WorkflowError("Command hello image mismatch")
 
     def run(self, device_id, token, generation, command, *, stage, report_path, timeout=None,
-            port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False, fresh_observation=None):
+            port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False,
+            fresh_observation=None, active_port=None):
         """Execute one fenced command; recovery retains occupancy and permits only cleanup/reads.
 
         Recovery requires explicit old-executor reconciliation. A successful restore
@@ -1016,7 +1021,7 @@ class DeviceManager:
         with self._lock(device_id):
             with self.store.transaction() as db:
                 if recovery:
-                    active_port = os.environ.get("ESPOCKET_DEVICE_PORT", "") or None
+                    active_port = active_port or os.environ.get("ESPOCKET_DEVICE_PORT", "") or None
                     lease = self._prepare_recovery(db, device_id, token, generation,
                                                    confirmed_stopped=confirmed_stopped, stop_old=stop_old,
                                                    fresh_observation=fresh_observation, active_port=active_port)
@@ -1036,6 +1041,7 @@ class DeviceManager:
                     _reference(lease["candidate"])
                     _reference(lease["profile"])
                 attempt_id = new_id("device-attempt")
+                admission_observation = lease.get("fresh_observation")
                 try:
                     manager_stamp = _process_stamp(os.getpid())
                 except WorkflowError:
@@ -1044,7 +1050,8 @@ class DeviceManager:
                     manager_stamp = "signal-probe-only"
                 lease["command"] = {"attempt": attempt_id, "manager_pid": os.getpid(), "pgid": None,
                                     "stage": stage, "recovery": recovery, "argv": list(command), "started_at": now(),
-                                    "manager_stamp": manager_stamp}
+                                    "manager_stamp": manager_stamp,
+                                    **({"fresh_observation": admission_observation} if admission_observation else {})}
                 lease["restore_ok"] = False
                 lease["updated_at"] = now()
                 self.store.put(db, "device", device_id, lease)
@@ -1055,11 +1062,12 @@ class DeviceManager:
                       "purpose": lease["purpose"], "recovery": recovery,
                       "acceptance_eligible": lease["purpose"] == "acceptance" and not recovery,
                       "stage": stage, "command": list(command), "started_at": now(),
-                      "physical_verified": False, "status": "FAIL", "report_path": str(report_path)}
+                      "physical_verified": False, "status": "FAIL", "report_path": str(report_path),
+                      **({"fresh_observation": admission_observation} if admission_observation else {})}
             process, cleanup_ok = None, True
             gate = self.store.runtime_dir / (attempt_id + ".gate")
             try:
-                active_port = os.environ.get("ESPOCKET_DEVICE_PORT", lease["port"])
+                active_port = active_port or os.environ.get("ESPOCKET_DEVICE_PORT", lease["port"])
                 if not isinstance(active_port, str) or not active_port.startswith("/dev/"):
                     raise WorkflowError("Managed device port override must be an absolute /dev path")
                 blocker = port_check(active_port)
@@ -1482,7 +1490,7 @@ def main(argv=None):
             result = manager.run(args.device_id, args.token, args.generation,
                 monitor_command, stage="security-monitor",
                 report_path=args.report, recovery=True, confirmed_stopped=args.confirmed_stopped,
-                fresh_observation=args.fresh_observation)
+                fresh_observation=args.fresh_observation, active_port=active_port)
             print(json.dumps(result, ensure_ascii=False, indent=2)); return 1 if result.get("status") == "FAIL" else 0
         store = Store(args.root)
         if args.action == "status":

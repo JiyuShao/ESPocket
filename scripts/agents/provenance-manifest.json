@@ -1,0 +1,89 @@
+{
+  "schema": "espocket-provenance-baseline/v1",
+  "authoritative_snapshot": "/private/tmp/espocket-single-stub-backup-20261107-f31185aa/final-successor-snapshot-20261108",
+  "task_scope_sha256": "f31185aab0a61ad21e4386b487d7dc8c530da80060be144a21f61059357fad37",
+  "files": [
+    {
+      "path": "scripts/agents/adapter.py",
+      "bytes": 18705,
+      "sha256": "a63b0683af8e7c48ade644c00f0deb47b6f4d3d6814197556b3dce8b1b52e609"
+    },
+    {
+      "path": "scripts/agents/device.py",
+      "bytes": 99640,
+      "sha256": "ee5184db48eaa8330d976401c9319d4e0a79670250e7d177fef12b0ec5a6ae42"
+    },
+    {
+      "path": "scripts/agents/managed_runner.py",
+      "bytes": 6725,
+      "sha256": "0490d44b66673aa1943ae88ef3d0de918ec7f0e14e9132626fe68d1f94e4dee3"
+    },
+    {
+      "path": "scripts/agents/plans.py",
+      "bytes": 5948,
+      "sha256": "7f9a35999c39d822090105e63347bbc8d1876df861987624af8e0045c15dbe90"
+    },
+    {
+      "path": "scripts/agents/security_monitor.py",
+      "bytes": 2995,
+      "sha256": "6ad0edcabee3b46344109efd0aaddc3a0d3cc80ac71cf8478e906b20e9d702b2"
+    },
+    {
+      "path": "scripts/agents/security_monitor_runner.py",
+      "bytes": 5630,
+      "sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2"
+    },
+    {
+      "path": "scripts/agents/tests/test_adapter.py",
+      "bytes": 2894,
+      "sha256": "0eb4d8d310fcfafea44442b4e2d9c5772fa225be4cf70c00cdd4ed4f8ae9a010"
+    },
+    {
+      "path": "scripts/agents/tests/test_device_security_monitor_cli.py",
+      "bytes": 1694,
+      "sha256": "38c7125c0b978a217ed5deae04aea3df9b5db472800515ff47ece4dd8965dd5d"
+    },
+    {
+      "path": "scripts/agents/tests/test_device_security_monitor_integration.py",
+      "bytes": 3891,
+      "sha256": "bfbab12651cedf8d3c07b4f788c84fc9db9485e0c3f314f1a7494d3cde62c4ad"
+    },
+    {
+      "path": "scripts/agents/tests/test_fresh_observation_admission.py",
+      "bytes": 3880,
+      "sha256": "bbed7a331cc3648080be7bc7231c84a1483f516e86e0bb1fc190878b1f689055"
+    },
+    {
+      "path": "scripts/agents/tests/test_managed_runner_security_stop.py",
+      "bytes": 1107,
+      "sha256": "2fd39927d8aa5e2d230c13116e0e045a7de620a8416c8398620a57ba2ca0bf8f"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_gate_split.py",
+      "bytes": 1444,
+      "sha256": "98154996ead1d09c9cdb6b8027e5ec87fc0888f5360f2182a2ac46daa2932e46"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_monitor.py",
+      "bytes": 1342,
+      "sha256": "eb2d7413020af8ac6984944d95afc40828e1e9907a9d8fdbc5a5e4e7fb3f63cb"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_monitor_runner.py",
+      "bytes": 2119,
+      "sha256": "525e92f913249abc9fd9e944083feab73cd7909340713c6daba0cad01f8f7e34"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_runner_chain.py",
+      "bytes": 1079,
+      "sha256": "1114d7b23b26bb99a896e3dd6a5efe65ce6dadcb39defb1dbfc763806721f8e4"
+    }
+  ],
+  "source_provenance": {
+    "device_py": "/private/tmp/espocket-single-stub-backup-20261107-f31185aa/final-successor-snapshot-20261108/device.py",
+    "device_py_sha256": "ee5184db48eaa8330d976401c9319d4e0a79670250e7d177fef12b0ec5a6ae42",
+    "security_monitor_runner": "/private/tmp/espocket-single-stub-backup-20261107-f31185aa/final-successor-snapshot-20261108/security_monitor_runner.py",
+    "security_monitor_runner_sha256": "f74b65b8c870db3b2183a9592710064cc3dbaf2b982a41417544792208eff9c2"
+  },
+  "note": "This corrected manifest binds the actual files imported by provenance baseline 5b1c5cd; the historical snapshot manifest contained stale entries for adapter.py, device.py, and security_monitor_runner.py."
+}
