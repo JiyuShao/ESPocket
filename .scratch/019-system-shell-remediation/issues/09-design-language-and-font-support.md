@@ -4,7 +4,7 @@
 
 **Blocked by:** 字体 backend、实际 cmap/翻译覆盖和 LittleFS/heap 预算需独立兼容验证；语言切换部分失败规则与 10 共同确认。
 
-**Status:** needs-info
+**Status:** wontfix
 
 - [ ] 核对固定上游字体/语言 API 与锁定产品版本，区分 manifest localized name、产品文本、输入显示及输入法能力。
 - [ ] 确认 Shell、Overlay、Settings/Store 与 App 作者职责；字体覆盖和资源预算有明确边界。
@@ -35,3 +35,7 @@
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
 
 2026-10-16：离线补充 Chat `en`/`zh_CN` key/placeholder 契约测试；产品 CJK 字体 cmap/渲染已有资产测试。完整 Shell/Settings/Files 动态文案、切换失败和资源预算仍需真实设备与语言 Owner 适配。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

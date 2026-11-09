@@ -45,6 +45,11 @@
 | 037 | [中英文 README 与分类界面图集](037-bilingual-readme/spec.md) | 用户要求英文优先的中英文 README、完整第三方来源与主要功能分类截图 |
 | 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
 
+| 039 | [协作体系（用户取消／退休）](039-parallel-delivery/spec.md) | 2026-11-07用户终止，本轮未通过项不补勾；后续用户自行重建 |
+| 040 | [分层测试体系与证据规范](040-testing-strategy/spec.md) | 用户确认按官方工具分层，覆盖全项目与分层发布门禁 |
+| 041 | [Weather 原生迁移与紧凑交互](041-native-weather/spec.md) | 用户要求沿用现有 Weather 图标与功能，参考图片改交互并迁移 Native App |
+| 042 | [Execution Status 独立执行状态](042-execution-status/spec.md) | 2026-11-08 用户经 Tech Lead 明确授权独立模块/CLI/测试及权威协议；保留 Matt Status、既有设备/账本与唯一调度器 |
+
 ## 当前工作入口
 
 - 系统导航源码与真机验收：[007](007-m7-navigation/spec.md)。

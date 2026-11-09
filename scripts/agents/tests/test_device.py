@@ -1,0 +1,892 @@
+"""Offline lease contention, subprocess fencing and immutable device evidence."""
+import concurrent.futures
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+SOURCE = Path(__file__).resolve().parents[1] / 'device.py'
+spec = importlib.util.spec_from_file_location('device', SOURCE)
+device = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(device)
+Store, WorkflowError = device.Store, device.WorkflowError
+try:
+    PROCESS_INSPECTION_AVAILABLE = device._process_stamp(os.getpid()) is not None
+except WorkflowError:
+    PROCESS_INSPECTION_AVAILABLE = False
+
+
+class DeviceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
+        self.store = Store(self.root)
+        with self.store.transaction() as db:
+            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1})
+            self.store.put(db, 'control', 'budget', dict(workers=8, runtime_limit=9, cpu=8,
+                memory_mb=4096, disk_mb=4096, builds=1, integration=1))
+        self.manager = device.DeviceManager(self.store, 'main', 1)
+        self.request = dict(purpose='diagnostic', diagnostic_reason='Offline protocol/control fixture only', device_id='board-01', identity={'usb_serial': 'unit-a'}, port='/dev/offline-a',
+            holder='device-worker', batch='batch-1', expected_image='image-a',
+            candidate=self.reference('candidate.json'), profile=self.reference('profile.json'),
+            data_conditions={'mode': 'preserve', 'backup': 'backup-sha', 'rollback': 'old-image-sha'},
+            recovery_conditions={'final_image': 'image-a'})
+        self.lease = None
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def reference(self, name):
+        path = self.root / name
+        path.write_text('{}\n')
+        return {'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+
+    def test_security_monitor_python_requires_fixed_interpreter_and_pyserial(self):
+        fixed = Path(sys.executable).resolve()
+        with patch.object(device, 'SECURITY_MONITOR_PYTHON', fixed):
+            with patch.object(device.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run:
+                self.assertEqual(device.security_monitor_python(fixed), fixed)
+                run.assert_called_once_with([str(fixed), '-B', '-c', 'import serial'],
+                                            capture_output=True, text=True, timeout=10)
+            with patch.object(device.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', 'missing serial')):
+                with self.assertRaisesRegex(WorkflowError, 'preflight failed'):
+                    device.security_monitor_python(fixed)
+        with self.assertRaisesRegex(WorkflowError, 'fixed ESP-IDF Python'):
+            device.security_monitor_python(sys.executable)
+
+    def acquire(self):
+        self.lease = self.manager.acquire(self.request)
+        return self.lease
+
+    def report(self, stage='preflight'):
+        report = {'status': 'PASS', 'device_identity': self.request['identity'], 'hello_image': 'image-a',
+                  'physical_verified': False}
+        if stage == 'preflight':
+            report.update(data_conditions_checked=True, backup_ready=True, rollback_ready=True,
+                          external_port_free=True, partition_table_sha256='partition-sha',
+                          deployed_artifact_sha256=self.request['candidate']['sha256'])
+        if stage == 'deploy':
+            report.update(deployed_artifact_sha256=self.request['candidate']['sha256'], filesystem_action='preserve')
+        if stage == 'restore':
+            report.update({key: True for key in device.FINAL_CHECKS})
+            report['old_processes_stopped'] = True
+        return report
+
+    def command(self, stage='preflight', report=None, code=None, **kwargs):
+        path = self.root / ('report-' + str(time.monotonic_ns()) + '.json')
+        if code is None:
+            code = "import json,os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report or self.report(stage))) + ")"
+        manager = kwargs.pop('manager', self.manager)
+        return manager.run(self.lease['device_id'], self.lease['token'], self.lease['generation'],
+            [sys.executable, '-c', code], stage=stage, report_path=path, port_check=lambda _: None, **kwargs)
+
+    def recovery_restore(self, *, manager=None, stop_old=False):
+        manager = manager or self.manager
+        report = self.report('restore')
+        report['hello_image'] = self.request['recovery_conditions']['final_image']
+        code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                "from device import require_managed;require_managed('/dev/offline-a',recovery_allowed=True,"
+                "stages=('restore',),expected_image=" + repr(report['hello_image']) + ");"
+                "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")")
+        result = self.command('restore', code=code, manager=manager, recovery=True,
+                              confirmed_stopped=True, stop_old=stop_old)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        return manager.recover('board-01', attempt_id=result['id'])
+
+    def absence_fixture(self):
+        lease = self.acquire()
+        with self.store.transaction() as db:
+            self.store.put(db, 'instruction', 'bound', {'coordinator_owner': 'main',
+                'coordinator_generation': 1, 'instruction': {'target_thread_id': 'coordinator'}})
+        return lease
+
+    def wait(self, **kwargs):
+        return self.manager.external_wait('board-01', self.lease['token'], 1, 'coordinator', **kwargs)
+
+    def test_absence_wait_bounds_and_binding_fail_closed(self):
+        self.absence_fixture()
+        for seconds in (0, -1, 601, 1.5, True):
+            with self.subTest(seconds=seconds), self.assertRaises(WorkflowError):
+                self.wait(seconds=seconds)
+        with self.assertRaisesRegex(WorkflowError, 'bound coordinator'):
+            self.manager.external_wait('board-01', self.lease['token'], 1, 'unbound')
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            self.manager.external_wait('board-01', 'bad-token', 1, 'coordinator')
+        self.assertEqual(self.store.list('device-absence-wait'), [])
+
+    def test_absence_probe_requires_actual_complete_process_and_port_results(self):
+        self.absence_fixture()
+        good_ports = subprocess.CompletedProcess([], 0, '[]\n', '')
+        good_ps = subprocess.CompletedProcess([], 0, '1 0 1 S /sbin/launchd\n', '')
+        cases = [
+            (subprocess.CompletedProcess([], 1, '', 'ImportError'), good_ps),
+            (subprocess.CompletedProcess([], 0, '[{"device":"new-port"}]', ''), good_ps),
+            (subprocess.CompletedProcess([], 0, 'null', ''), good_ps),
+            (subprocess.CompletedProcess([], 0, 'invalid', ''), good_ps),
+            (good_ports, subprocess.CompletedProcess([], 1, '', 'permission denied')),
+            (good_ports, subprocess.CompletedProcess([], 0, '', '')),
+            (good_ports, subprocess.CompletedProcess([], 0, 'malformed', '')),
+            (good_ports, subprocess.CompletedProcess([], 0, '2 1 2 S monitor /dev/offline-a', '')),
+        ]
+        for ports, processes in cases:
+            with self.subTest(ports=ports.stdout, ps=processes.stdout), \
+                    patch.object(device.subprocess, 'run', side_effect=[ports, processes]), \
+                    self.assertRaises(WorkflowError):
+                device._absence_probe(self.lease, sys.executable)
+        with patch.object(device.subprocess, 'run', side_effect=[good_ports, good_ps]):
+            proof = device._absence_probe(self.lease, sys.executable)
+        self.assertEqual(proof['processes']['stdout'], good_ps.stdout)
+        self.assertEqual(proof['ports']['stdout'], good_ports.stdout)
+        self.assertFalse(self.store.list('device-absence-wait'))
+
+    def test_absence_virtual_endpoint_requires_exact_provider_not_name(self):
+        provider = {'usb': False, 'driver': 'com.apple.IOUserBluetoothSerialDriver',
+                    'user_class': 'IOUserPseudoSerial', 'uart_name': None}
+        endpoint = {'device': '/dev/cu.Bluetooth-Incoming-Port', 'vid': None, 'pid': None,
+                    'serial_number': None, 'location': None, 'provider': provider}
+        self.assertTrue(device._virtual_endpoint(endpoint))
+        for key in ('vid', 'pid', 'serial_number', 'location'):
+            with self.subTest(key=key):
+                self.assertIsNone(device._virtual_endpoint({**endpoint, key: 1}))
+        for replacement in (None, {}, {**provider, 'usb': True}, {**provider, 'driver': 'unknown'}):
+            self.assertIsNone(device._virtual_endpoint({**endpoint, 'provider': replacement}))
+        self.assertIsNone(device._virtual_endpoint({'device': '/dev/unknown'}))
+
+    def test_absence_probe_rejects_live_manager_group_and_unknown_command(self):
+        self.absence_fixture()
+        ports = subprocess.CompletedProcess([], 0, '[]', '')
+        for command, row in [
+            ({'manager_pid': 2, 'pgid': 3, 'argv': ['specific-monitor']}, '2 1 4 S manager'),
+            ({'manager_pid': 2, 'pgid': 3, 'argv': ['specific-monitor']}, '4 1 3 S child'),
+            ({'manager_pid': 2, 'pgid': 3, 'argv': ['specific-monitor']}, '4 1 3 Z zombie'),
+            ({'manager_pid': 2, 'pgid': None, 'argv': ['specific-monitor']}, '1 0 1 S init')]:
+            with self.subTest(command=command, row=row), patch.object(device.subprocess, 'run',
+                    side_effect=[ports, subprocess.CompletedProcess([], 0, row, '')]), self.assertRaises(WorkflowError):
+                device._absence_probe({**self.lease, 'command': command}, sys.executable)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, 'Process inspection unavailable')
+    def test_absence_wait_preserves_actual_failed_runner_immutable_attempt_shape(self):
+        self.absence_fixture()
+        result = self.command(code='raise SystemExit(1)')
+        self.assertEqual(result['status'], 'FAIL')
+        self.assertTrue(result['cleanup_ok'])
+        retained = self.store.get('device', 'board-01')
+        attempt = self.store.get('device_attempt', result['id'])
+        device._immutable(attempt)
+        self.assertEqual(attempt['command'], retained['command']['argv'])
+        self.assertEqual(attempt['process_group'], retained['command']['pgid'])
+        before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+        with self.assertRaisesRegex(WorkflowError, 'trusted descendant closure'):
+            self.wait()
+        self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+
+    def test_absence_wait_never_mutates_device_operation_or_history(self):
+        self.absence_fixture()
+        before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+        proof = {'python': sys.executable, 'python_sha256': 'fixture-proof'}
+        with patch.object(device, '_absence_probe', return_value=proof):
+            first, second = self.wait(seconds=1), self.wait(seconds=600)
+        self.assertNotEqual(first['id'], second['id'])
+        device._immutable(first)
+        self.assertFalse(first['physical_verified'])
+        self.assertFalse(first['acceptance_eligible'])
+        self.assertTrue(first['never_flash'])
+        self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+
+    def test_reconcile_device_entrypoint_blocks_read_only_when_endpoint_is_visible(self):
+        self.absence_fixture()
+        before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt',
+                                                            'device-absence-wait', 'device-historical-unknown-wait')}
+        with patch.object(device, '_absence_probe', side_effect=WorkflowError(
+                'Serial endpoint visible/unknown; device identity reconciliation required')):
+            result = self.manager.reconcile('board-01', self.lease['token'], 1, 'coordinator')
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertEqual(result['action'], 'reconcile_device')
+        self.assertTrue(result['read_only'])
+        self.assertIn('endpoint', result['reason'])
+        self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+
+    def test_reconcile_device_entrypoint_delegates_safe_external_wait(self):
+        self.absence_fixture()
+        proof = {'python': sys.executable, 'python_sha256': 'fixture-proof'}
+        before = {kind: self.store.list(kind) for kind in ('device', 'operation', 'device_attempt')}
+        with patch.object(device, '_absence_probe', side_effect=[proof, proof]):
+            result = self.manager.reconcile('board-01', self.lease['token'], 1, 'coordinator', seconds=1)
+        self.assertEqual(result['status'], 'WAIT_RECORDED')
+        self.assertEqual(result['action'], 'reconcile_device')
+        self.assertTrue(result['receipt']['id'].startswith('device-absence-'))
+        self.assertEqual(before, {kind: self.store.list(kind) for kind in before})
+        self.assertEqual(len(self.store.list('device-absence-wait')), 1)
+
+    def test_reconcile_reason_only_stays_on_live_external_path(self):
+        self.absence_fixture()
+        proof = {'python': sys.executable, 'python_sha256': 'fixture-proof'}
+        with patch.object(device, '_absence_probe', side_effect=[proof, proof]):
+            result = self.manager.reconcile(
+                'board-01', self.lease['token'], 1, 'coordinator',
+                reason='Fresh stopped/FD reconcile after admission block', seconds=1)
+        self.assertEqual(result['status'], 'WAIT_RECORDED')
+        receipt = result['receipt']
+        self.assertEqual(receipt['reason'], 'Fresh stopped/FD reconcile after admission block')
+        self.assertNotIn('native', receipt)
+        self.assertNotIn('operator_report', receipt)
+        self.assertEqual(len(self.store.list('device-historical-unknown-wait')), 0)
+
+    def test_reconcile_device_rejects_stale_identity_before_read_only_probe(self):
+        self.absence_fixture()
+        with patch.object(device, '_absence_probe') as probe:
+            with self.assertRaisesRegex(WorkflowError, 'stale'):
+                self.manager.reconcile('board-01', 'stale-token', 1, 'coordinator')
+        probe.assert_not_called()
+
+    def test_contention_is_atomic_and_never_ttl_reissued(self):
+        barrier = threading.Barrier(2)
+        def acquire():
+            barrier.wait()
+            try:
+                return self.manager.acquire(self.request)['generation']
+            except WorkflowError:
+                return 'blocked'
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(lambda _: acquire(), range(2)))
+        self.assertCountEqual(results, [1, 'blocked'])
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'board-01')
+            lease['updated_at'] = '1970-01-01T00:00:00Z'
+            self.store.put(db, 'device', 'board-01', lease)
+        with self.assertRaisesRegex(WorkflowError, 'TTL'):
+            self.manager.acquire(self.request)
+        self.assertEqual(len(self.store.list('operation')), 1)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_preflight_restore_release_port_change_and_stale_token(self):
+        first = self.acquire()
+        with self.assertRaisesRegex(WorkflowError, 'Preflight'):
+            self.command('screenshot')
+        self.assertEqual(self.command()['status'], 'RECORDED')
+        self.assertEqual(self.command('screenshot')['status'], 'RECORDED')
+        with self.assertRaisesRegex(WorkflowError, 'restore'):
+            self.manager.release('board-01', first['token'], 1)
+        self.assertEqual(self.command('restore')['status'], 'RECORDED')
+        self.manager.release('board-01', first['token'], 1)
+        self.request['port'] = '/dev/offline-new'
+        second = self.acquire()
+        self.assertEqual(second['generation'], 2)
+        self.assertEqual(len(self.store.list('device')), 1)
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            self.manager.release('board-01', first['token'], 1)
+        request = {**self.request, 'device_id': 'other-board'}
+        with self.assertRaisesRegex(WorkflowError, 'different inventory'):
+            self.manager.acquire(request)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_guard_enforces_process_group_image_profile_and_owner(self):
+        self.acquire()
+        code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");from device import require_managed;"
+                "require_managed('/dev/offline-a',expected_image='image-a',device_id='board-01');"
+                "import json,os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(self.report())) + ")")
+        self.assertEqual(self.command(code=code)['status'], 'RECORDED')
+        with patch.dict(os.environ, {'ESPOCKET_DEVICE_ROOT': str(self.root), 'ESPOCKET_DEVICE_ID': 'board-01',
+                'ESPOCKET_DEVICE_TOKEN': self.lease['token'], 'ESPOCKET_DEVICE_GENERATION': '1'}):
+            with self.assertRaisesRegex(WorkflowError, 'process group'):
+                device.require_managed('/dev/offline-a')
+        stale = device.DeviceManager(self.store, 'main', 0)
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            stale.acquire(self.request)
+        Path(self.request['profile']['path']).write_text('changed')
+        with self.assertRaisesRegex(WorkflowError, 'fingerprint'):
+            self.command('screenshot')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_failed_command_requires_explicit_recovery_and_preserves_attempt(self):
+        self.acquire()
+        result = self.command(code='raise SystemExit(7)')
+        self.assertEqual(result['status'], 'FAIL')
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+        with self.assertRaises(WorkflowError):
+            self.manager.acquire(self.request)
+        bad = self.report('restore')
+        bad['cleanup_verified'] = False
+        with self.assertRaisesRegex(WorkflowError, 'restore'):
+            self.manager.recover('board-01', bad)
+        failed_restore = self.command('restore', bad, recovery=True, confirmed_stopped=True)
+        self.assertEqual(failed_restore['status'], 'FAIL')
+        self.assertIn('cleanup_verified', failed_restore['error'])
+        restored = self.recovery_restore()
+        self.assertEqual(restored['state'], 'released')
+        self.assertEqual(self.store.get('device_attempt', result['id'])['status'], 'FAIL')
+        self.assertFalse(json.loads(Path(result['record_path']).read_text())['physical_verified'])
+        self.assertEqual(self.acquire()['generation'], 2)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_identity_disconnect_missing_report_and_fresh_fs_fail(self):
+        for mode in ('identity', 'disconnect', 'report', 'fresh'):
+            with self.subTest(mode=mode):
+                self.acquire()
+                if mode == 'fresh':
+                    self.command()
+                    report = self.report('deploy')
+                    report['filesystem_action'] = 'fresh'
+                    result = self.command('deploy', report)
+                elif mode == 'identity':
+                    report = self.report()
+                    report['device_identity'] = {'usb_serial': 'someone-else'}
+                    result = self.command(report=report)
+                else:
+                    result = self.command(code='raise OSError("disconnect")' if mode == 'disconnect' else 'pass')
+                self.assertEqual(result['status'], 'FAIL')
+                self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+                self.recovery_restore()
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_external_port_owner_is_not_killed(self):
+        self.acquire()
+        with patch.object(device, '_stop_group') as stop:
+            result = self.manager.run('board-01', self.lease['token'], 1, [sys.executable, '-c', 'pass'],
+                stage='preflight', report_path=self.root / 'external.json',
+                port_check=lambda _: 'external port ownership: pid 123')
+            self.assertEqual(result['status'], 'FAIL')
+            self.assertIn('external port', result['error'])
+            stop.assert_not_called()
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_parallel_commands_are_rejected_without_disturbing_owner(self):
+        self.acquire()
+        ready = self.root / 'ready'
+        code = ("import time,pathlib,json,os;pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(.35);"
+                "open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(self.report())) + ")")
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.command, code=code)
+            deadline = time.monotonic() + 3
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(ready.exists())
+            with self.assertRaisesRegex(WorkflowError, 'Another command'):
+                self.command()
+            self.assertEqual(pending.result()['status'], 'RECORDED')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_leftover_child_and_cleanup_failure_require_recovery(self):
+        self.acquire()
+        result = self.command(code='import subprocess,sys;subprocess.Popen([sys.executable,"-c","import time;time.sleep(30)"])')
+        self.assertEqual(result['status'], 'FAIL')
+        self.assertIn('descendants', result['error'])
+        self.assertFalse(device._group_alive(result['process_group']))
+        self.recovery_restore()
+        self.acquire()
+        with patch.object(device, '_stop_group', return_value=False):
+            result = self.command(code='raise SystemExit(4)')
+        self.assertFalse(result['cleanup_ok'])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_lease_loss_kills_old_group_and_current_coordinator_recovers(self):
+        self.acquire()
+        ready = self.root / 'ready'
+        code = "import pathlib,time;pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(30)"
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.command, code=code)
+            deadline = time.monotonic() + 3
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(ready.exists())
+            with self.store.transaction() as db:
+                self.store.put(db, 'control', 'coordinator', {'owner': 'next', 'generation': 2})
+            result = pending.result(timeout=4)
+        self.assertEqual(result['status'], 'FAIL')
+        self.assertIn('stale', result['error'])
+        self.assertFalse(device._group_alive(result['process_group']))
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
+        current = device.DeviceManager(self.store, 'next', 2)
+        self.recovery_restore(manager=current)
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'released')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_crashed_manager_preserves_abandoned_attempt_and_requires_stop(self):
+        self.acquire()
+        ready = self.root / 'crash-ready'
+        code = "import pathlib,time;pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(30)"
+        runner = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");from device import DeviceManager,Store;"
+                  "m=DeviceManager(Store(" + repr(str(self.root)) + "),'main',1);"
+                  "m.run('board-01'," + repr(self.lease['token']) + ",1," + repr([sys.executable, '-c', code]) +
+                  ",stage='preflight',report_path=" + repr(str(self.root / 'crashed.json')) + ",port_check=lambda _:None)")
+        process = subprocess.Popen([sys.executable, '-c', runner])
+        pgid = None
+        try:
+            deadline = time.monotonic() + 3
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(ready.exists())
+            lease = self.store.get('device', 'board-01')
+            pgid = lease['command']['pgid']
+            process.kill()
+            process.wait(timeout=2)
+            self.assertEqual(device.device_status(self.store)[0]['state'], 'recovery')
+            with self.assertRaisesRegex(WorkflowError, 'still active'):
+                self.recovery_restore()
+            self.recovery_restore(stop_old=True)
+            attempt = self.store.get('device_attempt', lease['command']['attempt'])
+            self.assertEqual(attempt['status'], 'FAIL')
+            self.assertFalse(attempt['physical_verified'])
+            self.assertFalse(device._group_alive(pgid))
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=2)
+            if pgid:
+                device._stop_group(pgid)
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_native_report_bridge_preserves_evidence_limits(self):
+        self.acquire()
+        self.command()
+        native = {'status': 'PASS', 'identity': {'image_identity': 'image-a'},
+                  'inputType': 'synthetic-input', 'physicalInputVerified': False}
+        code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                "from device import publish_managed_report;publish_managed_report(" + repr(native) +
+                ",port='/dev/offline-a',expected_image='image-a',device_id='board-01')")
+        result = self.command('screenshot', code=code)
+        self.assertEqual(result['status'], 'RECORDED')
+        self.assertFalse(result['physical_verified'])
+        self.assertFalse(result['report']['physical_verified'])
+        self.assertEqual(result['report']['device_identity_source'], 'operator-inventory')
+        self.assertEqual(result['report']['native_report']['inputType'], 'synthetic-input')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_timeout_and_coordinator_stop_cancel_process_group(self):
+        for reason in ('timeout', 'stop'):
+            with self.subTest(reason=reason):
+                self.acquire()
+                ready = self.root / ('cancel-' + reason)
+                code = "import pathlib,time;pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(30)"
+                if reason == 'timeout':
+                    result = self.command(code=code, timeout=.1)
+                else:
+                    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+                        pending = pool.submit(self.command, code=code)
+                        deadline = time.monotonic() + 3
+                        while not ready.exists() and time.monotonic() < deadline:
+                            time.sleep(.01)
+                        self.assertTrue(ready.exists())
+                        with self.store.transaction() as db:
+                            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
+                        result = pending.result(timeout=3)
+                self.assertEqual(result['status'], 'FAIL')
+                self.assertFalse(device._group_alive(result['process_group']))
+                self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+                self.recovery_restore()
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_parallel_descendants_cannot_copy_one_connection_token(self):
+        self.acquire()
+        ready = self.root / 'connection-ready'
+        child = ("import sys,time,pathlib;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                 "from device import require_managed;require_managed('/dev/offline-a');"
+                 "pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(.3)")
+        second = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                  "from device import require_managed;require_managed('/dev/offline-a')")
+        code = ("import subprocess,sys,pathlib,time,os;"
+                "first=subprocess.Popen([sys.executable,'-c'," + repr(child) + "]);"
+                "deadline=time.monotonic()+2;"
+                "exec(\"while not pathlib.Path(" + repr(str(ready)) + ").exists() and time.monotonic()<deadline: time.sleep(.01)\");"
+                "result=subprocess.run([sys.executable,'-c'," + repr(second) + "],capture_output=True,text=True);"
+                "assert result.returncode and 'already holds the managed serial connection' in result.stderr,result.stderr;"
+                "assert first.wait()==0;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(self.report())) + ")")
+        result = self.command(code=code)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+
+    def test_single_physical_device_capacity_and_unknown_process_state(self):
+        self.acquire()
+        another = {**self.request, 'device_id': 'board-02', 'identity': {'usb_serial': 'unit-b'}, 'port': '/dev/other'}
+        with self.assertRaisesRegex(WorkflowError, 'Only one physical device'):
+            self.manager.acquire(another)
+        with patch.object(device.subprocess, 'run', side_effect=PermissionError('ps denied')):
+            self.assertTrue(device._group_alive(99999))
+            with self.assertRaisesRegex(WorkflowError, 'inspection unavailable'):
+                device._process_stamp(99999)
+            with self.store.transaction() as db:
+                lease = self.store.read(db, 'device', 'board-01')
+                lease['command'] = {'manager_pid': 99999, 'manager_stamp': 'old'}
+                self.store.put(db, 'device', 'board-01', lease)
+            projected = device.device_status(self.store)[0]
+            self.assertEqual(projected['state'], 'recovery')
+            self.assertIn('unavailable', projected['recovery_reason'])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_recovery_restore_under_stop_retains_lease_and_operation_until_consumed(self):
+        first = self.acquire()
+        failed = self.command(code='raise SystemExit(9)')
+        with self.store.transaction() as db:
+            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
+        ready = self.root / 'recovery-ready'
+        report = self.report('restore')
+        code = ("import sys,time,pathlib;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                "from device import require_managed;require_managed('/dev/offline-a',recovery_allowed=True,stages=('restore',));"
+                "pathlib.Path(" + repr(str(ready)) + ").touch();time.sleep(.25);"
+                "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(report)) + ")")
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.command, 'restore', code=code, recovery=True, confirmed_stopped=True)
+            deadline = time.monotonic() + 3
+            while not ready.exists() and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertTrue(ready.exists())
+            active = self.store.get('device', 'board-01')
+            self.assertEqual(active['state'], 'recovery')
+            self.assertEqual((active['token'], active['generation'], active['operation_id']),
+                             (first['token'], first['generation'], first['operation_id']))
+            self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
+            with self.assertRaises(WorkflowError):
+                self.manager.acquire(self.request)
+            result = pending.result(timeout=3)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertFalse(result['acceptance_eligible'])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+        with self.assertRaises(WorkflowError):
+            self.manager.recover('board-01', report)
+        restored = self.manager.recover('board-01', attempt_id=result['id'])
+        self.assertEqual(restored['state'], 'released')
+        self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'released')
+        self.assertEqual(self.store.get('device_attempt', failed['id'])['status'], 'FAIL')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_recovery_requires_opt_in_stage_stop_confirmation_and_current_fence(self):
+        self.acquire()
+        self.command(code='raise SystemExit(3)')
+        Path(self.request['candidate']['path']).unlink()
+        Path(self.request['profile']['path']).write_text('old input changed')
+        with self.assertRaisesRegex(WorkflowError, 'Confirm old executors'):
+            self.command('restore', recovery=True)
+        for stage in ('deploy', 'test', 'manual', 'screenshot'):
+            with self.assertRaisesRegex(WorkflowError, 'only allow'):
+                self.command(stage, recovery=True, confirmed_stopped=True)
+        stale = device.DeviceManager(self.store, 'main', 0)
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            self.command('restore', recovery=True, confirmed_stopped=True, manager=stale)
+        denied = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                  "from device import require_managed;require_managed('/dev/offline-a')")
+        result = self.command('monitor', code=denied, recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'FAIL')
+        observed = self.report('monitor')
+        observed['hello_image'] = 'observed-old-image'
+        allowed = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
+                   "from device import require_managed;require_managed('/dev/offline-a',recovery_allowed=True,stages=('monitor',));"
+                   "import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(" + repr(json.dumps(observed)) + ")")
+        result = self.command('monitor', code=allowed, recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        with self.assertRaisesRegex(WorkflowError, 'restore attempt'):
+            self.manager.recover('board-01', attempt_id=result['id'])
+        # Corruption/missing candidate inputs must not prevent restoring baseline.
+        self.assertEqual(self.recovery_restore()['state'], 'released')
+
+    @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
+    def test_recovery_report_tampering_never_releases_reservation(self):
+        first = self.acquire()
+        self.command(code='raise SystemExit(2)')
+        result = self.command('restore', recovery=True, confirmed_stopped=True)
+        self.assertEqual(result['status'], 'RECORDED')
+        report = Path(result['report_path'])
+        report.write_text(json.dumps({**self.report('restore'), 'hello_image': 'forged'}))
+        with self.assertRaisesRegex(WorkflowError, 'fingerprint'):
+            self.manager.recover('board-01', attempt_id=result['id'])
+        self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
+        self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'active')
+        self.assertEqual(self.recovery_restore()['state'], 'released')
+
+    def acceptance_request(self, data_conditions=None, *, include_closure=True):
+        # Small archive fixture tests the gate; it does not run IDF or hardware.
+        import integration
+        directory = self.root / 'archive'
+        directory.mkdir()
+        snapshot = {'schema_version': 1, 'status': 'prepared', 'product_files': {'fixture': 'offline'}}
+        fingerprint = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        snapshot['input_fingerprint'] = fingerprint
+        files = {'configuration/sdkconfig': b'CONFIG_TEST=y', 'configuration/dependencies.lock': b'lock',
+                 'flasher_args.json': b'{"flash_files":{"0x10000":"app.bin"}}', 'flash_args': b'0x10000 app.bin',
+                 'project_description.json': b'{"project_name":"fixture"}', 'fixture.elf': b'offline ELF',
+                 'inputs/input-snapshot.json': json.dumps(snapshot).encode(),
+                 'inputs/sdkconfig.original': b'CONFIG_TEST=y', 'app.bin': b'offline firmware fixture'}
+        manifest = {'schema_version': 1, 'status': 'built_candidate', 'deployed': False,
+                    'physical_validation': False, 'reliability_fixture': None, 'input_fingerprint': fingerprint,
+                    'flash_files': {'0x10000': 'app.bin'}, 'artifacts': {}}
+        for name, content in files.items():
+            target = directory / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+            manifest['artifacts'][name] = {'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
+        (directory / 'manifest.json').write_text(json.dumps(manifest))
+        candidate = integration.candidate_manifest(directory)
+        profile = Path(self.request['profile']['path'])
+        profile_snapshot = self.root / 'frozen-profile'
+        profile_snapshot.write_bytes(profile.read_bytes())
+        config = directory / 'inputs/sdkconfig.original'
+        item = lambda path, frozen: {'path': str(path), 'snapshot_path': str(frozen),
+            'sha256': hashlib.sha256(frozen.read_bytes()).hexdigest(), 'bytes': frozen.stat().st_size}
+        log = self.root / 'build.log'
+        log.write_text('Offline fixture; no IDF execution claim.\n')
+        if data_conditions is None:
+            data_conditions = self.request['data_conditions']
+        batch = {'id': 'batch-fixture', 'status': 'frozen',
+                 'commit': 'fixed-commit', 'configuration': [item(config, config)],
+                 'profiles': [item(profile, profile_snapshot)], 'data': data_conditions}
+        if include_closure:
+            batch['closure'] = {
+                'kind': 'vertical-slice', 'scope': ['offline-fixture'],
+                'behavior': 'The fixed fixture reaches its managed device entry point',
+                'automated_acceptance': ['The device runner verifies the candidate image'],
+                'failure_paths': ['A failed hello leaves the lease in recovery'],
+                'rollback': 'Restore the recorded baseline image and preserve user data',
+                'human_boundary': ['Physical touch and visual inspection remain manual'],
+            }
+        with self.store.transaction() as db:
+            self.store.save_record(db, 'batch', 'batch-fixture', batch)
+            self.store.save_record(db, 'build', 'build-fixture', {'id': 'build-fixture', 'batch_id': 'batch-fixture',
+                'commit': 'fixed-commit', 'status': 'built_candidate', 'patch_set': 'production', 'candidate': candidate,
+                'results': [{'exit_code': 0, 'log_path': str(log), 'log_sha256': hashlib.sha256(log.read_bytes()).hexdigest()}]})
+        return {**self.request, 'purpose': 'acceptance', 'batch': 'batch-fixture', 'build_id': 'build-fixture',
+                'data_conditions': data_conditions,
+                'candidate': {'path': str(directory / 'app.bin'), 'sha256': manifest['artifacts']['app.bin']['sha256']},
+                'expected_image': manifest['artifacts']['fixture.elf']['sha256'][:9]}
+
+    def test_acceptance_binds_build_manifest_profile_configuration_and_data(self):
+        request = self.acceptance_request()
+        wrong = self.reference('unfrozen-profile.json')
+        with self.assertRaisesRegex(WorkflowError, 'Profile'):
+            self.manager.acquire({**request, 'profile': wrong})
+        with self.assertRaisesRegex(WorkflowError, 'hello'):
+            self.manager.acquire({**request, 'expected_image': 'arbitrary-image'})
+        with self.assertRaisesRegex(WorkflowError, 'Data conditions'):
+            self.manager.acquire({**request, 'data_conditions': {**request['data_conditions'], 'backup': 'other'}})
+        result = self.manager.acquire(request)
+        self.assertEqual(result['purpose'], 'acceptance')
+        self.assertFalse(result['physical_verified'])
+
+    def test_acceptance_requires_built_batch_and_diagnostic_cannot_accept(self):
+        request = {**self.request, 'purpose': 'acceptance'}
+        with self.assertRaises(WorkflowError):
+            self.manager.acquire(request)
+        self.acquire()
+        for stage in ('test', 'manual'):
+            with self.assertRaisesRegex(WorkflowError, 'Diagnostic'):
+                self.command(stage)
+
+    def test_acceptance_rejects_frozen_batch_without_closed_slice(self):
+        request = self.acceptance_request(include_closure=False)
+        with self.assertRaisesRegex(WorkflowError, 'Closed-slice metadata is required'):
+            self.manager.acquire(request)
+        self.assertFalse(self.store.list('device'))
+        self.assertFalse(self.store.list('operation'))
+
+    def promotion_fixture(self, *, readback=b'flash-image' * 128, verify_fields=None, omit_verify_fields=()):
+        frozen_data = {"device_preconditions": {"partition": "fixed"},
+                       "filesystem": {"mode": "migrate", "preserve": True},
+                       "rollback": {"identity": "full-flash"}}
+        acceptance = self.acceptance_request(frozen_data)
+        diagnostic = {**self.request, 'data_conditions': {'legacy_placeholder': True}}
+        lease = self.manager.acquire(diagnostic)
+        with self.store.transaction() as db:
+            lease = self.store.read(db, 'device', 'board-01')
+            lease['state'] = 'recovery'
+            # Prior failed attempts remain immutable evidence after rejection or promotion.
+            self.store.save_record(db, 'device_attempt', 'prior-failed-attempt',
+                {'id': 'prior-failed-attempt', 'status': 'FAILED', 'error': 'old boot failure'})
+            lease['attempts'].append('prior-failed-attempt')
+            self.store.put(db, 'device', 'board-01', lease)
+        evidence = []
+        for kind, content in (('backup', b'flash-image' * 128), ('verify', readback)):
+            image = self.root / (kind + '-full-flash.bin')
+            image.write_bytes(content)
+            item = {'device_id': 'board-01', 'lease_generation': lease['generation'],
+                    'coordinator_generation': 1, 'cleanup_ok': True, 'bytes': len(content),
+                    'sha256': hashlib.sha256(content).hexdigest(), 'path': str(image),
+                    'kind': kind, 'attempt_id': kind + '-attempt'}
+            if kind == 'verify':
+                item.update(digest_matched=True, backup_sha256=evidence[0]['sha256'],
+                            backup_bytes=evidence[0]['bytes'])
+                item.update(verify_fields or {})
+                for key in omit_verify_fields:
+                    item.pop(key)
+            report_path = self.root / (kind + '-report.json')
+            report_path.write_text(json.dumps(item))
+            with self.store.transaction() as db:
+                self.store.save_record(db, 'device_attempt', item['attempt_id'],
+                    {**item, 'id': item['attempt_id'], 'stage': kind, 'status': 'RECORDED',
+                     'recovery': True, 'exit_code': 0, 'report': item, 'report_path': str(report_path),
+                     'report_sha256': hashlib.sha256(report_path.read_bytes()).hexdigest()})
+                current = self.store.read(db, 'device', 'board-01')
+                current['attempts'].append(item['attempt_id'])
+                self.store.put(db, 'device', 'board-01', current)
+            evidence.append(item)
+        backup, verify = evidence
+        migration = self.root / 'migration-manifest.json'
+        migration.write_text('{"retained":231,"updated":5,"invalidated":6}\n')
+        runtime = {'mode': 'migrate', 'backup': backup['sha256'], 'readback': verify['sha256'],
+                   'rollback': backup['sha256'], 'migration_manifest': {
+                       'path': str(migration), 'sha256': hashlib.sha256(migration.read_bytes()).hexdigest()}}
+        request = {**acceptance, 'partition': {'factory': '0x60000', 'littlefs': '0xe60000'},
+                   'runtime_data_conditions': runtime,
+                   'recovery_conditions': {'final_image': acceptance['expected_image']}}
+        return self.store.get('device', 'board-01'), request, backup, verify
+
+    def promotion_snapshot(self):
+        # Compare the entire isolated database, including token/generation,
+        # active operation, attempts and events, plus immutable evidence bytes.
+        with self.store.transaction() as db:
+            database = '\n'.join(db.iterdump())
+        files = {str(path.relative_to(self.root)): path.read_bytes()
+                 for path in self.root.rglob('*') if path.is_file()
+                 and path.suffix in ('.json', '.bin') and '.git' not in path.parts}
+        return database, files
+
+    def assert_promotion_rejected(self, lease, request, backup, verify, message):
+        before = self.promotion_snapshot()
+        with self.assertRaises(WorkflowError) as raised:
+            self.manager.transition_to_acceptance('board-01', lease['token'], lease['generation'],
+                request, backup=backup, verify=verify)
+        self.assertEqual(str(raised.exception), message)
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_diagnostic_recovery_promotes_with_real_backup_verify_and_migration(self):
+        lease, acceptance, backup, verify = self.promotion_fixture()
+        self.assertNotEqual(backup['attempt_id'], verify['attempt_id'])
+        self.assertNotEqual(backup['path'], verify['path'])
+        self.assertEqual(backup['sha256'], verify['sha256'])
+        original_operation = self.store.get('operation', lease['operation_id'])
+        prior_failure = self.store.get('device_attempt', 'prior-failed-attempt')
+        promoted = self.manager.transition_to_acceptance(
+            'board-01', lease['token'], lease['generation'], acceptance, backup=backup, verify=verify)
+        self.assertEqual(promoted['purpose'], 'acceptance')
+        for key in ('token', 'generation', 'operation_id', 'attempts'):
+            self.assertEqual(promoted[key], lease[key])
+        self.assertEqual(self.store.get('operation', lease['operation_id']), original_operation)
+        self.assertEqual(self.store.get('device_attempt', 'prior-failed-attempt'), prior_failure)
+        self.assertEqual(promoted['runtime_data_conditions']['mode'], 'migrate')
+        self.assertEqual(promoted['data_conditions'], acceptance['data_conditions'])
+        self.assertFalse(promoted['restore_ok'])
+        with self.store.transaction() as db:
+            ordinary = self.manager._lease(db, 'board-01', lease['token'], lease['generation'])
+        self.assertEqual(ordinary['state'], 'held')
+        preflight = {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'bootloader_identity': 'bootloader-fixed',
+                     'partition_table_sha256': 'partition-fixed', 'backup_sha256': backup['sha256'],
+                     'readback_sha256': verify['sha256']}
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            device.DeviceManager._report(current, 'preflight', preflight)
+            self.store.put(db, 'device', 'board-01', current)
+            self.assertTrue(current['preflight_ok'])
+            self.assertFalse(current['candidate_verified'])
+            with self.assertRaisesRegex(WorkflowError, '^Deployment hello/artifact fingerprint mismatch$'):
+                device.DeviceManager._report(current, 'deploy',
+                    {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'hello_image': 'old-image', 'deployed_artifact_sha256': acceptance['candidate']['sha256'],
+                     'filesystem_action': 'migrate'})
+
+    def test_promotion_rejects_readback_digest_mismatch_at_equal_size(self):
+        lease, request, backup, verify = self.promotion_fixture(readback=b'wrong-image' * 128)
+        self.assertEqual(backup['bytes'], verify['bytes'])
+        self.assertNotEqual(backup['sha256'], verify['sha256'])
+        self.assertTrue(verify['digest_matched'])  # A false producer declaration cannot grant promotion.
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent readback fingerprint does not match the backup')
+
+    def test_promotion_rejects_readback_size_mismatch(self):
+        lease, request, backup, verify = self.promotion_fixture(readback=b'truncated')
+        self.assertNotEqual(backup['bytes'], verify['bytes'])
+        self.assertTrue(verify['digest_matched'])
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent readback covers a different backup size')
+
+    def test_promotion_rejects_false_digest_match_declaration(self):
+        lease, request, backup, verify = self.promotion_fixture(verify_fields={'digest_matched': False})
+        self.assertEqual(backup['sha256'], verify['sha256'])
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence must record a matching digest')
+
+    def test_promotion_rejects_missing_digest_match_declaration(self):
+        lease, request, backup, verify = self.promotion_fixture(omit_verify_fields=('digest_matched',))
+        self.assertNotIn('digest_matched', verify)
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence must record a matching digest')
+
+    def test_promotion_rejects_declared_backup_digest_mismatch(self):
+        lease, request, backup, verify = self.promotion_fixture(verify_fields={'backup_sha256': 'false-backup'})
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence does not match the backup')
+
+    def test_promotion_rejects_declared_backup_size_mismatch(self):
+        lease, request, backup, verify = self.promotion_fixture(verify_fields={'backup_bytes': 1})
+        self.assert_promotion_rejected(lease, request, backup, verify,
+            'Independent verify evidence covers a different backup size')
+
+    def test_diagnostic_recovery_promotion_rejects_unverified_or_fresh_migration(self):
+        lease, request, backup, verify = self.promotion_fixture()
+        missing_manifest = {**request, 'runtime_data_conditions': {
+            key: value for key, value in request['runtime_data_conditions'].items()
+            if key != 'migration_manifest'}}
+        self.assert_promotion_rejected(lease, missing_manifest, backup, verify,
+            'Migration requires an immutable migration manifest')
+        promoted = self.manager.transition_to_acceptance('board-01', lease['token'], lease['generation'],
+            request, backup=backup, verify=verify)
+        before = self.promotion_snapshot()
+        report = {'status': 'PASS', 'device_identity': promoted['identity'],
+                  'hello_image': promoted['expected_image'],
+                  'deployed_artifact_sha256': promoted['candidate']['sha256'], 'filesystem_action': 'fresh'}
+        with self.assertRaisesRegex(WorkflowError,
+                '^Deployment must record filesystem action; fresh LittleFS is not migration$'):
+            device.DeviceManager._report(promoted, 'deploy', report)
+        self.assertFalse(promoted['candidate_verified'])
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_promotion_rejects_tampered_attempt_report_file(self):
+        lease, _, _, verify = self.promotion_fixture()
+        with self.store.transaction() as db:
+            # Prove the untampered image and immutable report reach the full gate.
+            checked = device._managed_read_only_evidence(verify, kind='verify', lease=lease,
+                                                        store=self.store, db=db)
+            self.assertEqual(checked, {**verify, 'path': str(Path(verify['path']).resolve())})
+            attempt = self.store.read(db, 'device_attempt', verify['attempt_id'])
+        path = Path(attempt['report_path'])
+        original_image = Path(verify['path']).read_bytes()
+        path.write_text(json.dumps({**verify, 'bytes': verify['bytes'] + 1}))
+        before = self.promotion_snapshot()
+        with self.store.transaction() as db:
+            with self.assertRaisesRegex(WorkflowError,
+                    '^Managed verify evidence attempt report changed or is missing$'):
+                device._managed_read_only_evidence(verify, kind='verify', lease=lease,
+                                                  store=self.store, db=db)
+        self.assertEqual(Path(verify['path']).read_bytes(), original_image)
+        self.assertEqual(self.promotion_snapshot(), before)
+
+    def test_offline_parser_and_direct_guarded_clis(self):
+        root = SOURCE.parents[2]
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
+        parser = root / 'scripts/firmware/verify_m2_lifecycle.py'
+        result = subprocess.run([sys.executable, str(parser), '--self-test'], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('parser self-test', result.stdout)
+        commands = [('run_device_tests.py', '--port', '/dev/offline', '--device-id', 'board-01', '--expected-image', 'image-a'),
+                    ('capture_device_screen.py', '--port', '/dev/offline', '--expected-image', 'image-a'),
+                    ('diagnose_syscore_boot.py', '--port', '/dev/offline'),
+                    ('run_keyboard_isolation_probe.py', '--port', '/dev/offline', '--device-id', 'board-01',
+                     '--expected-image', 'image-a', '--output', str(self.root / 'probe')),
+                    ('verify_m2_lifecycle.py', '--port', '/dev/offline')]
+        for command in commands:
+            result = subprocess.run([sys.executable, str(root / 'scripts/firmware' / command[0]), *command[1:]],
+                                    capture_output=True, text=True, env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('active managed device lease', result.stderr)
+            self.assertNotIn('No module named', result.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -4,7 +4,7 @@
 
 **Blocked by:** 单次箭头像素确认；完整构建已有记录。
 
-**Status:** ready-for-human
+**Status:** wontfix
 
 - [x] 用实际字体选择规则和 cmap 重现 16sp 箭头缺失，修复为已启用的 18sp。
 - [x] 静态检查维护 JSON literal label、styleRefs 与继承字号，报告文件、节点、码点和实际字体。
@@ -21,3 +21,7 @@
 
 
 2026-10-09：静态检查、修复与完整构建不重复执行为新实现；最终像素仍待设备，见[统一收尾核对](../../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。
+
+### 2026-11-02 用户作废决定
+
+用户明确作废该主题迁移余项；原有实现和限制证据保留，不据此新增通过结论。

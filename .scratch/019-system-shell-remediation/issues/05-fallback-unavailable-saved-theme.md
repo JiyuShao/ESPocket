@@ -4,7 +4,7 @@
 
 **Blocked by:** [01 关键失败清理](01-close-initialization-cleanup-gaps.md)。
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 - [x] 主题在 App/Surface 资源使用前选择；未知 ID 与 apply 失败均有默认回退和原因诊断。
 - [x] 临时回退不改写保存值；重启保留原偏好，用户明确选择可用主题时才更新偏好。
@@ -33,3 +33,7 @@
 新增入口的完整构建、九模式目标编译与未验边界见 [2026-10-12 离线证据](../records/2026-10-12-offline-reliability-fixtures.md)。
 
 2026-10-16：主题专用 host fixture 已覆盖 unknown、apply failure、default unavailable 和保存偏好保持；统一检查与设备视觉/重启证据仍按各自票据门槛处理。详见[离线审计记录](../records/2026-10-16-offline-theme-profiler.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

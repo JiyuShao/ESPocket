@@ -1,0 +1,11 @@
+# 2026-11-02 — 启动服务绑定离线审计
+
+固定 develop858a476221c37f36b9c359d4456ab6e9b79b0d40，原[023/04](../issues/04-phased-app-start.md)授权的离线诊断；没有产品、设备、云CI或共享运行状态写入。独立原生子Agent结束后，Orchestrator逐一复核82份证据hash并合法结束operation-b3d760d8d1e6426eb9d012ff5dd14ad6。所有直接子进程／future已返回，global ps受sandbox拒绝，清理证明仅限本任务直接持有对象。
+
+固定交付 `/private/tmp/espocket-02304-startup-frontier-20261102/evidence/delivery.json` SHA-256 206948f0f35ad9d7f27922ba7a019c525f89aabe161d0ea8b2fc7e7aea493f46；报告及后继契约 `audit-and-successor-contract.md` SHA-256 c2ca66d018eb250561745c5dd146d5ce3443da397bfceec23a99c3922b4de84b。原Chat6项回归与原Core综合回归通过。新的真实Chat入口、实际HostBridge→manager→ServiceBase→完整AudioPlayback hook以及Core/GUI prepare场景保留12个预期非零红灯；不把“符合预期”写为产品通过。500ms是注入的同步工作，不是生产硬件耗时结论。
+
+实际同步API必须等真实binding取得后返回有效handle；现有async call接口要求已有service/handle，没有执行manager.bind的私有异步路径。Core Admission不能在不改变声明副作用语义的情况下预绑定动态请求。直接offload的拒绝方案显示清理后晚到注册旧handle，但该方案不是当前串行产品可达race，不能包装成独立现有bug修复。
+
+唯一推荐第一后继是经用户决定后新增可取消的 `brookesia.start_service_async(name, timeout_ms)`，保留同步API；先让Chat UI实例就绪，Device/AgentManager/AudioPlayback分别取得后才启用对应行为。完整方案绑定请求与实例epoch，取得时局部持有RAII引用，原Owner复核后登记；超时/取消不冒称底层hook已停，晚到结果通过合法lane释放；deinit有界drain仍须真实测试。provider冷启/最终stop执行边界也须先确认。Orchestrator已向用户提交明确选择，答复前不修改SDK/API或移动provider线程。若保持API，先量测实际provider耗时；没有凭注入500ms虚构生产瓶颈。
+
+其余Runtime/Native callback和GUI解析慢阶段、真实QuickJS/LVGL/HAL线程行为、三次真机PWR/QS250ms与物理条件保持未验。当前Host夹具对子调用与HAL保留替身，不能用外层poll快代替这些证明。

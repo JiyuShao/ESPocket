@@ -4,7 +4,7 @@
 
 **Blocked by:** 固定 Super 无手机入口；主动/自动触发及取消恢复策略尚未选定，锁定 HAL Stop 不回滚 target/在途 connect/历史凭据。
 
-**Status:** needs-info
+**Status:** wontfix
 
 - [ ] 核实锁定 Wi-Fi/Helper 的 SoftAP provisioning 接口、实际手机协议和 STA/AP 行为；不把 Service API 存在等同产品入口完成。
 - [ ] 用户确认主动入口/未配置网络提示、断网重连与配网的关系，不重新实现基础 Wi-Fi 服务。
@@ -39,3 +39,7 @@
 2026-10-04：用户改为默认对齐 Super 的实际完整功能。固定 Super 未接通手机 SoftAP 入口，本票继续作为独立示例增量，不从该方向推断 Q19 手动/自动触发已经选定。事实见[计划记录](../records/2026-10-04-service-app-extension-plan.md)。
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

@@ -4,7 +4,7 @@
 
 **Blocked by:** 锁定 Device 0.8.2/Helper 0.8.4/HAL Interface 0.8.2 缺 Expansion API；当前板无 ModuleManagerIface，需精确依赖升级/上游 seam 与真实支持硬件。
 
-**Status:** needs-info
+**Status:** wontfix
 
 - [ ] 核查固定 Super 的 capability 检查、先订阅后首次读取、按 provider/slot 合并、更新/关闭提示及 stop 清理；记录锁定版本接口差异。
 - [ ] 对齐真实已实现提示范围，不把 Notifications API 名称当作通用通知中心；硬件不支持时明确 unavailable，不制造插拔事件。
@@ -35,3 +35,7 @@
 2026-10-04：完整 Super 功能核查发现此前路线图漏列此条件性能力。按用户默认完整对齐方向补票，源码事实见[计划记录](../records/2026-10-04-service-app-extension-plan.md#super-实际接通功能基线)。
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

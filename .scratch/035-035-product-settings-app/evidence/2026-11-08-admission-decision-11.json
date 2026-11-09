@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "decision_id": "device-admission-20261108-gen12-op2b-2101",
+  "scope": {
+    "device_id": "espocket-s3-a0f262e30b68",
+    "generation": 12,
+    "operation_id": "operation-2b02d9a639d747568943dd1ca4b20b57",
+    "port": "/dev/cu.usbmodem2101",
+    "observation_sha256": "231da9a7c2bb0f16c5230971e6c8300333ac0965a00618a72a5b3f14ad500e82"
+  },
+  "decision": "GO",
+  "decision_boundary": "one managed security-monitor attempt only",
+  "expires_after_attempt": true,
+  "historical_gap": "old command descendant closure is an independent internal closeout gap",
+  "attempt": {
+    "id": "device-attempt-fe04381f5e9b46cfac6cb1498b2cf959",
+    "status": "FAIL",
+    "record_sha256": "bff5f82ea6e5711162b9b5ddb84f18c3632eed63fff5ae2eb4acffb69c571d19",
+    "rom_sync_observed": false,
+    "query_sent": false,
+    "close_report": false
+  },
+  "successor": {
+    "on_failure": "STOP and retain recovery/UNKNOWN; do not retry the same observation or decision",
+    "next_action": "Require a new explicit authorization, new observation, and new immutable attempt",
+    "rom_success_gate": "Only a valid ROM response may unlock the separately authorized two-pass backup and independent verify",
+    "forbidden": ["flash", "erase", "eFuse", "network", "release", "automatic_reconnect"]
+  },
+  "recorded_at": "2026-11-08T04:31:00Z"
+}

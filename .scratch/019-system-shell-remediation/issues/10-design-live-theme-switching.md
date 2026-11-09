@@ -4,7 +4,7 @@
 
 **Blocked by:** 部分刷新失败后的可见规则与偏好保存时机待确认；锁定 Core hook 失败不传播、异步保存无 setter 终态，需要真实 Owner seam。
 
-**Status:** needs-info
+**Status:** wontfix
 
 - [ ] 对照 [017 主题变量迁移](../../017-theme-token-migration/spec.md)核实已完成覆盖，识别 Surface、Native Overlay 和运行中 App 的实际刷新 seam。
 - [ ] 确认切换对键盘草稿、Dialog 请求、App Page/输入及息屏恢复的要求。
@@ -33,3 +33,7 @@
 ## Comments
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

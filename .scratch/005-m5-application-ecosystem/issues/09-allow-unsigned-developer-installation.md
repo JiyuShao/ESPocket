@@ -4,7 +4,7 @@
 
 **Blocked by:** [03 Core 统一 install/discovery gate](03-enforce-core-package-trust.md)。
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 - [x] 普通模式拒绝未签名包；开发者模式仅允许完全未签名包例外，半套和签名验证失败不自动降级。
 - [x] Store、其他正式安装入口使用同一 Core policy；不扩展 USB 合成输入协议的命令范围。
@@ -40,3 +40,7 @@
 2026-10-04 全部执行：用户已授权其余实现与真机验收，不再存在备份或启动入口的人工 blocker。正式发行输入尚未准备，按用户回复保留 08 的外部发布阻塞；本轮 Launcher、Store、signed test lifecycle 与模式切换证据见[自动验收记录](../records/2026-10-04-launcher-and-lifecycle-acceptance.md)。
 
 2026-10-04 隔离镜像 `a2f85c1a1` 的完整 lifecycle fixture 获得 PASS COMPLETE，真实 mode off/on 与外部 Flappy start/PWR 已通过。正常 `a963c55b8` 的 Store 安装/卸载全链路仍在验收，06 发现快速退出栈溢出；本票保留开放，详见[自动验收记录](../records/2026-10-04-launcher-and-lifecycle-acceptance.md)。
+
+### 2026-11-02 用户作废决定
+
+用户明确决定：Application Ecosystem 的未完成范围不再继续；已完成和历史失败证据保留，未完成 tickets 以 wontfix 终止。 未完成验收不再执行；原有历史记录保留，不能据此声称功能已实现或通过。

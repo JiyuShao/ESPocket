@@ -20,4 +20,8 @@
 
 ## Resolution
 
-实现已留在工作区，未创建 commit。完整固件构建限制与后续复验入口见 [实现与验证记录](../records/2026-10-18-settings-app.md)。
+历史实现已留在工作区，但目录目标后来由用户明确修正为 `firmware/native_apps/settings`；当前目录迁移和蓝牙配对完整交付由 [04](04-settings-native-app-and-bluetooth-pairing.md) 持有。完整固件构建限制与历史复验入口见 [实现与验证记录](../records/2026-10-18-settings-app.md)。
+
+## Comments
+
+2026-11-03：此前将 `firmware/components/espocket_settings` 视为最终产品目录是范围偏差。保留本票历史实现记录，不把它解释为 Native App 目录迁移完成。

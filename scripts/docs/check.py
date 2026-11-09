@@ -16,7 +16,7 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT_DIR = Path(__file__).resolve().parent
-SKIP_PARTS = {".git", "build", "managed_components", "node_modules", "dist"}
+SKIP_PARTS = {".git", ".agent-runtime", "build", "managed_components", "node_modules", "dist"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 TERM_RE = re.compile(r"^\*\*(.+?)\*\*[：:]$")
@@ -121,6 +121,21 @@ def check_links(files: list[Path]) -> list[str]:
                         f"{source.relative_to(ROOT)}: missing anchor #{fragment} in {target.relative_to(ROOT)}"
                     )
     return errors
+
+
+def check_team_entry() -> list[str]:
+    """An installed team contract must be discoverable from root instructions."""
+    team = (ROOT / "docs/agents/team.md").resolve()
+    if not team.is_file():
+        return []
+    entry = ROOT / "AGENTS.md"
+    if entry.is_file():
+        text = strip_code_fences(entry.read_text(encoding="utf-8"))
+        for raw in LINK_RE.findall(text):
+            target, _ = split_destination(raw)
+            if target and not raw.startswith(EXTERNAL_SCHEMES) and (entry.parent / target).resolve() == team:
+                return []
+    return ["AGENTS.md: configured Agent Team requires a Markdown link to docs/agents/team.md"]
 
 
 def check_discoverability(files: list[Path]) -> list[str]:
@@ -593,6 +608,7 @@ def main() -> int:
         errors = (
             check_links(files)
             + check_discoverability(files)
+            + check_team_entry()
             + check_context()
             + check_product_docs()
             + check_architecture_docs()

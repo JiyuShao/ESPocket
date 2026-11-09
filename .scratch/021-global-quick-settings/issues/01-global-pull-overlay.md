@@ -4,7 +4,7 @@
 
 **Blocked by:** 单个阻塞启动阶段的响应缺口；设备不在用户身边，真实触摸、原 App 状态及非 GUI 显示验收待设备返回。
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 ## Acceptance
 
@@ -26,3 +26,7 @@
 022 审查复现了覆盖前已排队按钮导致 Dialog deadline 被跳过的问题；本轮已修复隐藏期间 Timeout 仲裁，并补充真实方法回归。
 
 2026-10-16：离线部分已由 Core 分阶段启动回归覆盖 GUI future 不阻塞 Owner、取消和失败回滚；因此 Quick Settings 的输入身份、关闭恢复和启动期间非等待路径可继续合并。单阶段同步 Runtime/Native 工作的 250ms 响应和各页面真实触摸仍待设备。
+
+### 2026-11-02 用户作废决定
+
+用户明确决定：Global Quick Settings 需求作废，不再继续实现或等待真机验收。 未完成验收不再执行；原有历史记录保留，不能据此声称功能已实现或通过。

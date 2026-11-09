@@ -2,7 +2,7 @@
 
 Sequence: 004
 
-Status: retrospective-active
+Status: resolved
 Blocked by: [003/02 Runtime lifecycle 与共存](../003-m3-runtime-app/issues/02-prove-runtime-lifecycle-coexistence.md)（已完成）；剩余依赖见各 ticket。
 Historical basis: 2026-09-29 根据已完成工作与未关闭的 M4 gate 重建；已接受结果属于历史，未解决 gate 保持当前状态。
 
@@ -85,3 +85,7 @@ ESPocket 需要在圆形目标设备上提供官方 Settings 与真实设备 cap
 2026-10-03 实体验收：用户确认 e15f52712 亮度修正版正常，08 关闭。当前后续工作为 07 Audio teardown、10 Home Space 浅色/弹窗视觉与 Runtime Card 新包验收，以及受维护候选进入默认 production 的独立合入门槛；不重复此前已通过的硬件检查。
 
 2026-10-04 收尾：07 I2S teardown 的真实 Owner 修复与两轮 Play/Home/replay 自动门槛通过，10 紧凑弹窗及部署后的 Runtime Card 有限视觉门槛通过，均关闭。用户授权的默认 production 组合已完整构建、准确组件/配置校验及普通 App 回归通过；收尾与普通镜像恢复见 [默认构建记录](records/2026-10-03-production-followup.md)。017 主题变量迁移由另一聊天独立持有，未纳入此次产物，不据此关闭其他 Effort 或正式签名发布门槛。
+
+### 2026-11-02 用户完成决定
+
+用户确认早期设备能力回溯已完成，后续不再继续；既有历史验收和证据保留。 Spec 进入 resolved 终态；未完成票不再派工。记录：[用户完成决定](records/2026-11-02-user-completion-decision.md).

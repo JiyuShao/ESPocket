@@ -4,7 +4,7 @@
 
 **Blocked by:** [03 Core package trust](03-enforce-core-package-trust.md)；[06 在线 Store 修复复验](06-adopt-online-store-stability-fix.md)；[07 Runtime keyboard isolation](07-isolate-runtime-keyboard-results.md)。
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 - [x] Launcher 以 Core committed state 作为唯一 dynamic source。
 - [x] Notification 丢失或合并后，可通过 full reconciliation 恢复。
@@ -37,3 +37,7 @@
 2026-10-04：用户授权全部剩余项。动态开发者条目沿用 ADR-0018 的 Core 准入结果；普通发行仍依赖 08，不把例外提升为发行信任。Core 完整列表和正式 start gate 为唯一事实源，安装 hook 只触发重建；现在实施和验收本票。
 
 2026-10-04 主机矩阵与真实 Shell Owner GUI fault harness 全部通过，普通候选 `0116972e3` 已有 Flappy 动态行截图、实际启动与 PWR Home；实现条件勾选，剩余当前镜像完整 lifecycle 及 06 设备门槛独立保留。证据见[自动验收记录](../records/2026-10-04-launcher-and-lifecycle-acceptance.md)。
+
+### 2026-11-02 用户作废决定
+
+用户明确决定：Application Ecosystem 的未完成范围不再继续；已完成和历史失败证据保留，未完成 tickets 以 wontfix 终止。 未完成验收不再执行；原有历史记录保留，不能据此声称功能已实现或通过。

@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — 执行 user-goal authorization。
 
-**Status:** ready-for-agent
+**Status:** needs-triage
 
 - [ ] PWR 或 caller cancellation 阻止尚未提交的工作。
 - [ ] 已提交工作通过观察确认，不假定已回滚。
@@ -17,3 +17,7 @@
 2026-10-18 契约提案：参考 [调用契约](../../../docs/development/ai-capability-contract.md)，分别验证请求进度、五类最终结果及操作声明的成功后置条件。保持现有亮度 Owner 归一语义，补 requested/effective 事实；读到任意合法值不扩大为用户整体目标已完成。需覆盖确认后参数/Owner/影响改变、撤销与提交竞态、重复回调/过期重放、提交后观察失败且不自动重试，以及事件观察权限独立于执行权限。
 
 2026-10-18 分工提案：本票持有功能执行的提交排序、取消边界及结果不变量；与 08 共享最终亮度联调验收。离线 Brightness 验证与真实 Provider 结果保真分别记录，互不替代；见[调用契约](../../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)。
+
+### 2026-11-02 用户暂缓决定
+
+用户明确暂缓该 Assistant 范围。该票移出当前派工，不代表已实现或已验收；未来重新启用时恢复具体 triage。

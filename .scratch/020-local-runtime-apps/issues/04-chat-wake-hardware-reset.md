@@ -4,7 +4,7 @@
 
 **Blocked by:** “啊灰啊灰”的真实 WakeNet 系数尚不存在；须取得定制模型并验证 ESP-SR 2.4.4 兼容性、资源预算与真机识别。
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 ## Acceptance
 
@@ -22,3 +22,7 @@
 恢复真机证据见[部署记录](../records/2026-10-07-echo-reset-deployment.md)。
 
 目标词对外询问已准备[草稿](../records/2026-10-07-ahui-model-request-draft.md)，未发送或接受协议。
+
+### 2026-11-02 用户完成决定
+
+用户确认本地语音和音频相关需求已完成，后续不再继续；既有部署、声学结果和失败证据保留。 未完成验收不再执行；原历史证据保留，不能据此反推新的测试通过。

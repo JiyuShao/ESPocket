@@ -2,7 +2,7 @@
 
 Sequence: 034
 
-Status: active
+Status: resolved
 Blocked by: 无；后续统一真机验收归属 [035/02](../035-035-product-settings-app/issues/02-unified-build-device-acceptance.md)。
 
 ## Problem Statement
@@ -60,3 +60,7 @@ App 排序编辑、自定义分组、App 身份与信任规则变更、助手新
 用户在「重设计 Launcher 交互」会话选定黑白六宫格，并授权本会话实施。以 02 为当前范围：替换环形布局，统一 Quick Settings 与表盘选择 chrome；01 的历史验收继续保留。底部状态提示与 Loading 的位置不变。代码、隔离构建与设备合成输入分别记录；物理触摸与功耗不由合成输入替代。
 
 02、03 已由统一固件 `77f910e7c` 完成实现、隔离构建、保留用户数据的迁移和静音设备回归。包含七个 Native 自有图标及 031 的最新精灵录音；三组 Launcher、八个 App、Quick Settings 和表盘切换通过。新录音听感、实体触摸及真实游戏性能保持独立未验，详见 [2026-10-18 统一集成记录](records/2026-10-18-launcher-icons-and-voice-integration.md)。
+
+### 2026-11-02 用户完成决定
+
+用户确认环形 Launcher 已完成，后续不再继续；既有实现和统一验收引用保留。 Spec 进入 resolved 终态；未完成票不再派工。记录：[用户完成决定](records/2026-11-02-user-completion-decision.md).

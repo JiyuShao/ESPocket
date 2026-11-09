@@ -65,6 +65,8 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 
 ## Testing Decisions
 
+- 当前云 PR checks 按用户决定 `disable-paid-pr-checks-20261029-01` 保持 `user_disabled`、`ci_passed=false`；不启用、不重跑或等待付款额度。本机测试、独立 review、完整组合、适用 production 构建、设备／物理验收及用户最终 merge 继续有效。见[决定与证据](../039-parallel-delivery/records/2026-10-29-disable-paid-pr-checks.md)。
+
 - 当前建立路线图只运行 Markdown 文档检查，不执行固件实施或设备操作。
 - 实施修改按仓库规则运行统一 host checks；必要完整构建与新增真机条件在各票记录，源码、构建与设备结果分开判定。
 - 对失败清理和竞争行为使用真实控制流或 Owner seam 的回归；不以 UI 存在、日志成功或单次重启替代验收。
@@ -122,3 +124,20 @@ System Super 参考审计确认了 ESPocket 现有路径的生命周期、输入
 ## 当前收尾入口
 
 2026-10-09：017、019/01–05、08 与 024–026 的当前源码和离线证据见[027 收尾核对](../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。03 已有实现，转设备验收；05 已有恢复源码但故障路径仍缺测试夹具；01–02 仍缺完整产品故障／重复生命周期测试入口与实际竞争证据，04 仍缺启动动画和单阶段耗时治理。08 的当前资源门槛与新完整构建已复核，离线核查关闭。Files、扩展和完整诊断浮层本轮后置，不因源码存在关闭物理门槛。
+
+
+2026-11-01：13 的构建／Profiler 评估五项已有条件已按独立证据[对账关闭](records/2026-11-01-build-profiler-evaluation-reconciliation.md)；没有采用新调优或关闭其他票的设备／性能条件。
+
+
+2026-11-02 接续：八处分配与callback／GUI test-only后继均已独立review及sourcefull接受，最新3047自身组合check3423通过并更新同PR10；779发现／776执行／3既有skip。显示可用／不可用诊断和显式重启、物理与整票门槛继续开放；production证据只准确绑定产品输入未变的5704。原失败、磁盘故障、完整组合与PR身份见[执行记录](../039-parallel-delivery/records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+记录：[用户决定](records/2026-11-02-core-lifecycle-scope-decision.md)。
+
+
+2026-11-03 019/01 Product测试固定594的正式SOURCE b04已接受并串行生成7a9f8；自身完整组合检查、新production与PR尚待，其他物理／设备与依赖条件未改。证据见[收件与串行后继](../039-parallel-delivery/records/2026-11-03-product-source-acceptance-and-gui-handoff.md)。
+
+2026-11-07 用户优先级（Tech Lead转交）：“性能问题不要阻塞开发，最后解决”“告诉 main，让 main 加快进度吧”。启动耗时、Loading流畅度、Water／页面帧率和性能比较保留到集中收尾，不作其他已授权独立功能前置；崩溃、死锁、数据完整性及基本功能正确性继续处理，单串口、当前候选、备份／读回／回退门槛保持。Weather04／05／06／09已解除对03整票设备／性能关闭的等待，仅复用已接受的03源码前置；04→05→06共享代码串行，09独立资源任务按容量补位。
+
+2026-11-07 039协作体系已由用户取消／退休；本业务不等待039机制开发、演练、自动接续或整体验收。既有业务源码、失败记录和验收条件保留，继续按实际功能依赖、当前完整检查／production候选、唯一设备数据备份／读回／回退与基本正确性推进。性能优化／测量集中收尾，不阻塞独立功能开发。

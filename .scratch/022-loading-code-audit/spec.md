@@ -2,7 +2,7 @@
 
 Sequence: 022
 
-Status: active
+Status: resolved
 Blocked by: Loading 真机视觉验收需设备返回
 
 ## Problem Statement
@@ -46,3 +46,9 @@ Loading 改为主题配色的紧凑圆角提示与小型 spinner，继续保持�
 - [Overlay Owner](../../docs/adr/0017-overlay-arbitration-preserves-request-ownership.md)
 
 Loading 离线实现与检查通过，真机待设备返回；双轴审查完成，剩余分层／配色及启动响应问题见[记录](records/2026-10-08-review.md)。
+
+### 2026-11-02 用户作废决定
+
+记录：[用户作废记录](../022-loading-code-audit/records/2026-11-02-user-scope-retirement.md)
+
+用户明确决定：Loading presentation 需求作废；已完成的代码审查历史保留，未完成的真机呈现票不再继续。 该状态是范围终止记录，不表示未完成条件已通过。

@@ -4,7 +4,7 @@
 
 **Blocked by:** 锁定 VisualOperation 可用但无当前产品非 GUI App/source 场景；需独立 producer fixture、source lifetime 和真实 466px 输出证明。
 
-**Status:** needs-info
+**Status:** wontfix
 
 - [ ] 核对实际 Display source/role API 与 Super 的临时源恢复方式，明确目标硬件支持和 source lifetime。
 - [ ] 确认 Home、系统提示、键盘/Dialog、Screen Off/wake 对原源的切换与恢复规则。
@@ -33,3 +33,7 @@
 ## Comments
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

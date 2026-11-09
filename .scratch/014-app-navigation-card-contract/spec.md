@@ -2,7 +2,7 @@
 
 Sequence: 014
 
-Status: active
+Status: resolved
 Blocked by: [006/03 Home 与显示真机验收](../006-m6-home-display/issues/03-run-hardware-acceptance.md)（已完成）；实现顺序见各 ticket。
 
 ## Problem Statement
@@ -79,3 +79,8 @@ Blocked by: [006/03 Home 与显示真机验收](../006-m6-home-display/issues/03
 
 
 2026-10-09：03 的 replacement 源码条件已由当前 Core 事务和 System 回滚接口补齐，本票实现门槛关闭；真实安装、持久化／掉电证据仍由 005/03 持有。见[统一核对](../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。
+
+
+### 2026-11-02 Cards 配置过期决定
+
+用户确认 Cards 失败来自过期测试配置；旧阻塞条件终止，现行 fixture/mapping 的修复与回归由当前发布票继续持有。记录：[Cards 配置决定](records/2026-11-02-cards-fixture-expired.md)。

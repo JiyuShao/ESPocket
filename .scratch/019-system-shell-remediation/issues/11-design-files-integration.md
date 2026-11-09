@@ -4,7 +4,7 @@
 
 **Blocked by:** 全卷 raw 写与 package/system/私有 App Owner 冲突、官方 Files 导航限定例外待明确决定；官方 0.8.2 无目录策略/导航 snapshot seam。
 
-**Status:** needs-info
+**Status:** wontfix
 
 - [ ] 固定官方组件/API、注册安装与资源证据；以上游完整已实现功能为目标，不默认裁剪为只读浏览。
 - [ ] 保留重命名、删除及相应键盘/确认流程；解决全卷 raw filesystem 操作与 Core 管理的 package/system/App 数据的冲突，不以隐藏按钮代替真实执行边界。
@@ -39,3 +39,7 @@
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
 
 2026-10-16：新增产品侧 `FileAccessPolicy` seam 和 host 安全夹具，覆盖 volume containment、protected ancestor、rename destination、symlink 与非存在目标。Storage 仍是唯一 I/O Owner；官方 Files 0.8.2 依赖、导航 seam、UI 和设备验收继续保持开放。详见[Files policy 记录](../records/2026-10-16-offline-files-policy.md)。
+
+### 2026-11-02 Core/生命周期范围决定
+
+用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

@@ -4,7 +4,7 @@
 
 **Blocked by:** [02 转换流水线](02-watchface-conversion-pipeline.md)、[03 Watch Face 选择器](03-watchface-selector.md) 、[07 追加表盘](07-additional-watchfaces.md) 和 [10 精简与 UI 修正](10-watchface-refinement.md)；用户已授权完整构建，目标设备已通过 USB 连接并核对旧固件身份。
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 - [x] 记录固件、输入 manifest、转换器源码摘要、资源清单和构建产物 identity；四张有效静态资源均已纳入独立候选，Space 已移除。单张转换失败隔离另有 host 覆盖。
 - [x] 逐张检查 466×466 预览：圆形边缘、黑色背景/透明区域、时间、日期、电量、字体清晰度和必要图层位置。
@@ -34,3 +34,7 @@
 四张静态表盘普通候选 `a37684dbd` 已取代旧三张镜像部署，临时 UI probe 已卸下。构建、host、目标栈帧预算、普通镜像三次硬件复位启动、四张选择／全尺寸实际帧、八项游戏／工具 App 及标准导航／生命周期／系统页面均取得各自证据；完整结果及测试工具失败保留在[本轮记录](../records/2026-10-18-feedback-and-watchface-acceptance.md)。未勾选条件继续开放，不把当前并行 checkout 或后续其他候选视为本次真机结果。
 
 随后用户授权接管已完成的精灵源码统一构建和烧录，当前部署更新为普通候选 `80bafd5cd`；由 [12](12-unified-companion-acceptance.md) 独立持有本次构建、静态四张与新增精灵的静音回归及 USB 硬件复位恢复证据，详见[统一验收记录](../records/2026-10-18-unified-companion-acceptance.md)。本票尚未勾选的物理、主观显示、跨日／电量及故障 catalog 条件仍保留，不因 12 的自动验收完成而关闭。
+
+### 2026-11-02 用户作废决定
+
+用户明确决定：Chronos Dials / watchface acceptance 需求作废；已完成的资源、设计和实现证据保留，不再进行剩余设备验收。 未完成验收不再执行；原有历史记录保留，不能据此声称功能已实现或通过。

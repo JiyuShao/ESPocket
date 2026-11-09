@@ -2,7 +2,7 @@
 
 **Status:** ready-for-human
 
-**Blocked by:** 新 production 候选的统一设备安排与视觉／触摸验收，回链 [02](02-unified-build-device-acceptance.md)。
+**Blocked by:** 当前a8a新production／manifest及独立候选身份已核验；唯一设备健康／读回／备份和工具修复前置后，继续与统一Settings／Chat同次采集真实帧／触摸及人工条件，不等待另一验收票先关闭。
 
 ## Problem
 
@@ -28,3 +28,5 @@
 本票只持有布局修复；[02 统一验收](02-unified-build-device-acceptance.md)继续持有候选与统一设备验收，不重复分配同一验收条件。
 
 2026-10-19：布局交付固定为 `5aa9e821b7c68ffcf1eaa25376e6dfd1a882e064`，Owner 编辑失败／取消与资源负控、实际 LVGL 几何通过；独立统一检查通过。长值完整保留、标题与 Back 几何分离已有离线证据，真实设备帧、触摸和跨页面导航仍待 02 统一验收，不关闭本票。[本批证据与真机清单](../records/2026-10-19-first-batch-offline.md)。
+
+2026-11-02 用户明确将Chat与Settings人工项合并到同一次真机验收；本票布局条件保持，候选／设备采集仍由统一验收持有。将其与02的文字回链移出阻塞边，避免两个待验票互相等待；未取得当前候选真实帧／触摸前保持ready-for-human。

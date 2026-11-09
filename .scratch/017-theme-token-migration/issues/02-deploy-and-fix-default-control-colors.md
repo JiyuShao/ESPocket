@@ -4,7 +4,7 @@
 
 **Blocked by:** 最终配色与按钮像素确认。
 
-**Status:** ready-for-human
+**Status:** wontfix
 
 - [x] 核对旧设备固件与 017 源码迁移未部署的差异，备份 LittleFS，仅更新 Runtime 的完整页面资源。
 - [x] 复现 Theme 普通态嵌套 style 被 GUI parser 忽略；移除错误包装，保留正确 stateStyles/partStyles。
@@ -22,3 +22,7 @@
 
 
 2026-10-09：静态检查、修复与完整构建不重复执行为新实现；最终像素仍待设备，见[统一收尾核对](../../027-reliability-closeout/records/2026-10-09-reliability-audit.md)。
+
+### 2026-11-02 用户作废决定
+
+用户明确作废该主题迁移余项；原有实现和限制证据保留，不据此新增通过结论。
