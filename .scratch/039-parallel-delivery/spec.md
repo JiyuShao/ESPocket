@@ -330,3 +330,5 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 - [2026-10-25 Orchestrator cycle and remaining blockers](records/2026-10-25-03908-orchestrator-cycle.md)
 - [2026-10-25 Orchestrator cycle 03909](records/2026-10-25-03909-orchestrator-cycle.md)
 - [2026-10-25 Orchestrator cycle 03910](records/2026-10-25-03910-orchestrator-cycle.md)
+
+The [2026-11-09 PR20 historical merge](records/2026-11-09-pr20-historical-merge.md) records the user-authorized history-only merge into `develop`.
