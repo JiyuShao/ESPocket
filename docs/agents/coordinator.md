@@ -6,7 +6,7 @@
 
 用户通过 [Tech Lead](tech-lead.md) 沿 Matt 讨论需求、技术方案和调整。Orchestrator 接收明确授权与指令，作为唯一执行协调者负责准入、调度、交付复验、集成及执行回执。本协议中的“主 Agent／协调者”指 Orchestrator；在途主会话在安全点完成接入，实际状态由 [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md)持有。Spec、ticket 和 records 分别持有范围／状态、执行／验收条件、有日期的证据；`.agent-runtime/` 只记录本机执行事实。
 
-Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回执)及[持久控制接口](control.md)核对交接编号、授权、Effort 范围、可选的特殊票集合和版本前提，返回收到、排队、已应用或拒绝的结果。本项目内，`ready-for-agent` 票自动进入执行 frontier；精确票集合用于特殊交接和跨会话去重，不是 ready 票的逐票许可名单。每次唤醒先 `control sync`，活动 worker 领取后保存原生快照并 `bind`，对上一已结束协调回合执行 `observe`，交付或退出前运行 `control plan --finish`。重复编号核对既有处理，避免重复派工；工具错误或未取得回执保持待确认。Tech Lead 可以创建新票并补齐索引；任务进入执行后，活动原票、共享 Spec／索引及运行状态由 Orchestrator 单写。用户确认的变化由 Tech Lead 保存到 records，再由 Orchestrator 应用；执行中需要产品／设计决定时沿该入口返回用户，其他已授权独立工作继续。
+Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回执)及[持久控制接口](control.md)核对交接编号、授权、Effort 范围、可选的特殊票集合和版本前提，返回收到、排队、已应用或拒绝的结果。本项目内，`ready-for-agent` 票自动进入执行 frontier；精确票集合用于特殊交接和跨会话去重，不是 ready 票的逐票许可名单。这里的 `assigned` 是控制账本中的准入／领取状态，不是 Git 分支。每次唤醒先 `control sync`，但同步只读取配置的权威工作区／引用和已提交内容；未跟踪、仅暂存或只存在于其他本地目录的 ticket 不得创建 claim。活动 worker 领取后保存原生快照并 `bind`，对上一已结束协调回合执行 `observe`，交付或退出前运行 `control plan --finish`。重复编号核对既有处理，避免重复派工；工具错误或未取得回执保持待确认。Tech Lead 可以创建新票并补齐索引，但应先把票据提交到 Orchestrator 可读取的正式版本来源；任务进入执行后，活动原票、共享 Spec／索引及运行状态由 Orchestrator 单写。用户确认的变化由 Tech Lead 保存到 records，再由 Orchestrator 应用；执行中需要产品／设计决定时沿该入口返回用户，其他已授权独立工作继续。
 
 当用户明确禁用 Codex GitHub 插件时，远端仓库、PR 与 CI 的本机 REST 操作统一使用 [`scripts/github_api.py`](../../scripts/github_api.py)，凭据只从 `GITHUB_TOKEN` 环境变量读取；其只读与受保护批次 PR 约定见[`本地 GitHub REST API`](../development/github-api.md)。不得把插件 404 或套餐限制改写成 API 能力结论，也不得绕过该入口执行未授权写入。
 
@@ -26,6 +26,8 @@ Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回�
 6. **设备与回填**：全新 production 构建通过后排入唯一设备预约；分别收集合成、物理、视觉、资源证据，核对恢复、清理和释放。只在原票全部条件成立后关闭。本步结束时，结果、限制和未验原因均能追溯。
 
 ## 初始化与准入
+
+版本化是派工准入的一部分。日常新需求和机制／SOP 修改从最新 `origin/develop` 创建 `feature/<effort>-<ticket>-<slug>` 分支，提交后以 `develop` 为 PR base；`main` 只接收完成验收后的发布晋升。Orchestrator 不把某个名为 `assigned` 的分支当作队列，也不从脏工作区推断 ready。收到新提交、PR 合并或明确的恢复条件后，先核对提交 SHA、工作区和分支，再执行 `control sync`；只有同步后真实出现在 frontier 的票才能 claim。同步后仍缺少版本时，回执必须写出缺失的引用／提交和恢复条件，状态保持等待。
 
 从任一同仓 worktree 运行都定位到主 checkout 的同一 `.agent-runtime/state.sqlite3`。首次初始化示例（运行时四名额含主 Agent；实际数值必须来自当前环境）：
 
