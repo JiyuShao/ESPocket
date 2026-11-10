@@ -11,8 +11,10 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 
@@ -300,7 +302,8 @@ def authorized_ticket(store, db, ticket):
 
 
 def observation(path, at=None):
-    evidence = json.loads(Path(path).read_text())
+    raw = Path(path).read_bytes()
+    evidence = json.loads(raw)
     at = instant(at or now())
     observed = instant(evidence["observed_at"])
     if not -5 <= (at - observed).total_seconds() <= MAX_OBSERVATION_AGE:
@@ -324,7 +327,7 @@ def observation(path, at=None):
     return {"thread": {key: thread.get(key) for key in ("id", "hostId", "cwd", "status")},
             "turn": turn, "finished_turn": completed, "command_worktrees": working_directories,
             "observed_at": evidence["observed_at"],
-            "evidence_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+            "evidence_sha256": hashlib.sha256(raw).hexdigest(),
             "evidence_path": str(Path(path).resolve())}
 
 
@@ -347,9 +350,78 @@ def completed_device_observer(path, report_sha256, thread_id, at=None):
     return native
 
 
+def _cleanup_binding_artifacts(created):
+    """Called only while the original rollback-capable journal lock is held."""
+    for path, identity in reversed(created):
+        # Never remove a preexisting artifact or a replacement after drift.
+        try:
+            current = path.lstat()
+            if (current.st_dev, current.st_ino) == identity:
+                path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _retain_native(store, evidence_path, native, created):
+    """Keep original bytes under their digest; existing evidence is never replaced."""
+    source = Path(evidence_path)
+    if source.is_symlink():
+        raise WorkflowError("Native evidence cannot be a symlink")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(source, flags), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise WorkflowError("Native evidence must be a regular file")
+        raw = stream.read()
+    if hashlib.sha256(raw).hexdigest() != native["evidence_sha256"]:
+        raise WorkflowError("Native evidence changed during binding")
+    directory = store.runtime_dir / "records" / "native-evidence"
+    # Validate each runtime component before creating descendants. No symlink
+    # alias may redirect retained proof outside the original runtime.
+    for component in (store.runtime_dir, directory.parent, directory):
+        if component.is_symlink():
+            raise WorkflowError("Native evidence retention cannot use a symlink")
+        component.mkdir(exist_ok=True)
+        if not component.is_dir():
+            raise WorkflowError("Native evidence retention requires a directory")
+        # Persist the directory entry as well as its future contents. Sync even
+        # an existing entry: a prior parent-fsync failure may have left it behind.
+        _sync_directory(component.parent)
+    path = directory / (native["evidence_sha256"] + ".json")
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        if path.is_symlink():
+            raise WorkflowError("Retained native evidence cannot be a symlink")
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode) or stream.read() != raw:
+                raise WorkflowError("Retained native evidence collision or drift")
+            # Reuse may adopt an exact-byte orphan from failed sync/cleanup.
+            os.fsync(stream.fileno())
+    else:
+        with os.fdopen(descriptor, "wb") as stream:
+            info = os.fstat(stream.fileno())
+            created.append((path, (info.st_dev, info.st_ino)))
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+    # Publish the entry before committing a path, including orphan adoption.
+    _sync_directory(directory)
+    return {**native, "evidence_path": str(path)}
+
+
 def bind(store, owner, generation, claim_id, evidence_path):
     native = observation(evidence_path)
+    created = []
     with store.transaction() as db:
+        db.on_rollback(lambda: _cleanup_binding_artifacts(created))
         store.check_coordinator(db, owner, generation)
         item = store.read(db, "claim", claim_id)
         if not item or item["status"] != "active" or item["coordinator_generation"] != generation:
@@ -368,6 +440,7 @@ def bind(store, owner, generation, claim_id, evidence_path):
                 raise WorkflowError("Native worker is already bound to another claim")
         if item.get("native_thread_id") not in {None, thread["id"]}:
             raise WorkflowError("Reconcile the old native worker before rebinding")
+        native = _retain_native(store, evidence_path, native, created)
         item.update(native_thread_id=thread["id"], native_evidence=native, updated_at=now())
         store.put(db, "claim", claim_id, item)
         store.event(db, "native-bound", {"claim": claim_id, "thread": thread["id"],
