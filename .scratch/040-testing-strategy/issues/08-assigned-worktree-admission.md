@@ -33,3 +33,11 @@ run.py和必要共享模块/测试：canonical develop+rules manifest；从assig
 ## 2026-11-09 历史收件回归
 
 实际 5ebe 运行时发现：退休039记录中已 received 的跨 Effort 指令被 discover 排除，导致8项虚假 reconcile_changed_instruction，并可能拒绝其他活动票的 authorized_ticket。重新打开当前控制投影验收；需区分新发现与既有收件验证，保留原 source/digest 漂移保护，仍拒绝新039准入。原 SOURCE 接受与失败检查均保留。中断检查 check-1068dd7c33d94937aa6d79b9996be6ef 未通过；经新鲜只读主机进程核对无残留，沿 finish-operation 释放 Host 预约。设备 UNKNOWN 保留，无设备操作。
+
+## 2026-11-10 实际接入与 F1 后继
+
+[现场接入记录](../records/2026-11-10-workflow-engine-live-activation.md)保存实际执行 checkout/commit、同代次 policy、来源恢复、原生开发/独立审查/串行集成及失败检查。F1 已独立接受并集成至3e3314e；环境修复后完整后继检查849通过，原失败保留；两条已结束 review 的工作完成与 execution 终态契约缺口分别记录。原生 Goal blocked、真实 Stop/after-turn 唤醒和原票其余门槛不伪称完成。
+
+当前固定组合已通过check849并交付[draft PR24](https://github.com/JiyuShao/ESPocket-Private/pull/24)，完整source3e3314e；原票仍保留运行时/未来唤醒与审查观察契约待验，不关闭。
+
+04:56 UTC已核验前回合结束后一次真实heartbeat恢复及实际3e/10规则重新加载；证据回链上述现场记录。准确15分钟持续唤醒、真实Stop及30分钟TL监督仍分别pending，不将单次恢复等同全部运行验收。
