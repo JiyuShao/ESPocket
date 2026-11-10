@@ -203,7 +203,7 @@ Most detailed project documentation is currently in Chinese, with API names and 
 | [Architecture decisions](docs/adr/README.md) | Decisions and their tradeoffs |
 | [Development contracts](docs/development/README.md) | App APIs and device test protocols |
 | [Firmware guide](firmware/README.md) | Setup, builds, updates, and tests |
-| [Project vocabulary](CONTEXT.md) | Shared terminology |
+| [Project vocabulary](GLOSSARY.md) | Shared terminology |
 | [Local work index](.scratch/README.md) | Specs, tickets, dependencies, and acceptance evidence |
 | [Repository scripts](scripts/README.md) | Checks, diagnostics, and maintenance tools |
 

@@ -39,3 +39,8 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 | [0024](0024-fixed-ai-vocabulary.md) | accepted | Assistant 领域固定六个 System 核心概念和三个应用可见概念，其他术语降为契约属性或实现细节。 |
 | [0025](0025-layered-testing-and-evidence.md) | accepted | 采用六层测试模型、官方工具执行基础设施与 ESPocket 业务证据层，Product Candidate 和 Test Image 分离。 |
 | [0026](0026-development-integration-and-verified-release-promotion.md) | accepted | 开发集成与已验发布批次晋升分离，固定 release 独立验收。 |
+
+| [0028](0028-execution-status-separate-from-matt.md) | superseded by 0029 | 执行观察与 Matt 需求状态分离。 |
+| [0029](0029-delivery-stage-and-execution-observation.md) | accepted | 用户交付阶段与后台执行观察分层。 |
+| [0030](0030-agent-workflow-engine.md) | accepted | 统一工作流边界，渐进适配原后端与唯一协调者。 |
+| [0027](0027-formal-vertical-slice-release-gates.md) | accepted | 固定闭环切片与发布候选准入。 |

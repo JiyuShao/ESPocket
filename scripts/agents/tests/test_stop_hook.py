@@ -2,6 +2,7 @@
 import contextlib
 import hashlib
 import json
+import io
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -68,6 +69,29 @@ class StopHookTests(unittest.TestCase):
 
     def digest(self):
         return hashlib.sha256(self.db.read_bytes()).hexdigest()
+
+    def test_main_resolves_linked_execution_checkout_to_original_journal(self):
+        subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=Fixture',
+                        '-c', 'user.email=fixture@example.invalid', 'commit',
+                        '--allow-empty', '-qm', 'fixture'], check=True)
+        linked = self.root / 'linked'
+        subprocess.run(['git', '-C', str(self.root), 'worktree', 'add',
+                        '--detach', str(linked)], check=True, capture_output=True)
+        source = linked / 'scripts/agents/stop_hook.py'
+        binding = linked / 'binding.json'
+        binding.write_text(json.dumps(self.binding))
+        before = self.digest()
+        event = {**self.event, 'cwd': str(linked)}
+        with patch.object(stop_hook, '__file__', str(source)), \
+                patch.object(stop_hook.sys, 'stdin', io.StringIO(json.dumps(event))), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(stop_hook.main(['--binding', str(binding)]), 0)
+        result = json.loads(output.getvalue())
+        self.assertEqual(result.get('decision'), 'block', result)
+        self.assertEqual(self.digest(), before)
+        memo = self.root / '.agent-runtime/supervision/stop-invocation-orchestrator-2.json'
+        self.assertEqual(json.loads(memo.read_text())['status'], 'decided')
+        self.assertFalse((linked / '.agent-runtime').exists())
 
     def test_action_required_blocks_even_when_shell_returned_zero(self):
         before = self.digest()

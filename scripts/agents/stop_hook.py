@@ -265,7 +265,7 @@ def main(argv=None):
     try:
         event = json.load(sys.stdin)
         binding = json.loads(args.binding.read_text())
-        root = Path(__file__).resolve().parents[2]
+        root = primary_root(Path(__file__).resolve().parents[2])
         output = handle(event, root, binding)
     except (OSError, ValueError, TypeError) as error:
         output = {'systemMessage': 'Stop adapter input/configuration error: ' + str(error)[:500]}

@@ -1,10 +1,27 @@
 # Orchestrator 回合执行流程
 
-本流程落实 `start-agent-team` 的执行循环；[协调协议](coordinator.md)持有权限、资源与集成契约，[持久控制接口](control.md)持有命令和账本语义。本文件只定义如何把观察结果接成下一次执行，不建立新队列、调度器或 Owner。Tech Lead 使用同一流程检查接续证据，不调用执行写接口。
+本流程落实 `agent-team-start` 的执行循环；[协调协议](coordinator.md)持有权限、资源与集成契约，[持久控制接口](control.md)持有命令和账本语义。本文件只定义如何把观察结果接成下一次执行，不建立新队列、调度器或 Owner。Tech Lead 使用同一流程检查接续证据，不调用执行写接口。
+
+## Workflow Engine 现场入口
+
+`scripts/agents/workflow_engine.py` 将现有接口接成同一工作流：`sync` 沿原控制收件，`reconcile` 返回完整 `control plan`，`admit` 沿固定输入准入原子创建 claim 与初始 execution，`bind` 核对真实原生快照后追加 ready/running，`result` 仅接受原后端支持的不可变结果。任务、资源、恢复、PR 和设备权限继续由原权威校验；看板读取同一 journal 的 execution 记录。该入口不创建另一套可写状态，也不批量处理历史事件。
+
+每次恢复先运行 `get_goal` 并核对真实状态，再从实际执行 checkout 调用：
+
+```sh
+python3 scripts/agents/workflow_engine.py --root "$REPO" \
+  --owner "$OWNER" --generation "$GENERATION" --thread-id "$THREAD_ID" identity
+```
+
+回执的实际 checkout、完整 commit、模块 SHA256 和准入规则 policy 分别核对。journal 位于主仓不表示从主仓加载代码；规则仍按 assigned-worktree 与固定 policy 校验，发现漂移沿既有机制票收敛。模块尚未加载时使用原接口继续已授权的独立工作，保留加载待验，不能把文件存在当接入成功。CLI 参数沿模块 `--help` 发现。
+
+原生 Goal 负责活动回合的连续工作；原看板和同一聊天的 15 分钟 heartbeat 负责回合后的恢复。用户暂停、停止和预算上限保留。Goal blocked 不表示交付完成；有新条件可以沿本流程继续，但只有真实 Goal 回执才能证明 active。工具不支持 resume 时记录实际状态与支持的人工入口，不修改应用数据库。Tech Lead 保持 30 分钟只读监督；配置保存、当前回合加载和之后的真实定时唤醒分别取证。
 
 ## 1. 收件与恢复现场
 
-读取项目启动配置、原票和现有账本，核对本机 Orchestrator、owner／generation、原生 worker、进程和设备占用。先确认待执行 ticket／Spec 已在权威引用中提交；`assigned` 是准入状态，不是 Git 分支，未跟踪或仅暂存文件不得派工。通过既有 `status`、`control sync` 收取交接及 ready 授权；同步后通过真实原生快照核对领取和已结束回合，需要时沿 `control observe` 登记。命令参数从 `python3 scripts/agents/run.py --help`、`control --help` 及子命令帮助发现，不复制旧代次。
+读取项目启动配置、原票和现有账本，核对本机 Orchestrator、owner／generation、原生 worker、进程和设备占用。通过既有 `status`、`control sync` 收取交接及 ready 授权；通过真实原生快照核对领取和已结束回合，需要时沿 `control observe` 登记。命令参数从 `python3 scripts/agents/run.py --help`、`control --help` 及子命令帮助发现，不复制旧代次。
+
+新 claim 前按[固定输入准入](assigned-inputs.md)固定 canonical/rules policy 和 assigned manifest，完成同对象校验及原子 planned 登记后再派发。039 只作为历史读取；新机制工作由当前机制票持有。
 
 票被内部依赖挡住时，沿原票依赖回溯尚未完成的前置，继续执行其中已授权且就绪的工作。下游领取被拒不等于全图阻塞；不跳过原依赖、不静默扩大范围。缺验收的前置按实际证据收尾，未实施的前置按原票推进。
 
@@ -19,7 +36,7 @@
 | 计划结果 | 本回合实际操作 | 进入下一步的证据 |
 |---|---|---|
 | `receive_instruction`、`sync_ready_efforts` | `control sync` 后重算；冲突先核对原编号、授权与内容 | 收件／准入记录，或具体冲突 |
-| `dispatch` | 核对依赖，准备独立 worktree，领取、派发原生专业 Agent，再 `control bind` | claim、真实原生执行与工作目录证据 |
+| `dispatch` | 核对依赖，准备独立 worktree，以 `admit` 原子领取，派发原生专业 Agent，再以 `bind` 登记真实执行 | 同一 claim 的 planned/ready/running、原生 turn 与 assigned-worktree 证据 |
 | `bind_or_reconcile_native`、`refresh_native_evidence` | 查看已存在原生执行，刷新真实快照，按事实绑定或恢复 | 同代次绑定或明确未知；不能凭缺快照重派 |
 | `follow_native`、`follow_check`、`follow_operation` | 用原生等待／命令会话跟进已存在执行；超时后刷新结果 | 真实完成、仍在途或具体失败；超时不释放占用 |
 | `collect_or_reconcile_native` | 收取固定提交、范围、检查及未满足验收；失败则诊断并安排后继 | 交付登记、修复任务包或具体阻塞 |

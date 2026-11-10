@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -12,6 +13,7 @@ import sys
 
 from state import Store, WorkflowError, git, new_id, now, primary_root
 import tracker
+import assigned_inputs
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,10 +42,15 @@ def initialize(store, owner, runtime_limit, workers=2, cpu=2, memory_mb=4096, di
 def normalize_efforts(store, efforts):
     normalized = []
     for effort in efforts:
+        if assigned_inputs.retired(effort):
+            raise WorkflowError("Retired effort cannot authorize new work")
         path = tracker.inside(store.root, effort)
         if path.parent != store.root / ".scratch" or not (path / "spec.md").is_file():
             raise WorkflowError("Authorized scope must name an existing .scratch effort directory")
-        normalized.append(path.relative_to(store.root).as_posix())
+        relative = path.relative_to(store.root).as_posix()
+        if assigned_inputs.retired(relative):
+            raise WorkflowError("Retired effort cannot authorize new work")
+        normalized.append(relative)
     return sorted(set(normalized))
 
 
@@ -97,11 +104,8 @@ def validate_contract(store, contract):
         raise WorkflowError("Missing task package fields: " + ", ".join(sorted(required - contract.keys())))
     if contract["kind"] not in KINDS or not contract["owner"] or not contract["next_step"]:
         raise WorkflowError("Task kind, executor and next step are required")
-    ticket = tracker.inside(store.root, contract["ticket"])
-    if ticket.parent.name != "issues" or not ticket.is_file():
-        raise WorkflowError("Task must link an original Matt ticket")
     worktree = Path(contract["worktree"])
-    if not worktree.is_absolute() or not worktree.is_dir() or worktree.resolve() == store.root:
+    if not worktree.is_absolute() or worktree.is_symlink() or not worktree.is_dir() or worktree.resolve() == store.root:
         raise WorkflowError("Executor needs an existing independent absolute worktree")
     if Path(git(worktree, "rev-parse", "--show-toplevel")).resolve() != worktree.resolve():
         raise WorkflowError("Executor directory must be the root of an independent Git worktree")
@@ -111,6 +115,9 @@ def validate_contract(store, contract):
     branch = git(worktree, "branch", "--show-current")
     if contract["baseline"] != baseline or not branch.startswith("feature/") or branch != contract["branch"]:
         raise WorkflowError("Worktree must match exact baseline and feature/ branch in package")
+    ticket = assigned_inputs.file(worktree, contract["ticket"])
+    if ticket.parent.name != "issues" or assigned_inputs.retired(contract["ticket"]):
+        raise WorkflowError("Task must link an original non-retired Matt ticket")
     if git(worktree, "status", "--porcelain"):
         raise WorkflowError("New task worktree must start clean")
     if not contract["scopes"] or not isinstance(contract["scopes"], list):
@@ -121,7 +128,7 @@ def validate_contract(store, contract):
     if not contract["context"] or not isinstance(contract["context"], list):
         raise WorkflowError("List required context documents")
     for context in contract["context"]:
-        if not tracker.inside(store.root, context).is_file():
+        if not assigned_inputs.file(worktree, context).is_file():
             raise WorkflowError("Missing required context: " + context)
     commands = contract["check_commands"]
     if not isinstance(commands, list) or not commands or any(
@@ -138,12 +145,24 @@ def validate_contract(store, contract):
         resources["integration"] = 1
     if contract["kind"] == "build":
         resources["builds"] = 1
-    return {**contract, "ticket": ticket.relative_to(store.root).as_posix(), "worktree": str(worktree.resolve()),
+    return {**contract, "ticket": ticket.relative_to(worktree.resolve()).as_posix(), "worktree": str(worktree.resolve()),
             "scopes": scopes, "resources": resources, "acceptance_ref": contract["ticket"] + "#acceptance-criteria"}
 
 
+@contextmanager
+def admission_records(store):
+    """Remove only newly allocated admission files when its SQL transaction fails."""
+    created = []
+    try:
+        yield created
+    except BaseException:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+
+
 def claim(store, owner, generation, contract):
-    with store.transaction() as db:
+    with admission_records(store) as created, store.transaction() as db:
         coordinator = store.check_coordinator(db, owner, generation)
         package = validate_contract(store, contract)
         if coordinator["stopping"]:
@@ -153,6 +172,7 @@ def claim(store, owner, generation, contract):
         from control import authorized_ticket
         if not authorized_ticket(store, db, package["ticket"]):
             raise WorkflowError("Ticket is not listed in a received control instruction")
+        package["assigned_inputs"] = assigned_inputs.validate(store, db, package)
         import work_frontier
         work_frontier.validate_host_launch(store, db, package)
         registered = {item["claim_id"] for item in store.rows(db, "delivery")}
@@ -164,8 +184,8 @@ def claim(store, owner, generation, contract):
                item.get("result") == "delivered" and item["id"] not in registered
                for item in store.rows(db, "claim")):
             raise WorkflowError("Reconcile the delivered claim's missing delivery before claiming again")
-        tickets = tracker.load(store.root)
-        waiting = tracker.reasons(store.root, package["ticket"], tickets)
+        tickets = tracker.load(Path(package["worktree"]))
+        waiting = tracker.reasons(Path(package["worktree"]), package["ticket"], tickets)
         control = store.read(db, "ticket-control", package["ticket"])
         if control and control.get("state") == "paused":
             waiting.append("Ticket paused: " + control.get("reason", "pause requested"))
@@ -185,9 +205,18 @@ def claim(store, owner, generation, contract):
                 "coordinator_generation": generation, "status": "active", "created_at": now(), "updated_at": now(),
                 "ticket_sha256": tickets[package["ticket"]]["ticket_sha256"],
                 "state_path": str(store.db_path), "primary_root": str(store.root)}
+        item["execution_id"] = item["id"]
+        item["execution_record_id"] = new_id("execution")
+        paths = [store.runtime_dir / "records/task" / (item["id"] + ".json"),
+                 store.runtime_dir / "records/execution" / (item["execution_record_id"] + ".json")]
+        if any(path.exists() or path.is_symlink() for path in paths):
+            raise WorkflowError("Admission immutable record path already exists")
+        created.extend(paths)
         reference = store.save_record(db, "task", item["id"], item)
         item["package_path"] = reference["record_path"]
         store.put(db, "claim", item["id"], item)
+        import execution_status
+        execution_status.initial_claim(store, db, owner, generation, item)
         store.event(db, "claim", {"id": item["id"], "ticket": item["ticket"], "owner": item["owner"]})
         return item
 
@@ -286,6 +315,8 @@ def ready(store):
     with store.transaction() as db:
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         for key, ticket in tickets.items():
+            if assigned_inputs.retired(key):
+                continue
             current_priority = ticket.get("priority", 1000)
             if key not in queue:
                 queue[key] = {"ticket": key, "waiting_since": now(),
@@ -298,6 +329,8 @@ def ready(store):
         controls = {item["ticket"]: item for item in store.rows(db, "ticket-control")}
     for key, ticket in tickets.items():
         if current and not any(key.startswith(effort + "/issues/") for effort in current["efforts"]):
+            continue
+        if assigned_inputs.retired(key):
             continue
         if ticket["status"] in tracker.TERMINAL:
             continue
@@ -348,6 +381,8 @@ def parser():
     commands.add_parser("status")
     overview = commands.add_parser("overview")
     overview.add_argument("--output", type=Path)
+    overview.add_argument("--executions", action="store_true", help="Read-only execution JSON; excludes --output")
+    overview.add_argument("--execution", help="Select an execution in --executions mode")
     for command in ("claim", "release", "budget", "stop", "pause", "resume", "reserve-operation", "finish-operation", "authorize-effort"):
         child = commands.add_parser(command)
         child.add_argument("--owner", required=True)
@@ -383,14 +418,51 @@ def parser():
     return result
 
 
+def observation_route(argv):
+    """Return a selected observation exit code, or None for the unchanged legacy CLI."""
+    prefix = argparse.ArgumentParser(add_help=False)
+    prefix.add_argument("--root", action="append", default=[])
+    prefix.add_argument("command", nargs="?")
+    prefix.add_argument("arguments", nargs=argparse.REMAINDER)
+    selected, _ = prefix.parse_known_args(argv)
+    execution = selected.command == "execution-status"
+    projection = selected.command == "overview" and "--executions" in selected.arguments
+    if not execution and not projection:
+        return None
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument("--root", action="append", default=[])
+    roots, remaining = options.parse_known_args(selected.arguments)
+    roots = selected.root + roots.root
+    if len(roots) > 1:
+        prefix.error("Provide --root exactly once; duplicate/conflicting roots are not supported")
+    root = roots[0] if roots else str(ROOT)
+    if execution:
+        import execution_status
+        return execution_status.main(["--root", root, *remaining])
+    read = argparse.ArgumentParser(description="Read-only recorded execution observations")
+    read.add_argument("--executions", action="store_true", required=True)
+    read.add_argument("--execution")
+    args = read.parse_args(remaining)
+    from overview import main as execution_overview
+    tail = ["--execution", args.execution] if args.execution is not None else []
+    return execution_overview(["--root", root, *tail])
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    observed = observation_route(argv)
+    if observed is not None:
+        return observed
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    if argv and argv[0] in {"integration", "device", "control"}:
+    if argv and argv[0] in {"integration", "device", "control", "inputs"}:
         import importlib
-        return importlib.import_module(argv[0]).main(argv[1:])
+        return importlib.import_module("assigned_inputs" if argv[0] == "inputs" else argv[0]).main(argv[1:])
     args = parser().parse_args(argv)
+    if args.command == "overview" and args.execution is not None:
+        parser().error("--execution requires --executions")
     try:
+        if args.command == "claim" and not (primary_root(args.root) / ".agent-runtime/state.sqlite3").is_file():
+            raise WorkflowError("New claims require an initialized fenced coordinator and input policy")
         store = Store(args.root)
         if args.command == "init":
             value = initialize(store, args.owner, args.runtime_limit, args.workers, args.cpu,

@@ -59,6 +59,8 @@ Blocked by: None.
 - [04 — Product Candidate 与 Test Image](issues/04-product-and-test-images.md)
 - [05 — 风险门禁与不可变证据](issues/05-risk-gates-and-evidence.md)
 - [06 — 端到端试运行](issues/06-e2e-pilot.md)
+- [07 — 观测端口归属](issues/07-observation-port-attribution.md)
+- [08 — 固定工作区准入](issues/08-assigned-worktree-admission.md)
 
 ## Further Notes
 

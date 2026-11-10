@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+from assigned_inputs import retired
 import work_frontier
 import device as device_flow
 import pr_delivery
@@ -37,38 +38,152 @@ def instant(value):
     return result.astimezone(timezone.utc)
 
 
+def instruction_source(root, path, thread_id, tickets):
+    """Parse one original source with the same normalization used at receipt."""
+    raw = path.read_bytes()
+    blocks = BLOCK.findall(raw.decode("utf-8"))
+    if not blocks:
+        return None
+    if len(blocks) != 1:
+        raise WorkflowError("One agent-control block per record: " + str(path))
+    value = json.loads(blocks[0])
+    if not isinstance(value, dict):
+        raise WorkflowError("agent-control must contain an object")
+    if value.get("target_thread_id") != thread_id:
+        return None
+    if (type(value.get("schema_version")) is not int or value["schema_version"] != 1 or value.get("action") != "execute" or
+            value.get("host_id") != "local" or
+            not isinstance(value.get("id"), str) or
+            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", value["id"]) or
+            not isinstance(value.get("authorization"), str) or not value["authorization"].strip() or
+            not isinstance(value.get("tickets"), list) or not value["tickets"] or
+            any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
+        raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+    value["tickets"] = sorted(set(value["tickets"]))
+    return {"id": value["id"], "instruction": value,
+            "source": path.relative_to(root).as_posix(),
+            "source_sha256": hashlib.sha256(raw).hexdigest(),
+            "digest": hashlib.sha256(canonical_json(value).encode()).hexdigest()}
+
+
 def discover(root, thread_id):
-    """Markdown remains the durable source, including before first delivery."""
+    """Discover new admissions only; retired records remain historical evidence."""
     instructions = {}
     tickets = tracker.load(root)
     for path in sorted(root.glob(".scratch/*/records/*.md")):
-        blocks = BLOCK.findall(path.read_text())
-        if not blocks:
+        if retired(path.relative_to(root).as_posix()):
             continue
-        if len(blocks) != 1:
-            raise WorkflowError("One agent-control block per record: " + str(path))
-        value = json.loads(blocks[0])
-        if not isinstance(value, dict):
-            raise WorkflowError("agent-control must contain an object")
-        if value.get("target_thread_id") != thread_id:
+        source = instruction_source(root, path, thread_id, tickets)
+        if source is None or all(retired(ticket) for ticket in source["instruction"]["tickets"]):
             continue
-        if (type(value.get("schema_version")) is not int or value["schema_version"] != 1 or value.get("action") != "execute" or
-                value.get("host_id") != "local" or
-                not isinstance(value.get("id"), str) or
-                not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", value["id"]) or
-                not isinstance(value.get("authorization"), str) or not value["authorization"].strip() or
-                not isinstance(value.get("tickets"), list) or not value["tickets"] or
-                any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
-            raise WorkflowError("Invalid or missing instruction fields: " + str(path))
-        work_frontier.descriptions(value)
-        value["tickets"] = sorted(set(value["tickets"]))
-        digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
-        previous = instructions.get(value["id"])
-        if previous and previous["digest"] != digest:
-            raise WorkflowError("Instruction ID reused with different content: " + value["id"])
-        instructions[value["id"]] = {"id": value["id"], "instruction": value,
-                                      "source": path.relative_to(root).as_posix(), "digest": digest}
+        work_frontier.descriptions(source["instruction"])
+        previous = instructions.get(source["id"])
+        if previous and previous["digest"] != source["digest"]:
+            raise WorkflowError("Instruction ID reused with different content: " + source["id"])
+        instructions[source["id"]] = source
     return instructions
+
+
+def acknowledged_sources(root, receipts, discovered):
+    """Replay only acknowledged original paths, including retired source Efforts.
+
+    Discovery policy cannot invalidate prior receipt evidence, and an alternate
+    file with the same ID/digest cannot replace a missing acknowledged source.
+    Invalid originals stay absent so callers retain their existing drift fence.
+    """
+    sources = dict(discovered)
+    tickets = tracker.load(root)
+    for receipt in receipts:
+        identifier = receipt["id"]
+        discovered_source = sources.get(identifier)
+        if (discovered_source and discovered_source["source"] != receipt["source"]
+                and discovered_source["digest"] != receipt["digest"]):
+            raise WorkflowError("Instruction ID reused with different content: " + identifier)
+        sources.pop(identifier, None)
+        try:
+            relative = Path(receipt["source"])
+            if (relative.is_absolute() or len(relative.parts) != 4 or ".." in relative.parts
+                    or relative.parts[0] != ".scratch" or relative.parts[2] != "records"
+                    or relative.suffix != ".md"):
+                raise WorkflowError("Acknowledged source must be its original tracker record")
+            path = tracker.inside(root, relative)
+            original = Path(root) / relative
+            if any(part.is_symlink() for part in [original, *original.parents]
+                   if part.is_relative_to(root)):
+                raise WorkflowError("Acknowledged source cannot be replaced by a symlink")
+            source = instruction_source(root, path, receipt["instruction"]["target_thread_id"], tickets)
+            if source and source["id"] == identifier:
+                work_frontier.descriptions(source["instruction"])
+                sources[identifier] = source
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sources
+
+
+
+def instruction_frontier(root, thread_id, receipts, locations=()):
+    """Isolate drift by stable ID; never replace an acknowledged receipt.
+
+    A relocated original may supply the same normalized bytes. Every source
+    with that ID must agree; old source/digest fields remain immutable.
+    """
+    all_receipts = {item["id"]: item for item in receipts}
+    receipts = {identifier: item for identifier, item in all_receipts.items()
+                if item["instruction"]["target_thread_id"] == thread_id
+                and any(not retired(ticket) for ticket in item["instruction"]["tickets"])}
+    originals = {item["source"]: identifier for identifier, item in receipts.items()}
+    for location in locations:
+        identifier = location.get("instruction_id")
+        receipt = receipts.get(identifier)
+        if receipt and location.get("digest") == receipt["digest"]:
+            originals[location["observed_source"]] = identifier
+    groups, conflicts = {}, {}
+    tickets = tracker.load(root)
+    for path in sorted(root.glob(".scratch/*/records/*.md")):
+        relative = path.relative_to(root).as_posix()
+        try:
+            source = instruction_source(root, path, thread_id, tickets)
+            if source is None:
+                continue
+            identifier = source["id"]
+            if all(retired(ticket) for ticket in source["instruction"]["tickets"]):
+                continue
+            if identifier in all_receipts:
+                receipts.setdefault(identifier, all_receipts[identifier])
+            elif retired(relative):
+                continue
+            if any(part.is_symlink() for part in [path, *path.parents] if part.is_relative_to(root)):
+                raise WorkflowError("Instruction source cannot be a symlink")
+            work_frontier.descriptions(source["instruction"])
+        except (OSError, ValueError, KeyError, TypeError):
+            if relative in originals:
+                identifier = originals[relative]
+                conflicts.setdefault(identifier, set()).update(receipts[identifier]["instruction"]["tickets"])
+                continue
+            if retired(relative):
+                continue
+            raise
+        groups.setdefault(identifier, []).append(source)
+    sources = {}
+    for identifier in sorted(set(groups) | set(receipts)):
+        candidates, receipt = groups.get(identifier, []), receipts.get(identifier)
+        expected = receipt["digest"] if receipt else (candidates[0]["digest"] if candidates else None)
+        if identifier in conflicts or not candidates or any(item["digest"] != expected for item in candidates):
+            affected = conflicts.setdefault(identifier, set())
+            if receipt:
+                affected.update(receipt["instruction"]["tickets"])
+            for item in candidates:
+                affected.update(item["instruction"]["tickets"])
+            continue
+        sources[identifier] = next((item for item in candidates if receipt and
+            item["source"] == receipt["source"]), candidates[0])
+    return sources, conflicts
+
+
+def active_receipts(store, db, thread_id):
+    return [item for item in store.rows(db, "instruction")
+            if item["instruction"]["target_thread_id"] == thread_id
+            and any(not retired(ticket) for ticket in item["instruction"]["tickets"])]
 
 
 def validate_thread_id(root, thread_id):
@@ -90,24 +205,32 @@ def validate_thread_id(root, thread_id):
 
 def sync(store, owner, generation, thread_id):
     validate_thread_id(store.root, thread_id)
-    sources = discover(store.root, thread_id)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
         if current.get("stopping"):
             raise WorkflowError("Coordinator stopping; instructions remain pending in Markdown")
         managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
         received = []
-        # Validate every replay before accepting any new instruction.
-        for identifier, source in sources.items():
-            previous = store.read(db, "instruction", identifier)
-            if previous and previous["digest"] != source["digest"]:
-                raise WorkflowError("Instruction ID reused with different content: " + identifier)
+        receipts = store.rows(db, "instruction")
+        sources, conflicts = instruction_frontier(store.root, thread_id, receipts,
+                                                  store.rows(db, "instruction-location"))
+        received.extend({"id": identifier, "receipt": "reconciliation-required"}
+                        for identifier in sorted(conflicts))
         for identifier, source in sources.items():
             previous = store.read(db, "instruction", identifier)
             if previous:
+                if source["source"] != previous["source"]:
+                    location = {"instruction_id": identifier, "digest": previous["digest"],
+                                "original_source": previous["source"], "observed_source": source["source"],
+                                "source_sha256": source["source_sha256"]}
+                    key = "instruction-location-" + hashlib.sha256(canonical_json(location).encode()).hexdigest()[:24]
+                    if not store.read(db, "instruction-location", key):
+                        store.save_record(db, "instruction-location", key,
+                            {"id": key, **location, "observed_at": now(),
+                             "coordinator_owner": owner, "coordinator_generation": generation})
                 received.append({"id": identifier, "receipt": "already-received"})
                 continue
-            efforts = {str(Path(ticket).parents[1]) for ticket in source["instruction"]["tickets"]}
+            efforts = {str(Path(ticket).parents[1]) for ticket in source["instruction"]["tickets"] if not retired(ticket)}
             for effort in efforts:
                 if not (store.root / effort / "spec.md").is_file():
                     raise WorkflowError("Instruction effort needs its original Spec: " + effort)
@@ -120,7 +243,7 @@ def sync(store, owner, generation, thread_id):
             received.append({"id": identifier, "receipt": "received"})
         # Ready is project-wide authorization; receipts remain special handoffs.
         ready_efforts = {str(Path(ticket).parents[1]) for ticket, item in tracker.load(store.root).items()
-                         if item["status"] == "ready-for-agent"}
+                         if item["status"] == "ready-for-agent" and not retired(ticket)}
         for effort in ready_efforts:
             if not (store.root / effort / "spec.md").is_file():
                 raise WorkflowError("Ready effort needs its original Spec: " + effort)
@@ -136,13 +259,30 @@ def sync(store, owner, generation, thread_id):
 
 def authorized_ticket(store, db, ticket):
     """Ready tickets are user-authorized; records add explicit handoff scope."""
-    # An acknowledged instruction cannot silently change or disappear. Fence
-    # its own tickets while reconciling it, without denying ready siblings.
-    for receipt in store.rows(db, "instruction"):
-        if ticket in receipt["instruction"]["tickets"]:
-            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
-            if receipt["id"] not in sources or sources[receipt["id"]]["digest"] != receipt["digest"]:
-                return False
+    if retired(ticket):
+        return False
+    # Drift fences only the union of the conflicting instruction's scopes.
+    receipts = store.rows(db, "instruction")
+    frontiers = {}
+    thread_ids = {item["instruction"]["target_thread_id"] for item in receipts}
+    # Fresh conflicting IDs also fence their scopes before any receipt exists.
+    for path in store.root.glob(".scratch/*/records/*.md"):
+        if retired(path.relative_to(store.root).as_posix()):
+            continue
+        for block in BLOCK.findall(path.read_text()):
+            try:
+                value = json.loads(block)
+                target = value.get("target_thread_id") if isinstance(value, dict) else None
+                if isinstance(target, str) and target:
+                    thread_ids.add(target)
+            except ValueError:
+                continue
+    for thread_id in thread_ids:
+        sources, conflicts = instruction_frontier(store.root, thread_id, receipts,
+                                                  store.rows(db, "instruction-location"))
+        if any(ticket in affected for affected in conflicts.values()):
+            return False
+        frontiers[thread_id] = sources
     tickets = tracker.load(store.root)
     if tickets.get(ticket, {}).get("status") == "ready-for-agent":
         return True
@@ -153,7 +293,7 @@ def authorized_ticket(store, db, ticket):
         return True  # Existing admission retains its original contract.
     for receipt in store.rows(db, "instruction"):
         if ticket in receipt["instruction"]["tickets"]:
-            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
+            sources = frontiers[receipt["instruction"]["target_thread_id"]]
             if receipt["id"] in sources and sources[receipt["id"]]["digest"] == receipt["digest"]:
                 return True
     return False
@@ -519,7 +659,6 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
 
 def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
-    sources = discover(store.root, thread_id)
     natives, native_history = {}, []
     for path in evidence_paths:
         item = observation(path, at)
@@ -529,23 +668,25 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     tickets = tracker.load(store.root)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
-        receipts = {item["id"]: item for item in store.rows(db, "instruction")
-                    if item["instruction"]["target_thread_id"] == thread_id}
-        for identifier in sorted(set(sources) | set(receipts)):
+        receipts = {item["id"]: item for item in active_receipts(store, db, thread_id)}
+        sources, conflicts = instruction_frontier(store.root, thread_id, store.rows(db, "instruction"),
+                                                  store.rows(db, "instruction-location"))
+        for identifier in sorted(set(sources) | set(receipts) | set(conflicts)):
             source, receipt = sources.get(identifier), receipts.get(identifier)
-            if receipt is None:
+            if identifier in conflicts:
+                actions.append({"action": "reconcile_changed_instruction", "id": identifier})
+            elif receipt is None:
                 actions.append({"action": "receive_instruction", "id": identifier})
             elif source is None or receipt["digest"] != source["digest"]:
                 actions.append({"action": "reconcile_changed_instruction", "id": identifier})
-        # No stale instruction can quietly become an empty authorized frontier.
-        if actions:
-            actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
-            return {"can_finish": not actions, "outcome": "action_required" if actions else "recovering",
-                    "actions": actions, "waiting": waiting, "progress": progress}
+        affected_tickets = {ticket for affected in conflicts.values() for ticket in affected}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
-        requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"]}
-        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent"}
-        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets} - set(current["efforts"]))
+        requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"] if not retired(ticket)}
+        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent" and not retired(ticket)}
+        pending_efforts = {str(Path(ticket).parents[1]) for identifier, source in sources.items()
+                           if identifier not in receipts for ticket in source["instruction"]["tickets"]}
+        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets}
+                                 - set(current["efforts"]) - pending_efforts)
         if missing_efforts and not current.get("stopping"):
             actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
         requested.update(ticket for ticket in ready_tickets
@@ -685,6 +826,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
 
         def waiting_reasons(ticket):
             reasons = tracker.reasons(store.root, ticket, tickets)
+            if ticket in affected_tickets:
+                reasons.append("Acknowledged instruction changed or conflicting; reconcile its original receipt")
             pause = store.read(db, "ticket-control", ticket)
             if pause and pause.get("state") == "paused":
                 reasons.append("Ticket paused: " + pause["reason"])

@@ -1,4 +1,56 @@
-# ESPocket
+# Agent Workflow Engine
+
+本词汇表定义 ESPocket 及未来多项目自动化平台的工作流语言。它约束用户可见概念与职责边界；实现细节、数据库表名和命令行参数不属于本词汇表。
+
+## Agent workflow
+
+**Agent Workflow Engine**：承载事件接收、工作流记录、唯一调度循环和资源协调的统一工作流边界。它可以管理多个项目，但每个项目在同一时刻只有一个有效的调度 Owner。
+_Avoid_: Control Plane、第二调度器、Autoloop 与现有 Orchestrator 并行调度
+
+**Event Ingress**：接收用户、代码托管、Worker、设备和定时唤醒产生的工作流事件，并校验其来源、授权和幂等身份。
+_Avoid_: Control API（作为用户可见的独立系统名称）
+
+**Workflow Board**：工作流的持久化任务看板，保存任务当前阶段以及可追溯的状态变化历史。它是任务事实的展示与记录边界，不负责决定下一步。
+_Avoid_: Event Ledger、Task State Store、第二套 UI 队列
+
+**Scheduler Loop**：读取 Workflow Board 和项目规则，依据依赖、资源和门槛持续安排下一步的唯一调度循环。当前 ESPocket 的 Orchestrator 承担这一职责。
+_Avoid_: heartbeat 本身、每个 Worker 自己的队列
+
+**TaskExecution**：一张票的一次实际执行尝试，拥有自己的依赖、负责人、执行者、资源需求、交付阶段和执行观察。重试或修复后继创建新的 TaskExecution，旧尝试保留历史。
+_Avoid_: Run、active claim、把一张票的所有尝试覆盖成一条记录
+
+**Delivery Stage**：用户可见的主交付阶段，表示任务在产品工作流中的位置。它与执行是否健康分开记录，并沿现有 Delivery Stage / Execution Observation 契约解释。
+_Avoid_: 用 blocked、stale 或 failed 替代主交付阶段
+
+**Execution Observation**：描述 TaskExecution 当前执行事实的观察，包括运行、阻塞、失败、stale、等待对象、原因、下一动作和证据有效性。
+_Avoid_: 把观察结果当成用户主阶段或完成证明
+
+**Resource Manager**：协调 Worker、CPU、内存、磁盘、build、integration、串口和设备 lease 等资源的容量与独占边界。资源等待不是任务依赖，任务只有在依赖和资源都满足时才可派发。
+_Avoid_: 用设备子任务代替资源锁、按超时自动释放未知占用
+
+**Task Dependency**：TaskExecution 之间声明的有向前置关系，只有指定条件（例如 reviewed、merged 或 candidate_verified）满足后，后继任务才获得准入。
+_Avoid_: 根据文件名、票据标题或资源占用猜测依赖
+
+**Project Policy**：项目为 Agent Workflow Engine 提供的准入、检查、合并、候选、设备和验收规则。Engine 保持业务无关，具体项目通过 Policy 定义自己的门槛。
+_Avoid_: 把项目票号、设备型号或发布策略写进永久 Workflow Goal
+
+**Executor**：由 Scheduler Loop 调度、对 TaskExecution 产生实际结果的执行角色，包括 Worker、Review、Build 和 Device Operator。
+_Avoid_: 每个 Executor 自己拥有项目调度权
+
+**Device Operation**：TaskExecution 在受管设备上的一次资源操作，包含设备 lease、attempt、备份、读回、刷写、测试、恢复和证据。它是任务的设备验收条件与内部操作记录，不是额外的看板卡片。
+_Avoid_: 把 Device Operation 当成独立业务任务或可自动释放的 stale lease
+
+## Roles
+
+**Tech Lead**：面向用户的讨论、方案、优先级、状态解释和决策交接角色；只读执行事实，不代替 Scheduler 写运行状态。
+_Avoid_: 第二个 Orchestrator、设备调度者、执行账本作者
+
+**Orchestrator**：当前项目的唯一 Scheduler Loop Owner，负责准入、调度、收取、验证、集成、候选准备、设备交接和恢复。
+_Avoid_: 仅发送 heartbeat 的观察者、与 Autoloop 并行的调度器
+
+永久 Workflow Goal 的原始授权交接保存在 [.scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-original-01.md](.scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-original-01.md)；它是历史证据，不改变本词汇表的术语定义。
+
+## ESPocket product vocabulary
 
 ESPocket 是基于 ESP-Brookesia、面向 ESP 系列轻量智能设备的应用平台。本词汇表规定产品、应用、交互和 AI Native 的统一语言。
 
@@ -54,6 +106,13 @@ _Avoid_: App installation、persistent app identity
 
 ## 测试与证据
 
+**Product Candidate（产品候选）**：
+使用完整产品输入生成、供最终产品验收的固件产物；它与包含额外诊断或故障注入能力的 Test Image 分别标识。
+
+**Release Batch（发布验收批次）**：
+由固定交付、Product Candidate 及其规定验收条件组成的一组发布内容；其证据绑定该组内容，后续交付属于其他批次。
+_Avoid_: 最新开发版本、release 名称即验收通过
+
 **Host Business Flow（Host 业务链路）**：
 在受控硬件替身上运行真实产品代码，验证多个 Owner 串联后的软件状态和生命周期结果。
 _Avoid_: 真机通过、模拟器整机
@@ -69,6 +128,14 @@ _Avoid_: 合成输入通过、截图通过
 **Evidence Attempt（证据尝试）**：
 一次绑定了输入、环境、命令、结果和限制的不可变测试记录；重试必须创建新的 Attempt，不能覆盖旧失败。
 _Avoid_: 最终测试结果、最新报告
+
+**Delivery Stage（交付阶段）**：
+面向用户的一条交付主轴：待开发、执行中、待合并、待生成候选、待验收、验收中和完成；已暂停与已取消是控制／终态。
+_Avoid_: 把阻塞、待用户、stale 或失败当作第二套主状态
+
+**Execution Observation（执行观察）**：
+后台对交付阶段的事实解释，包括 planned、ready、running、blocked、stale、succeeded、failed 和等待对象、证据有效性与下一动作。
+_Avoid_: 用观察结果替换 Delivery Stage，或把计划消息当成 running
 
 ## Shell 交互
 

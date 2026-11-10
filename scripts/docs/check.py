@@ -15,11 +15,14 @@ from urllib.parse import unquote
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# Accepted pre-migration canonical commit: immutable records retain their old
+# CONTEXT links after develop removes that file. Pin evidence, never runtime rules.
+ARCHIVED_CONTEXT_REVISION = "b83a32dfc61829ddc35505f090dac7d0e2d0f9ac"
 SCRIPT_DIR = Path(__file__).resolve().parent
 SKIP_PARTS = {".git", ".agent-runtime", "build", "managed_components", "node_modules", "dist"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-TERM_RE = re.compile(r"^\*\*(.+?)\*\*[：:]$")
+TERM_RE = re.compile(r"^\*\*(.+?)\*\*[：:](.*)$")
 EXTERNAL_SCHEMES = ("http://", "https://", "mailto:", "tel:", "data:")
 EFFORT_STATUSES = {
     "planned",
@@ -96,9 +99,37 @@ def split_destination(raw: str) -> tuple[str, str]:
     return target, fragment if marker else ""
 
 
+def archived_context_link(source: Path, target: Path, fragment: str, revision: str) -> bool:
+    """Validate unchanged historical evidence against one fixed Git provenance.
+
+    This is only a documentation link check; it supplies no runtime rule file.
+    """
+    relative = source.relative_to(ROOT)
+    if (target != (ROOT / "CONTEXT.md").resolve() or fragment
+            or len(relative.parts) != 4 or relative.parts[0] != ".scratch"
+            or relative.parts[2] != "records" or source.suffix != ".md"
+            or source.is_symlink()):
+        return False
+    try:
+        mode = subprocess.run(["git", "-C", str(ROOT), "ls-tree", revision, "--", "CONTEXT.md"],
+                              capture_output=True, text=True, check=True).stdout.split()
+        if not mode or mode[0] not in {"100644", "100755"} or mode[1] != "blob":
+            return False
+        source_mode = subprocess.run(["git", "-C", str(ROOT), "ls-tree", revision, "--", relative.as_posix()],
+                                     capture_output=True, text=True, check=True).stdout.split()
+        if not source_mode or source_mode[0] not in {"100644", "100755"} or source_mode[1] != "blob":
+            return False
+        historical = subprocess.run(["git", "-C", str(ROOT), "show", revision + ":" + relative.as_posix()],
+                                    capture_output=True, check=True).stdout
+        return source.read_bytes() == historical
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def check_links(files: list[Path]) -> list[str]:
     errors: list[str] = []
     cache: dict[Path, set[str]] = {}
+    archived_revision: str | None = None
     for source in files:
         text = strip_code_fences(source.read_text(encoding="utf-8"))
         for raw in LINK_RE.findall(text):
@@ -112,6 +143,19 @@ def check_links(files: list[Path]) -> list[str]:
                 errors.append(f"{source.relative_to(ROOT)}: link escapes repo: {raw}")
                 continue
             if not target.exists():
+                if target == (ROOT / "CONTEXT.md").resolve():
+                    if archived_revision is None:
+                        result = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify",
+                                                 "refs/remotes/origin/develop^{commit}"],
+                                                capture_output=True, text=True)
+                        canonical = result.stdout.strip() if result.returncode == 0 else ""
+                        ancestry = subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor",
+                                                   ARCHIVED_CONTEXT_REVISION, canonical],
+                                                  capture_output=True) if canonical else None
+                        archived_revision = (ARCHIVED_CONTEXT_REVISION
+                                             if ancestry and ancestry.returncode == 0 else "")
+                    if archived_revision and archived_context_link(source, target, fragment, archived_revision):
+                        continue
                 errors.append(f"{source.relative_to(ROOT)}: missing target: {raw}")
                 continue
             if fragment and target.is_file() and target.suffix.lower() == ".md":
@@ -385,21 +429,21 @@ def check_architecture_docs() -> list[str]:
     return errors
 
 
-def check_context() -> list[str]:
-    path = ROOT / "CONTEXT.md"
+def check_glossary() -> list[str]:
+    path = ROOT / "GLOSSARY.md"
+    if not path.is_file():
+        return ["GLOSSARY.md: required glossary is missing"]
     lines = path.read_text(encoding="utf-8").splitlines()
     errors: list[str] = []
-    text = "\n".join(lines)
-    if LINK_RE.search(text):
-        errors.append("CONTEXT.md: glossary must not contain links")
     forbidden = ("当前实现", "当前固件", "Milestone", "docs/", "firmware/")
-    for number, line in enumerate(lines, 1):
-        if any(value in line for value in forbidden):
-            errors.append(f"CONTEXT.md:{number}: status, path or routing text is not glossary content")
+    terms = 0
     for index, line in enumerate(lines):
-        if not TERM_RE.match(line):
+        term = TERM_RE.match(line)
+        if not term:
             continue
-        definitions: list[str] = []
+        terms += 1
+        # Accepted glossary uses both inline and following-line definitions.
+        definitions = [term.group(2).strip()] if term.group(2).strip() else []
         cursor = index + 1
         while cursor < len(lines) and lines[cursor].strip() and not lines[cursor].startswith("_Avoid_:"):
             if lines[cursor].startswith("#") or TERM_RE.match(lines[cursor]):
@@ -408,10 +452,14 @@ def check_context() -> list[str]:
             cursor += 1
         definition = " ".join(definitions)
         if not definition:
-            errors.append(f"CONTEXT.md:{index + 1}: term has no definition")
+            errors.append(f"GLOSSARY.md:{index + 1}: term has no definition")
+        if LINK_RE.search(definition) or any(value in definition for value in forbidden):
+            errors.append(f"GLOSSARY.md:{index + 1}: status, path or routing text is not glossary content")
         sentence_count = len(re.findall(r"[。！？.!?](?:\s|$)", definition))
         if sentence_count > 2:
-            errors.append(f"CONTEXT.md:{index + 1}: definition exceeds two sentences")
+            errors.append(f"GLOSSARY.md:{index + 1}: definition exceeds two sentences")
+    if not terms:
+        errors.append("GLOSSARY.md: glossary must define terms")
     return errors
 
 
@@ -609,7 +657,7 @@ def main() -> int:
             check_links(files)
             + check_discoverability(files)
             + check_team_entry()
-            + check_context()
+            + check_glossary()
             + check_product_docs()
             + check_architecture_docs()
             + check_adrs()
