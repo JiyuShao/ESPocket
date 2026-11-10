@@ -1222,7 +1222,36 @@ class DeviceManager:
             return lease
 
 
-def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False):
+# Candidate only. Production admission is unchanged until a separate review/GO.
+_BACKUP_PORT_CANDIDATE_ENABLED = False
+
+
+def _candidate_backup_port(lease, command, port, observation, token, generation, *, clock=time.time):
+    """Pure candidate check; caller must already pass the original lease/process fences.
+
+    Does not enumerate, open, amend lease.port or persist an observation. Freshness
+    must be obtained by a future authorized Device Operator, not this candidate.
+    """
+    if not _BACKUP_PORT_CANDIDATE_ENABLED:
+        raise WorkflowError("Fresh-port backup candidate is disabled")
+    if command.get("recovery") is not True or command.get("stage") not in ("backup", "verify"):
+        raise WorkflowError("Fresh-port candidate only permits recovery backup/verify")
+    if not isinstance(observation, dict):
+        raise WorkflowError("Missing fresh bound port observation")
+    expected = {"device_id": lease["device_id"], "identity": lease["identity"],
+                "generation": generation, "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+                "operation_id": lease["operation_id"], "pgid": command.get("pgid"), "port": port}
+    if any(observation.get(k) != v for k, v in expected.items()):
+        raise WorkflowError("Fresh port observation binding differs")
+    observed = observation.get("observed_at_epoch")
+    if (type(observed) not in (int, float) or not 0 <= clock()-observed <= 60
+            or observation.get("provider") != "reviewed-passive-inventory"
+            or observation.get("unique_identity_match") is not True):
+        raise WorkflowError("Fresh port observation stale, future or unproven")
+    return True
+
+
+def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False, candidate_observation=None):
     """Fail closed before serial/esptool access; usable from existing USB CLIs."""
     try:
         root = os.environ["ESPOCKET_DEVICE_ROOT"]
@@ -1250,8 +1279,10 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
             raise WorkflowError("This serial entry point is not allowed in the managed command stage")
         if lease["purpose"] == "diagnostic" and command.get("stage") in ("test", "manual"):
             raise WorkflowError("Diagnostic leases cannot perform acceptance tests or manual acceptance")
-        if port != lease["port"] or (device_id and device_id != inventory):
+        if device_id and device_id != inventory:
             raise WorkflowError("Port/inventory identity differs from the device lease")
+        if port != lease["port"]:
+            _candidate_backup_port(lease, command, port, candidate_observation, token, generation)
         target_image = lease["recovery_conditions"]["final_image"] if recovery else lease["expected_image"]
         if expected_image and expected_image != target_image:
             raise WorkflowError("Expected image differs from the frozen lease")
