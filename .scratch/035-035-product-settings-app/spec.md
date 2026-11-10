@@ -64,3 +64,5 @@ BLE 主机互操作、OTA、Files、SoftAP 配网和新的 Settings 扩展 API�
 ## 当前授权的 Host 文档后继
 
 [04 — Settings Native 与蓝牙配对](issues/04-settings-native-app-and-bluetooth-pairing.md)仅开放其当前声明的develop-based Host文档／PR收敛后继；固定输入与边界见[2026-11-10当前Host固定输入](records/2026-11-10-current-host-fixed-inputs.md)。源码迁移、production和设备验收按原票分别取证，历史迁移不重复实施。
+
+本轮实际命令与结果由[2026-11-10当前Host执行记录](records/2026-11-10-current-host-recovery.md)持有；初始状态为未执行，不构成通过。
