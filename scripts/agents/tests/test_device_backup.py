@@ -413,12 +413,15 @@ class CandidateBackendTests(unittest.TestCase):
         if stage == 'verify':
             args += ['--verify-source', str(self.last_backup), '--verify-source-sha256',
                      hashlib.sha256(self.last_backup.read_bytes()).hexdigest()]
+        checked_ports = []
         result = self.manager.run(self.lease['device_id'], self.lease['token'], self.lease['generation'],
             args, stage=stage, report_path=path, recovery=True, confirmed_stopped=True,
-            port_check=lambda _: None, timeout=240)
+            port_check=lambda port: checked_ports.append(port) or None, timeout=240)
         if result['status'] == 'RECORDED' and stage == 'backup': self.last_backup = path
         counts = sorted(self.root.glob('candidate-fixture-*-constructor.json'), key=lambda p: p.stat().st_mtime_ns)
-        return result, path, json.loads(counts[-1].read_text()) if counts else None
+        counts = json.loads(counts[-1].read_text()) if counts else None
+        if counts is not None: counts['manager_port_checks'] = checked_ports
+        return result, path, counts
 
     def test_real_candidate_branch_full_stream_and_readonly_verify(self):
         result, path, counts = self.command()
@@ -433,6 +436,8 @@ class CandidateBackendTests(unittest.TestCase):
         self.assertEqual(counts['serial_constructors'], 1)
         self.assertEqual(counts['open_calls'], 1)
         self.assertEqual(counts['real_serial_imports'], 0)
+        self.assertEqual(counts['port_checks'], ['/dev/offline-candidate-fresh'])
+        self.assertEqual(counts['manager_port_checks'], ['/dev/offline-backup'])
         self.assertEqual(counts['still_open'], [False])
         with self.store.transaction() as db:
             frozen = self.store.read(db, 'device', self.lease['device_id'])
@@ -465,6 +470,75 @@ class CandidateBackendTests(unittest.TestCase):
         self.assertEqual(result['status'], 'FAIL')
         self.assertIn('MAC drift', json.loads(path.read_text())['error'])
         self.assertEqual(counts['still_open'], [False])
+
+    def test_active_port_ownership_refuses_before_import_and_preserves_lease(self):
+        for change in ('occupied', 'port-unknown', 'port-error'):
+            with self.subTest(change=change):
+                result, path, counts = self.command(change=change, fault='read')
+                self.assertEqual(result['status'], 'FAIL')
+                self.assertFalse(path.exists())
+                self.assertEqual(counts['port_checks'], ['/dev/offline-candidate-fresh'])
+                self.assertEqual(counts['manager_port_checks'], ['/dev/offline-backup'])
+                self.assertEqual(counts['serial_imports'], 0)
+                self.assertEqual(counts['serial_constructors'], 0)
+                self.assertEqual(counts['open_calls'], 0)
+                with self.store.transaction() as db:
+                    lease = self.store.read(db, 'device', self.lease['device_id'])
+                for key in ('identity','token','generation','operation_id','port','recovery_conditions'):
+                    self.assertEqual(lease[key], self.lease[key])
+                self.assertNotEqual(lease['state'], 'released')
+
+    def test_fixture_authority_rejected_before_database_side_effects(self):
+        # Both native CLIs must reject before Store construction, even if a
+        # syntactically valid marker sits inside a linked checkout or alias.
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp).resolve()
+            primary = base/'sentinel'; primary.mkdir()
+            subprocess.run(['git','init','-q',str(primary)],check=True)
+            subprocess.run(['git','-C',str(primary),'-c','user.name=fixture',
+                '-c','user.email=fixture@invalid','commit','--allow-empty','-qm','sentinel'],check=True)
+            linked = base/'linked'
+            subprocess.run(['git','-C',str(primary),'worktree','add','--detach',str(linked),'HEAD'],
+                check=True,capture_output=True)
+            alias = base/'alias'; alias.symlink_to(primary,target_is_directory=True)
+            runtime_root = base/'runtime-root'; db_root = base/'db-root'
+            wal_root = base/'wal-root'
+            for root in (runtime_root,db_root,wal_root):
+                root.mkdir();subprocess.run(['git','init','-q',str(root)],check=True)
+            outside = base/'outside';outside.mkdir()
+            sentinel = outside/'sentinel.db';sentinel.write_bytes(b'UNCHANGED_SENTINEL')
+            (runtime_root/'.agent-runtime').symlink_to(outside,target_is_directory=True)
+            (db_root/'.agent-runtime').mkdir();(db_root/'.agent-runtime/state.sqlite3').symlink_to(sentinel)
+            (wal_root/'.agent-runtime').mkdir();(wal_root/'.agent-runtime/state.sqlite3-wal').symlink_to(sentinel)
+            nested = primary/'nested';nested.mkdir()
+            def snapshot():
+                return {str(p.relative_to(base)):
+                    ('symlink',os.readlink(p)) if p.is_symlink() else
+                    ('file',p.stat().st_mtime_ns,p.read_bytes()) if p.is_file() else
+                    ('directory',p.stat().st_mtime_ns) for p in base.rglob('*')}
+            for root in (linked,alias,runtime_root,db_root,wal_root,nested,primary/'..'/'sentinel'):
+                (root/'offline-fixture.json').write_text(json.dumps(
+                    {'kind':'OFFLINE_FAKE_STORE','root':str(root.resolve())}))
+                for module in ('scripts.agents.device_backup.candidate_fixture','scripts.agents.device_backup'):
+                    before=snapshot()
+                    argv=['fixture','--package',str(self.package),'--manifest-sha256',self.sha]
+                    if module=='scripts.agents.device_backup':argv+=['--go',str(self.go)]
+                    code="""import runpy,sys
+class Guard:
+ def find_spec(self,name,path=None,target=None):
+  if name=='serial' or name.startswith('serial.'):raise AssertionError('REAL_SERIAL_IMPORT_ATTEMPT')
+sys.meta_path.insert(0,Guard());sys.argv=ARGV
+runpy.run_module(MODULE,run_name='__main__')
+""".replace('ARGV',repr(argv)).replace('MODULE',repr(module))
+                    env={**os.environ,'ESPOCKET_DEVICE_ROOT':str(root),
+                        'ESPOCKET_DEVICE_ID':'absent','ESPOCKET_DEVICE_TOKEN':'isolated',
+                        'ESPOCKET_DEVICE_GENERATION':'1'}
+                    result=subprocess.run([sys.executable,'-B','-c',code],env=env,
+                        capture_output=True,text=True,timeout=15)
+                    self.assertEqual(result.returncode,2)
+                    self.assertNotIn('REAL_SERIAL_IMPORT_ATTEMPT',result.stderr)
+                    self.assertEqual(snapshot(),before,(root,module,result.stderr))
+                    self.assertIn('fixture',result.stderr.lower())
 
     def test_normal_candidate_cli_stays_disabled_before_serial_import(self):
         from scripts.agents.device_backup import candidate

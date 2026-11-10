@@ -4,8 +4,8 @@ import json
 import os
 from pathlib import Path
 import sys
-import tempfile
 from .package import digest, fixed_host
+from .candidate import _temporary_fixture
 
 
 def main(argv=None):
@@ -27,16 +27,7 @@ def main(argv=None):
             raise ValueError('NO_DEVICE_GO: explicit fixed offline fixture binding required')
         # Offline fixtures must be disposable temporary repositories, never the
         # production Store. No environment toggle enables a fake production run.
-        fixture_root = Path(os.environ['ESPOCKET_DEVICE_ROOT']).resolve()
-        allowed = (Path(tempfile.gettempdir()).resolve(), Path('/private/tmp'), Path('/tmp').resolve())
-        if not any(fixture_root.is_relative_to(p) and fixture_root != p for p in allowed):
-            raise ValueError('offline runner refuses non-temporary managed Store')
-        marker_path = fixture_root/'offline-fixture.json'
-        if marker_path.is_symlink():
-            raise ValueError('offline fixture marker symlink')
-        marker = json.loads(marker_path.read_text())
-        if marker != {'kind': 'OFFLINE_FAKE_STORE', 'root': str(fixture_root)}:
-            raise ValueError('explicit isolated offline Store fixture required')
+        fixture_root = _temporary_fixture(os.environ['ESPOCKET_DEVICE_ROOT'])
         host = fixed_host(args.package, args.manifest_sha256)
         from ..device import require_managed
         from .. import device

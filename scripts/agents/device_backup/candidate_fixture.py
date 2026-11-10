@@ -22,7 +22,7 @@ def main(argv=None):
     parser.add_argument('--manifest-sha256', required=True)
     parser.add_argument('--change', default='none', choices=('none', 'identity', 'token', 'generation',
         'operation', 'pgid', 'owner', 'coordinator', 'stage', 'port', 'stale', 'future',
-        'review', 'policy', 'cleanup', 'rom-identity'))
+        'review', 'policy', 'cleanup', 'rom-identity', 'occupied', 'port-unknown', 'port-error'))
     parser.add_argument('--fault', choices=('configure', 'open', 'fileno', 'read', 'write', 'timeout', 'close', 'corrupt'))
     parser.add_argument('--verify-source', type=Path)
     parser.add_argument('--verify-source-sha256')
@@ -75,7 +75,28 @@ def main(argv=None):
         if change=='policy':binding['policy_sha256']='0'*64
         if change=='cleanup':binding['cleanup']='rtc-exit-unapproved'
         path = root/(name+'-binding.json');path.write_text(json.dumps(binding))
-        counts = {'serial_imports':0,'serial_constructors':0,'open_calls':0,'real_serial_imports':0}
+        counts = {'serial_imports':0,'serial_constructors':0,'open_calls':0,'real_serial_imports':0,
+                  'port_checks':[]}
+        # Execute the original reviewed blocker; only its lsof system-call result
+        # is fixed for this strictly isolated subprocess. Never inspect host ports.
+        import subprocess
+        from unittest.mock import patch
+        original_blocker = device._port_blocker
+        def fixed_blocker(port):
+            counts['port_checks'].append(port)
+            def lsof(argv, **kwargs):
+                if argv != ['lsof', '-t', '--', active_port]:
+                    raise ValueError('fixture unexpected occupancy system call')
+                if change == 'occupied':
+                    return subprocess.CompletedProcess(argv, 0, '12345\n', '')
+                if change == 'port-error':
+                    raise FileNotFoundError('fixed lsof unavailable')
+                if change == 'port-unknown':
+                    return subprocess.CompletedProcess(argv, 2, '', 'fixed lsof failure')
+                return subprocess.CompletedProcess(argv, 1, '', '')
+            with patch.object(device.subprocess, 'run', side_effect=lsof):
+                return original_blocker(port)
+        device._port_blocker = fixed_blocker
         ports = []
         class Serial(FixedSerial):
             def __init__(self, *, port=None):

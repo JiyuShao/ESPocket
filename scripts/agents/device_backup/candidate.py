@@ -27,13 +27,35 @@ _PROOF_NONCE = object()
 
 
 def _temporary_fixture(root):
-    root = Path(root).resolve()
+    """Prove actual Store authority before any Store construction or DB open.
+
+    A temporary pathname/marker alone says nothing about Git's primary checkout.
+    This guard is shared by both fixture CLIs; Store itself retains its production
+    canonicalization contract. No directory/database is created by this check.
+    """
+    supplied = Path(root)
+    root = supplied.resolve()
     parents = (Path(tempfile.gettempdir()).resolve(), Path('/tmp').resolve())
     if not any(root != p and root.is_relative_to(p) for p in parents):
-        raise ValueError('candidate fixture refuses production Store')
+        raise ValueError('offline fixture refuses non-temporary managed Store')
+    if not supplied.is_absolute() or supplied != root or not root.is_dir():
+        raise ValueError('offline fixture requires canonical root without alias/symlink')
+    if any(p.is_symlink() for p in (supplied, *supplied.parents)):
+        raise ValueError('offline fixture root symlink')
+    from scripts.agents.state import primary_root
+    if (root/'.git').is_symlink() or primary_root(root) != root:
+        raise ValueError('offline fixture Store authority differs from root')
+    runtime = root/'.agent-runtime'
+    if runtime.is_symlink() or runtime.resolve() != runtime or (runtime.exists() and not runtime.is_dir()):
+        raise ValueError('offline fixture runtime authority escape')
+    for name in ('state.sqlite3', 'state.sqlite3-journal', 'state.sqlite3-wal', 'state.sqlite3-shm'):
+        path = runtime/name
+        if (path.is_symlink() or path.resolve() != path
+                or (path.exists() and (not path.is_file() or path.stat().st_nlink != 1))):
+            raise ValueError('offline fixture database authority escape')
     marker = root/'offline-fixture.json'
     if marker.is_symlink() or json.loads(marker.read_text()) != {'kind': 'OFFLINE_FAKE_STORE', 'root': str(root)}:
-        raise ValueError('candidate fixture requires explicit isolated Store marker')
+        raise ValueError('offline fixture requires explicit isolated Store marker')
     return root
 
 
@@ -110,11 +132,26 @@ def _execute(host, args, binding, *, fixture_root=None):
             raise ValueError('managed lease candidate binding differs: '+key)
     if command.get('recovery') is not True or command.get('stage') != binding['stage']:
         raise ValueError('candidate requires exact recovery backup/verify stage')
+    # Passive identity and exclusive=True do not prove external ownership. Use
+    # the original fail-closed blocker for the *actual* endpoint, after original
+    # lease/process fences and before any serial import/constructor/open.
+    try:
+        blocker = device._port_blocker(binding['port'])
+    except Exception as exc:
+        raise ValueError('candidate active port ownership unknown') from exc
+    if blocker is not None:
+        raise ValueError('candidate active port refused: '+str(blocker))
+    # An ownership probe can take time; do not reuse an observation that expired
+    # while checking it. This also rechecks exact review/package/policy binding.
+    _preopen(binding, args.manifest_sha256, fixture=fixture)
+
     inputs = {'package': str(args.package), 'manifest_sha256': args.manifest_sha256,
               'policy_sha256': POLICY_SHA256, 'candidate_source': {'path': __file__, 'sha256': digest(__file__)},
               'backend_source': {'path': device.__file__, 'sha256': digest(device.__file__)},
               'modules': {name: {'path': mod.__file__, 'sha256': digest(mod.__file__)}
                           for name, mod in vars(host).items()},
+              'active_port_admission': {'port': binding['port'], 'provider': 'original device._port_blocker',
+                                        'result': 'CLEAR', 'observation_revalidated': True},
               'transport_branch': 'late serial.Serial(port=None)', 'fixture': fixture,
               'real_device_go': False if fixture else True,
               'binding_reference': {'path': str(args.binding), 'sha256': digest(args.binding)},
