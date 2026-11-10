@@ -8,7 +8,6 @@ independent connection to the host.
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -351,22 +350,24 @@ def completed_device_observer(path, report_sha256, thread_id, at=None):
     return native
 
 
-@contextmanager
-def _binding_artifacts():
-    """Remove only files created by a rejected binding, including outer rollback."""
-    created = []
+def _cleanup_binding_artifacts(created):
+    """Called only while the original rollback-capable journal lock is held."""
+    for path, identity in reversed(created):
+        # Never remove a preexisting artifact or a replacement after drift.
+        try:
+            current = path.lstat()
+            if (current.st_dev, current.st_ino) == identity:
+                path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        yield created
-    except BaseException:
-        for path, identity in reversed(created):
-            # Never remove a preexisting artifact or a replacement after drift.
-            try:
-                current = path.lstat()
-                if (current.st_dev, current.st_ino) == identity:
-                    path.unlink()
-            except FileNotFoundError:
-                pass
-        raise
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def _retain_native(store, evidence_path, native, created):
@@ -390,6 +391,9 @@ def _retain_native(store, evidence_path, native, created):
         component.mkdir(exist_ok=True)
         if not component.is_dir():
             raise WorkflowError("Native evidence retention requires a directory")
+        # Persist the directory entry as well as its future contents. Sync even
+        # an existing entry: a prior parent-fsync failure may have left it behind.
+        _sync_directory(component.parent)
     path = directory / (native["evidence_sha256"] + ".json")
     try:
         descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -399,6 +403,8 @@ def _retain_native(store, evidence_path, native, created):
         with os.fdopen(os.open(path, flags), "rb") as stream:
             if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode) or stream.read() != raw:
                 raise WorkflowError("Retained native evidence collision or drift")
+            # Reuse may adopt an exact-byte orphan from failed sync/cleanup.
+            os.fsync(stream.fileno())
     else:
         with os.fdopen(descriptor, "wb") as stream:
             info = os.fstat(stream.fileno())
@@ -406,18 +412,16 @@ def _retain_native(store, evidence_path, native, created):
             stream.write(raw)
             stream.flush()
             os.fsync(stream.fileno())
-        # Publish the directory entry before the journal can commit its path.
-        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+    # Publish the entry before committing a path, including orphan adoption.
+    _sync_directory(directory)
     return {**native, "evidence_path": str(path)}
 
 
-def bind(store, owner, generation, claim_id, evidence_path, *, _artifacts=None):
+def bind(store, owner, generation, claim_id, evidence_path):
     native = observation(evidence_path)
-    with _binding_artifacts() as created, store.transaction() as db:
+    created = []
+    with store.transaction() as db:
+        db.on_rollback(lambda: _cleanup_binding_artifacts(created))
         store.check_coordinator(db, owner, generation)
         item = store.read(db, "claim", claim_id)
         if not item or item["status"] != "active" or item["coordinator_generation"] != generation:
@@ -441,8 +445,6 @@ def bind(store, owner, generation, claim_id, evidence_path, *, _artifacts=None):
         store.put(db, "claim", claim_id, item)
         store.event(db, "native-bound", {"claim": claim_id, "thread": thread["id"],
                                           "evidence_sha256": native["evidence_sha256"]})
-    if _artifacts is not None:
-        _artifacts.extend(created)
     return item
 
 

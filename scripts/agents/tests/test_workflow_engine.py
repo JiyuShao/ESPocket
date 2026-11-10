@@ -3,6 +3,8 @@
 import hashlib
 from datetime import datetime, timedelta, timezone
 import json
+import os
+import sqlite3
 from pathlib import Path
 import subprocess
 import sys
@@ -16,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import control
 import execution_status
 import integration
+import state
 import test_coordination as fixtures
 import workflow_engine
 from state import WorkflowError
@@ -170,6 +173,174 @@ class WorkflowEngineTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "fixture disk failure"):
                 self.engine.bind_executor(claim["id"], native)
         self.assertEqual(self.binding_state(), before)
+
+    def test_rejected_bind_cleanup_serializes_a_retry_at_the_unlink_boundary(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        ticket = self.worktrees[0] / claim["ticket"]
+        original_ticket = ticket.read_bytes()
+        ticket.write_bytes(original_ticket + b"\nChanged after admission\n")
+        original_unlink = Path.unlink
+        retry = None
+        held_lock = []
+        def retry_at_unlink(path, *args, **kwargs):
+            nonlocal retry
+            if path.parent.name == "native-evidence":
+                ticket.write_bytes(original_ticket)
+                # Probe the actual journal lock without waiting for its timeout.
+                competing = sqlite3.connect(self.store.db_path, timeout=0, isolation_level=None)
+                try:
+                    try:
+                        competing.execute("BEGIN IMMEDIATE")
+                    except sqlite3.OperationalError as error:
+                        self.assertIn("locked", str(error))
+                        held_lock.append(True)
+                    else:
+                        held_lock.append(False)
+                        competing.rollback()
+                        retry = self.engine.bind_executor(claim["id"], native)
+                finally:
+                    competing.close()
+            return original_unlink(path, *args, **kwargs)
+        with mock.patch.object(Path, "unlink", retry_at_unlink):
+            with self.assertRaisesRegex(WorkflowError, "ticket changed"):
+                self.engine.bind_executor(claim["id"], native)
+        # The same real retry succeeds once the rejected attempt has unwound.
+        if retry is None:
+            retry = self.engine.bind_executor(claim["id"], native)
+        bound = self.store.get("claim", claim["id"])
+        self.assertEqual(retry["status"], "running")
+        self.assertEqual(integration._native_identity(bound), bound["native_thread_id"])
+        self.assertEqual(held_lock, [True])
+
+    def commit_fault(self, *, committed):
+        original_connect = sqlite3.connect
+        def connect(*args, **kwargs):
+            base = kwargs.get("factory", sqlite3.Connection)
+            class FaultConnection(base):
+                def commit(self):
+                    if committed:
+                        super().commit()
+                    raise WorkflowError("fixture commit exception")
+            kwargs["factory"] = FaultConnection
+            return original_connect(*args, **kwargs)
+        return mock.patch.object(state.sqlite3, "connect", side_effect=connect)
+
+    def test_precommit_failure_rolls_back_binding_and_new_artifact(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        before = self.binding_state()
+        with self.commit_fault(committed=False):
+            with self.assertRaisesRegex(WorkflowError, "fixture commit exception"):
+                self.engine.bind_executor(claim["id"], native)
+        after = self.binding_state()
+        self.assertEqual(after[0], before[0])
+        for path, raw in before[1].items():
+            self.assertEqual(after[1][path], raw)
+        # Store's existing immutable execution orphans remain for reconciliation;
+        # only the newly created, uncommitted native artifact belongs to cleanup.
+        self.assertEqual(list((self.store.runtime_dir / "records" / "native-evidence").glob("*.json")), [])
+
+    def test_postcommit_exception_preserves_committed_binding_evidence(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        with self.commit_fault(committed=True):
+            with self.assertRaisesRegex(WorkflowError, "fixture commit exception"):
+                self.engine.bind_executor(claim["id"], native)
+        bound = self.store.get("claim", claim["id"])
+        self.assertEqual(integration._native_identity(bound), bound["native_thread_id"])
+        self.assertEqual(execution_status.history(self.store, claim["execution_id"])[-1]["status"], "running")
+
+    def test_cleanup_failure_preserves_original_rejection_and_journal_rollback(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        value = json.loads(native.read_text())
+        value["snapshot"]["turns"][0]["error"] = {"message": "fixture native error"}
+        native.write_text(json.dumps(value))
+        before_journal = self.binding_state()[0]
+        with mock.patch.object(Path, "unlink", side_effect=OSError("fixture unlink failure")):
+            with self.assertRaisesRegex(WorkflowError, "Invalid bound native observation") as raised:
+                self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(self.binding_state()[0], before_journal)
+        self.assertTrue(any("fixture unlink failure" in note for note in raised.exception.__notes__))
+        self.assertNotIn("native_evidence", self.store.get("claim", claim["id"]))
+
+    def trace_native_fsync(self, synchronized, *, reject_path=None):
+        original_open, original_fsync = os.open, os.fsync
+        descriptors = {}
+        def tracked_open(path, *args, **kwargs):
+            descriptor = original_open(path, *args, **kwargs)
+            descriptors[descriptor] = Path(path)
+            return descriptor
+        def tracked_fsync(descriptor):
+            path = descriptors.get(descriptor)
+            synchronized.append(path)
+            if path == reject_path:
+                raise OSError("fixture parent fsync failure")
+            return original_fsync(descriptor)
+        return mock.patch.multiple(control.os, open=tracked_open, fsync=tracked_fsync)
+
+    def test_first_retention_directory_creation_synchronizes_its_parent(self):
+        claim = self.engine.admit_task_execution(self.package())
+        directory = self.store.runtime_dir / "records" / "native-evidence"
+        self.assertFalse(directory.exists())
+        synchronized = []
+        with self.trace_native_fsync(synchronized):
+            result = self.engine.bind_executor(claim["id"], self.native())
+        self.assertEqual(result["status"], "running")
+        self.assertIn(directory.parent, synchronized)
+        self.assertIn(directory, synchronized)
+
+    def test_retention_directory_parent_fsync_failure_rejects_without_binding(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        before = self.binding_state()
+        parent = self.store.runtime_dir / "records"
+        with self.trace_native_fsync([], reject_path=parent):
+            with self.assertRaisesRegex(OSError, "fixture parent fsync failure"):
+                self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(self.binding_state(), before)
+        # mkdir succeeded before the failed sync. Reusing that directory on a
+        # later successful bind must still persist the previously failed entry.
+        self.assertTrue((parent / "native-evidence").is_dir())
+        synchronized = []
+        with self.trace_native_fsync(synchronized):
+            retry = self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(retry["status"], "running")
+        self.assertIn(parent, synchronized)
+
+    def test_retained_file_fsync_failure_removes_only_the_new_native_artifact(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        before = self.binding_state()
+        artifact = self.store.runtime_dir / "records" / "native-evidence" / (
+            hashlib.sha256(native.read_bytes()).hexdigest() + ".json")
+        with self.trace_native_fsync([], reject_path=artifact):
+            with self.assertRaisesRegex(OSError, "fixture parent fsync failure"):
+                self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(self.binding_state(), before)
+        self.assertFalse(artifact.exists())
+
+    def test_retry_synchronizes_an_orphan_from_failed_file_sync_and_cleanup(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        artifact = self.store.runtime_dir / "records" / "native-evidence" / (
+            hashlib.sha256(native.read_bytes()).hexdigest() + ".json")
+        before_journal = self.binding_state()[0]
+        with self.trace_native_fsync([], reject_path=artifact), mock.patch.object(
+                Path, "unlink", side_effect=OSError("fixture unlink failure")):
+            with self.assertRaisesRegex(OSError, "fixture parent fsync failure"):
+                self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(self.binding_state()[0], before_journal)
+        self.assertTrue(artifact.is_file())
+        synchronized = []
+        with self.trace_native_fsync(synchronized):
+            retry = self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(retry["status"], "running")
+        self.assertIn(artifact, synchronized)
+        self.assertIn(artifact.parent, synchronized)
+        bound = self.store.get("claim", claim["id"])
+        self.assertEqual(integration._native_identity(bound), bound["native_thread_id"])
 
     def test_historical_and_missing_history_bind_rejections_preserve_journal(self):
         claim = self.engine.admit_task_execution(self.package())
