@@ -8,12 +8,14 @@ import subprocess
 import sys
 import unittest
 import uuid
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import control
 import execution_status
+import integration
 import test_coordination as fixtures
 import workflow_engine
 from state import WorkflowError
@@ -91,6 +93,83 @@ class WorkflowEngineTests(unittest.TestCase):
         self.assertEqual(self.store.get("claim", claim["id"])["native_evidence"]["turn"]["id"],
                          running["observation"]["turn_id"])
         self.assertTrue(self.engine.bind_executor(claim["id"], native)["idempotent"])
+
+    def test_bound_native_identity_survives_original_temporary_evidence_removal(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        # Preserve formatting too: retention must not reserialize the envelope.
+        raw = ("  " + native.read_text() + "\n\n").encode()
+        native.write_bytes(raw)
+        self.engine.bind_executor(claim["id"], native)
+        bound = self.store.get("claim", claim["id"])
+        native.unlink()
+        retained = Path(bound["native_evidence"]["evidence_path"])
+        self.assertTrue(retained.is_relative_to(self.store.runtime_dir))
+        self.assertEqual(retained.read_bytes(), raw)
+        self.assertEqual(integration._native_identity(bound), bound["native_thread_id"])
+        self.assertEqual(self.engine.bind_executor(claim["id"], retained)["status"], "running")
+
+    def test_rejected_bind_retains_preexisting_durable_evidence(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        self.engine.bind_executor(claim["id"], native)
+        retained = Path(self.store.get("claim", claim["id"])["native_evidence"]["evidence_path"])
+        raw = retained.read_bytes()
+        # Existing artifact is reused before the outer lifecycle gate rejects.
+        with self.store.transaction() as db:
+            stored = self.store.read(db, "claim", claim["id"])
+            stored["execution_id"] = None
+            self.store.put(db, "claim", claim["id"], stored)
+        self.assert_binding_rejected(claim, native, "Historical claim")
+        self.assertEqual(retained.read_bytes(), raw)
+
+    def test_native_evidence_symlink_collision_and_drift_rejections_preserve_state(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        raw = native.read_bytes()
+        alias = native.with_name("source-alias.json")
+        alias.symlink_to(native)
+        self.assert_binding_rejected(claim, alias, "symlink")
+        retained = self.store.runtime_dir / "records" / "native-evidence" / (
+            hashlib.sha256(raw).hexdigest() + ".json")
+        retained.parent.mkdir(exist_ok=True)
+        for kind in ("collision", "symlink"):
+            with self.subTest(kind=kind):
+                if kind == "collision":
+                    retained.write_bytes(b"Unrelated original artifact\n")
+                else:
+                    retained.symlink_to(native)
+                self.assert_binding_rejected(claim, native, "collision|symlink")
+                self.assertEqual(native.read_bytes(), raw)
+                retained.unlink()
+        directory = retained.parent
+        directory.rmdir()
+        outside = native.parent / "outside-evidence"
+        outside.mkdir()
+        directory.symlink_to(outside, target_is_directory=True)
+        self.assert_binding_rejected(claim, native, "symlink")
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_source_hash_drift_during_real_bind_is_rejected_without_writes(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        read_bytes = Path.read_bytes
+        def replace_after_read(path):
+            raw = read_bytes(path)
+            if path == native:
+                native.write_bytes(raw + b" ")
+            return raw
+        with mock.patch.object(Path, "read_bytes", replace_after_read):
+            self.assert_binding_rejected(claim, native, "changed during binding")
+
+    def test_artifact_write_failure_rolls_back_binding_and_removes_only_new_file(self):
+        claim = self.engine.admit_task_execution(self.package())
+        native = self.native()
+        before = self.binding_state()
+        with mock.patch.object(control.os, "fsync", side_effect=OSError("fixture disk failure")):
+            with self.assertRaisesRegex(OSError, "fixture disk failure"):
+                self.engine.bind_executor(claim["id"], native)
+        self.assertEqual(self.binding_state(), before)
 
     def test_historical_and_missing_history_bind_rejections_preserve_journal(self):
         claim = self.engine.admit_task_execution(self.package())

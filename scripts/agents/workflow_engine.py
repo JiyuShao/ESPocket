@@ -79,11 +79,12 @@ class WorkflowEngine:
     def bind_executor(self, claim_id, evidence_path):
         # Binding, lifecycle validation and append-only observations share the
         # original journal lock/rollback; rejection must not rebind the claim.
-        with self.store.transaction() as db:
-            return self._bind_executor(_BindingTransaction(self.store, db), claim_id, evidence_path)
+        with control._binding_artifacts() as artifacts, self.store.transaction() as db:
+            return self._bind_executor(_BindingTransaction(self.store, db), claim_id, evidence_path, artifacts)
 
-    def _bind_executor(self, store, claim_id, evidence_path):
-        claim = control.bind(store, self.owner, self.generation, claim_id, evidence_path)
+    def _bind_executor(self, store, claim_id, evidence_path, artifacts):
+        claim = control.bind(store, self.owner, self.generation, claim_id, evidence_path,
+                             _artifacts=artifacts)
         execution_id = claim.get("execution_id")
         if not execution_id:
             raise WorkflowError("Historical claim needs explicit execution reconciliation")
