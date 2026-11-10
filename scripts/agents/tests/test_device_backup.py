@@ -396,4 +396,96 @@ raise SystemExit(23)
             with self.assertRaisesRegex(ValueError, 'drift'): fixed_host(path, sha)
 
 
+
+
+class CandidateBackendTests(unittest.TestCase):
+    """Late serial constructor branch, through actual managed child and backend."""
+    setUpClass = classmethod(CLIBackendTests.setUpClass.__func__)
+    tearDownClass = classmethod(CLIBackendTests.tearDownClass.__func__)
+    setUp = CLIBackendTests.setUp
+
+    def command(self, *, change='none', fault=None, stage='backup'):
+        self.counter += 1
+        path = self.root/f'candidate-attempt-{self.counter}'/'report.json'
+        args = [sys.executable, '-B', '-m', 'scripts.agents.device_backup.candidate_fixture',
+                '--package', str(self.package), '--manifest-sha256', self.sha, '--change', change]
+        if fault: args += ['--fault', fault]
+        if stage == 'verify':
+            args += ['--verify-source', str(self.last_backup), '--verify-source-sha256',
+                     hashlib.sha256(self.last_backup.read_bytes()).hexdigest()]
+        result = self.manager.run(self.lease['device_id'], self.lease['token'], self.lease['generation'],
+            args, stage=stage, report_path=path, recovery=True, confirmed_stopped=True,
+            port_check=lambda _: None, timeout=240)
+        if result['status'] == 'RECORDED' and stage == 'backup': self.last_backup = path
+        counts = sorted(self.root.glob('candidate-fixture-*-constructor.json'), key=lambda p: p.stat().st_mtime_ns)
+        return result, path, json.loads(counts[-1].read_text()) if counts else None
+
+    def test_real_candidate_branch_full_stream_and_readonly_verify(self):
+        result, path, counts = self.command()
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        report = json.loads(path.read_text())
+        self.assertEqual(report['mode'], 'CANDIDATE_REHEARSAL')
+        self.assertEqual(report['fixed_inputs']['transport_branch'], 'late serial.Serial(port=None)')
+        self.assertEqual(report['rom_identity']['mac'], 'a0:f2:62:e3:0b:68')
+        self.assertEqual(report['backup_bytes'], 33554432)
+        self.assertEqual(report['coverage_windows_each'], 32)
+        self.assertEqual(counts['serial_imports'], 1)
+        self.assertEqual(counts['serial_constructors'], 1)
+        self.assertEqual(counts['open_calls'], 1)
+        self.assertEqual(counts['real_serial_imports'], 0)
+        self.assertEqual(counts['still_open'], [False])
+        with self.store.transaction() as db:
+            frozen = self.store.read(db, 'device', self.lease['device_id'])
+        self.assertEqual(frozen['port'], '/dev/offline-backup')
+        result, _, counts = self.command(stage='verify')
+        self.assertEqual(result['status'], 'RECORDED', result.get('error'))
+        self.assertEqual(counts['serial_imports'], 0)
+        self.assertEqual(counts['serial_constructors'], 0)
+
+    def test_candidate_fences_reject_before_late_serial_import(self):
+        for change in ('identity','token','generation','operation','pgid','owner','coordinator','stage',
+                       'port','stale','future','review','policy','cleanup'):
+            with self.subTest(change=change):
+                result, path, counts = self.command(change=change)
+                self.assertEqual(result['status'], 'FAIL')
+                self.assertFalse(path.exists())
+                self.assertEqual(counts['serial_imports'], 0)
+                self.assertEqual(counts['serial_constructors'], 0)
+
+    def test_real_candidate_branch_partial_io_identity_and_cleanup_failures(self):
+        for fault in ('configure', 'open', 'fileno', 'read', 'write', 'timeout', 'close'):
+            with self.subTest(fault=fault):
+                result, path, counts = self.command(fault=fault)
+                self.assertEqual(result['status'], 'FAIL')
+                self.assertEqual(counts['serial_constructors'], 1)
+                report = json.loads(path.read_text())
+                self.assertEqual(report['cleanup_status'], 'HOLD' if fault=='close' else 'CLOSED')
+                self.assertFalse(report['restore_ok'])
+        result, path, counts = self.command(change='rom-identity')
+        self.assertEqual(result['status'], 'FAIL')
+        self.assertIn('MAC drift', json.loads(path.read_text())['error'])
+        self.assertEqual(counts['still_open'], [False])
+
+    def test_normal_candidate_cli_stays_disabled_before_serial_import(self):
+        from scripts.agents.device_backup import candidate
+        self.assertIs(candidate.PRODUCTION_ENABLED, False)
+        binding = self.root/'forged-device-go.json'
+        for value in (None, {}, {'device_go':True}):
+            binding.write_text(json.dumps(value))
+            code = """
+import runpy,sys
+class Guard:
+    def find_spec(self,name,path=None,target=None):
+        if name=='serial' or name.startswith('serial.'):
+            raise AssertionError('REAL_SERIAL_IMPORT_ATTEMPT')
+sys.meta_path.insert(0,Guard())
+sys.argv=ARGV
+runpy.run_module('scripts.agents.device_backup.candidate',run_name='__main__')
+""".replace('ARGV', repr(['candidate', '--package', str(self.package), '--manifest-sha256', self.sha, '--binding', str(binding)]))
+            p = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, timeout=10)
+            self.assertEqual(p.returncode, 2)
+            self.assertIn('NO_GO', p.stderr)
+            self.assertNotIn('REAL_SERIAL_IMPORT_ATTEMPT', p.stderr)
+
+
 if __name__ == '__main__': unittest.main()

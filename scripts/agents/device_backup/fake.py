@@ -48,7 +48,8 @@ class Serial:
         self.offset = 0
         self.ack = 0
         self.need_ack = False
-        self.registers = {0x60002018: 0x1234, 0x60002020: 0x5678, 0x60002000: 0, 0x60002058: 0x1940c8}
+        self.expected_port = '/dev/offline-backup'
+        self.registers = {0x60007044: 0x62e30b68, 0x60007048: 0xa0f2, 0x60007038: 0, 0x60007034: 0, 0x60002018: 0x1234, 0x60002020: 0x5678, 0x60002000: 0, 0x60002058: 0x1940c8}
         self.ram = iter(plans.ram_plan())
         self.ram_end = False
 
@@ -68,7 +69,7 @@ class Serial:
             raise Refused('duplicate open')
         required = {'baudrate': 115200, 'timeout': .05, 'write_timeout': 1,
                     'rtscts': False, 'dsrdtr': False, 'xonxoff': False,
-                    'dtr': False, 'rts': False, 'port': '/dev/offline-backup'}
+                    'dtr': False, 'rts': False, 'port': self.expected_port}
         if any(getattr(self, k, None) != v for k, v in required.items()):
             raise Refused('properties not configured before open')
         self.is_open = True  # open may partially succeed before raising

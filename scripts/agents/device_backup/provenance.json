@@ -36,7 +36,7 @@
       "path": "/private/tmp/espocket-backup-go-review-20261110/modules/managed_runner.py",
       "bytes": 6725,
       "sha256": "0490d44b66673aa1943ae88ef3d0de918ec7f0e14e9132626fe68d1f94e4dee3",
-      "use": "runner.py replacement; no live branch"
+      "use": "runner.py replacement shared core; candidate.py adds default-disabled real transport entry and fixed temporary-Store rehearsal"
     },
     {
       "path": "/private/tmp/espocket-backup-go-review-20261110/modules/inventory.py",

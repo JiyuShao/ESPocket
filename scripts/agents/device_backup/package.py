@@ -47,7 +47,7 @@ def fixed_host(root, manifest_sha256):
     sys.modules[namespace] = module
     spec.loader.exec_module(module)
     loaded = {name: importlib.import_module(namespace+'.'+name)
-              for name in ('controls', 'plans', 'verify', 'resources', 'transport', 'fake', 'runner')}
+              for name in ('controls', 'plans', 'verify', 'resources', 'transport', 'fake', 'runner', 'candidate')}
     for name, mod in loaded.items():
         if Path(mod.__file__).resolve() != root/(name+'.py'):
             raise ValueError('import origin drift')

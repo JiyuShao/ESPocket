@@ -6,7 +6,7 @@ class PortIO:
     def __init__(self,port,capture,clock,endpoint):
         self.endpoint=endpoint
         self.port=port;self.capture=capture;self.clock=clock;self.fd=None;self.buffer=bytearray()
-        self.entered=False;self.closed=False;self.exit_used=False
+        self.entered=False;self.closed=False;self.exit_used=False;self.open_attempted=False;self.close_attempted=False
     def check_fd(self):
         if self.fd is None or not self.port.is_open or self.port.fileno()!=self.fd:
             raise Refused('same FD violated')
@@ -15,6 +15,7 @@ class PortIO:
         # Properties are set before opening. Results reflect requests, not physical lines.
         for name,value in [('baudrate',115200),('timeout',0.05),('write_timeout',1),('rtscts',False),('dsrdtr',False),('xonxoff',False),('dtr',False),('rts',False),('port',self.endpoint)]:
             setattr(self.port,name,value);self.capture.event({'api':'setattr-before-open','name':name,'value':value,'result':'returned'})
+        self.open_attempted=True
         self.port.open();self.fd=self.port.fileno();self.capture.event({'api':'open','result':'returned','fd':self.fd})
     def read_chunk(self,maximum,timeout):
         self.check_fd();self.port.timeout=min(self.clock.left(timeout),timeout)
@@ -78,6 +79,7 @@ class PortIO:
         self._rts_sdk(value);return True
     def close(self):
         if self.closed:return
+        self.close_attempted=True
         try:self.port.close()
         except BaseException as e:
             self.capture.event({'api':'close','result':'raised','error':type(e).__name__});raise

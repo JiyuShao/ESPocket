@@ -1,24 +1,25 @@
-"""Actual offline runner: protocol -> streaming collector -> independent verifier.
+"""Shared bounded streaming core for fixtures and the disabled managed candidate.
 
-There is intentionally no production serial constructor or live GO branch.
-Fake success is consumable as read-only backend evidence and always HOLD/UNKNOWN.
+The candidate supplies its late pyserial constructor after all managed fences.
+Verified bytes and closed APIs never establish terminal device cleanup or GO.
 """
 import hashlib
 import json
 import os
 from pathlib import Path
 from . import controls, plans, verify
-from .fake import Serial
 from .resources import Capture, Clock, DiskGuard, RSS, Sink, private_directory, private_file
 from .transport import PortIO, RPC
 
 
-def run(*, report_path, identity, fault=None, rss_limit=192*1024*1024, input_binding=None):
+def run(*, report_path, identity, fault=None, rss_limit=192*1024*1024, input_binding=None, serial_factory=None,
+        endpoint="/dev/offline-backup", require_identity=False, mode="OFFLINE_FAKE_ONLY", device_go=False):
     report_path = Path(report_path)
     base = private_directory(report_path.parent)
     handles, io, port, guard = [], None, None, None
-    result = {'status': 'FAIL', 'device_identity': identity, 'mode': 'OFFLINE_FAKE_ONLY',
-              'device_go': False, 'physical_verified': False, 'restore_ok': False,
+    clock = None
+    result = {'status': 'FAIL', 'device_identity': identity, 'mode': mode,
+              'device_go': device_go, 'physical_verified': False, 'restore_ok': False,
               'fixed_inputs': input_binding,
               'final_settings': 'UNKNOWN', 'final_runtime_mode_after_close': 'UNKNOWN',
               'postboot_data_equality': 'UNKNOWN', 'execution_closure': 'UNKNOWN',
@@ -58,8 +59,12 @@ def run(*, report_path, identity, fault=None, rss_limit=192*1024*1024, input_bin
         else:
             sinks = images
         clock = Clock()
-        port = Serial(port=None, fault=fault)
-        io = PortIO(port, capture, clock, '/dev/offline-backup')
+        if serial_factory is None:
+            from .fake import Serial
+            port = Serial(port=None, fault=fault)
+        else:
+            port = serial_factory(port=None)
+        io = PortIO(port, capture, clock, endpoint)
         io.open()
         io.enter_rom()  # fake line API sequence, never physical line evidence
         rpc = RPC(io, controls, clock, guard)
@@ -68,7 +73,9 @@ def run(*, report_path, identity, fault=None, rss_limit=192*1024*1024, input_bin
         security_info = plans.security(security, allowed_api_versions={0})
         if security_info['api_version'] != 0:
             raise controls.Refused('fixed offline API {0} policy')
-        # No physical SPI/RAM/RTC/RTS effects: this exact object is the offline Serial.
+        if require_identity:
+            result['rom_identity'] = plans.register_identity(rpc.read_reg, clock.left)
+        # Candidate SPI/RAM effects are explicit; no RTC/application exit is attempted.
         for op, payload, checksum in (plans.ATTACH_ROM, plans.GEOMETRY):
             rpc.command(op, payload, checksum)
         plans.execute_rdid(rpc.read_reg, rpc.write_reg, capture.event, clock.left)
@@ -87,12 +94,19 @@ def run(*, report_path, identity, fault=None, rss_limit=192*1024*1024, input_bin
                       backup_bytes=controls.SIZE, readback_bytes=controls.SIZE,
                       digest_matched=True, partition_table_sha256=region_a['partition_table_sha256'],
                       verification=digest, partition_regions=region_a,
-                      security=security_info, partition_source='SYNTHETIC_FIXTURE_ONLY',
+                      security=security_info, partition_source='SYNTHETIC_FIXTURE_ONLY' if mode in ('OFFLINE_FAKE_ONLY','CANDIDATE_REHEARSAL') else 'IMAGE_BYTES_ONLY',
                       coverage_windows_each=32)
     except BaseException as exc:
         error = f'{type(exc).__name__}: {exc}'
     finally:
         close_error = None
+        cleanup_deadline_error = None
+        if clock is not None:
+            try:
+                clock.cleanup()
+                clock.left()
+            except BaseException as exc:
+                cleanup_deadline_error = f'{type(exc).__name__}: {exc}'
         if io is not None:
             try:
                 io.close()
@@ -107,24 +121,29 @@ def run(*, report_path, identity, fault=None, rss_limit=192*1024*1024, input_bin
                 f.close()
             except BaseException as exc:
                 file_errors.append(f'{type(exc).__name__}: {exc}')
-        result['cleanup_status'] = 'CLOSED' if result['serial_closed'] is True and not file_errors else 'HOLD'
+        if clock is not None:
+            try: clock.left()
+            except BaseException as exc: cleanup_deadline_error = f'{type(exc).__name__}: {exc}'
+        result['cleanup_deadline_error'] = cleanup_deadline_error
+        result['cleanup_status'] = 'CLOSED' if result['serial_closed'] is True and not file_errors and not cleanup_deadline_error else 'HOLD'
         result['close_error'] = close_error
         result['file_close_errors'] = file_errors
-        if close_error or file_errors:
-            error = error or close_error or repr(file_errors)
+        if close_error or file_errors or cleanup_deadline_error:
+            error = error or close_error or cleanup_deadline_error or repr(file_errors)
         if error:
             result['error'] = error
         else:
-            result['status'] = 'PASS'  # offline bytes only; never terminal device cleanup
+            result['status'] = 'PASS'  # verified bytes only; never terminal device cleanup
         try:
             guard.terminal = True  # preserve failures using reserved terminal evidence space
             result['cleanup_evidence'] = artifact('cleanup.json', {
                 'serial_closed': result['serial_closed'], 'close_error': close_error,
+                'cleanup_deadline_error': cleanup_deadline_error,
                 'file_close_errors': file_errors, 'opened_handles': len(handles),
                 'closed_handles': sum(f.closed for f in handles),
-                'serial_open_calls': port.opens if port else 0,
-                'serial_close_calls': port.closes if port else 0,
-                'api_history': port.history if port else [],
+                'serial_open_calls': 1 if io is not None and io.open_attempted else 0,
+                'serial_close_calls': 1 if io is not None and io.close_attempted else 0,
+                'api_history': getattr(port, 'history', 'REAL_TRANSPORT_API_EVENTS_IN_EVENTS_JSONL') if port else [],
                 'device_state': 'UNKNOWN', 'disposition': 'HOLD'})
             result['resource_evidence'] = artifact('resources.json', {
                 'allocated_bytes': guard.refresh(), 'categories': guard.categories,
@@ -155,7 +174,7 @@ def verify_existing(*, report_path, identity, source_path, source_sha256, input_
     if source_path.is_symlink() or controls.hash_file(source_path) != source_sha256:
         raise controls.Refused('source backup report drift')
     source = json.loads(source_path.read_text())
-    if (source.get('status') != 'PASS' or source.get('mode') != 'OFFLINE_FAKE_ONLY'
+    if (source.get('status') != 'PASS' or source.get('mode') not in ('OFFLINE_FAKE_ONLY', 'CANDIDATE_REHEARSAL', 'MANAGED_BACKUP_CANDIDATE')
             or source.get('device_identity') != identity or source.get('restore_ok') is not False
             or source.get('cleanup_status') != 'CLOSED'):
         raise controls.Refused('source backup evidence is not an offline completed read')
