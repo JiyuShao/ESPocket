@@ -21,7 +21,7 @@ from scripts.agents import device
 from scripts.agents.device_backup import controls, fake, plans, verify
 from scripts.agents.device_backup.package import fixed_host, freeze
 from scripts.agents.device_backup.resources import Clock, DiskGuard, RSS, Sink, private_directory, private_file
-from scripts.agents.device_backup.transport import RPC
+from scripts.agents.device_backup.transport import PortIO, RPC
 
 PACKAGE = ROOT/'scripts/agents/device_backup'
 
@@ -53,6 +53,22 @@ class ProtocolTests(unittest.TestCase):
         self.assertTrue(rpc.write_reg(0, 0, 0, 0, 1))
         io.wire = response(9, status=4)
         with self.assertRaises(controls.Refused): rpc.write_reg(0, 0, 0, 0, 1)
+
+    def test_pyserial_line_state_and_sdk_workaround_trace(self):
+        class Capture:
+            def event(self, value): pass
+        clock = Clock(now=lambda: 0, sleep=lambda _: None)
+        port = fake.Serial(port=None)
+        io = PortIO(port, Capture(), clock, '/dev/offline-backup')
+        io.open(); io.enter_rom(); io.close()
+        self.assertEqual(port.opens, 1); self.assertEqual(port.closes, 1)
+        setters = [row for row in port.history if 'name' in row]
+        self.assertTrue(all(row['open'] is False for row in setters))
+        self.assertEqual([r['value'] for r in port.history if r.get('api')=='setRTS'],
+                         [False, False, True, True, False])
+        self.assertEqual([r['value'] for r in port.history if r.get('api')=='setDTR'],
+                         [False, False, True, True, True, False, False, False, False])
+        self.assertFalse(port.dtr); self.assertFalse(port.rts)
 
     def test_shared_phase_clock_reserves_cleanup(self):
         t = [0.0]

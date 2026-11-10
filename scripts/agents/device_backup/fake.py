@@ -89,9 +89,11 @@ class Serial:
         self.is_open = False
 
     def setDTR(self, value):
+        object.__setattr__(self, 'dtr', value)
         self.history.append({'api': 'setDTR', 'value': value})
 
     def setRTS(self, value):
+        object.__setattr__(self, 'rts', value)
         self.history.append({'api': 'setRTS', 'value': value})
 
     @property
