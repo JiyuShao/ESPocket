@@ -282,7 +282,8 @@ def _latest(rows, key):
     return list(selected.values())
 
 
-def plan(observation, policy, *, expected_repository, expected_number, expected_head=None, expected_base=None, at=None):
+def plan(observation, policy, *, expected_repository, expected_number, expected_head=None, expected_base=None,
+         expected_base_ref=None, expected_head_ref=None, at=None):
     if not isinstance(observation, dict) or observation.get("schema_version") != 1:
         raise ValueError("invalid PR observation schema")
     disabled = validate_policy(policy)
@@ -342,6 +343,12 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
 
     if expected_head is not None and full_sha(expected_head) != head:
         return action("head_changed", "refresh_pr_evidence" if disabled else "refresh_pr_ci", previous_head=expected_head)
+    drift = {side: {"expected": expected, "observed": pr[side]["ref"]}
+             for side, expected in (("base", expected_base_ref), ("head", expected_head_ref))
+             if expected is not None and expected != pr[side]["ref"]}
+    if drift:
+        return action("ref_changed", "reconcile_pr_identity", refs=drift,
+                      next_step="Restore the registered PR base/head refs, or explicitly register separately authorized refs; observe and record again")
     if expected_base is not None and full_sha(expected_base) != pr["base"]["sha"]:
         return action("base_changed", "refresh_pr_evidence" if disabled else "refresh_pr_ci", previous_base=expected_base)
     if pr["state"] != "open":
@@ -497,13 +504,16 @@ def main(argv=None):
     p.add_argument("--pr", type=int, required=True)
     p.add_argument("--expected-head")
     p.add_argument("--expected-base")
+    p.add_argument("--expected-base-ref")
+    p.add_argument("--expected-head-ref")
     p.add_argument("--at", help="offline replay only; never refreshes live evidence")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
             result = plan(json.loads(args.observation.read_text()), json.loads(args.policy.read_text()),
                           expected_repository=args.repository, expected_number=args.pr,
-                          expected_head=args.expected_head, expected_base=args.expected_base, at=args.at)
+                          expected_head=args.expected_head, expected_base=args.expected_base,
+                          expected_base_ref=args.expected_base_ref, expected_head_ref=args.expected_head_ref, at=args.at)
             if args.at:
                 result["offline_replay"] = True
             code = 3 if result["actions"] else 0

@@ -224,11 +224,11 @@ class PRMergeabilityGateTest(unittest.TestCase):
         self.record_cli()
         return json.loads(output.getvalue())
 
-    def record_cli(self):
+    def record_cli(self, *extra):
         result = subprocess.run([sys.executable, '-B', control.__file__, '--root', str(self.root),
             'pr-record', '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator',
             '--repository', 'owner/repo', '--pr', '6', '--head', self.baseline,
-            '--observation', str(self.pr_evidence)], capture_output=True, text=True)
+            '--observation', str(self.pr_evidence), *extra], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
@@ -354,3 +354,81 @@ class PRMergeabilityGateTest(unittest.TestCase):
         self.ingest(pr)
         self.assertFalse(self.engine()['can_finish'])
         self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'open')
+
+    def test_same_sha_ref_retarget_cannot_ready_or_close_original_delivery(self):
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr['draft'] = False
+        self.ingest(pr)
+        self.assertTrue(self.engine()['can_finish'])
+        expected = {side: pr[side]['ref'] for side in ('base', 'head')}
+        for side, wrong in (('base', 'main'), ('head', 'other-branch')):
+            for state, draft, merged in (('open', False, False), ('open', True, False),
+                                          ('closed', False, True)):
+                with self.subTest(side=side, state=state, draft=draft):
+                    pr[side]['ref'] = wrong
+                    pr.update(state=state, draft=draft, merged=merged)
+                    snapshot = self.ingest(pr)
+                    current = self.store.get('pr-delivery', 'owner/repo#6')
+                    self.assertEqual(current['expected_base_ref'], expected['base'])
+                    self.assertEqual(current['expected_head_ref'], expected['head'])
+                    self.assertEqual(current[side + '_ref'], wrong)
+                    self.assertEqual(current['observation'], snapshot)
+                    self.assertEqual(current['state'], 'open')
+                    result = self.engine()
+                    self.assertFalse(result['can_finish'])
+                    self.assertIn('reconcile_pr_identity', [a['action'] for a in result['actions']])
+                    self.assertNotIn('mark_pr_ready', [a['action'] for a in result['actions']])
+                    self.assertFalse(any(w.get('reason') == 'await_user_merge' for w in result['waiting']))
+                    # Restoring the genuine remote refs recovers the same delivery.
+                    pr[side]['ref'] = expected[side]
+                    pr.update(state='open', draft=False, merged=False)
+                    self.ingest(pr)
+                    self.assertTrue(self.engine()['can_finish'])
+        pr.update(state='closed', merged=True)
+        self.ingest(pr)
+        self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'merged')
+        self.assertTrue(self.engine()['can_finish'])
+
+    def test_legacy_refs_require_explicit_registration_including_merged_record(self):
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr.update(state='closed', merged=True, draft=False)
+        self.ingest(pr)
+        with self.store.transaction() as db:
+            item = self.store.read(db, 'pr-delivery', 'owner/repo#6')
+            item.pop('expected_base_ref')
+            item.pop('expected_head_ref')
+            self.store.put(db, 'pr-delivery', item['id'], item)
+        self.assertFalse(self.engine()['can_finish'])
+        self.assertIn('reconcile_pr_identity', [a['action'] for a in self.engine()['actions']])
+        self.ingest(pr)  # A fresh same-ref read cannot silently bless a legacy record.
+        self.assertFalse(self.engine()['can_finish'])
+        from github_api import GitHubAPIError
+        self.ingest(error=GitHubAPIError('timeout', 'offline legacy fixture'))
+        self.ingest(pr)  # A failed read must not erase the explicit-registration obligation.
+        self.assertFalse(self.engine()['can_finish'])
+        self.record_cli('--expected-base-ref', 'develop', '--expected-head-ref', 'feature/test')
+        self.assertTrue(self.engine()['can_finish'])
+
+    def test_explicit_ref_reregistration_is_paired_and_matches_fresh_evidence(self):
+        from state import WorkflowError
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr['draft'] = False
+        self.ingest(pr)
+        pr['base']['ref'] = 'authorized-other-base'
+        self.ingest(pr)
+        self.assertFalse(self.engine()['can_finish'])
+        for fields in ({'expected_base_ref': 'authorized-other-base'},
+                       {'expected_base_ref': 'main', 'expected_head_ref': 'feature/test'}):
+            before = self.store.get('pr-delivery', 'owner/repo#6')
+            with self.assertRaises(WorkflowError):
+                pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
+                                   self.baseline, self.pr_evidence, **fields)
+            self.assertEqual(before, self.store.get('pr-delivery', 'owner/repo#6'))
+        self.record_cli('--expected-base-ref', 'authorized-other-base',
+                        '--expected-head-ref', 'feature/test')
+        self.assertTrue(self.engine()['can_finish'])
+        registered = self.store.get('pr-delivery', 'owner/repo#6')
+        self.assertEqual(registered['expected_base_ref'], 'authorized-other-base')

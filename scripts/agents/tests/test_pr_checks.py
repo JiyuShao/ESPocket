@@ -169,6 +169,24 @@ class PRChecksTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ref evidence"):
             self.plan()
 
+    def test_expected_refs_reject_same_sha_redirection_before_ready_or_merged(self):
+        for side, wrong in (("base", "main"), ("head", "other-branch")):
+            original = self.pr[side]["ref"]
+            self.pr[side]["ref"] = wrong
+            for disabled in (False, True):
+                policy = copy.deepcopy(self.policy)
+                if disabled:
+                    policy.update(cloud_ci="user_disabled", decision_id="offline", reason="offline fixture")
+                for state, draft in (("open", True), ("open", False), ("closed", False)):
+                    self.pr.update(state=state, draft=draft, merged=state == "closed")
+                    result = pr_checks.plan(self.observation, policy,
+                        expected_repository="owner/repo", expected_number=6, at=self.clock,
+                        expected_base_ref="develop", expected_head_ref="feature/test")
+                    self.assertFalse(result["can_finish"])
+                    self.assertFalse(result["git_merge_passed"])
+                    self.assertEqual(result["actions"][0]["action"], "reconcile_pr_identity")
+            self.pr[side]["ref"] = original
+
     def test_green_draft_requires_ready_action_before_delivery_can_finish(self):
         result = self.plan()
         self.assertTrue(result["ci_passed"])

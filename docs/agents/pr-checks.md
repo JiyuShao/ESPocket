@@ -125,6 +125,21 @@ PR 关联时返回 `register_pr_delivery`，避免忘记登记后成为空前沿
 既有 Owner 恢复冷却保留，PR 动作带原证据延后，不重置退避。全局停止仍受尊重。
 远端确认已合并且 head 匹配的登记可收起该 PR 义务，但不将合并改写为 CI 或真机通过。
 
+## 固定交付 refs 与远端改向
+
+首次成功登记固定 `expected_base_ref`、`expected_head_ref`，与后续观察的
+`base_ref`、`head_ref` 分别保存。即使 SHA 相同，后续 PR 从 develop 改向 main，
+或 head 改为其他分支，也不能覆盖固定交付身份。原观察照常保留，原 planner 返回
+`reconcile_pr_identity`，不产生 ready／等待用户 merge，改向后 merged 也不收起原义务。
+恢复原 refs 并重新观察、登记后可恢复；refs 漂移不属于需自动反复重查的未知计算状态。
+
+已有但未固定期望 refs 的旧记录（包括旧 merged 记录）要求明确核对登记，不从最新
+观察自动推定原始交付身份。唯一 Owner 核对原票授权、正确 base 与批次分支后，可在
+`pr-record` 同时提供 `--expected-base-ref` 和 `--expected-head-ref` 明确登记／重新登记；
+两参数必须同时提供并匹配本次新鲜原始观察。这是明确的 Owner 身份登记路径，不授予
+跨原票变更交付目的的权限；分支授权与独立审查仍需照原协议核对。
+只读 `pr_checks.py plan` 同样支持这两个参数，以固定 refs 核对当前观察。
+
 ## 账户 CI 启动阻塞
 
 仅在普通 CI policy 下，当前 head 的原始证据明确证明账户付款／额度阻止 job 启动时，唯一协调者才调用 `control pr-external-wait`，参数以 `--help` 为准。先登记新鲜 `pr-record`，保持 PR 为 draft，再传入每个失败 check 的原始 `failure-evidence` 文件和明确恢复条件。入口核对全部失败 check IDs、head、GitHub Actions app、run/job/check URL、runner_id 为 0、steps 为空、完整 annotations 数量与明确 billing 启动消息；失败 workflow 必须关联到已证明的 job。代码失败、缺页、缺失／待运行／未知检查和身份漂移均拒绝。

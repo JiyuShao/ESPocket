@@ -1148,6 +1148,8 @@ def main(argv=None):
     command.add_argument("--head", required=True)
     command.add_argument("--observation", type=Path, required=True)
     command.add_argument("--integration", action="append", default=[])
+    command.add_argument("--expected-base-ref", help="Explicitly register an authorized base ref; pair with --expected-head-ref")
+    command.add_argument("--expected-head-ref", help="Explicitly register an authorized head ref; pair with --expected-base-ref")
     command = commands.add_parser("pr-external-wait", help="Record immutable proven account CI startup wait")
     command.add_argument("--owner", required=True)
     command.add_argument("--generation", type=int, required=True)
@@ -1165,7 +1167,8 @@ def main(argv=None):
         elif args.command == "pr-record":
             validate_thread_id(store.root, args.thread_id)
             value = pr_delivery.record(store, args.owner, args.generation, args.thread_id,
-                args.repository, args.pr, args.head, args.observation, args.integration)
+                args.repository, args.pr, args.head, args.observation, args.integration,
+                expected_base_ref=args.expected_base_ref, expected_head_ref=args.expected_head_ref)
         elif args.command == "sync":
             value = sync(store, args.owner, args.generation, args.thread_id)
         elif args.command == "bind":

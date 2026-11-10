@@ -144,11 +144,16 @@ def policy_path(store):
     return store.root / 'scripts/agents/pr-check-policy.json'
 
 
-def record(store, owner, generation, thread_id, repository, number, head, evidence_path, integrations=()):
+def record(store, owner, generation, thread_id, repository, number, head, evidence_path, integrations=(), *,
+           expected_base_ref=None, expected_head_ref=None):
     if not isinstance(repository, str) or not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         raise WorkflowError('repository must be owner/repo')
     if type(number) is not int or number < 1:
         raise WorkflowError('positive PR number required')
+    supplied_refs = (expected_base_ref, expected_head_ref)
+    if any(ref is not None for ref in supplied_refs) and any(
+            not isinstance(ref, str) or not ref.strip() for ref in supplied_refs):
+        raise WorkflowError('Explicit base and head refs must be registered together')
     head = pr_checks.full_sha(head)
     observation = json.loads(Path(evidence_path).read_text())
     policy = json.loads(policy_path(store).read_text())
@@ -166,6 +171,21 @@ def record(store, owner, generation, thread_id, repository, number, head, eviden
             raise WorkflowError('remote PR head differs; reconcile the fixed candidate first')
         if previous.get('thread_id', thread_id) != thread_id:
             raise WorkflowError('PR delivery belongs to another bound coordinator thread')
+        pr = observation.get('pull_request', {})
+        refs = supplied_refs
+        if refs == (None, None):
+            refs = (previous.get('expected_base_ref'), previous.get('expected_head_ref'))
+            # Only the first successful observation establishes a new delivery.
+            # Legacy records with observed refs require explicit registration.
+            if (refs == (None, None) and not previous.get('refs_registration_required')
+                    and not previous.get('observation', {}).get('pull_request')):
+                refs = (pr.get('base', {}).get('ref'), pr.get('head', {}).get('ref'))
+        if any(ref is not None for ref in supplied_refs) and (
+                observation.get('observation_error') is not None or
+                any(pr.get(side, {}).get('ref') != ref for side, ref in zip(('base', 'head'), refs))):
+            raise WorkflowError('Explicit registered refs must match fresh original PR evidence')
+        refs_match = all(isinstance(ref, str) and ref and pr.get(side, {}).get('ref') == ref
+                         for side, ref in zip(('base', 'head'), refs))
         identifiers = sorted(set(integrations) | set(previous.get('integration_ids', [])))
         for identifier in identifiers:
             item = store.read(db, 'integration', identifier)
@@ -176,9 +196,9 @@ def record(store, owner, generation, thread_id, repository, number, head, eviden
             if query.returncode != 0:
                 raise WorkflowError('PR head must contain the fixed integration; reconcile unknown ancestry')
         if (previous.get('observation') == observation and previous.get('head_sha') == head
-                and previous.get('integration_ids', []) == identifiers):
+                and previous.get('integration_ids', []) == identifiers
+                and refs == (previous.get('expected_base_ref'), previous.get('expected_head_ref'))):
             return previous  # At-least-once ingress must not reset backoff or append another event.
-        pr = observation.get('pull_request', {})
         if previous and pr_checks.instant(observation['observed_at']) < pr_checks.instant(previous['observation']['observed_at']):
             raise WorkflowError('Older PR observation cannot replace current evidence')
         signature = {k: pr.get(k) for k in ('state', 'draft', 'merged', 'mergeable', 'mergeable_state')}
@@ -192,12 +212,15 @@ def record(store, owner, generation, thread_id, repository, number, head, eviden
         value = {'id': key, 'repository': repository, 'pr': number, 'head_sha': head,
                  'thread_id': thread_id, 'owner': owner, 'coordinator_generation': generation,
                  'integration_ids': identifiers, 'observation': observation, 'recorded_at': now(),
+                 'expected_base_ref': refs[0], 'expected_head_ref': refs[1],
+                 'refs_registration_required': any(ref is None for ref in refs) and bool(
+                     previous.get('refs_registration_required') or previous.get('observation', {}).get('pull_request')),
                  'base_sha': pr.get('base', {}).get('sha'), 'base_ref': pr.get('base', {}).get('ref'),
                  'head_ref': pr.get('head', {}).get('ref'),
                  'mergeability_signature': fingerprint(signature),
                  'mergeability_attempts': attempts if retryable else 0,
                  'mergeability_not_before': (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat() if retryable else None,
-                 'state': 'merged' if result['head_sha'] == head and pr.get('state') == 'closed' and pr.get('merged') is True else 'open'}
+                 'state': 'merged' if refs_match and result['head_sha'] == head and pr.get('state') == 'closed' and pr.get('merged') is True else 'open'}
         store.put(db, 'pr-delivery', key, value)
         store.event(db, 'pr-delivery-recorded', value)
     return value
@@ -224,10 +247,19 @@ def obligations(store, db, thread_id, combinations=(), at=None):
                                 'commit': item['commit'],
                                 'next_step': 'Create/reuse the authorized draft PR and record fresh original PR identity evidence with pr-record'})
     for item in records:
-        if item.get('state') == 'merged':
-            continue
         context = {'publication': item['id'], 'repository': item['repository'],
                    'pr': item['pr'], 'head_sha': item['head_sha']}
+        pr = item.get('observation', {}).get('pull_request')
+        expected_refs = {side: item.get('expected_' + side + '_ref') for side in ('base', 'head')}
+        if pr is not None and any(not expected or pr.get(side, {}).get('ref') != expected
+                                  for side, expected in expected_refs.items()):
+            actions.append({**context, 'action': 'reconcile_pr_identity',
+                'expected_refs': expected_refs,
+                'observed_refs': {side: pr.get(side, {}).get('ref') for side in ('base', 'head')},
+                'next_step': 'Restore registered refs, or explicitly register separately authorized base/head refs with fresh original evidence'})
+            continue
+        if item.get('state') == 'merged':
+            continue
         try:
             receipt = recorded_wait(store, db, item, policy)
         except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
@@ -241,7 +273,8 @@ def obligations(store, db, thread_id, combinations=(), at=None):
         try:
             result = pr_checks.plan(item.get('observation'), policy,
                 expected_repository=item['repository'], expected_number=item['pr'],
-                expected_head=item['head_sha'], expected_base=item.get('base_sha'), at=at)
+                expected_head=item['head_sha'], expected_base=item.get('base_sha'),
+                expected_base_ref=item.get('expected_base_ref'), expected_head_ref=item.get('expected_head_ref'), at=at)
         except (ValueError, TypeError, KeyError, AttributeError) as error:
             refresh = 'refresh_pr_evidence' if disabled else 'refresh_pr_ci'
             if item.get('mergeability_attempts', 0) >= 3:
