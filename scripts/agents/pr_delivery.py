@@ -7,6 +7,7 @@ import re
 import subprocess
 import copy
 import hashlib
+from datetime import datetime, timedelta, timezone
 
 import pr_checks
 import integration
@@ -155,14 +156,14 @@ def record(store, owner, generation, thread_id, repository, number, head, eviden
     # caller-authored boolean or an old green result as the CI verdict.
     result = pr_checks.plan(observation, policy, expected_repository=repository,
                             expected_number=number, expected_head=head)
-    if result['head_sha'] != head:
-        raise WorkflowError('remote PR head differs; reconcile the fixed candidate first')
     key = f'{repository}#{number}'
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
         if current.get('stopping'):
             raise WorkflowError('Coordinator stopping; PR evidence remains unrecorded')
         previous = store.read(db, 'pr-delivery', key) or {}
+        if result['head_sha'] != head and not previous:
+            raise WorkflowError('remote PR head differs; reconcile the fixed candidate first')
         if previous.get('thread_id', thread_id) != thread_id:
             raise WorkflowError('PR delivery belongs to another bound coordinator thread')
         identifiers = sorted(set(integrations) | set(previous.get('integration_ids', [])))
@@ -174,11 +175,29 @@ def record(store, owner, generation, thread_id, repository, number, head, eviden
                                     item['commit'], head], capture_output=True)
             if query.returncode != 0:
                 raise WorkflowError('PR head must contain the fixed integration; reconcile unknown ancestry')
-        pr = observation['pull_request']
+        if (previous.get('observation') == observation and previous.get('head_sha') == head
+                and previous.get('integration_ids', []) == identifiers):
+            return previous  # At-least-once ingress must not reset backoff or append another event.
+        pr = observation.get('pull_request', {})
+        if previous and pr_checks.instant(observation['observed_at']) < pr_checks.instant(previous['observation']['observed_at']):
+            raise WorkflowError('Older PR observation cannot replace current evidence')
+        signature = {k: pr.get(k) for k in ('state', 'draft', 'merged', 'mergeable', 'mergeable_state')}
+        signature.update({side: {k: pr.get(side, {}).get(k) for k in ('ref', 'sha')} for side in ('base', 'head')})
+        signature['candidate_head'] = head
+        signature['error'] = observation.get('observation_error')
+        same = previous.get('mergeability_signature') == fingerprint(signature)
+        retryable = any(a['action'] == 'refresh_pr_mergeability' for a in result['actions'])
+        attempts = previous.get('mergeability_attempts', 0) + 1 if same else 1
+        delay = min(300, 30 * 2 ** min(attempts - 1, 4))
         value = {'id': key, 'repository': repository, 'pr': number, 'head_sha': head,
                  'thread_id': thread_id, 'owner': owner, 'coordinator_generation': generation,
                  'integration_ids': identifiers, 'observation': observation, 'recorded_at': now(),
-                 'state': 'merged' if pr['state'] == 'closed' and pr.get('merged') is True else 'open'}
+                 'base_sha': pr.get('base', {}).get('sha'), 'base_ref': pr.get('base', {}).get('ref'),
+                 'head_ref': pr.get('head', {}).get('ref'),
+                 'mergeability_signature': fingerprint(signature),
+                 'mergeability_attempts': attempts if retryable else 0,
+                 'mergeability_not_before': (datetime.now(timezone.utc) + timedelta(seconds=delay)).isoformat() if retryable else None,
+                 'state': 'merged' if result['head_sha'] == head and pr.get('state') == 'closed' and pr.get('merged') is True else 'open'}
         store.put(db, 'pr-delivery', key, value)
         store.event(db, 'pr-delivery-recorded', value)
     return value
@@ -222,10 +241,28 @@ def obligations(store, db, thread_id, combinations=(), at=None):
         try:
             result = pr_checks.plan(item.get('observation'), policy,
                 expected_repository=item['repository'], expected_number=item['pr'],
-                expected_head=item['head_sha'], at=at)
+                expected_head=item['head_sha'], expected_base=item.get('base_sha'), at=at)
         except (ValueError, TypeError, KeyError, AttributeError) as error:
-            actions.append({**context, 'action': 'refresh_pr_evidence' if disabled else 'refresh_pr_ci', 'reason': str(error)})
+            refresh = 'refresh_pr_evidence' if disabled else 'refresh_pr_ci'
+            if item.get('mergeability_attempts', 0) >= 3:
+                refresh = 'reconcile_pr_mergeability'
+            actions.append({**context, 'action': refresh, 'reason': str(error),
+                            'next_step': 'Reconcile retained PR evidence and collect fresh current base/head before proceeding'})
             continue
-        actions.extend({**context, **action} for action in result['actions'])
+        pending = result['actions']
+        if any(a['action'] == 'refresh_pr_mergeability' for a in pending):
+            attempts = item.get('mergeability_attempts', 1)
+            deadline = item.get('mergeability_not_before')
+            if attempts >= 3:
+                pending = [{**a, 'action': 'reconcile_pr_mergeability', 'attempts': attempts,
+                            'next_step': 'Reconcile GitHub API access or merge computation; resume only with fresh current base/head evidence'} for a in pending]
+            elif deadline and pr_checks.instant(at or now()) < pr_checks.instant(deadline):
+                waiting.append({**context, 'reason': 'pr_mergeability_backoff',
+                    'not_before': deadline, 'attempts': attempts, 'ci_passed': result['ci_passed'],
+                    'git_merge_passed': False, 'next_step': pending[0]['next_step']})
+                # A retry waiting on a clock is still unfinished delivery.
+                actions.append({**context, **pending[0], 'deferred': True, 'not_before': deadline})
+                continue
+        actions.extend({**context, **action} for action in pending)
         waiting.extend({**context, **wait, 'external': True, 'human': True} for wait in result['waiting'])
     return actions, waiting

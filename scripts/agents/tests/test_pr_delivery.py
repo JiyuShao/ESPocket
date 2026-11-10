@@ -182,3 +182,175 @@ class BillingWaitTest(unittest.TestCase):
         self.pr_evidence.write_text(json.dumps(observation))
         self.record_pr()
         self.assertNotEqual(self.cli().returncode, 0)
+
+
+class PRMergeabilityGateTest(unittest.TestCase):
+    """Actual observe CLI -> pr-record CLI -> backend/Engine, offline only."""
+    setUp = fixtures.ControlTests.setUp
+    git = fixtures.ControlTests.git
+    write_instruction = fixtures.ControlTests.write_instruction
+    pr_fixture = fixtures.ControlTests.pr_fixture
+    plan = fixtures.ControlTests.plan
+    actions = fixtures.ControlTests.actions
+
+    def prepare(self):
+        import pr_checks
+        self.raw = self.pr_fixture(draft=True, conclusion='success')
+        self.policy = {'required_checks': ['validate'], 'cloud_ci': 'user_disabled',
+                       'decision_id': 'offline-fixture-user-decision', 'reason': 'User disabled paid CI'}
+        self.policy_path = self.root / 'scripts/agents/pr-check-policy.json'
+        self.policy_path.write_text(json.dumps(self.policy))
+        return pr_checks
+
+    def ingest(self, pr=None, error=None):
+        import contextlib
+        import io
+        from unittest.mock import patch
+        import pr_checks
+        from scripts.agents.tests.test_pr_checks import API
+        api = API([pr, pr])
+        output = io.StringIO()
+        args = ['observe', '--owner', 'owner', '--repo', 'repo', '--pr', '6',
+                '--policy', str(self.policy_path)]
+        with patch.object(pr_checks, 'GitHubAPI', return_value=api), contextlib.redirect_stdout(output):
+            if error:
+                with patch.object(api, '_request', side_effect=error):
+                    code = pr_checks.main(args)
+                self.assertEqual(code, 2)
+            else:
+                self.assertEqual(pr_checks.main(args), 0)
+                self.assertEqual(api.calls, [('GET', 'repos/owner/repo/pulls/6')] * 2)
+        self.pr_evidence.write_text(output.getvalue())
+        self.record_cli()
+        return json.loads(output.getvalue())
+
+    def record_cli(self):
+        result = subprocess.run([sys.executable, '-B', control.__file__, '--root', str(self.root),
+            'pr-record', '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator',
+            '--repository', 'owner/repo', '--pr', '6', '--head', self.baseline,
+            '--observation', str(self.pr_evidence)], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def engine(self):
+        import workflow_engine
+        return workflow_engine.WorkflowEngine(self.store, 'main', 1, 'coordinator').reconcile()
+
+    def test_clean_dirty_unknown_and_draft_conversion_reach_original_engine(self):
+        self.prepare()
+        pr = self.raw['pull_request']
+        for mergeable, state, expected in ((True, 'clean', 'mark_pr_ready'),
+                (False, 'dirty', 'resolve_pr_conflicts'), (None, 'unknown', 'refresh_pr_mergeability'),
+                (True, 'blocked', 'mark_pr_ready')):
+            with self.subTest(state=state):
+                pr.update(mergeable=mergeable, mergeable_state=state)
+                self.ingest(pr)
+                result = self.engine()
+                self.assertFalse(result['can_finish'])
+                self.assertIn(expected, [a['action'] for a in result['actions']])
+                self.assertFalse(any(a.get('ci_passed') for a in result['actions']))
+        pr['draft'] = False
+        self.ingest(pr)
+        result = self.engine()
+        self.assertTrue(result['can_finish'])
+        self.assertFalse(next(w for w in result['waiting'] if w['reason'] == 'await_user_merge')['ci_passed'])
+
+    def test_failed_api_invalidates_green_and_unknown_retry_is_bounded_idempotent(self):
+        from github_api import GitHubAPIError
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr['draft'] = False
+        self.ingest(pr)
+        self.assertTrue(self.engine()['can_finish'])
+        self.ingest(error=GitHubAPIError('timeout', 'offline fixture'))
+        result = self.engine()
+        self.assertFalse(result['can_finish'])
+        action = next(a for a in result['actions'] if a['action'] == 'refresh_pr_mergeability')
+        self.assertTrue(action['deferred'])
+        before = self.store.get('pr-delivery', 'owner/repo#6')
+        with self.store.transaction() as db:
+            events_before = db.execute('SELECT count(*) FROM events').fetchone()[0]
+        self.record_cli()
+        self.assertEqual(before, self.store.get('pr-delivery', 'owner/repo#6'))
+        with self.store.transaction() as db:
+            self.assertEqual(events_before, db.execute('SELECT count(*) FROM events').fetchone()[0])
+        for _ in range(2):
+            self.ingest(error=GitHubAPIError('timeout', 'offline fixture'))
+        self.assertIn('reconcile_pr_mergeability', [a['action'] for a in self.engine()['actions']])
+        later = (datetime.now(timezone.utc) + timedelta(minutes=6)).isoformat()
+        self.assertIn('reconcile_pr_mergeability', self.actions(at=later))
+        self.ingest(pr)
+        self.assertTrue(self.engine()['can_finish'])
+
+    def test_remote_base_updates_expiration_and_closed_or_merged_lifecycle(self):
+        pr_checks = self.prepare()
+        pr = self.raw['pull_request']
+        self.ingest(pr)
+        previous = self.store.get('pr-delivery', 'owner/repo#6')
+        pr['base']['sha'] = 'c' * 40
+        pr.update(mergeable=None, mergeable_state='unknown')
+        observation = self.ingest(pr)
+        result = pr_checks.plan(observation, self.policy, expected_repository='owner/repo',
+            expected_number=6, expected_head=self.baseline, expected_base=previous['base_sha'])
+        self.assertEqual(result['actions'][0]['action'], 'refresh_pr_evidence')
+        self.assertIn('refresh_pr_mergeability', self.actions())
+        pr.update(mergeable=True, mergeable_state='clean', draft=False)
+        self.ingest(pr)
+        self.assertTrue(self.engine()['can_finish'])
+        later = (datetime.now(timezone.utc) + timedelta(minutes=6)).isoformat()
+        self.assertIn('refresh_pr_evidence', self.actions(at=later))
+        pr.update(state='closed', merged=False)
+        self.ingest(pr)
+        self.assertIn('reconcile_pr_state', [a['action'] for a in self.engine()['actions']])
+        pr['merged'] = True
+        self.ingest(pr)
+        self.assertTrue(self.engine()['can_finish'])
+        self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'merged')
+
+    def test_normal_ci_api_failure_and_late_old_green_cannot_restore_readiness(self):
+        from github_api import GitHubAPIError
+        self.prepare()
+        self.policy = {'required_checks': ['validate'],
+                       'conditional_checks': [{'name': 'build', 'paths': ['firmware/*']}]}
+        self.policy_path.write_text(json.dumps(self.policy))
+        self.raw['pull_request']['draft'] = False
+        old = copy.deepcopy(self.raw)
+        self.pr_evidence.write_text(json.dumps(self.raw))
+        self.record_cli()
+        self.assertTrue(self.engine()['can_finish'])
+        self.ingest(error=GitHubAPIError('permission', 'offline failure'))
+        self.assertFalse(self.engine()['can_finish'])
+        self.pr_evidence.write_text(json.dumps(old))
+        before = self.store.get('pr-delivery', 'owner/repo#6')
+        with self.assertRaisesRegex(control.WorkflowError, 'Older PR observation'):
+            pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
+                               self.baseline, self.pr_evidence)
+        self.assertEqual(before, self.store.get('pr-delivery', 'owner/repo#6'))
+
+    def test_backoff_deadline_is_consumed_by_real_planner_without_new_observation(self):
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr.update(mergeable=None, mergeable_state='unknown')
+        self.ingest(pr)
+        result = self.plan()
+        action = next(a for a in result['actions'] if a['action'] == 'refresh_pr_mergeability')
+        self.assertTrue(action['deferred'])
+        later = (datetime.fromisoformat(action['not_before']) + timedelta(seconds=1)).isoformat()
+        action = next(a for a in self.plan(at=later)['actions'] if a['action'] == 'refresh_pr_mergeability')
+        self.assertFalse(action.get('deferred', False))
+        self.assertFalse(self.plan(at=later)['can_finish'])
+
+    def test_observed_remote_head_drift_invalidates_previously_ready_candidate(self):
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr['draft'] = False
+        self.ingest(pr)
+        self.assertTrue(self.engine()['can_finish'])
+        pr['head']['sha'] = 'd' * 40
+        self.ingest(pr)
+        self.assertFalse(self.engine()['can_finish'])
+        self.assertIn('refresh_pr_evidence', [a['action'] for a in self.engine()['actions']])
+        pr.update(state='closed', merged=True)
+        self.ingest(pr)
+        self.assertFalse(self.engine()['can_finish'])
+        self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'open')

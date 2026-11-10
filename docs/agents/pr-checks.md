@@ -14,8 +14,8 @@ PR 创建后仍属于 [Orchestrator 执行循环](execution-cycle.md)的未完�
 停用模式的 `observe` 只读取前后两次真实 PR 身份；`plan` 仍要求五分钟内证据、正确
 仓库／PR／完整 head 与 base SHA、有效生命周期及匹配固定候选。缺失或过期身份返回
 `refresh_pr_evidence`，缺少发布仍返回 `register_pr_delivery`，关闭状态仍要求核对。
-`state=user_disabled` 和 `ci_passed=false` 明确记录停用；历史失败与 billing receipt
-保持原样，停用模式不再消费旧账户等待。draft 仍返回 `mark_pr_ready`，已 ready 的 PR
+`state=user_disabled` 和 `ci_passed=false` 明确记录停用；Git 文本合并门槛另行核对，停用不能豁免它。历史失败与 billing receipt
+保持原样，停用模式不再消费旧账户等待。Git 文本门槛满足后，draft 返回 `mark_pr_ready`，已 ready 的 PR
 等待用户合并；这个结果只处理 PR 交付义务，不代替本机 checks、独立 review、当前完整
 组合检查、适用构建／manifest、设备或物理验收。远端保护若仍要求云检查，只报告具体阻塞。
 
@@ -56,6 +56,31 @@ workflow 触发规则变化时同步修改 policy。缺失检查、空列表、�
 的同名检查同时保留，push 绿灯不能覆盖 PR 红灯。失败证据按仓库、PR、head 和失败
 检查名生成稳定编号，重试保留原日志和既有退避，不能盲目 rerun。
 
+## 当前 base/head 的文本合并门槛
+
+观察保留 GitHub 原始 PR 响应中的 repository、number、base/head ref 与完整 SHA、
+state、merged、draft、mergeable、mergeable_state 和观察时间。前后身份变化拒绝本次
+观察；head 或 base 变化必须重新观察、登记，不能沿用旧输入的文本合并判断。
+`plan --expected-base` 可额外固定预期 base SHA；已有 `--expected-head` 保持原含义。
+
+只有 `mergeable=true` 且 mergeable_state 为已知非冲突值时，
+`git_merge_passed=true` 才表示这对 base/head 当前能够文本合并。`dirty` 或
+`mergeable=false` 返回 `resolve_pr_conflicts`，由合法原票修复分支后复验。
+缺失、null、unknown 或不识别状态返回 `refresh_pr_mergeability`。
+`blocked` 可能来自 draft、审查或保护规则：它不单独证明文本冲突，也不阻止合法 draft
+转换；输出始终不声称分支保护已通过。clean 不证明 CI、独立 review、Host、语义／范围、
+产品／设备验收或人工 merge；这些门槛继续由原检查和原票负责。
+
+`observe` 的 API 读取失败仍退出 2，但输出可登记的失败观察（仓库、PR、时间和安全错误
+分类）；Owner 应登记该失败事实，使旧绿灯立即失效，不能因命令非零而丢弃失败观察。
+缺页、无效响应或身份漂移同样不能产生 ready 动作。
+登记失败／未知后，原 Store 保留 30、60 秒退避，第三次相同输入仍未知时转为
+`reconcile_pr_mergeability`，要求核对 API 权限或计算状态，不再自动反复重查。
+退避动作携带 `deferred` 与 `not_before`；唯一 Owner 到期后才读取，不新增定时器。
+已有发布的远端 head 漂移观察会替换旧绿灯，并保留固定候选身份要求重新核对；不同 head 的已合并状态不能收起旧候选义务。更早时间的观察拒绝覆盖新证据。
+重复登记同一原始观察不增加事件、不增加尝试次数、不重置退避；新 base/head 或结果
+重新建立观察。所有未知和退避期间 `can_finish=false`，正常 CI 失败仍保留原诊断优先级。
+
 ## 执行动作
 
 | 动作 | Owner 的后继 |
@@ -65,7 +90,9 @@ workflow 触发规则变化时同步修改 policy。缺失检查、空列表、�
 | `refresh_pr_evidence` | 在用户停用云检查模式重新读取、登记真实 PR 身份；不查询或重跑云任务 |
 | `refresh_pr_ci` | 核实新 head，废弃旧候选的 CI 结论并复验受影响审查 |
 | `reconcile_missing_ci`、`reconcile_ci_evidence` | 核对 workflow 触发、规则、权限与 API 完整性，记录具体阻塞或修复 |
-| `mark_pr_ready` | 普通模式表示 CI 已满足；用户停用模式保持 `ci_passed=false`。再核对当前完整组合的独立审查和原票条件，通过受支持接口转为可审阅并读回状态 |
+| `resolve_pr_conflicts` | 在合法原票分支修复冲突，固定新提交并重新观察当前 base/head |
+| `refresh_pr_mergeability`、`reconcile_pr_mergeability` | 遵守登记的退避和三次上限；核对 GitHub 计算／访问条件，再收取新观察 |
+| `mark_pr_ready` | 当前文本合并门槛已满足；普通模式表示 CI 已满足；用户停用模式保持 `ci_passed=false`。再核对当前完整组合的独立审查和原票条件，通过受支持接口转为可审阅并读回状态 |
 | `reconcile_pr_state` | 核实关闭／合并与实际交付关系，不把 closed 自动判通过 |
 
 读取失败入口要求完整 head SHA，例如：
@@ -109,7 +136,7 @@ PR 关联时返回 `register_pr_delivery`，避免忘记登记后成为空前沿
 ## 完成边界
 
 `plan` 退出 3 表示仍有动作，退出 2 表示证据／API 无效，退出 0 只表示此 PR 的 CI
-交付部分已满足（通过或用户明确停用）且等待用户合并。它不证明产品验收、分支保护或人工 review 通过。
+交付部分已满足（通过或用户明确停用）、当前文本合并门槛满足且等待用户合并。它不证明产品验收、分支保护或人工 review 通过。
 调用方必须将 PR 义务组合到原有 plan/finish、Stop 只读预览和监督，业务票没有动作时
 也不能漏掉。独立 CLI 通过不证明该接入已经部署；真实接入及远端恢复验收由日期记录持有。
 

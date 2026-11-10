@@ -38,8 +38,9 @@ class PRChecksTests(unittest.TestCase):
         self.clock = "2026-10-25T10:00:00Z"
         self.policy = {"required_checks": ["validate", "build"]}
         self.pr = {"number": 6, "state": "open", "draft": True, "changed_files": 1,
-                   "head": {"sha": self.head},
-                   "base": {"sha": "b" * 40, "repo": {"full_name": "owner/repo"}}}
+                   "mergeable": True, "mergeable_state": "clean",
+                   "head": {"sha": self.head, "ref": "feature/test"},
+                   "base": {"sha": "b" * 40, "ref": "develop", "repo": {"full_name": "owner/repo"}}}
         self.observation = {"schema_version": 1, "repository": "owner/repo", "observed_at": self.clock,
                             "pull_request": self.pr, "checks_head_sha": self.head, "statuses": [],
                             "files": ["firmware/main/app.cpp"],
@@ -137,6 +138,36 @@ class PRChecksTests(unittest.TestCase):
             with patch.object(pr_checks, "GitHubAPI", return_value=api), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(pr_checks.main(args), 2)
             self.assertEqual(api.calls, [])
+
+    def test_text_merge_gate_preserves_normal_ci_and_draft_policy_semantics(self):
+        for mergeable, state in ((False, "dirty"), (None, "unknown"), (True, "unknown"), (None, None)):
+            self.pr.update(mergeable=mergeable, mergeable_state=state)
+            result = self.plan()
+            self.assertTrue(result["ci_passed"])
+            self.assertFalse(result["git_merge_passed"])
+            self.assertFalse(result["can_finish"])
+            self.assertNotIn("mark_pr_ready", [a["action"] for a in result["actions"]])
+        self.pr.update(mergeable=True, mergeable_state="blocked")
+        self.assertEqual(self.plan()["actions"][0]["action"], "mark_pr_ready")
+        self.pr.update(mergeable=False, mergeable_state="dirty")
+        self.observation["check_runs"][0]["conclusion"] = "failure"
+        self.assertEqual(self.plan()["actions"][0]["action"], "inspect_failed_ci")
+        self.assertFalse(self.plan()["ci_passed"])
+
+    def test_base_and_ref_identity_are_fenced_and_changes_during_read_fail(self):
+        result = self.plan(expected_base="c" * 40)
+        self.assertEqual(result["state"], "base_changed")
+        self.assertFalse(result["git_merge_passed"])
+        self.disabled_policy()
+        for side, field, value in (("base", "sha", "c" * 40), ("head", "sha", "c" * 40),
+                                   ("base", "ref", "other"), ("head", "ref", "other")):
+            changed = copy.deepcopy(self.pr)
+            changed[side][field] = value
+            with self.assertRaises(GitHubAPIError):
+                pr_checks.observe(API([self.pr, changed]), 6, policy=self.policy)
+        del self.pr["base"]["ref"]
+        with self.assertRaisesRegex(ValueError, "ref evidence"):
+            self.plan()
 
     def test_green_draft_requires_ready_action_before_delivery_can_finish(self):
         result = self.plan()
