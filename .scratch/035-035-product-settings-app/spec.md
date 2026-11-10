@@ -59,3 +59,8 @@ BLE 主机互操作、OTA、Files、SoftAP 配网和新的 Settings 扩展 API�
 用户随后授权本会话接管统一烧录与测试，由 02 持有独立候选、静音设备证据及未验边界；01 的源码交付不作为完整构建或真机通过。
 
 统一候选 `755e7277b` 已完整构建并部署；最终镜像的自动导航、Settings 安全操作与重启持久化、Launcher、五张表盘、八项 Native 和部分旧 App 有实际设备证据。布局缺陷、Weather 快照及偶发输入未解决，02 保持未关闭，物理和音频验收不继承自动结果。详见 [2026-10-18 统一接管记录](records/2026-10-18-launcher-unified-integration.md)。代码未提交。
+
+
+## 当前授权的 Host 文档后继
+
+[04 — Settings Native 与蓝牙配对](issues/04-settings-native-app-and-bluetooth-pairing.md)仅开放其当前声明的develop-based Host文档／PR收敛后继；固定输入与边界见[2026-11-10当前Host固定输入](records/2026-11-10-current-host-fixed-inputs.md)。源码迁移、production和设备验收按原票分别取证，历史迁移不重复实施。
