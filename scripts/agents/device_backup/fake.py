@@ -54,7 +54,7 @@ class Serial:
         self.ram_end = False
 
     def __setattr__(self, name, value):
-        if name in {'baudrate', 'timeout', 'write_timeout', 'rtscts', 'dsrdtr', 'xonxoff', 'dtr', 'rts', 'port'}:
+        if name in {'baudrate', 'bytesize', 'parity', 'stopbits', 'exclusive', 'timeout', 'write_timeout', 'rtscts', 'dsrdtr', 'xonxoff', 'dtr', 'rts', 'port'}:
             if not self.is_open or name not in ('timeout', 'write_timeout'):
                 self.history.append({'name': name, 'value': value, 'open': self.is_open})
             if name == 'baudrate' and self.fault == 'configure':
@@ -67,7 +67,7 @@ class Serial:
         self.opens += 1
         if self.opens != 1 or self.is_open:
             raise Refused('duplicate open')
-        required = {'baudrate': 115200, 'timeout': .05, 'write_timeout': 1,
+        required = {'baudrate': 115200, 'bytesize': 8, 'parity': 'N', 'stopbits': 1, 'exclusive': True, 'timeout': .05, 'write_timeout': 1,
                     'rtscts': False, 'dsrdtr': False, 'xonxoff': False,
                     'dtr': False, 'rts': False, 'port': self.expected_port}
         if any(getattr(self, k, None) != v for k, v in required.items()):

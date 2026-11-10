@@ -13,7 +13,7 @@ class PortIO:
     def open(self):
         if self.fd is not None:raise Refused('no reopen')
         # Properties are set before opening. Results reflect requests, not physical lines.
-        for name,value in [('baudrate',115200),('timeout',0.05),('write_timeout',1),('rtscts',False),('dsrdtr',False),('xonxoff',False),('dtr',False),('rts',False),('port',self.endpoint)]:
+        for name,value in [('baudrate',115200),('bytesize',8),('parity','N'),('stopbits',1),('exclusive',True),('timeout',0.05),('write_timeout',1),('rtscts',False),('dsrdtr',False),('xonxoff',False),('dtr',False),('rts',False),('port',self.endpoint)]:
             setattr(self.port,name,value);self.capture.event({'api':'setattr-before-open','name':name,'value':value,'result':'returned'})
         self.open_attempted=True
         self.port.open();self.fd=self.port.fileno();self.capture.event({'api':'open','result':'returned','fd':self.fd})
