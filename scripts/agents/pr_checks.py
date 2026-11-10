@@ -199,12 +199,28 @@ def validate_policy(policy):
     return mode == "user_disabled"
 
 
+def pr_identity(pr, repository, number):
+    if not isinstance(pr, dict) or pr.get("number") != number:
+        raise ValueError("PR identity mismatch")
+    if pr.get("base", {}).get("repo", {}).get("full_name") != repository:
+        raise ValueError("repository identity mismatch")
+    if type(pr.get("draft")) is not bool or pr.get("state") not in {"open", "closed"}:
+        raise ValueError("invalid PR lifecycle evidence")
+    for side in ("base", "head"):
+        full_sha(pr.get(side, {}).get("sha"))
+        if not isinstance(pr.get(side, {}).get("ref"), str) or not pr[side]["ref"].strip():
+            raise ValueError("PR base/head ref evidence required")
+    return (number, pr["head"]["ref"], pr["head"]["sha"], pr["base"]["ref"],
+            pr["base"]["sha"], repository, pr["state"], pr["draft"], pr.get("merged", False))
+
+
 def observe(api, number, push_base=None, *, policy=None):
     if type(number) is not int or number < 1:
         raise ValueError("positive PR number required")
     disabled = validate_policy(policy) if policy is not None else False
     prefix = f"repos/{quote(api.owner)}/{quote(api.repo)}"
     before = api._request("GET", f"{prefix}/pulls/{number}")
+    before_identity = pr_identity(before, f"{api.owner}/{api.repo}", number)
     head = full_sha(before["head"]["sha"])
     runs, workflows, statuses, files = [], [], [], []
     if not disabled:
@@ -216,8 +232,7 @@ def observe(api, number, push_base=None, *, policy=None):
                 not isinstance(x.get("filename"), str) for x in files):
             raise ValueError("complete PR changed-file evidence required")
     after = api._request("GET", f"{prefix}/pulls/{number}")
-    identity = lambda p: (p["head"]["sha"], p["base"]["sha"], p["state"], p["draft"])
-    if identity(before) != identity(after):
+    if before_identity != pr_identity(after, f"{api.owner}/{api.repo}", number):
         raise GitHubAPIError("version_drift", "PR changed while collecting CI evidence")
     snapshot = {"schema_version": 1, "observed_at": datetime.now(timezone.utc).isoformat(),
             "repository": f"{api.owner}/{api.repo}", "pull_request": after,
@@ -228,6 +243,31 @@ def observe(api, number, push_base=None, *, policy=None):
         snapshot["push_base_sha"] = push_base
         snapshot["push_files"] = compare_files(api, prefix, push_base, head)
     return snapshot
+
+
+def merge_gate(result, pr):
+    """GitHub merge_state includes policy gates; draft 'blocked' is convertible."""
+    mergeable, state = pr.get("mergeable"), pr.get("mergeable_state")
+    result.update(git_merge_passed=False, mergeable=mergeable, mergeable_state=state,
+                  mergeability_scope="current base/head textual merge only")
+    if mergeable is False or state == "dirty":
+        reason, action = "conflicted", "resolve_pr_conflicts"
+        next_step = "Repair conflicts in the authorized PR branch, review the new fixed head, then observe and record again"
+    elif mergeable is not True or not isinstance(state, str) or state not in {"clean", "blocked", "behind", "unstable", "has_hooks"}:
+        reason, action = "mergeability_unknown", "refresh_pr_mergeability"
+        next_step = "Reobserve the same repository/PR and current base/head after backoff; after three unchanged unknown reads reconcile API or protection state"
+    else:
+        result["git_merge_passed"] = True
+        # blocked is often draft/review/CI policy, not a text conflict. Preserve
+        # the draft conversion but never describe branch protection as passed.
+        result["branch_protection_passed"] = False
+        return None
+    result.update(state=reason, can_finish=False, actions=[{
+        "action": action, "pr": result["pr"], "head_sha": result["head_sha"],
+        "base_sha": result["base_sha"], "reason": reason, "next_step": next_step,
+        "retry_after_seconds": 30 if reason == "mergeability_unknown" else 300,
+        "max_attempts": 3}])
+    return result
 
 
 def _latest(rows, key):
@@ -242,11 +282,31 @@ def _latest(rows, key):
     return list(selected.values())
 
 
-def plan(observation, policy, *, expected_repository, expected_number, expected_head=None, at=None):
+def plan(observation, policy, *, expected_repository, expected_number, expected_head=None, expected_base=None,
+         expected_base_ref=None, expected_head_ref=None, at=None):
     if not isinstance(observation, dict) or observation.get("schema_version") != 1:
         raise ValueError("invalid PR observation schema")
     disabled = validate_policy(policy)
     required = list(policy["required_checks"])
+    accepted = policy.get("accepted_conclusions", {})
+    now = instant(at) if at else datetime.now(timezone.utc)
+    age = (now - instant(observation.get("observed_at"))).total_seconds()
+    if not -30 <= age <= 300:
+        raise ValueError("fresh PR identity evidence required (five minutes)" if disabled else
+                         "fresh PR CI evidence required (five minutes)")
+    if observation.get("observation_error") is not None:
+        if observation.get("repository") != expected_repository or observation.get("pr") != expected_number:
+            raise ValueError("failed PR read identity mismatch")
+        return {"schema_version": 1, "read_only": True, "ci_only": True,
+                "repository": expected_repository, "pr": expected_number,
+                "head_sha": full_sha(expected_head) if expected_head else None,
+                "observed_at": observation["observed_at"], "state": "read_failed",
+                "ci_passed": False, "git_merge_passed": False, "can_finish": False,
+                "actions": [{"action": "refresh_pr_mergeability", "pr": expected_number,
+                    "reason": "PR API read failed or identity drifted",
+                    "error": observation["observation_error"], "retry_after_seconds": 30,
+                    "max_attempts": 3, "next_step": "Read current PR identity and mergeability after backoff; reconcile API access after three unchanged failures"}],
+                "waiting": []}
     if not disabled and policy.get("conditional_checks"):
         files = observation.get("files")
         if not isinstance(files, list) or any(not isinstance(x, str) for x in files):
@@ -254,12 +314,6 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
         for item in policy["conditional_checks"]:
             if any(fnmatchcase(name, pattern) for name in files for pattern in item["paths"]):
                 required.append(item["name"])
-    accepted = policy.get("accepted_conclusions", {})
-    now = instant(at) if at else datetime.now(timezone.utc)
-    age = (now - instant(observation.get("observed_at"))).total_seconds()
-    if not -30 <= age <= 300:
-        raise ValueError("fresh PR identity evidence required (five minutes)" if disabled else
-                         "fresh PR CI evidence required (five minutes)")
     pr = observation.get("pull_request")
     if not isinstance(pr, dict) or pr.get("number") != expected_number:
         raise ValueError("PR identity mismatch")
@@ -268,13 +322,18 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
         raise ValueError("repository identity mismatch")
     head = full_sha(pr.get("head", {}).get("sha"))
     full_sha(pr.get("base", {}).get("sha"))
+    for side in ("base", "head"):
+        if not isinstance(pr.get(side, {}).get("ref"), str) or not pr[side]["ref"].strip():
+            raise ValueError("PR base/head ref evidence required")
     if full_sha(observation.get("checks_head_sha")) != head:
         raise ValueError("checks do not belong to current PR head")
     if type(pr.get("draft")) is not bool or pr.get("state") not in {"open", "closed"}:
         raise ValueError("invalid PR lifecycle evidence")
     result = {"schema_version": 1, "read_only": True, "ci_only": True,
               "repository": repository, "pr": expected_number, "head_sha": head,
-              "base_sha": pr["base"]["sha"], "observed_at": observation["observed_at"],
+              "base_sha": pr["base"]["sha"], "base_ref": pr["base"]["ref"],
+              "head_ref": pr["head"]["ref"], "observed_at": observation["observed_at"],
+              "git_merge_passed": False,
               "ci_passed": False, "can_finish": False, "actions": [], "waiting": []}
 
     def action(state, name, **details):
@@ -284,9 +343,20 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
 
     if expected_head is not None and full_sha(expected_head) != head:
         return action("head_changed", "refresh_pr_evidence" if disabled else "refresh_pr_ci", previous_head=expected_head)
+    drift = {side: {"expected": expected, "observed": pr[side]["ref"]}
+             for side, expected in (("base", expected_base_ref), ("head", expected_head_ref))
+             if expected is not None and expected != pr[side]["ref"]}
+    if drift:
+        return action("ref_changed", "reconcile_pr_identity", refs=drift,
+                      next_step="Restore the registered PR base/head refs, or explicitly register separately authorized refs; observe and record again")
+    if expected_base is not None and full_sha(expected_base) != pr["base"]["sha"]:
+        return action("base_changed", "refresh_pr_evidence" if disabled else "refresh_pr_ci", previous_base=expected_base)
     if pr["state"] != "open":
         return action("closed", "reconcile_pr_state", merged=pr.get("merged", False))
     if disabled:
+        blocked = merge_gate(result, pr)
+        if blocked:
+            return blocked
         result.update(state="user_disabled", cloud_ci="user_disabled",
                       decision_id=policy["decision_id"], reason=policy["reason"])
         if pr["draft"]:
@@ -378,6 +448,9 @@ def plan(observation, policy, *, expected_repository, expected_number, expected_
     if pending:
         return action("pending", "follow_pr_ci", checks=pending)
     result["ci_passed"] = True
+    blocked = merge_gate(result, pr)
+    if blocked:
+        return blocked
     if pr["draft"]:
         return action("passed", "mark_pr_ready")
     result.update(state="passed", can_finish=True,
@@ -430,13 +503,17 @@ def main(argv=None):
     p.add_argument("--repository", required=True)
     p.add_argument("--pr", type=int, required=True)
     p.add_argument("--expected-head")
+    p.add_argument("--expected-base")
+    p.add_argument("--expected-base-ref")
+    p.add_argument("--expected-head-ref")
     p.add_argument("--at", help="offline replay only; never refreshes live evidence")
     args = parser.parse_args(argv)
     try:
         if args.command == "plan":
             result = plan(json.loads(args.observation.read_text()), json.loads(args.policy.read_text()),
                           expected_repository=args.repository, expected_number=args.pr,
-                          expected_head=args.expected_head, at=args.at)
+                          expected_head=args.expected_head, expected_base=args.expected_base,
+                          expected_base_ref=args.expected_base_ref, expected_head_ref=args.expected_head_ref, at=args.at)
             if args.at:
                 result["offline_replay"] = True
             code = 3 if result["actions"] else 0
@@ -447,7 +524,20 @@ def main(argv=None):
             code = 0
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return code
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, GitHubAPIError) as error:
+    except GitHubAPIError as error:
+        if args.command == "observe":
+            print(json.dumps({"schema_version": 1, "repository": f"{args.owner}/{args.repo}",
+                "pr": args.pr, "observed_at": datetime.now(timezone.utc).isoformat(),
+                "observation_error": {"category": getattr(error, "category", "api_error")}}))
+            return 2
+        print(json.dumps({"read_only": True, "state": "invalid_evidence", "error": str(error)}))
+        return 2
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        if args.command == "observe":
+            print(json.dumps({"schema_version": 1, "repository": f"{args.owner}/{args.repo}",
+                "pr": args.pr, "observed_at": datetime.now(timezone.utc).isoformat(),
+                "state": "invalid_evidence", "observation_error": {"category": "invalid_evidence"}}))
+            return 2
         print(json.dumps({"read_only": True, "state": "invalid_evidence", "error": str(error)}))
         return 2
 

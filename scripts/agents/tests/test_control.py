@@ -598,8 +598,9 @@ class ControlTests(unittest.TestCase):
         (directory / 'pr-check-policy.json').write_text(json.dumps({'required_checks': ['validate']}))
         self.pr_evidence = self.root / '.agent-runtime/pr-observation.json'
         observation = {'schema_version': 1, 'repository': 'owner/repo', 'observed_at': self.clock,
-            'pull_request': {'number': 6, 'state': 'open', 'draft': draft, 'head': {'sha': self.baseline},
-                             'base': {'sha': self.baseline, 'repo': {'full_name': 'owner/repo'}}},
+            'pull_request': {'number': 6, 'state': 'open', 'draft': draft, 'mergeable': True, 'mergeable_state': 'clean',
+                             'head': {'sha': self.baseline, 'ref': 'feature/test'},
+                             'base': {'sha': self.baseline, 'ref': 'develop', 'repo': {'full_name': 'owner/repo'}}},
             'checks_head_sha': self.baseline, 'files': [], 'statuses': [],
             'check_runs': [{'id': 1, 'name': 'validate', 'head_sha': self.baseline,
                             'status': 'completed', 'conclusion': conclusion}]}
