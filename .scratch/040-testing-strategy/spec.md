@@ -64,6 +64,8 @@ Blocked by: None.
 
 - [09 — 设备备份受管入口与证据链离线修复](issues/09-offline-device-backup-repair.md)
 
+- [10 — PR 可合并性接入工作流门禁](issues/10-pr-mergeability-gate.md)
+
 ## Further Notes
 
 - [测试体系](../../docs/development/testing-strategy.md)
@@ -74,3 +76,6 @@ Blocked by: None.
 
 
 2026-11-10：09仅持有设备备份受管入口与证据链的离线候选修复，NO_DEVICE_GO；不混入PR24。[固定来源与边界](records/2026-11-10-offline-backup-repair-fixed-inputs.md)。
+
+
+[P0–P3原决定](records/2026-11-10-p0-p3-execution-authorization.md)及[稳定收件](records/2026-11-10-p0-p3-execution-receipt.md)持有新10授权，保留01–06暂缓与04009的NO_DEVICE_GO。
