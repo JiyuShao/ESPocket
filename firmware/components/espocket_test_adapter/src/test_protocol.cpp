@@ -8,11 +8,11 @@ namespace espocket {
 
 TestProtocol::TestProtocol(DeveloperMode &mode, std::string image_identity, SnapshotReader snapshot_reader,
                            Command power_short, Command release, TouchCommand touch,
-                           ScreenshotReader screenshot_reader, Clock clock)
+                           ScreenshotReader screenshot_reader, Clock clock, Command assistant_acceptance)
     : mode_(mode), image_identity_(std::move(image_identity)),
       snapshot_reader_(std::move(snapshot_reader)), power_short_(std::move(power_short)),
       release_(std::move(release)), touch_(std::move(touch)),
-      screenshot_reader_(std::move(screenshot_reader)), clock_(std::move(clock))
+      screenshot_reader_(std::move(screenshot_reader)), clock_(std::move(clock)), assistant_acceptance_(std::move(assistant_acceptance))
 {
     if (!clock_) clock_ = [] { return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count()); };
@@ -50,6 +50,7 @@ TestReply TestProtocol::dispatch(uint32_t version, std::string_view operation, s
         if (snapshot_reader_) {
             capabilities.emplace_back("snapshot");
         }
+        if (assistant_acceptance_) capabilities.emplace_back("acceptance.assistant");
         if (power_short_) { capabilities.emplace_back("stimulus.powerShort"); }
         if (touch_) { capabilities.emplace_back("stimulus.touch"); }
         if (release_) { capabilities.emplace_back("release"); }
@@ -113,6 +114,7 @@ TestReply TestProtocol::dispatch(uint32_t version, std::string_view operation, s
     const Command *command = nullptr;
     if (operation == "stimulus.powerShort" && power_short_) { command = &power_short_; }
     if (operation == "release" && release_) { command = &release_; }
+    if (operation == "acceptance.assistant" && assistant_acceptance_) command = &assistant_acceptance_;
     if (command) {
         if (operation == "release") screenshot_.reset();
         auto result = (*command)();

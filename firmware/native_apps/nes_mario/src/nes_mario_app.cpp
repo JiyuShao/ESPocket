@@ -8,6 +8,7 @@
 #include "brookesia/service_display.hpp"
 #include "esp_timer.h"
 #include "nes_file_io.hpp"
+#include "nes_dispatch_idle_trace.hpp"
 
 namespace espocket {
 namespace {
@@ -92,6 +93,11 @@ std::expected<void, std::string> NesMarioApp::on_start(core::AppContext &context
     });
     if (!has_rom) return std::unexpected(has_rom.error());
     if (!*has_rom) return {};
+    // The GUI remains behind the NES display source and is shown during
+    // Quick Settings restoration. Retire the missing-content instruction.
+    if (auto cleared = context.gui().set_text("/root/hint", ""); !cleared) {
+        return std::unexpected(cleared.error());
+    }
 
     auto timer = context.timer().start_periodic("nes.mario.tick", TICK_MS);
     if (!timer) return std::unexpected(timer.error());
@@ -120,9 +126,9 @@ std::expected<void, std::string> NesMarioApp::start_emulator()
         .save_path = SAVE_PATH,
         .display_output_name = output_name_,
         .display_source_name = SOURCE_NAME,
-        // Keep 256x224 native pixels centered in the circular-safe viewport.
-        // Native mode avoids scaled conversion and reduces panel traffic.
-        .video_area = NesHelper::VideoArea{.x = 59, .y = 81, .width = 348, .height = 304},
+        // Preserve the complete 8:7 picture inside the circular screen. The GUI
+        // provides a separate title, control hint and Start target around it.
+        .video_area = NesHelper::VideoArea{.x = 105, .y = 96, .width = 256, .height = 224},
         .video_mode = Nes::VideoMode::Native,
         .audio_mode = Nes::AudioMode::Auto,
         .auto_activate_display = false,
@@ -148,7 +154,14 @@ std::expected<void, std::string> NesMarioApp::start_emulator()
         (void)nes_.stop(); nes_binding_.release(); source_id_ = 0;
         return selected;
     }
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::start();
+#endif
     if (auto started = nes_.start(); !started) {
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+        mario::fixture::stop();
+#endif
+
         (void)restore_gui();
         (void)nes_.stop();
         nes_binding_.release();
@@ -164,6 +177,10 @@ std::expected<void, std::string> NesMarioApp::start_emulator()
 
 std::expected<void, std::string> NesMarioApp::stop_emulator()
 {
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::stop();
+#endif
+
     input_ = {};
     input_mapper_.reset();
     if (!runtime_running_) return {};
@@ -200,6 +217,10 @@ std::expected<void, std::string> NesMarioApp::restore_gui()
 std::expected<void, std::string> NesMarioApp::on_pause(core::AppContext &)
 {
     if (!runtime_running_ || runtime_paused_) return {};
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::stop();
+#endif
+
     input_ = {};
     input_mapper_.reset();
     auto cleared = nes_.set_gamepad_state({});
@@ -218,8 +239,16 @@ std::expected<void, std::string> NesMarioApp::on_resume(core::AppContext &)
     input_ = {};
     right_mg_ = 0.0F;
     if (auto cleared = nes_.set_gamepad_state({}); !cleared) return cleared;
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    mario::fixture::start();
+#endif
     auto resumed = nes_.resume();
-    if (!resumed) return resumed;
+    if (!resumed) {
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+        mario::fixture::stop();
+#endif
+        return resumed;
+    }
     imu_.start();
     runtime_paused_ = false;
     return {};

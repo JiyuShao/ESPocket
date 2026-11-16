@@ -24,7 +24,8 @@ public:
                                     TestProtocol::Command release = {},
                                     TestProtocol::TouchCommand touch = {},
                                     TestProtocol::Command input_tick = {},
-                                    TestProtocol::ScreenshotReader screenshot_reader = {});
+                                    TestProtocol::ScreenshotReader screenshot_reader = {},
+                                    TestProtocol::Command assistant_acceptance = {});
     ~InteractionTestAdapter();
 
     std::expected<void, std::string> start();
@@ -47,6 +48,7 @@ private:
     TestProtocol::TouchCommand touch_;
     TestProtocol::Command input_tick_;
     TestProtocol::ScreenshotReader screenshot_reader_;
+    TestProtocol::Command assistant_acceptance_;
     std::atomic_bool running_ = false;
     std::atomic_bool driver_ready_ = false;
     std::mutex mode_request_mutex_;

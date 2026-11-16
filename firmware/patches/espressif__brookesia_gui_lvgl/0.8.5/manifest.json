@@ -112,10 +112,16 @@
       "sha256": "f98aad6102a92cc2d961e2b7eac36b2107afb12243cd917bf450673b4e996c19",
       "issue": ".scratch/031-chronos-dials-research/issues/11-pokemon-companion-implementation.md",
       "remove_when": "Locked upstream exposes per-image sampling and preserves it through source, size and layout updates; the same parser and sampling regressions pass."
+    },
+    {
+      "file": "011-account-compact-bin-cache-representation.patch",
+      "sha256": "90fe643118d99c6313d9f48221ed29f72ebbea231babfaa364d83eeb90c1b0ee",
+      "issue": ".scratch/009-ai-native-foundation/issues/09-connect-accepted-system-capabilities.md",
+      "remove_when": "Locked upstream preserves pinned cache entry lifetime and representation-safe compact indexed-map reuse; the real decoder lifecycle, budget, pixel and allocation failure regressions pass."
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
-  "reason": "Pure image offsets do not change relative placement anchors; avoid repeated known-layer layout refresh on scrolling. Read image bytes through Storage RawBuffer into the final allocation to avoid full-size text/RPC copies during Weather startup.",
+  "reason": "Pure image offsets do not change relative placement anchors; avoid repeated known-layer layout refresh on scrolling. Read image bytes through Storage RawBuffer into the final allocation to avoid full-size text/RPC copies during Weather startup. Account actual partial BIN indexed-map bytes within the existing GUI cache Owner budget.",
   "remove_when": "Locked upstream provides equivalent offset-only layout behavior, single-buffer image loading with file-size/read validation, and continuous untracked single-pointer assignment with unchanged multi-touch behavior, and passes the same host/device regressions. Remove the background frame when the official viewport mount supports App background extension with matching remount, unload, and input-coordinate regressions.; remove the native-content extension after equivalent upstream App-scoped native mounts and cancellable pointer delivery pass the same regression tests",
   "related_issues": [
     ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md",
@@ -148,7 +154,7 @@
     "src/backend.cpp": "e2dc4d5b8cf072a88612d5e47bbf4d0d8a304fda47ac6ba5993b927f97d98a1e",
     "src/event.cpp": "557a5c2b391bc96ce5dc3b41b1c6dc4765b3e0128ab27ff177ec40e3c2900128",
     "src/factory.cpp": "46054e96194153781559befb3ca187c2ef39bc267b49516ccb4cf3936197245b",
-    "src/image_decoding.cpp": "163250edc1e2d8286d0a5a86d1bd3fd3c7e99f461313c04028acb3e9997456ee",
+    "src/image_decoding.cpp": "0528baf9db2293d43f08639b2291499734270a5a4e317529a0035f5066d0ad95",
     "src/layout.cpp": "503e8cea539cc14523bce0333581786aaafbaabb5f4873318ff14fb5d65d64e3",
     "src/port/esp/display_source.cpp": "0107de8c5bdebf1a15eba6aba1f524b80fde65cdc82aa37d142dbda6c84ce4c5",
     "src/port/esp/threading.cpp": "2db2736b0dca8e3f5d7de45429fce64a1a4c5f575a2fc5e73c607965cc6b1bcf",

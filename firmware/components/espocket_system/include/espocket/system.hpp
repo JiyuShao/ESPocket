@@ -28,6 +28,11 @@ namespace espocket {
 namespace hid { class Endpoint; }
 
 class CircularShell;
+class AssistantRuntime;
+class AssistantProvider;
+struct AssistantAcceptanceState;
+struct CapabilityRequest;
+struct AssistantOwnerWork;
 class PowerKeyMonitor;
 class ProductFonts;
 class TestInputQueue;
@@ -41,6 +46,8 @@ class SettingsNavigationAdapter;
 class RuntimePageAdapter;
 class NavigationRequestQueue;
 class CardConfigurationStore;
+class CardStoreDrain;
+struct CardPersistenceResult;
 class ResetResumeCheckpoint;
 class CardSession;
 struct TestSnapshot;
@@ -60,8 +67,9 @@ public:
         PageNavigator::Presenter presenter,
         CardModelFactory cards = {}
     );
-    // Invoke from the serialized App owner, as for installation and declaration update.
-    std::expected<void, std::string> configure_cards(CardConfiguration configuration);
+    // Serialized Core request; success here means admitted, not persisted.
+    std::expected<uint64_t, std::string> request_cards_configuration(CardConfiguration configuration);
+    std::expected<CardPersistenceResult, std::string> observe_cards_configuration(uint64_t request);
     CardConfiguration card_configuration() const;
     std::vector<CardKey> available_cards() const;
     std::expected<void, std::string> update_navigated_declaration(
@@ -154,6 +162,26 @@ private:
     std::expected<void, std::string> tick_test_touch();
     std::expected<void, std::string> release_test_input();
     void poll_system_input();
+    std::expected<void, std::string> init_assistant();
+    void tick_assistant();
+    void stop_assistant();
+    void open_assistant();
+    std::expected<void,std::string> request_assistant_acceptance();
+    void tick_assistant_acceptance();
+    std::atomic_bool assistant_acceptance_requested_{false};
+    std::shared_ptr<AssistantAcceptanceState> assistant_acceptance_;
+    void assistant_screen_off();
+    bool assistant_holds_display() const;
+    std::unique_ptr<AssistantRuntime> assistant_;
+    std::unique_ptr<AssistantProvider> assistant_provider_;
+    std::expected<AssistantOwnerWork,std::string> prepare_assistant_capability(const CapabilityRequest &request);
+    struct PendingAssistantSettingsPage { uint64_t session; uint32_t app_id; std::string page_id; };
+    std::optional<PendingAssistantSettingsPage> pending_assistant_settings_page_;
+    std::atomic<uint64_t> display_transition_generation_{0};
+    std::atomic<uint32_t> display_power_jobs_pending_{0};
+    std::expected<void,std::string> publish_display_on(bool on);
+    std::expected<void,std::string> request_home();
+    std::shared_ptr<NavigationRequestQueue> assistant_requests_;
     std::expected<void, std::string> prepare_package_acceptance();
     void tick_package_acceptance(uint64_t now_ms);
     std::expected<std::vector<LauncherApp>, std::string> launcher_apps(std::string_view language) const;
@@ -168,6 +196,10 @@ private:
     void handle_power_short_press();
     void handle_screen_timeout();
     void handle_back();
+    struct NavigationBackReceipt { std::shared_ptr<const BackReceipt> navigator; };
+    std::expected<NavigationBackReceipt, std::string> request_navigation_back(
+        RunningInstanceIdentity instance, const PageSnapshot &target,
+        const std::shared_ptr<PageNavigator> &owner);
     void handle_back_timeout();
     std::expected<void, std::string> launch_app(std::string_view manifest_id, ShellSurface source);
     std::expected<void, std::string> set_display_on(bool on);
@@ -208,6 +240,7 @@ private:
     std::shared_ptr<NavigationRequestQueue> runtime_requests_;
     std::unique_ptr<CardRegistry> cards_;
     std::unique_ptr<CardConfigurationStore> card_store_;
+    std::shared_ptr<CardStoreDrain> card_drain_;
     std::unique_ptr<ResetResumeCheckpoint> reset_resume_;
     std::unordered_set<esp_brookesia::system::core::AppId> reset_resume_apps_;
     bool card_samples_active_ = false;
@@ -245,8 +278,7 @@ private:
     std::unique_ptr<PowerKeyMonitor> power_key_monitor_;
     std::unique_ptr<TestInputQueue> test_power_input_;
     std::unique_ptr<TouchInputSequence> test_touch_input_;
-    uint64_t test_touch_foreground_token_ = 0;
-    std::atomic_bool cancel_test_touch_ = false;
+    std::atomic<uint64_t> test_touch_cancellation_epoch_ = 0;
     std::shared_ptr<std::atomic<uint64_t>> foreground_token_ =
         std::make_shared<std::atomic<uint64_t>>(0);
     esp_brookesia::system::core::AppId shell_id_ = esp_brookesia::system::core::INVALID_APP_ID;

@@ -28,16 +28,7 @@ try:
 except ImportError:
     from state import Store, WorkflowError, new_id, now
 
-STAGES = ("preflight", "deploy", "monitor", "security-monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
-SECURITY_MONITOR_TASK = "stub-backup-once-20261107-f31185aa"
-SECURITY_MONITOR_DEVICE = "espocket-s3-a0f262e30b68"
-SECURITY_MONITOR_OPERATION = "operation-2b02d9a639d747568943dd1ca4b20b57"
-SECURITY_MONITOR_GENERATION = 12
-SECURITY_MONITOR_RUNNER = str(Path(__file__).with_name("security_monitor_runner.py"))
-SECURITY_MONITOR_RUNNER_SHA256 = "fecea91b673fc21aa24c04e7774e14706a7b34ed740b7617abb309432b8d2eca"
-# The security monitor must run in the validated ESP-IDF environment.  The
-# system Python on this host does not carry pyserial and is never a fallback.
-SECURITY_MONITOR_PYTHON = Path("/Users/jiyu/.espressif/python_env/idf6.0_py3.14_env/bin/python")
+STAGES = ("preflight", "deploy", "monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
 FINAL_CHECKS = ("input_cleared", "screenshot_released", "settings_restored", "serial_closed", "cleanup_verified")
 RESOURCES = dict(workers=1, cpu=1, memory_mb=256, disk_mb=256)
 _CONNECTIONS = {}
@@ -52,82 +43,11 @@ os.execvpe(sys.argv[2],sys.argv[2:],os.environ)
 """
 
 
-def validate_security_monitor_binding(binding):
-    """Validate the retained gen12/op2b no-GO fence without opening Store/serial."""
-    if not isinstance(binding, dict) or binding.get("task_id") != SECURITY_MONITOR_TASK:
-        raise WorkflowError("Security monitor task binding mismatch")
-    if binding.get("device_id") != SECURITY_MONITOR_DEVICE or binding.get("device_generation") != SECURITY_MONITOR_GENERATION:
-        raise WorkflowError("Security monitor generation/device mismatch")
-    if binding.get("device_operation") != SECURITY_MONITOR_OPERATION or not binding.get("token_sha256"):
-        raise WorkflowError("Security monitor recovery lease/token missing")
-    if binding.get("device_go") is not False:
-        raise WorkflowError("Security monitor requires device_go=false")
-    return binding
+def closure_id(device_id, generation):
+    """Stable key for one finalized generation in the existing immutable journal."""
+    identity = json.dumps([device_id, generation], separators=(",", ":")).encode()
+    return "device-closure-" + hashlib.sha256(identity).hexdigest()
 
-
-def security_monitor_descriptor(binding, runner):
-    """Admit only a declarative runner contract; execution remains host-managed."""
-    validate_security_monitor_binding(binding)
-    if not isinstance(runner, dict) or runner.get("kind") != "managed-security-monitor-v1":
-        raise WorkflowError("Managed security-monitor runner descriptor required")
-    if runner.get("query_count") != 1 or runner.get("close_count") != 1:
-        raise WorkflowError("Security monitor requires exactly one query and one close")
-    if any(runner.get(k) != 0 for k in ("spi_attach_count", "geometry_count", "rdid_count", "ram_load_count", "stub_load_count", "collector_count", "hello_count", "rtc_rts_count")):
-        raise WorkflowError("Security monitor descriptor permits no follow-up actions")
-    return {"status": "BLOCKED", "reason": "managed runner injection required; no device action", "device_go": False,
-            "restore_ok": False, "final_settings": "UNKNOWN", "final_runtime_mode_after_close": "UNKNOWN",
-            "postboot_data_equality": "UNKNOWN", "monitor_only": True, "hold": True}
-
-def security_monitor_runner_ref(path=None):
-    runner = Path(path or SECURITY_MONITOR_RUNNER).resolve()
-    if runner != Path(SECURITY_MONITOR_RUNNER).resolve() or not runner.is_file() or runner.is_symlink():
-        raise WorkflowError("Security monitor runner path is not fixed")
-    if hashlib.sha256(runner.read_bytes()).hexdigest() != SECURITY_MONITOR_RUNNER_SHA256:
-        raise WorkflowError("Security monitor runner hash drift")
-    return runner
-
-
-def security_monitor_python(path=SECURITY_MONITOR_PYTHON):
-    """Return the fixed interpreter after an offline pyserial preflight."""
-    configured = Path(path)
-    expected = Path(SECURITY_MONITOR_PYTHON)
-    # The ESP-IDF venv's documented ``bin/python`` is a symlink to its pinned
-    # Python binary.  Require that exact path and validate the resolved target;
-    # never substitute the host/system interpreter.
-    if configured != expected or not configured.is_file() or not configured.resolve().is_file():
-        raise WorkflowError("Security monitor requires the fixed ESP-IDF Python interpreter")
-    try:
-        probe = subprocess.run([str(configured), "-B", "-c", "import serial"],
-                               capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired) as error:
-        raise WorkflowError("Security monitor Python preflight unavailable") from error
-    if probe.returncode or probe.stderr.strip():
-        detail = probe.stderr.strip() or probe.stdout.strip() or "import serial failed"
-        raise WorkflowError("Security monitor Python preflight failed: " + detail)
-    return configured
-
-def _fresh_observation(path, lease, active_port):
-    """Validate one current-turn passive observation for recovery admission."""
-    ref = Path(path).resolve()
-    if not ref.is_file() or ref.is_symlink():
-        raise WorkflowError("Fresh recovery observation is missing")
-    try:
-        observation = json.loads(ref.read_text())
-    except (OSError, ValueError) as error:
-        raise WorkflowError("Fresh recovery observation is invalid") from error
-    expected = {
-        "device_id": lease["device_id"], "operation_id": lease["operation_id"],
-        "device_generation": lease["generation"], "coordinator_owner": lease["coordinator_owner"],
-        "coordinator_generation": lease["coordinator_generation"], "port": active_port,
-        "identity": lease["identity"], "process_matches": [], "fd_matches": [],
-        "old_manager_absent": True, "old_pgid_absent": True,
-    }
-    for key, value in expected.items():
-        if observation.get(key) != value:
-            raise WorkflowError("Fresh recovery observation does not match lease or absence boundary")
-    if observation.get("process_probe") != "kill-0" or observation.get("fd_probe") != "lsof":
-        raise WorkflowError("Fresh recovery observation lacks required passive probes")
-    return {"path": str(ref), "sha256": hashlib.sha256(ref.read_bytes()).hexdigest(), "observation": observation}
 
 def _required(value, key):
     if not value.get(key):
@@ -199,7 +119,9 @@ def _managed_read_only_evidence(value, *, kind, lease, store, db):
         recorded = file_report
     if not isinstance(recorded, dict):
         raise WorkflowError(f"Managed {kind} evidence attempt lacks immutable report")
-    for key in ("path", "sha256", "bytes"):
+    if (not isinstance(recorded.get("path"), str) or Path(recorded["path"]).resolve() != path):
+        raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
+    for key in ("sha256", "bytes"):
         if recorded.get(key) != value[key]:
             raise WorkflowError(f"Managed {kind} evidence differs from its immutable attempt report")
     if kind == "verify":
@@ -259,20 +181,6 @@ def _group_alive(pgid):
         fields = line.split()
         if len(fields) >= 3 and fields[1] == str(pgid) and not fields[2].startswith("Z"):
             return True
-    return False
-
-def _group_absent_by_signal_probe(pgid):
-    """Read-only fallback when ps is unavailable: ESRCH proves no group exists."""
-    if not pgid:
-        return True
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return True
-    except PermissionError:
-        return False
-    except OSError:
-        return False
     return False
 
 
@@ -662,10 +570,7 @@ class DeviceManager:
         except ImportError:
             import integration
         batch = integration.immutable(self.store, db, "batch", request["batch"])
-        # A production/device path may reference only a formally closed
-        # vertical slice.  Legacy or hand-written frozen records without the
-        # closure contract are deliberately rejected here rather than being
-        # promoted by a later build/lease check.
+        # Legacy batches remain immutable; acceptance requires a closed vertical slice.
         integration.closed_slice(batch)
         build = integration.immutable(self.store, db, "build", _required(request, "build_id"))
         if (batch.get("status") != "frozen" or build.get("status") != "built_candidate" or
@@ -708,7 +613,7 @@ class DeviceManager:
             raise WorkflowError("Data conditions differ from frozen batch")
 
     def external_wait(self, device_id, token, generation, thread_id, *, seconds=600,
-                      probe_python=sys.executable, reason=None):
+                      probe_python=sys.executable):
         if type(seconds) is not int or not 0 < seconds <= MAX_ABSENCE_WAIT:
             raise WorkflowError("Absence wait must be between 1 and 600 seconds")
         with self._lock(device_id), self.store.transaction() as db:
@@ -727,10 +632,6 @@ class DeviceManager:
                 "next_probe_by": (observed + timedelta(seconds=seconds)).isoformat(),
                 "physical_verified": False, "acceptance_eligible": False, "never_flash": True,
                 "recovery_condition": "Reprobe by deadline; any endpoint, probe error or state drift resumes device reconciliation. Retain lease/resources and original restoration target; never auto-flash/release."}
-            if reason is not None:
-                if not isinstance(reason, str) or not reason.strip():
-                    raise WorkflowError("External reconciliation reason must be non-empty when provided")
-                receipt["reason"] = reason.strip()
             return self.store.save_record(db, "device-absence-wait", receipt["id"], receipt)
 
     def historical_unknown_wait(self, device_id, token, generation, thread_id, *, native_path,
@@ -761,92 +662,33 @@ class DeviceManager:
                 "recovery_condition": "Historical descendant closure remains UNKNOWN. Refresh passive/native evidence by deadline; any known live execution, native observation change, endpoint or state drift resumes follow/reconciliation. Keep all occupancy, failed history and original restore target; never redispatch/flash/release."}
             return self.store.save_record(db, "device-historical-unknown-wait", receipt["id"], receipt)
 
-    def reconcile(self, device_id, token, generation, thread_id, *, mode="auto",
-                  native_path=None, operator_report=None, operator_thread_id=None,
-                  reason=None, seconds=600, probe_python=sys.executable):
-        """Run the planner's managed ``reconcile_device`` action.
+    @staticmethod
+    def _request_fields(request):
+        """Normalize only optional diagnostic data; validate before command intent.
 
-        Reconciliation starts with a read-only lease, endpoint and process
-        preflight.  A visible or otherwise unverifiable endpoint returns a
-        structured BLOCKED result and leaves every Store row untouched.  Only
-        after the preflight proves the selected evidence boundary does this
-        method delegate to the existing bounded wait entry points.  It never
-        opens a serial port, sends a signal, releases a lease, or flashes a
-        candidate.
+        Recovery deliberately does not fingerprint candidate/profile files here:
+        restoring an existing lease must not depend on old source availability.
         """
-        if mode not in ("auto", "external", "historical-unknown"):
-            raise WorkflowError("Reconcile mode must be auto, external, or historical-unknown")
-        if type(seconds) is not int or not 0 < seconds <= MAX_ABSENCE_WAIT:
-            raise WorkflowError("Reconcile wait must be between 1 and 600 seconds")
-        # A reason is ordinary execution context, not historical Device
-        # Operator evidence.  Older callers supplied only ``--reason`` for a
-        # fresh host preflight, which incorrectly routed them into the
-        # historical path and demanded native/operator report files that did
-        # not exist.  Historical mode is selected only by its explicit mode or
-        # by actual historical evidence references.
-        historical = mode == "historical-unknown" or any(value is not None for value in
-                                                          (native_path, operator_report, operator_thread_id))
-        if historical and not all(value is not None for value in
-                                  (native_path, operator_report, operator_thread_id, reason)):
-            raise WorkflowError("Historical reconciliation requires native, operator report, thread, and reason")
-        if historical and (not isinstance(reason, str) or not reason.strip()):
-            raise WorkflowError("Historical reconciliation requires a non-empty reason")
-        if not historical and any(value is not None for value in
-                                  (native_path, operator_report, operator_thread_id)):
-            raise WorkflowError("External reconciliation cannot include historical evidence")
-        # The preflight deliberately performs no Store writes.  This is the
-        # mechanism boundary the planner action previously lacked.
-        with self._lock(device_id), self.store.transaction() as db:
-            self._coordinator(db)
-            _bound_thread(self.store, db, self.owner, self.coordinator_generation, thread_id)
-            lease = self.store.read(db, "device", device_id)
-            if not lease or lease.get("token") != token or lease.get("generation") != generation:
-                raise WorkflowError("Device token/generation is stale")
-            if lease.get("state") not in ("held", "recovery"):
-                raise WorkflowError("Device is not available for reconciliation")
-            try:
-                binding = _absence_binding(self.store, db, lease, historical_unknown=historical)
-                observer = None
-                if historical:
-                    observer = _historical_operator(self.store, db, lease,
-                        _file_reference(native_path), _file_reference(operator_report), operator_thread_id)
-                probe = _absence_probe(lease, probe_python,
-                                       known_descendants=observer["known_descendants"] if observer else ())
-            except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-                return {"status": "BLOCKED", "action": "reconcile_device", "device_id": device_id,
-                        "owner": self.owner, "coordinator_generation": self.coordinator_generation,
-                        "read_only": True, "reason": str(error)}
-
-        # The existing wait methods repeat their own validation and are the
-        # sole writers of immutable bounded-wait receipts.
-        try:
-            if historical:
-                result = self.historical_unknown_wait(device_id, token, generation, thread_id,
-                    native_path=native_path, operator_report=operator_report,
-                    operator_thread_id=operator_thread_id, reason=reason, seconds=seconds,
-                    probe_python=probe_python)
-            else:
-                result = self.external_wait(device_id, token, generation, thread_id,
-                                            seconds=seconds, probe_python=probe_python, reason=reason)
-        except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-            return {"status": "BLOCKED", "action": "reconcile_device", "device_id": device_id,
-                    "owner": self.owner, "coordinator_generation": self.coordinator_generation,
-                    "read_only": True, "reason": str(error)}
-        return {"status": "WAIT_RECORDED", "action": "reconcile_device",
-                "device_id": device_id, "preflight": {"binding": binding,
-                "probe": probe}, "receipt": result}
-
-    def acquire(self, request):
+        if not isinstance(request, dict):
+            raise WorkflowError("Device request must be an object")
         request = {"purpose": "acceptance", **request}
-        for key in ("device_id", "identity", "port", "holder", "batch", "expected_image", "recovery_conditions"):
-            _required(request, key)
-        if not isinstance(request["identity"], dict) or not request["identity"]:
+        for key in ("device_id", "port", "holder", "batch", "expected_image", "purpose"):
+            if not isinstance(request.get(key), str) or not request[key].strip():
+                raise WorkflowError("Device request needs nonempty text: " + key)
+        if request["purpose"] not in ("acceptance", "diagnostic"):
+            raise WorkflowError("Purpose must be acceptance or explicit diagnostic")
+        if not isinstance(request.get("identity"), dict) or not request["identity"]:
             raise WorkflowError("Stable hardware identity must be a nonempty object")
         if request["device_id"].startswith("/dev/"):
             raise WorkflowError("Device inventory ID must not be a serial port")
-        request["candidate"] = _reference(request.get("candidate"))
-        request["profile"] = _reference(request.get("profile"))
+        if request["purpose"] == "diagnostic":
+            reason = request.get("diagnostic_reason")
+            if not isinstance(reason, str) or not reason.strip():
+                raise WorkflowError("Explicit diagnostic_reason text is required")
+            request.setdefault("data_conditions", {})
         conditions = request.get("data_conditions", {})
+        if not isinstance(conditions, dict):
+            raise WorkflowError("data_conditions must be an object")
         if request["purpose"] == "acceptance":
             if conditions.get("mode") not in ("preserve", "migrate", "erase-approved"):
                 raise WorkflowError("Explicit preserve/migrate/erase-approved data mode required")
@@ -854,24 +696,62 @@ class DeviceManager:
                 raise WorkflowError("Backup and rollback inputs are required")
             if conditions["mode"] == "erase-approved" and conditions.get("erase_authorized") is not True:
                 raise WorkflowError("Data erase requires explicit recorded authorization")
-        _required(request["recovery_conditions"], "final_image")
+        recovery = request.get("recovery_conditions")
+        if (not isinstance(recovery, dict) or not isinstance(recovery.get("final_image"), str) or
+                not recovery["final_image"].strip()):
+            raise WorkflowError("Recovery conditions require final_image text")
+        for key in ("candidate", "profile"):
+            ref = request.get(key)
+            if (not isinstance(ref, dict) or set(ref) != {"path", "sha256"} or
+                    any(not isinstance(ref[field], str) or not ref[field].strip() for field in ("path", "sha256"))):
+                raise WorkflowError("Candidate/profile requires exact path and sha256 text")
+        resources = request.get("resources", RESOURCES)
+        if (not isinstance(resources, dict) or set(resources) != set(RESOURCES) or
+                any(type(resources[k]) is not int or resources[k] < RESOURCES[k] for k in RESOURCES) or
+                resources["workers"] != 1):
+            raise WorkflowError("Device resources must retain one worker and the existing resource minimum")
+        return request
+
+    def _validated_request(self, request):
+        request = self._request_fields(request)
+        request["candidate"] = _reference(request["candidate"])
+        request["profile"] = _reference(request["profile"])
+        return request
+
+    def _inventory(self, db, request):
+        previous = self.store.read(db, "device", request["device_id"])
+        if previous and previous["state"] != "released":
+            raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
+        if previous and previous.get("accepted_release_id"):
+            try:
+                from .device_accepted_release import verify_receipt
+            except ImportError:
+                from device_accepted_release import verify_receipt
+            verify_receipt(self, db, previous)
+        if previous and previous["identity"] != request["identity"]:
+            raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
+        for other in self.store.rows(db, "device"):
+            if other["device_id"] == request["device_id"]:
+                continue
+            if other["identity"] == request["identity"]:
+                raise WorkflowError("Hardware identity already has a different inventory ID")
+            if other["state"] != "released":
+                raise WorkflowError("Only one physical device is configured; another inventory lease is active")
+        return previous
+
+    def acquire(self, request):
+        request = self._validated_request(request)
+        if any(key in request for key in ("runtime_data_conditions", "transitioned_at",
+                "backup_evidence", "verify_evidence", "diagnostic_recovery_conditions")):
+            raise WorkflowError("Runtime data conditions require managed diagnostic promotion")
         with self.store.transaction() as db:
             self._coordinator(db)
+            import work_frontier
+            work_frontier.validate_launch(self.store, db, request)
             self._pipeline(db, request)
-            previous = self.store.read(db, "device", request["device_id"])
-            if previous and previous["state"] != "released":
-                raise WorkflowError(f"Device already {previous['state']}; TTL does not reissue it")
-            if previous and previous["identity"] != request["identity"]:
-                raise WorkflowError("Inventory hardware identity changed; reconcile the inventory")
-            for other in self.store.rows(db, "device"):
-                if other["device_id"] == request["device_id"]:
-                    continue
-                if other["identity"] == request["identity"]:
-                    raise WorkflowError("Hardware identity already has a different inventory ID")
-                if other["state"] != "released":
-                    raise WorkflowError("Only one physical device is configured; another inventory lease is active")
+            previous = self._inventory(db, request)
             operation = self.store.reserve_operation(db, self.owner, self.coordinator_generation,
-                                                     RESOURCES, "device:" + request["device_id"])
+                                                     request.get("resources", RESOURCES), "device:" + request["device_id"])
             lease = {**request, "state": "held", "generation": previous["generation"] + 1 if previous else 1,
                      "token": new_id("device-token"), "coordinator_owner": self.owner,
                      "coordinator_generation": self.coordinator_generation, "operation_id": operation["id"],
@@ -879,7 +759,8 @@ class DeviceManager:
                      "preflight_ok": False, "candidate_verified": False, "restore_ok": False,
                      "attempts": [], "physical_verified": False}
             self.store.put(db, "device", request["device_id"], lease)
-            self.store.event(db, "device-acquired", {"device_id": request["device_id"], "generation": lease["generation"]})
+            self.store.event(db, "device-acquired", {"device_id": request["device_id"], "generation": lease["generation"],
+                **({"control_work_item": request["control_work_item"]} if "control_work_item" in request else {})})
             return lease
 
     @contextlib.contextmanager
@@ -892,7 +773,7 @@ class DeviceManager:
                 raise WorkflowError("Another command is using this device lease") from error
             yield
 
-    def _prepare_recovery(self, db, device_id, token, generation, *, confirmed_stopped, stop_old, fresh_observation=None, active_port=None):
+    def _prepare_recovery(self, db, device_id, token, generation, *, confirmed_stopped, stop_old):
         self._coordinator(db)
         lease = self.store.read(db, "device", device_id)
         if (not lease or lease.get("token") != token or lease.get("generation") != generation or
@@ -900,12 +781,17 @@ class DeviceManager:
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
+        if lease.get("purpose") == "acceptance" and lease.get("transitioned_at"):
+            # Recovery validates the promoted policy structurally, without requiring
+            # old candidate or backup files to remain available before cleanup.
+            frozen_data = lease["data_conditions"]
+            lease = self._request_fields({**lease, "data_conditions": lease.get("runtime_data_conditions")})
+            lease["data_conditions"] = frozen_data
+        else:
+            lease = self._request_fields(lease)
         abandoned = lease.get("command") or {}
         pgid = abandoned.get("pgid")
-        observation_ref = None
-        if fresh_observation:
-            observation_ref = _fresh_observation(fresh_observation, lease, active_port or lease["port"])
-        if _group_alive(pgid) and not observation_ref:
+        if _group_alive(pgid):
             if not stop_old:
                 raise WorkflowError("Old process group is still active; stop/reconcile explicitly")
             stamp = abandoned.get("process_stamp")
@@ -980,14 +866,6 @@ class DeviceManager:
                 raise WorkflowError("Recovery backup must contain a non-empty image")
             if stage == "verify" and report.get("digest_matched") is not True:
                 raise WorkflowError("Recovery verify report must record a matching digest")
-        elif recovery and stage == "security-monitor":
-            for key in ("security_bytes", "spi_attach_count", "geometry_count", "rdid_count", "ram_load_count", "stub_load_count", "collector_count", "hello_count", "rtc_rts_count"):
-                if key not in report:
-                    raise WorkflowError(f"Security monitor report missing {key}")
-            if report.get("security_bytes") != 20 or any(report.get(k) != 0 for k in ("spi_attach_count", "geometry_count", "rdid_count", "ram_load_count", "stub_load_count", "collector_count", "hello_count", "rtc_rts_count")):
-                raise WorkflowError("Security monitor report crossed forbidden stage")
-            if report.get("restore_ok") is not False or report.get("final_settings") != "UNKNOWN":
-                raise WorkflowError("Security monitor must preserve UNKNOWN recovery state")
         elif recovery and stage == "monitor":
             if not report.get("hello_image"):
                 raise WorkflowError("Recovery diagnostics require observed hello identity")
@@ -995,33 +873,66 @@ class DeviceManager:
         elif report.get("hello_image") != lease["expected_image"]:
             raise WorkflowError("Command hello image mismatch")
 
+    def _command_request(self, db, lease):
+        """Validate a fenced promoted lease without rewriting its frozen data."""
+        if lease.get("purpose") != "acceptance" or not lease.get("transitioned_at"):
+            return self._request_fields(lease)
+        if lease.get("historical_execution_unknown"):
+            raise WorkflowError("Historical execution remains UNKNOWN; reconcile before commands")
+        backup = _managed_read_only_evidence(lease.get("backup_evidence"), kind="backup",
+                                            lease=lease, store=self.store, db=db)
+        verify = _managed_read_only_evidence(lease.get("verify_evidence"), kind="verify",
+                                            lease=lease, store=self.store, db=db)
+        if (backup["attempt_id"] == verify["attempt_id"] or backup["path"] == verify["path"] or
+                verify.get("backup_sha256") != backup["sha256"] or
+                verify.get("backup_bytes") != backup["bytes"] or
+                verify["bytes"] != backup["bytes"] or verify["sha256"] != backup["sha256"]):
+            raise WorkflowError("Promoted commands require matching independent backup and readback")
+        conditions = lease.get("runtime_data_conditions")
+        if not isinstance(conditions, dict):
+            raise WorkflowError("Promoted commands require runtime data conditions")
+        validated = self._request_fields({**lease, "data_conditions": conditions})
+        if conditions["backup"] != backup["sha256"] or conditions.get("readback") != verify["sha256"]:
+            raise WorkflowError("Runtime data conditions must bind backup and independent readback evidence")
+        if conditions["rollback"] != backup["sha256"]:
+            raise WorkflowError("Runtime rollback must bind the verified current backup")
+        if (lease["data_conditions"].get("mode") == "preserve-current-user-data" and
+                conditions["mode"] != "preserve"):
+            raise WorkflowError("Frozen current user data must remain preserved")
+        if conditions["mode"] == "migrate":
+            migration = conditions.get("migration_manifest")
+            if not isinstance(migration, dict):
+                raise WorkflowError("Migration requires an immutable migration manifest")
+            _reference(migration)
+        # _pipeline and immutable attempts must still see the exact frozen batch data.
+        return {**validated, "data_conditions": lease["data_conditions"]}
+
     def run(self, device_id, token, generation, command, *, stage, report_path, timeout=None,
-            port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False, fresh_observation=None):
+            port_check=_port_blocker, recovery=False, confirmed_stopped=False, stop_old=False):
         """Execute one fenced command; recovery retains occupancy and permits only cleanup/reads.
 
         Recovery requires explicit old-executor reconciliation. A successful restore
         creates immutable evidence; recover() consumes that attempt before release.
         """
-        if recovery and stage not in ("restore", "monitor", "security-monitor", "backup", "verify"):
+        if recovery and stage not in ("restore", "monitor", "backup", "verify"):
             raise WorkflowError("Recovery commands only allow restore, backup, verify, or diagnostic monitor")
         if (confirmed_stopped or stop_old) and not recovery:
             raise WorkflowError("Old-executor reconciliation options require --recovery")
         if timeout is not None and timeout <= 0:
             raise WorkflowError("Timeout must be positive")
-        if stage not in STAGES or not command:
-            raise WorkflowError("Explicit stage and nonempty command are required")
+        if (stage not in STAGES or not isinstance(command, (list, tuple)) or not command or
+                any(not isinstance(arg, str) or not arg or "\0" in arg for arg in command)):
+            raise WorkflowError("Explicit stage and nonempty command argv text are required")
         report_path = Path(report_path).resolve()
         if report_path.exists():
             raise WorkflowError("Report path must be new for every attempt")
         with self._lock(device_id):
             with self.store.transaction() as db:
                 if recovery:
-                    active_port = os.environ.get("ESPOCKET_DEVICE_PORT", "") or None
                     lease = self._prepare_recovery(db, device_id, token, generation,
-                                                   confirmed_stopped=confirmed_stopped, stop_old=stop_old,
-                                                   fresh_observation=fresh_observation, active_port=active_port)
+                                                   confirmed_stopped=confirmed_stopped, stop_old=stop_old)
                 else:
-                    lease = self._lease(db, device_id, token, generation)
+                    lease = self._command_request(db, self._lease(db, device_id, token, generation))
                     if self._coordinator(db).get("stopping"):
                         raise WorkflowError("Coordinator stopped new commands; use explicit recovery cleanup")
                     if lease["command"]:
@@ -1036,15 +947,9 @@ class DeviceManager:
                     _reference(lease["candidate"])
                     _reference(lease["profile"])
                 attempt_id = new_id("device-attempt")
-                try:
-                    manager_stamp = _process_stamp(os.getpid())
-                except WorkflowError:
-                    if not fresh_observation:
-                        raise
-                    manager_stamp = "signal-probe-only"
                 lease["command"] = {"attempt": attempt_id, "manager_pid": os.getpid(), "pgid": None,
                                     "stage": stage, "recovery": recovery, "argv": list(command), "started_at": now(),
-                                    "manager_stamp": manager_stamp}
+                                    "manager_stamp": _process_stamp(os.getpid())}
                 lease["restore_ok"] = False
                 lease["updated_at"] = now()
                 self.store.put(db, "device", device_id, lease)
@@ -1059,29 +964,19 @@ class DeviceManager:
             process, cleanup_ok = None, True
             gate = self.store.runtime_dir / (attempt_id + ".gate")
             try:
-                active_port = os.environ.get("ESPOCKET_DEVICE_PORT", lease["port"])
-                if not isinstance(active_port, str) or not active_port.startswith("/dev/"):
-                    raise WorkflowError("Managed device port override must be an absolute /dev path")
-                blocker = port_check(active_port)
+                blocker = port_check(lease["port"])
                 if blocker:
                     raise WorkflowError(blocker)
                 env = {**os.environ, "ESPOCKET_DEVICE_ROOT": str(self.store.root),
                        "ESPOCKET_DEVICE_ID": device_id, "ESPOCKET_DEVICE_TOKEN": token,
                        "ESPOCKET_DEVICE_GENERATION": str(generation),
-                       "ESPOCKET_DEVICE_IDENTITY": str(lease.get("identity", "")),
-                       "ESPOCKET_DEVICE_REPORT": str(report_path),
-                       "ESPOCKET_DEVICE_PORT": active_port}
+                       "ESPOCKET_DEVICE_REPORT": str(report_path)}
                 process = subprocess.Popen([sys.executable, "-c", _GATE, str(gate), *command],
                                            env=env, start_new_session=True)
                 with self.store.transaction() as db:
                     current = self._lease(db, device_id, token, generation, recovery=recovery)
                     current["command"]["pgid"] = process.pid
-                    try:
-                        current["command"]["process_stamp"] = _process_stamp(process.pid)
-                    except WorkflowError:
-                        if not fresh_observation:
-                            raise
-                        current["command"]["process_stamp"] = "signal-probe-only"
+                    current["command"]["process_stamp"] = _process_stamp(process.pid)
                     self.store.put(db, "device", device_id, current)
                 gate.touch(exist_ok=False)
                 deadline = time.monotonic() + timeout if timeout else None
@@ -1094,7 +989,7 @@ class DeviceManager:
                         raise WorkflowError("Command timed out; explicit recovery required")
                     time.sleep(.05)
                 result["returncode"] = process.returncode
-                if _group_alive(process.pid) and not (fresh_observation and _group_absent_by_signal_probe(process.pid)):
+                if _group_alive(process.pid):
                     raise WorkflowError("Command left descendants running; explicit recovery required")
                 if process.returncode:
                     raise WorkflowError(f"Command failed with exit {process.returncode}")
@@ -1139,35 +1034,51 @@ class DeviceManager:
                                                                        "status": result["status"]})
             return reference
 
+    def _save_closure(self, db, lease, restore_attempt):
+        """Both legal finalizers retain the same per-generation provenance."""
+        try:
+            from . import integration
+        except ImportError:
+            import integration
+        operation = self.store.read(db, "operation", lease["operation_id"])
+        if (lease.get("state") != "released" or lease.get("command") or not lease.get("restore_ok")
+                or lease.get("historical_execution_unknown") or not operation or operation.get("status") != "released"):
+            raise WorkflowError("Finalized lease closure is unproven or UNKNOWN")
+        attempts = {key: integration.immutable(self.store, db, "device_attempt", key)
+                    for key in lease["attempts"]}
+        identifier = closure_id(lease["device_id"], lease["generation"])
+        return self.store.save_record(db, "device-closure", identifier,
+            {"id": identifier, "lease": lease, "operation": operation, "restore_attempt": restore_attempt,
+             "attempts": {key: value["record_sha256"] for key, value in attempts.items()},
+             "physical_verified": False})
+
     def release(self, device_id, token, generation):
         with self._lock(device_id), self.store.transaction() as db:
             lease = self._lease(db, device_id, token, generation)
-            if lease.get("historical_execution_unknown"):
-                raise WorkflowError("UNKNOWN historical execution retains original operation; explicit closure required")
-            if lease["command"] or not lease["restore_ok"]:
-                raise WorkflowError("Verified final restore and no active command are required")
+            if lease["command"] or not lease["restore_ok"] or lease.get("historical_execution_unknown"):
+                raise WorkflowError("Verified final restore and no active command or UNKNOWN history are required")
+            try:
+                from . import integration
+            except ImportError:
+                import integration
+            attempts = {key: integration.immutable(self.store, db, "device_attempt", key)
+                        for key in lease["attempts"]}
+            final = attempts.get(lease["attempts"][-1]) if lease["attempts"] else None
+            if (not final or final.get("stage") != "restore" or final.get("status") != "RECORDED"
+                    or final.get("returncode") != 0 or final.get("cleanup_ok") is not True
+                    or final.get("device_id") != device_id or final.get("lease_generation") != generation
+                    or final.get("coordinator_generation") != self.coordinator_generation
+                    or final.get("report") != lease.get("final_state")):
+                raise WorkflowError("Final managed restore attempt is required before release")
+            content = Path(final["report_path"]).read_bytes()
+            if hashlib.sha256(content).hexdigest() != final.get("report_sha256") or json.loads(content) != final["report"]:
+                raise WorkflowError("Final managed restore report changed before release")
+            self._report(lease, "restore", final["report"])
             lease.update(state="released", released_at=now(), updated_at=now())
             self.store.finish_operation(db, lease["operation_id"], {"status": "released"})
+            self._save_closure(db, lease, final["id"])
             self.store.put(db, "device", device_id, lease)
             self.store.event(db, "device-released", {"device_id": device_id, "generation": generation})
-            return lease
-
-    def resume_force(self, device_id, token, generation):
-        """Reopen a force lease after a successful managed recovery monitor."""
-        with self._lock(device_id), self.store.transaction() as db:
-            lease = self._lease(db, device_id, token, generation, recovery=True)
-            if not lease.get("historical_execution_unknown") or lease.get("command"):
-                raise WorkflowError("Force lease requires a completed recovery monitor")
-            attempts = lease.get("attempts") or []
-            last = self.store.read(db, "device_attempt", attempts[-1]) if attempts else None
-            if not last or last.get("status") != "RECORDED" or last.get("stage") != "monitor":
-                raise WorkflowError("Latest force recovery attempt is not a successful monitor")
-            lease.update(state="held", command=None, preflight_ok=False,
-                         candidate_verified=False, restore_ok=False, updated_at=now())
-            self.store.put(db, "device", device_id, lease)
-            self.store.event(db, "device-force-resumed", {
-                "device_id": device_id, "monitor_attempt": last["id"],
-                "operation_id": lease["operation_id"]})
             return lease
 
     def transition_to_acceptance(self, device_id, token, generation, request, *, backup, verify):
@@ -1186,10 +1097,8 @@ class DeviceManager:
         with self._lock(device_id), self.store.transaction() as db:
             self._coordinator(db)
             lease = self._lease(db, device_id, token, generation, recovery=True)
-            if lease.get("purpose") != "diagnostic" and not (
-                    lease.get("historical_execution_unknown") and
-                    lease.get("purpose") == "acceptance"):
-                raise WorkflowError("Only a diagnostic or audited force lease can transition to acceptance")
+            if lease.get("purpose") != "diagnostic":
+                raise WorkflowError("Only a diagnostic lease can transition to acceptance")
             if lease.get("command"):
                 raise WorkflowError("Recovery command is still active; reconcile it first")
             if lease.get("coordinator_owner") != self.owner or lease.get("coordinator_generation") != self.coordinator_generation:
@@ -1225,6 +1134,12 @@ class DeviceManager:
                 if not isinstance(migration, dict):
                     raise WorkflowError("Migration requires an immutable migration manifest")
                 runtime_conditions = {**runtime_conditions, "migration_manifest": _reference(migration)}
+            self._request_fields({**request, "data_conditions": runtime_conditions})
+            if runtime_conditions["rollback"] != backup["sha256"]:
+                raise WorkflowError("Runtime rollback must bind the verified current backup")
+            if (request["data_conditions"].get("mode") == "preserve-current-user-data" and
+                    runtime_conditions["mode"] != "preserve"):
+                raise WorkflowError("Frozen current user data must remain preserved")
             if not request["recovery_conditions"].get("final_image"):
                 raise WorkflowError("Acceptance recovery conditions require the candidate final image")
             request = {**request, "candidate": _reference(request["candidate"]),
@@ -1267,10 +1182,10 @@ class DeviceManager:
         with self._lock(device_id), self.store.transaction() as db:
             self._coordinator(db)
             lease = self.store.read(db, "device", device_id)
-            if lease and lease.get("historical_execution_unknown"):
-                raise WorkflowError("UNKNOWN historical execution retains original operation; explicit closure required")
             if not lease or lease["state"] != "recovery":
                 raise WorkflowError("A recovery lease and managed restore attempt are required")
+            if lease.get("historical_execution_unknown"):
+                raise WorkflowError("Historical execution remains UNKNOWN; reconcile before finalization")
             if lease.get("command"):
                 raise WorkflowError("Old or failed command remains; run managed recovery restore first")
             if not attempt_id:
@@ -1301,6 +1216,7 @@ class DeviceManager:
             lease.update(state="released", command=None, released_at=now(), updated_at=now())
             lease["attempts"].append(recovery_id)
             self.store.finish_operation(db, lease["operation_id"], {"status": "recovered", "restore_attempt": attempt_id})
+            self._save_closure(db, lease, attempt_id)
             self.store.put(db, "device", device_id, lease)
             self.store.event(db, "device-recovered", {"device_id": device_id, "attempt": recovery_id})
             return lease
@@ -1384,24 +1300,6 @@ def main(argv=None):
     parser.add_argument("--owner")
     parser.add_argument("--coordinator-generation", type=int)
     sub = parser.add_subparsers(dest="action", required=True)
-    force = sub.add_parser("force-prepare", help="Consume explicit one-shot UNKNOWN-history risk authorization")
-    for name in ("device-id", "token", "reason"):
-        force.add_argument("--" + name, required=True)
-    force.add_argument("--generation", type=int, required=True)
-    force.add_argument("--authorization", type=Path, required=True)
-    force.add_argument("--request", type=Path, required=True)
-    force.add_argument("--probe-python", required=True)
-    security_monitor = sub.add_parser("security-monitor", help="Admit only a narrow one-query monitor contract; never releases or performs device action")
-    security_monitor.add_argument("--binding", type=Path, required=True)
-    security_monitor.add_argument("--runner", type=Path, default=Path(SECURITY_MONITOR_RUNNER), help="Fixed managed runner source")
-    security_monitor.add_argument("--device-id", required=True)
-    security_monitor.add_argument("--token", required=True)
-    security_monitor.add_argument("--generation", type=int, required=True)
-    security_monitor.add_argument("--report", type=Path, required=True)
-    security_monitor.add_argument("--confirmed-stopped", action="store_true")
-    security_monitor.add_argument("--fresh-observation", type=Path,
-                                  help="Current-turn passive identity/process/FD evidence for one recovery admission")
-    security_monitor.add_argument("--port", help="Current enumerated callout path; passed explicitly to the managed runner")
     acquire = sub.add_parser("acquire")
     acquire.add_argument("--request", type=Path, required=True)
     for action in ("run", "release"):
@@ -1435,18 +1333,18 @@ def main(argv=None):
     unknown.add_argument("--reason", required=True)
     unknown.add_argument("--seconds", type=int, default=300)
     unknown.add_argument("--probe-python", default=sys.executable)
-    reconcile = sub.add_parser("reconcile", help="Read-only reconcile_device preflight, then record a bounded wait when safe")
-    reconcile.add_argument("--device-id", required=True)
-    reconcile.add_argument("--token", required=True)
-    reconcile.add_argument("--generation", type=int, required=True)
-    reconcile.add_argument("--thread-id", required=True)
-    reconcile.add_argument("--mode", choices=("auto", "external", "historical-unknown"), default="auto")
-    reconcile.add_argument("--native", type=Path)
-    reconcile.add_argument("--operator-report", type=Path)
-    reconcile.add_argument("--operator-thread-id")
-    reconcile.add_argument("--reason")
-    reconcile.add_argument("--seconds", type=int, default=600)
-    reconcile.add_argument("--probe-python", default=sys.executable)
+    for action in ("accepted-release-input", "accepted-release"):
+        item = sub.add_parser(action, help="Explicit user-accepted restoration; historical UNKNOWN retained")
+        item.add_argument("--device-id", required=True)
+        item.add_argument("--token", required=True)
+        item.add_argument("--generation", type=int, required=True)
+        item.add_argument("--thread-id", required=True)
+        item.add_argument("--operator-thread-id", required=True)
+        item.add_argument("--probe-python", default=sys.executable)
+        if action == "accepted-release":
+            item.add_argument("--request", type=Path, required=True)
+            item.add_argument("--native", type=Path, required=True)
+            item.add_argument("--operator-report", type=Path, required=True)
     recover = sub.add_parser("recover")
     recover.add_argument("--device-id", required=True)
     recover.add_argument("--attempt", required=True, help="Successful immutable attempt from run --recovery --stage restore")
@@ -1458,32 +1356,9 @@ def main(argv=None):
     promote.add_argument("--request", type=Path, required=True)
     promote.add_argument("--backup", type=Path, required=True)
     promote.add_argument("--verify", type=Path, required=True)
-    resume = sub.add_parser("resume-force", help="Reopen a force lease after managed recovery monitor")
-    resume.add_argument("--device-id", required=True)
-    resume.add_argument("--token", required=True)
-    resume.add_argument("--generation", type=int, required=True)
     sub.add_parser("status")
     args = parser.parse_args(argv)
     try:
-        if args.action == "security-monitor":
-            binding = json.loads(args.binding.read_text())
-            security_monitor_runner_ref(args.runner)
-            monitor_python = security_monitor_python()
-            if args.device_id != binding.get("device_id") or args.generation != binding.get("device_generation"):
-                raise WorkflowError("Security monitor CLI lease mismatch")
-            # The fixed runner currently fails closed before transport injection;
-            # DeviceManager still creates an immutable recovery attempt and owns cleanup.
-            store = Store(args.root)
-            manager = DeviceManager(store, args.owner or binding.get("owner", ""), args.coordinator_generation or binding.get("coordinator_generation", 0))
-            active_port = args.port or os.environ.get("ESPOCKET_DEVICE_PORT")
-            monitor_command = [str(monitor_python), str(security_monitor_runner_ref(args.runner)), '--report', str(args.report)]
-            if active_port:
-                monitor_command.extend(['--port', active_port])
-            result = manager.run(args.device_id, args.token, args.generation,
-                monitor_command, stage="security-monitor",
-                report_path=args.report, recovery=True, confirmed_stopped=args.confirmed_stopped,
-                fresh_observation=args.fresh_observation)
-            print(json.dumps(result, ensure_ascii=False, indent=2)); return 1 if result.get("status") == "FAIL" else 0
         store = Store(args.root)
         if args.action == "status":
             print(json.dumps(device_status(store), ensure_ascii=False, indent=2))
@@ -1491,15 +1366,7 @@ def main(argv=None):
         if not args.owner or args.coordinator_generation is None:
             raise WorkflowError("Current --owner and --coordinator-generation are required")
         manager = DeviceManager(store, args.owner, args.coordinator_generation)
-        if args.action == "force-prepare":
-            try:
-                from .device_force import force_prepare
-            except ImportError:
-                from device_force import force_prepare
-            result = force_prepare(manager, args.device_id, args.token, args.generation,
-                authorization=args.authorization, request=json.loads(args.request.read_text()),
-                reason=args.reason, probe_python=args.probe_python)
-        elif args.action == "acquire":
+        if args.action == "acquire":
             result = manager.acquire(json.loads(args.request.read_text()))
         elif args.action == "external-wait":
             result = manager.external_wait(args.device_id, args.token, args.generation, args.thread_id,
@@ -1508,11 +1375,18 @@ def main(argv=None):
             result = manager.historical_unknown_wait(args.device_id, args.token, args.generation, args.thread_id,
                 native_path=args.native, operator_report=args.operator_report, operator_thread_id=args.operator_thread_id,
                 reason=args.reason, seconds=args.seconds, probe_python=args.probe_python)
-        elif args.action == "reconcile":
-            result = manager.reconcile(args.device_id, args.token, args.generation, args.thread_id,
-                mode=args.mode, native_path=args.native, operator_report=args.operator_report,
-                operator_thread_id=args.operator_thread_id, reason=args.reason, seconds=args.seconds,
-                probe_python=args.probe_python)
+        elif args.action in ("accepted-release-input", "accepted-release"):
+            try:
+                from . import device_accepted_release
+            except ImportError:
+                import device_accepted_release
+            arguments = (manager, args.device_id, args.token, args.generation,
+                         args.thread_id, args.operator_thread_id)
+            if args.action == "accepted-release-input":
+                result = device_accepted_release.collect(*arguments, probe_python=args.probe_python)
+            else:
+                result = device_accepted_release.release(*arguments, request_path=args.request,
+                    native_path=args.native, operator_report=args.operator_report, probe_python=args.probe_python)
         elif args.action == "recover":
             result = manager.recover(args.device_id, json.loads(args.report.read_text()) if args.report else None,
                                      attempt_id=args.attempt)
@@ -1521,8 +1395,6 @@ def main(argv=None):
                 args.device_id, args.token, args.generation,
                 json.loads(args.request.read_text()),
                 backup=json.loads(args.backup.read_text()), verify=json.loads(args.verify.read_text()))
-        elif args.action == "resume-force":
-            result = manager.resume_force(args.device_id, args.token, args.generation)
         elif args.action == "release":
             result = manager.release(args.device_id, args.token, args.generation)
         else:
@@ -1531,7 +1403,7 @@ def main(argv=None):
                                  stage=args.stage, report_path=args.report, timeout=args.timeout, recovery=args.recovery,
                                  confirmed_stopped=args.confirmed_stopped, stop_old=args.stop_old_processes)
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 1 if result.get("status") in {"FAIL", "BLOCKED"} else 0
+        return 1 if result.get("status") == "FAIL" else 0
     except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         print(f"BLOCKED: {error}", file=sys.stderr)
         return 2

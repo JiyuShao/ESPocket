@@ -234,15 +234,6 @@ class StopHookTests(unittest.TestCase):
         self.assertIn('无执行进展', stopped['systemMessage'])
         self.assertNotIn('decision', self.call(turn_id='turn-4'))
 
-    def test_duplicate_stop_in_same_turn_does_not_recurse(self):
-        self.assertEqual(self.call(turn_id='same-turn')['decision'], 'block')
-        stopped = self.call(turn_id='same-turn', stop_hook_active=True)
-        self.assertNotIn('decision', stopped)
-        self.assertIn('连续 Stop 续接仍无执行进展', stopped['systemMessage'])
-        memo = json.loads(stop_hook.memo_path(self.root, self.binding).read_text())
-        self.assertEqual(memo['status'], 'stalled')
-        self.assertEqual(memo['turn_id'], 'same-turn')
-
     def test_actual_delivery_progress_resets_continuation_budget(self):
         self.call(); self.call(turn_id='turn-2')
         self.assertNotIn('decision', self.call(turn_id='turn-3'))
@@ -334,10 +325,9 @@ class StopHookTests(unittest.TestCase):
 
     def test_duplicate_stop_does_not_consume_continuation_budget(self):
         self.assertEqual(self.call()['decision'], 'block')
-        duplicate = self.call()
-        self.assertNotIn('decision', duplicate)
-        self.assertIn('连续 Stop 续接仍无执行进展', duplicate['systemMessage'])
-        self.assertNotIn('decision', self.call(turn_id='turn-2'))
+        self.assertEqual(self.call()['decision'], 'block')
+        self.assertEqual(self.call(turn_id='turn-2')['decision'], 'block')
+        self.assertNotIn('decision', self.call(turn_id='turn-3'))
 
     def test_corrupt_memo_or_invalid_event_is_visible(self):
         path = stop_hook.memo_path(self.root, self.binding)

@@ -1,0 +1,367 @@
+--- a/include/brookesia/emulation_nes/emulation_nes.hpp
++++ b/include/brookesia/emulation_nes/emulation_nes.hpp
+@@ -59,6 +59,7 @@
+         uint32_t elapsed_ms = 0;
+     };
+     class Runtime;
++    class CallbackEpoch;
+ 
+     Nes();
+     ~Nes() override;
+@@ -93,6 +94,9 @@
+     bool frame_step(bool draw_video, FrameStepStats *stats);
+     bool audio_step(AudioStepStats *stats);
+ 
++    // Owner control transactions never run from a frame/audio callback.
++    mutable std::mutex control_mutex_;
++    std::shared_ptr<CallbackEpoch> callback_epoch_;
+     mutable std::mutex mutex_;
+     mutable std::mutex perf_mutex_;
+     std::shared_ptr<Runtime> runtime_;
+--- a/src/nes_audio_task.cpp
++++ b/src/nes_audio_task.cpp
+@@ -26,8 +26,10 @@
+ 
+     if (!runtime->step_frame(draw_video, stats)) {
+         std::lock_guard lock(mutex_);
+-        set_state(State::Error);
+-        publish_error("NES frame step failed");
++        if ((state_ == State::Running) && (runtime_ == runtime)) {
++            set_state(State::Error);
++            publish_error("NES frame step failed");
++        }
+         return false;
+     }
+     return true;
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -16,32 +16,42 @@
+     BROOKESIA_CHECK_NULL_RETURN(scheduler, false, "Task scheduler is not available");
+     BROOKESIA_CHECK_FALSE_RETURN(scheduler->is_running(), false, "Task scheduler is not running");
+ 
+-    frame_late_count_ = 0;
+-    frame_count_since_log_ = 0;
+-    frame_draw_count_since_log_ = 0;
+-    frame_skip_count_since_log_ = 0;
+-    frame_max_step_ms_ = 0;
+-    frame_total_step_ms_ = 0;
+-    frame_draw_step_ms_ = 0;
+-    frame_max_emulate_ms_ = 0;
+-    frame_max_convert_ms_ = 0;
+-    frame_max_present_ms_ = 0;
+-    frame_max_late_by_ms_ = 0;
+-    audio_chunks_since_log_ = 0;
+-    audio_bytes_since_log_ = 0;
+-    audio_writes_since_log_ = 0;
+-    audio_max_feed_ms_ = 0;
+-    consecutive_frame_skip_count_ = 0;
+-    skip_next_video_frame_ = false;
+-    base_frame_skip_ = std::min<uint32_t>(BROOKESIA_EMULATION_NES_BASE_FRAME_SKIP, get_auto_frame_skip_max());
+-    current_frame_skip_ = base_frame_skip_;
+-    frame_skip_remaining_ = 0;
+-    frame_backpressure_count_since_log_ = 0;
+-    next_frame_deadline_ms_ = get_current_time_ms();
+-    next_perf_log_ms_ = get_current_time_ms() + BROOKESIA_EMULATION_NES_PERF_LOG_INTERVAL_MS;
++    {
++        std::lock_guard perf_lock(perf_mutex_);
++        frame_late_count_ = 0;
++        frame_count_since_log_ = 0;
++        frame_draw_count_since_log_ = 0;
++        frame_skip_count_since_log_ = 0;
++        frame_max_step_ms_ = 0;
++        frame_total_step_ms_ = 0;
++        frame_draw_step_ms_ = 0;
++        frame_max_emulate_ms_ = 0;
++        frame_max_convert_ms_ = 0;
++        frame_max_present_ms_ = 0;
++        frame_max_late_by_ms_ = 0;
++        audio_chunks_since_log_ = 0;
++        audio_bytes_since_log_ = 0;
++        audio_writes_since_log_ = 0;
++        audio_max_feed_ms_ = 0;
++        consecutive_frame_skip_count_ = 0;
++        skip_next_video_frame_ = false;
++        base_frame_skip_ = std::min<uint32_t>(BROOKESIA_EMULATION_NES_BASE_FRAME_SKIP, get_auto_frame_skip_max());
++        current_frame_skip_ = base_frame_skip_;
++        frame_skip_remaining_ = 0;
++        frame_backpressure_count_since_log_ = 0;
++        next_frame_deadline_ms_ = get_current_time_ms();
++        next_perf_log_ms_ = get_current_time_ms() + BROOKESIA_EMULATION_NES_PERF_LOG_INTERVAL_MS;
++    }
+ 
+     lib_utils::TaskScheduler::TaskId task_id = 0;
+-    auto task = [this, logged = false]() mutable -> bool {
++    if (!callback_epoch_) {
++        callback_epoch_ = std::make_shared<CallbackEpoch>(this);
++    }
++    auto task = [this, epoch = callback_epoch_, logged = false]() mutable -> bool {
++        CallbackEpoch::Lease lease(*epoch);
++        if (!lease) {
++            return false;
++        }
+         if (!logged) {
+             const auto current = lib_utils::ThreadConfig::get_current_config();
+             BROOKESIA_LOGI(
+@@ -73,8 +83,12 @@
+     BROOKESIA_CHECK_FALSE_RETURN(scheduler->is_running(), false, "Task scheduler is not running");
+ 
+     lib_utils::TaskScheduler::TaskId task_id = 0;
+-    auto task = [this]() -> bool {
+-        return audio_task();
++    if (!callback_epoch_) {
++        callback_epoch_ = std::make_shared<CallbackEpoch>(this);
++    }
++    auto task = [this, epoch = callback_epoch_]() -> bool {
++        CallbackEpoch::Lease lease(*epoch);
++        return lease ? audio_task() : false;
+     };
+     if (!scheduler->post_periodic(
+                 std::move(task), static_cast<int>(NES_AUDIO_FEED_INTERVAL_MS), &task_id, NES_AUDIO_TASK_GROUP
+@@ -88,6 +102,9 @@
+ 
+ void Nes::take_task_ids_locked(std::vector<lib_utils::TaskScheduler::TaskId> &task_ids)
+ {
++    if (callback_epoch_) {
++        callback_epoch_->retire();
++    }
+     if (audio_task_id_ != 0) {
+         task_ids.push_back(audio_task_id_);
+         audio_task_id_ = 0;
+@@ -100,20 +117,17 @@
+ 
+ void Nes::cancel_and_wait_task_ids(const std::vector<lib_utils::TaskScheduler::TaskId> &task_ids)
+ {
+-    if (task_ids.empty()) {
+-        return;
+-    }
+     auto scheduler = get_task_scheduler();
+-    if (!scheduler || !scheduler->is_running()) {
+-        return;
+-    }
+-    for (const auto task_id : task_ids) {
+-        scheduler->cancel(task_id);
+-    }
+-    for (const auto task_id : task_ids) {
+-        if (!scheduler->wait(task_id, NES_TASK_STOP_TIMEOUT_MS)) {
+-            BROOKESIA_LOGW("Timed out waiting for NES task %1% to stop", task_id);
+-        }
++    if (scheduler && scheduler->is_running()) {
++        for (const auto task_id : task_ids) {
++            scheduler->cancel(task_id);
++        }
++    }
++    // control_mutex_ prevents a new start until all old callback work, including
++    // deadline/perf updates outside frame_step, has actually returned.
++    if (callback_epoch_) {
++        callback_epoch_->drain();
++        callback_epoch_.reset();
+     }
+ }
+ 
+--- a/src/nes_lifecycle.cpp
++++ b/src/nes_lifecycle.cpp
+@@ -44,6 +44,7 @@
+ 
+ bool Nes::on_init()
+ {
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+     BROOKESIA_LOGI(
+         "Version: %1%.%2%.%3%", BROOKESIA_EMULATION_NES_VER_MAJOR, BROOKESIA_EMULATION_NES_VER_MINOR,
+@@ -56,6 +57,7 @@
+ 
+ bool Nes::on_start()
+ {
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+     auto scheduler = get_task_scheduler();
+     BROOKESIA_CHECK_NULL_RETURN(scheduler, false, "Task scheduler is not available");
+@@ -75,6 +77,7 @@
+ 
+ void Nes::on_stop()
+ {
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     std::vector<lib_utils::TaskScheduler::TaskId> task_ids;
+@@ -90,6 +93,7 @@
+ 
+ void Nes::on_deinit()
+ {
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     std::vector<lib_utils::TaskScheduler::TaskId> task_ids;
+--- a/src/nes_rom.cpp
++++ b/src/nes_rom.cpp
+@@ -9,6 +9,10 @@
+ 
+ std::expected<void, std::string> Nes::load(Config config)
+ {
++    if (CallbackEpoch::is_active(this)) {
++        return std::unexpected("NES lifecycle control must be dispatched outside its frame/audio callback");
++    }
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+     BROOKESIA_LOGD("Params: config(%1%)", config);
+ 
+@@ -41,6 +45,10 @@
+ 
+ std::expected<void, std::string> Nes::start()
+ {
++    if (CallbackEpoch::is_active(this)) {
++        return std::unexpected("NES lifecycle control must be dispatched outside its frame/audio callback");
++    }
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     std::vector<lib_utils::TaskScheduler::TaskId> task_ids;
+@@ -60,8 +68,8 @@
+             failed_to_start_frame = true;
+         }
+     }
+-    cancel_and_wait_task_ids(task_ids);
+     if (failed_to_start_frame) {
++        cancel_and_wait_task_ids(task_ids);
+         return std::unexpected("Failed to start NES frame task");
+     }
+     return {};
+@@ -69,6 +77,10 @@
+ 
+ std::expected<void, std::string> Nes::pause()
+ {
++    if (CallbackEpoch::is_active(this)) {
++        return std::unexpected("NES lifecycle control must be dispatched outside its frame/audio callback");
++    }
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     std::vector<lib_utils::TaskScheduler::TaskId> task_ids;
+@@ -93,6 +105,10 @@
+ 
+ std::expected<void, std::string> Nes::stop()
+ {
++    if (CallbackEpoch::is_active(this)) {
++        return std::unexpected("NES lifecycle control must be dispatched outside its frame/audio callback");
++    }
++    std::lock_guard control_lock(control_mutex_);
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     std::vector<lib_utils::TaskScheduler::TaskId> task_ids;
+--- a/src/private/nes_impl.hpp
++++ b/src/private/nes_impl.hpp
+@@ -286,6 +286,61 @@
+ 
+ using namespace nes_detail;
+ 
++// An immutable callback generation owns the real callback lifetime. Scheduler
++// cancellation only retires task handles; it does not join running callbacks.
++class Nes::CallbackEpoch {
++public:
++    explicit CallbackEpoch(const Nes *owner) : owner_(owner) {}
++    class Lease {
++    public:
++        explicit Lease(CallbackEpoch &epoch) : epoch_(epoch)
++        {
++            std::lock_guard lock(epoch_.mutex_);
++            if (!epoch_.retired_) {
++                ++epoch_.active_;
++                accepted_ = true;
++                previous_owner_ = current_owner_;
++                current_owner_ = epoch_.owner_;
++            }
++        }
++        ~Lease()
++        {
++            if (accepted_) {
++                current_owner_ = previous_owner_;
++                std::lock_guard lock(epoch_.mutex_);
++                if (--epoch_.active_ == 0) {
++                    epoch_.cv_.notify_all();
++                }
++            }
++        }
++        Lease(const Lease &) = delete;
++        Lease &operator=(const Lease &) = delete;
++        explicit operator bool() const { return accepted_; }
++    private:
++        CallbackEpoch &epoch_;
++        const Nes *previous_owner_ = nullptr;
++        bool accepted_ = false;
++    };
++    static bool is_active(const Nes *owner) { return current_owner_ == owner; }
++    void retire()
++    {
++        std::lock_guard lock(mutex_);
++        retired_ = true;
++    }
++    void drain()
++    {
++        std::unique_lock lock(mutex_);
++        cv_.wait(lock, [this]() { return active_ == 0; });
++    }
++private:
++    inline static thread_local const Nes *current_owner_ = nullptr;
++    const Nes *owner_;
++    std::mutex mutex_;
++    std::condition_variable cv_;
++    size_t active_ = 0;
++    bool retired_ = false;
++};
++
+ class Nes::Runtime: public std::enable_shared_from_this<Nes::Runtime> {
+ public:
+     struct PerfSnapshot {
+@@ -304,6 +359,7 @@
+ 
+     std::expected<void, std::string> load(const Config &config)
+     {
++        std::lock_guard frame_lock(frame_mutex_);
+         std::lock_guard lock(runtime_mutex_);
+ 
+         auto path_result = ensure_path_exists(config.rom_path);
+@@ -340,6 +396,7 @@
+ 
+     void unload()
+     {
++        std::lock_guard frame_lock(frame_mutex_);
+         std::lock_guard lock(runtime_mutex_);
+         unload_locked();
+     }
+@@ -427,6 +484,8 @@
+ 
+     bool step_frame(bool draw_video, Nes::FrameStepStats *stats)
+     {
++        // Keep vidbuf, palette/maps and the conversion target alive for the whole frame.
++        std::lock_guard frame_lock(frame_mutex_);
+         if (stats != nullptr) {
+             *stats = {};
+             stats->drew_video = draw_video;
+@@ -1180,11 +1239,17 @@
+                                  static_cast<int>(BROOKESIA_EMULATION_NES_DRAW_TIMEOUT_MS) +
+                                  NES_PRESENT_DRAIN_EXTRA_TIMEOUT_MS
+                              );
+-        return present_cv_.wait_for(lock, timeout, [this]() {
++        auto idle = [this]() {
+             return std::none_of(present_buffers_.begin(), present_buffers_.end(), [](const auto & buffer) {
+                 return buffer.busy;
+             });
+-        });
++        };
++        if (!present_cv_.wait_for(lock, timeout, idle)) {
++            // A timeout cannot revoke the HAL's borrowed span. Stop remains pending.
++            BROOKESIA_LOGW("NES Display drain is still waiting for actual frame release");
++            present_cv_.wait(lock, idle);
++        }
++        return true;
+     }
+ 
+     void mark_display_backpressure_locked()
+@@ -1324,6 +1389,7 @@
+         }
+     }
+ 
++    std::mutex frame_mutex_;
+     std::mutex runtime_mutex_;
+     Config config_;
+     std::shared_ptr<dataflow::VisualOperation> visual_operation_;

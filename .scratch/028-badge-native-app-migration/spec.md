@@ -1,11 +1,9 @@
 # The-Badge Native App 迁移
 
-**当前恢复范围（2026-11-04）**：07 仅 BLE 连接后卡死的输入／停止／导航切片；13 仅 Mario 限定诊断；11 仅页面／Water 性能。旧迁移和09大矩阵的退休决定保留。三个切片独立候选，不累计等待；Host、production、设备和物理证据分别持有。
-
 Sequence: 028
 
 Status: active
-Blocked by: 当前07／13／11限定切片有可执行离线前置；候选／设备／物理条件分别保持。旧迁移范围仍按2026-11-02决定退休，不重开09大矩阵。
+Blocked by: 无离线修复 blocker；物理姿态、真实触摸及无线验收仍需设备与人工观察，见 09/11。
 
 ## Problem Statement
 
@@ -63,7 +61,6 @@ Excel 快捷键、录音机、原项目计算器/时钟/Settings/Launcher/锁屏
 10. [App 所属自绘挂载与多点输入](issues/10-native-content-and-pointer-seam.md)
 11. [倾斜坐标、物理时间步与游戏性能](issues/11-tilt-and-frame-pacing.md)
 12. [Super Mario NES Native App](issues/12-super-mario-nes.md)
-13. [当前 Mario Loading 看门狗限定诊断](issues/13-mario-loading-watchdog-diagnostic.md)（2026-11-04新反馈；原迁移完成决定保留）
 
 ## Further Notes
 
@@ -103,36 +100,3 @@ Excel 快捷键、录音机、原项目计算器/时钟/Settings/Launcher/锁屏
 2026-10-17：上下方向获得用户实物确认；继续修正左右映射并补采样无进展恢复。已确认恢复逻辑缺口，尚不能将间歇不可用归因于调试或某个硬件错误，见[本轮记录](records/2026-10-17-horizontal-and-imu-recovery.md)。
 
 左右与无进展恢复候选 `5b8076f76` 已部署，四倾斜 App 的自动导航与覆盖恢复检查通过；追加静置显示可用状态能恢复，但有一次前台重开及唤醒后无进展恢复时序，底层原因与左右物理确认继续由 11／09 持有，不作为已完全解决。
-
-### 2026-11-02 用户完成决定
-
-用户确认 Badge 原生应用迁移已完成，后续不再继续；既有实现、构建和设备限制证据保留。 Spec 进入 resolved 终态；未完成票不再派工。记录：[用户完成决定](records/2026-11-02-user-completion-decision.md).
-
-
-2026-11-04 15:44 UTC 仅按当前用户体验反馈重开 07 的 BLE 连接后输入／停止／返回闭环；13 持有 Mario 限定诊断，11 持有页面／Water 性能。三个切片独立形成候选，不恢复已退休迁移大矩阵。Home 仍指向 Watch Face，Launcher 是后续独立导航可用性断言。
-
-
-### 2026-11-04 18:57 UTC 当前限定切片状态
-
-恢复范围已有实际ready执行，Spec顶层状态据此改回active，仅表示07／13／11限定切片；原迁移resolved与其他退休范围保持。
-
-| 切片 | 固定交付与实际阶段 | 未通过门槛 |
-| --- | --- | --- |
-| BLE连接／停止／返回 | 87d修复与30bf完整Product链均已独立接受；串行组合a8a226／integration0be140，自有完整check6649健康在途 | 当前完整检查终态、production／manifest、真实peer及物理验收 |
-| Mario限定诊断 | 完整九路径efd已独立接受并串行组合9a7dea；当前target前置claimb39a已实际绑定GO | 自有fullgate、最终ELF/map、目标开销、actualBlocked与Loading/物理 |
-| Water性能采集 | 私有guard仪表15a2b19／delivery3e047，作者原覆盖及新增测试通过，claimffa独立审查已绑定GO | 正式独立check、当前组合／target／开销、实际数据出口与可信基线；无FPS或收益结论 |
-
-设备gen7保持已恢复并合法released、installed dfe600f18，缺上述候选／诊断前置；未因设备空闲而重刷旧150d或重复截图。云CI为user_disabled／ci_passed=false，PR15仍draft旧a9c9，当前新组合实际PR交付待完整本机门禁。阶段证据见[当日协调记录](../039-parallel-delivery/records/2026-11-04-orchestrator-cycle.md)。
-
-
-### 2026-11-05 当前恢复前沿
-
-BLE 07 的 gen9 同预约仍处 recovery：旧恢复包绑定gen8导致真实失败，新的gen9纯离线包已交付，独立复验与fresh父GO后才允许唯一Device Operator续恢复；不释放未知占用。Mario 13 的当前0c0完整gate失败保留，旧9a7隔离短验4项通过仅为输入诊断；正在准备当前0c0的新case／receipt／输出绑定。Water旧e908已沿现有后端显式接续到已通过九命令完整check的6cc，后续production／设备与物理条件分别保留。所有PR云CI保持user_disabled／ci_passed=false，用户最终merge不变。证据见[本轮执行记录](../039-parallel-delivery/records/2026-11-05-orchestrator-cycle.md)。
-
-2026-11-05 21:34 活动前沿：Mario scheduler三行测试修复已不同作者正式source检查接受并串行至11bd45e，当前完整六命令gate仍待新固定输入／独立case接受；设备gen9 R1-R3恢复包已独立READY，沿同预约无刷写恢复实际在途，尚未释放。所有target／物理／production与用户merge条件继续由原票持有，旧失败／UNKNOWN不改写。
-
-2026-11-05 当前执行：BLE gen9无刷写恢复验证后合法released，新预约health前置继续；Mario三行测试修复已独立接受/串行集成11bd并交付PR17 draft，自身完整gate仍待；Water6cc完整九命令通过后进入production前置核对。证据见[当日协调记录](../039-parallel-delivery/records/2026-11-05-orchestrator-cycle.md)，不改变各票设备/物理及用户merge验收。
-
-2026-11-05 22:35 当前恢复已接续到gen10合法released，完整读回修复仍在途；当前Mario11bd完整gate健康执行、targetproduction前置已准入，Water6cc输入批次仅冻结等待production。最新设备与独立前沿证据见[本轮执行记录](../039-parallel-delivery/records/2026-11-05-orchestrator-cycle.md)，不以恢复替代业务／物理验收。
-
-2026-11-07 039协作体系已由用户取消／退休；本业务不等待039机制开发、演练、自动接续或整体验收。既有业务源码、失败记录和验收条件保留，继续按实际功能依赖、当前完整检查／production候选、唯一设备数据备份／读回／回退与基本正确性推进。性能优化／测量集中收尾，不阻塞独立功能开发。

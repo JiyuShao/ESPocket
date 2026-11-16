@@ -4,7 +4,7 @@
 
 **Blocked by:** 官方兼容包和受支持的 publication/update route。
 
-**Status:** wontfix
+**Status:** needs-info
 
 - [ ] Package 的 system compatibility 接受 `espocket`，不通过冒充其他 System 绕过检查。
 - [ ] Release signature、member integrity、publisher/key identity 与版本信息满足 [Runtime package trust](../../../docs/design/product/05-runtime-package-trust.md)。
@@ -22,7 +22,3 @@
 2026-10-04：已用锁定官方 SDK 准备两个 espocket-compatible signed 测试版本，identity 与边界见[候选记录](../records/2026-10-04-store-icon-admission.md#签名输入准备)。测试 key 不作为正式 publisher；受支持的正式发布路线和 Core 端验收仍待完成。
 
 2026-10-04 用户确认正式发行的发布者身份、签名目录和 Catalog 权限尚未准备，要求先完成其余验收并记录发布阻塞。本轮已准备 SDK 验签脚本和明确 test-only 的两个签名版本；不关闭本票，不上传或生成生产发布者身份。见[准备与官方文档核查](../records/2026-10-04-launcher-and-lifecycle-acceptance.md#签名准备与外部发布边界)。
-
-### 2026-11-02 用户作废决定
-
-用户明确决定：Application Ecosystem 的未完成范围不再继续；已完成和历史失败证据保留，未完成 tickets 以 wontfix 终止。 未完成验收不再执行；原有历史记录保留，不能据此声称功能已实现或通过。

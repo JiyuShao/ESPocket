@@ -1,0 +1,26 @@
+{
+  "version": "0.1.0",
+  "assets": [
+    {
+      "type": "viewScreen",
+      "id": "startup",
+      "commonProps": {"clickable": false, "scrollable": false},
+      "placement": {"mode": "absolute", "x": 0, "y": 0, "width": "${env.widthDp}", "height": "${env.heightDp}"},
+      "style": {"bgColor": "#10161F", "padding": 0, "borderWidth": 0, "radius": "999dp"},
+      "children": [
+        {
+          "type": "container", "id": "mark",
+          "commonProps": {"clickable": false, "scrollable": false},
+          "placement": {"mode": "relative", "align": "center", "width": "180dp", "height": "180dp"},
+          "style": {"bgColor": "#1C344A", "radius": "90dp", "borderWidth": 0, "padding": 0},
+          "children": [
+            {"type": "label", "id": "brand", "commonProps": {"clickable": false, "scrollable": false},
+             "labelProps": {"text": "ESPocket"},
+             "placement": {"mode": "relative", "align": "center", "width": "180dp", "height": "40dp"},
+             "style": {"textColor": "#FFFFFF", "fontSize": "32sp", "textAlign": "center"}}
+          ]
+        }
+      ]
+    }
+  ]
+}

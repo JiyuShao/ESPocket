@@ -1,0 +1,142 @@
+{
+  "package_id": "brookesia.general.weather",
+  "version": "0.2.0",
+  "source_url": "https://brookesia-app-store.espressif.com/api/v1/apps/brookesia.general.weather/versions/0.2.0/download",
+  "package_sha256": "b72b997ece7f18f138860b9b9cdf6b5a64240c8d242491937fe28b6c2b27f4db",
+  "original_member_count": 38,
+  "assets": [
+    {
+      "id": "icon_clear",
+      "source_member": "res/images/assets/icon_clear.png",
+      "bytes": 1906,
+      "sha256": "7af440127393325e209deb58d40850d5aad5c7152d78e1bb7ae07fa8ea4b39d9",
+      "crc32": "5401eb9a",
+      "staged_member": "weather/icon_clear.png"
+    },
+    {
+      "id": "icon_partly_cloudy",
+      "source_member": "res/images/assets/icon_partly_cloudy.png",
+      "bytes": 1475,
+      "sha256": "c46b7fb19f9a4db26fbf8ab4025d20eac0a8c7beb3081274324afba02bd83075",
+      "crc32": "c9f804ed",
+      "staged_member": "weather/icon_partly_cloudy.png"
+    },
+    {
+      "id": "icon_overcast",
+      "source_member": "res/images/assets/icon_overcast.png",
+      "bytes": 1471,
+      "sha256": "71d37c70b9206c668088e0e193e133c8175d05f00bbe6b44d35361ea38629fdb",
+      "crc32": "52f17617",
+      "staged_member": "weather/icon_overcast.png"
+    },
+    {
+      "id": "icon_rain",
+      "source_member": "res/images/assets/icon_rain.png",
+      "bytes": 1586,
+      "sha256": "8be0efc542310ab7471617191465da5ca8eb0ae96a2cc863bbb6df5835f6456b",
+      "crc32": "775dc785",
+      "staged_member": "weather/icon_rain.png"
+    },
+    {
+      "id": "icon_snow",
+      "source_member": "res/images/assets/icon_snow.png",
+      "bytes": 1600,
+      "sha256": "fbe2245546eeae4556cee57168e4326132babfafc849e4922d95ec1049f7a5e2",
+      "crc32": "d9f99859",
+      "staged_member": "weather/icon_snow.png"
+    },
+    {
+      "id": "icon_thunder",
+      "source_member": "res/images/assets/icon_thunder.png",
+      "bytes": 1391,
+      "sha256": "2899f032ca00f7546ad56658a4c1f727cd3b4d940f235c5e3193cb9f0eb2da9c",
+      "crc32": "21b94038",
+      "staged_member": "weather/icon_thunder.png"
+    }
+  ],
+  "mapping_source": "app/weather/model.js weatherVisual",
+  "default_city": {
+    "id": "shanghai",
+    "name": "上海",
+    "latitude": 31.2304,
+    "longitude": 121.4737,
+    "source": [
+      "app/weather/lifecycle.js currentCityId",
+      "app/weather/model.js CITY_DATA.shanghai"
+    ]
+  },
+  "license": {
+    "license_member_in_package": false,
+    "status": "unresolved; package contains no LICENSE; no license grant inferred"
+  },
+  "migration_boundaries": {
+    "stored_city_selection": "Native AppData state_v1.json preserves version1/currentCityId/favoriteCityIds/customCities. Old Store KV namespace is not automatically imported or changed; device migration remains ticket07.",
+    "refresh_and_cache": "Weather0.2.0 UI refresh5min/network expiry15min, bounded process-memory snapshots, serial favorite warming and same-city request coalescing; no original manual refresh action and no persisted weather snapshots.",
+    "this_repair": "Reuse only original colored condition PNGs and original fresh-install default; no background/animation/old-package deletion"
+  },
+  "launcher_asset": {
+    "id": "launcher_icon",
+    "source_member": "res/images/launcher_icon.png",
+    "staged_member": "images/launcher_icon.png",
+    "bytes": 7833,
+    "sha256": "05d0d6af9ea2c5e381c3a72a9396e4754b670de58bee69df00a789ec250dd6e6",
+    "crc32": "d575ebef",
+    "width": 92,
+    "height": 92,
+    "status": "Temporary exact original package artwork makes Native resource staging valid; ticket09 geometric redraw remains open; source/weather.svg retained."
+  },
+  "city_and_refresh_source": {
+    "lifecycle.js": "6efb5316520c88d98c47192ae3ba9f53d98e8fb42cb96c69424cb3a9a0fe1198",
+    "model.js": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549"
+  },
+  "hourly_forecast_source": {
+    "source_member": "app/weather/model.js",
+    "source_sha256": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549",
+    "fields": [
+      "hourly.time",
+      "hourly.temperature_2m",
+      "hourly.precipitation_probability",
+      "hourly.weather_code"
+    ],
+    "normal_display_indices": [
+      0,
+      3,
+      6,
+      9,
+      12,
+      15,
+      18,
+      21
+    ],
+    "bounded_request_hours": 24,
+    "missing_data_policy": "No repeated final time, copied temperature or invented0% fallback; missing/invalid units or values display--. Short input uses actual distinct slots.",
+    "time_policy": "Explicit selected-city timezone; validated city-local ISO times. Current observation shows its actual HH:MM update time, not a cached-now claim.",
+    "layout": "Eight static compact slots in466px round safe area; original six colored icons unchanged; no scroll/carousel/animation/new timer."
+  },
+  "details_source": {
+    "source_member": "app/weather/model.js",
+    "source_sha256": "b34a9a761515e0543bb2d9cf1f2ff50be2d157acef62a983ac956b64f0775549",
+    "fields": [
+      "current.apparent_temperature",
+      "current.wind_speed_10m",
+      "current.wind_direction_10m",
+      "current.visibility",
+      "current.surface_pressure",
+      "daily.uv_index_max",
+      "daily.sunrise",
+      "daily.sunset",
+      "daily.temperature_2m_max",
+      "daily.temperature_2m_min",
+      "daily.precipitation_probability_max",
+      "daily.weather_code",
+      "air.current.us_aqi",
+      "air.current.pm2_5"
+    ],
+    "forecast_days_requested": 10,
+    "forecast_rows_displayed": 7,
+    "units": "Explicit Celsius/kmh request; exact response units required per optional detail. Visibility m converted to km; pressure hPa; US AQI and PM2.5 µg/m³ remain named.",
+    "partial_data": "Optional invalid/missing values show --. AQ failure remains explicitly unavailable without replacing successful weather with demo values. No original demo fallback is published as live.",
+    "time_policy": "Selected city timezone; actual ISO observation time; daily dates contiguous from observation date; local sunrise/sunset on that day. Separate AQ timestamp displayed; AQ not later than weather and less than 60 minutes older.",
+    "paging": "Three static weather pages plus one temporary picker entry. Release-only bounded intents consumed by existing tick. Details/forecast replace one child entry; picker pushes once and Back/Cancel/selection pops to the opening page (max depth3). System top/edge zones reserved. Real PageNavigator must be injected by System installation."
+  }
+}

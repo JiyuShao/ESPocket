@@ -13,12 +13,13 @@ std::expected<void, std::string> System::set_display_on(bool on)
     if (!shell_) {
         return std::unexpected("Circular Shell is unavailable");
     }
-    if (display_on_.load(std::memory_order_acquire) == on) {
+    ++display_transition_generation_;
+    if (display_on_.load(std::memory_order_acquire) == on && display_power_jobs_pending_.load() == 0) {
         return {};
     }
 
-    const auto sleeping_instance = on ? std::nullopt : current_foreground_instance();
     if (!on) {
+        assistant_screen_off();
         auto input_result = shell_->set_display_on(false);
         if (!input_result) {
             return input_result;
@@ -38,6 +39,14 @@ std::expected<void, std::string> System::set_display_on(bool on)
         return std::unexpected("Failed to change display power: " + backlight_result.error());
     }
 
+    return publish_display_on(on);
+}
+
+std::expected<void,std::string> System::publish_display_on(bool on)
+{
+    if (!shell_) return std::unexpected("shell_unavailable");
+    const auto sleeping_instance = on ? std::nullopt : current_foreground_instance();
+    if (!on) { assistant_screen_off(); auto gated=shell_->set_display_on(false); if (!gated) return gated; }
     if (on) {
         auto input_result = shell_->set_display_on(true);
         if (!input_result) {
@@ -247,13 +256,15 @@ std::expected<void, std::string> System::start_display()
                 esp_brookesia::service::helper::Timeout(DISPLAY_TIMEOUT_MS));
         },
         [this](const semantic::Access& access) {
-            // Only the internally composed Shell caller is admitted in this slice.
-            // Assistant stays denied until confirmed user-goal admission is wired.
+            // Read-only Assistant admission is independent of confirmed write authority.
             const bool ui = access.caller.kind == semantic::CallerKind::ProductUi &&
                             access.caller.id == "espocket.shell" && access.caller.running_instance == 0;
             const bool available = !stopping_.load(std::memory_order_acquire) &&
                                    display_binding_.is_valid() && DisplayHelper::is_available();
-            return semantic::Permission{ui, available, available};
+            const bool assistant_read = access.caller.kind == semantic::CallerKind::Assistant &&
+                access.caller.id == "espocket.assistant" && access.caller.running_instance == 0 &&
+                access.operation == semantic::Operation::ReadContext;
+            return semantic::Permission{ui || assistant_read, available, available};
         });
     cleanup.release();
     ESP_LOGI(

@@ -1,0 +1,79 @@
+--- a/src/app/manager.cpp
++++ b/src/app/manager.cpp
+@@ -215,6 +215,7 @@
+ 
+ void System::Impl::cleanup_app_transient_resources(AppRecord &record)
+ {
++    record.gui_action_instance->store(0, std::memory_order_release);
+     const auto app_id = record.info.app_id;
+     owner_.on_hide_app_loading(app_id);
+ 
+@@ -835,6 +836,7 @@
+         return std::unexpected("app_state_not_startable");
+     record.execution = {};
+     do { record.execution.instance = impl_->next_instance_++; } while (record.execution.instance == 0);
++    record.gui_action_instance->store(record.execution.instance, std::memory_order_release);
+     record.info.state = AppState::Starting;
+     record.info.last_error.clear();
+ 
+@@ -1036,6 +1038,7 @@
+         return std::unexpected(record_result.error());
+     }
+     auto &record = *record_result.value();
++    record.gui_action_instance->store(0, std::memory_order_release);
+     if (record.pending_start) {
+         record.pending_start->cancelled = true;
+         record.info.state = AppState::Stopping;
+--- a/src/app/start_progress.cpp
++++ b/src/app/start_progress.cpp
+@@ -28,6 +28,7 @@
+     record.pending_start = std::make_shared<Impl::PendingAppStart>();
+     record.execution = {};
+     do { record.execution.instance = impl_->next_instance_++; } while (record.execution.instance == 0);
++    record.gui_action_instance->store(record.execution.instance, std::memory_order_release);
+     record.info.state = AppState::Starting;
+     record.info.last_error.clear();
+     return {};
+--- a/src/private/system/impl.hpp
++++ b/src/private/system/impl.hpp
+@@ -69,6 +69,9 @@
+     struct AppRecord {
+         AppInfo info;
+         AppExecutionState execution;
++        // App Owner publishes identity; GUI callbacks never read mutable execution state.
++        std::shared_ptr<std::atomic<uint64_t>> gui_action_instance =
++            std::make_shared<std::atomic<uint64_t>>(0);
+         AppGuiDescriptor gui_descriptor;
+         std::shared_ptr<IApp> native_app;
+         std::unique_ptr<AppContext> context;
+--- a/src/system/gui.cpp
++++ b/src/system/gui.cpp
+@@ -927,17 +927,27 @@
+ 
+ gui::Runtime::ActionHandler System::Impl::make_app_action_forwarder(AppId app_id)
+ {
+-    return [this, app_id](const gui::Event & event) {
++    auto record_result = get_record(app_id);
++    if (!record_result) return {};
++    auto instance_source = (*record_result)->gui_action_instance;
++    return [this, app_id, instance_source = std::move(instance_source)](const gui::Event & event) {
++        const auto instance = instance_source->load(std::memory_order_acquire);
++        if (instance == 0) return;
+         auto action = event.action;
+         auto event_path = event.path;
+         auto payload_json = boost::json::serialize(event.payload);
+         auto post_action = [
+                                this,
+                                app_id,
++                               instance,
+                                action = std::move(action),
+                                event_path = std::move(event_path),
+                                payload_json = std::move(payload_json)
+         ]() {
++            // Compare under the App Owner, after any queued stop/reopen has completed.
++            auto current = get_record(app_id);
++            if (!current || (*current)->execution.instance != instance ||
++                    (*current)->gui_action_instance->load(std::memory_order_acquire) != instance) return;
+             auto result = dispatch_action(app_id, action, event_path, payload_json);
+             if (!result) {
+                 BROOKESIA_LOGW(

@@ -13,6 +13,20 @@ constexpr std::string_view FACE_HOST = "/watch_face/dial_host";
 constexpr int64_t SELECTOR_TRANSITION_US = 200'000;
 }
 
+std::vector<WatchFaceDescriptor> CircularShell::watch_faces() const { return watch_face_descriptors_; }
+std::string CircularShell::current_watch_face_id() const {
+    const auto face = watch_face_selection_.current();
+    return face ? std::string(face->id) : std::string{};
+}
+std::expected<uint64_t,std::string> CircularShell::request_watch_face_id(std::string_view id) {
+    if (!watch_face_initialized_ || !watch_face_preference_) return std::unexpected("watch_faces_unavailable");
+    if (std::ranges::none_of(watch_face_descriptors_, [&](const auto &face) { return face.id == id; })) return std::unexpected("unknown_watch_face");
+    return watch_face_preference_->request(std::string(id));
+}
+std::optional<WatchFacePreference::Snapshot> CircularShell::observe_watch_face_selection(uint64_t version) const {
+    return watch_face_preference_ ? watch_face_preference_->observe(version) : std::nullopt;
+}
+
 bool CircularShell::confirm_watch_face_selection()
 {
     if (!is_watch_face() || !watch_face_selection_.selecting()) return false;
@@ -39,11 +53,15 @@ std::expected<void, std::string> CircularShell::select_watch_face(GestureIntent 
     } else if (intent == GestureIntent::WatchFaceConfirm) {
         (void)confirm_watch_face_selection();
     } else {
-        result = watch_face_selection_.step(intent == GestureIntent::WatchFaceNext,
-            [](std::string_view id) {
-                // Storage owns NVS writes on its internal-RAM worker, including commit.
-                return Storage::save_key_value(PREFERENCE_NAMESPACE, PREFERENCE_KEY, std::string(id), 1000);
-            });
+        // Selection is staged; only an acknowledged latest preference is
+        // published on this Core lane. All UI and Assistant writes share it.
+        auto staged = watch_face_selection_;
+        if (watch_face_preference_) if (auto pending = watch_face_preference_->latest(); pending &&
+                (pending->state==WatchFacePreference::State::Pending || pending->state==WatchFacePreference::State::Succeeded))
+            (void)staged.select(pending->id, [](auto) -> std::expected<void,std::string> { return {}; });
+        auto next = staged.step(intent == GestureIntent::WatchFaceNext, [](auto) -> std::expected<void,std::string> { return {}; });
+        if (!next || !staged.current()) result = std::unexpected("unknown_watch_face");
+        else { auto accepted = request_watch_face_id(staged.current()->id); if (!accepted) result = std::unexpected(accepted.error()); }
         watch_face_notice_ = result ? "" : "Cannot save; try again";
         watch_face_notice_until_us_ = result ? 0 : esp_timer_get_time() + 3'000'000;
     }
@@ -74,8 +92,24 @@ void CircularShell::poll_watch_face()
             }
         } else ESP_LOGW(SHELL_TAG, "Watch Face storage unavailable: %s", entries.error().c_str());
         watch_face_selection_.restore(stored);
+        watch_face_preference_ = std::make_unique<WatchFacePreference>([](std::string id, WatchFacePreference::Completion done) {
+            return Storage::save_key_value_async(PREFERENCE_NAMESPACE, PREFERENCE_KEY, id,
+                [done = std::move(done)](esp_brookesia::service::FunctionResult &&result) mutable {
+                    if (result.success) done({}); else done(std::unexpected(result.error_message));
+                });
+        });
+        watch_face_published_version_ = 0;
         home_gesture_state_->watch_face_available.store(watch_face_selection_.current() != nullptr);
         watch_face_initialized_ = true;
+    }
+    if (watch_face_preference_) if (auto latest = watch_face_preference_->latest(); latest && latest->version != watch_face_published_version_) {
+        if (latest->state == WatchFacePreference::State::Succeeded) {
+            auto selected = watch_face_selection_.select(latest->id, [](auto) -> std::expected<void,std::string> { return {}; });
+            if (selected) { watch_face_published_version_ = latest->version; watch_face_second_ = -1; }
+        } else if (latest->state == WatchFacePreference::State::Failed || latest->state == WatchFacePreference::State::Uncertain) {
+            watch_face_published_version_ = latest->version;
+            watch_face_notice_ = latest->state == WatchFacePreference::State::Uncertain ? "Selection save not verified" : "Cannot save; try again"; watch_face_notice_until_us_ = esp_timer_get_time() + 3'000'000;
+        }
     }
     poll_companion();
     const bool app_visible = host_.app_visible && host_.app_visible();
@@ -227,6 +261,7 @@ void CircularShell::stop_watch_face()
     watch_face_applied_opacity_ = -1;
     watch_face_transition_started_us_ = watch_face_retry_at_us_ = 0;
     watch_face_notice_until_us_ = 0;
+    watch_face_preference_.reset(); watch_face_published_version_ = 0;
     watch_face_selection_ = WatchFaceSelection();
     watch_face_descriptors_.clear();
     watch_face_initialized_ = false;

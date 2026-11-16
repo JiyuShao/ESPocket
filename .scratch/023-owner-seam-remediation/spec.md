@@ -3,9 +3,7 @@
 Sequence: 023
 
 Status: active
-
-2026-11-04：Settings preparing 独立复验已拒绝固定efe8c250，偏好读取前Wi-Fi副作用、Owner同步debug读取和首次缺键失败须按既有准备态批准修复；详见[04原票](issues/04-phased-app-start.md)及[实际审查后继](../039-parallel-delivery/records/2026-11-04-orchestrator-cycle.md)。250ms和设备验收继续开放。
-Blocked by: 无独立功能开发全局阻塞；设备基本正确性、数据／备份／回退和发布门槛仍由原票持有，性能优化与测量后置集中收尾。
+Blocked by: 真机视觉、性能与启动响应待设备返回；单个阻塞启动阶段仍需耗时治理
 
 ## Problem Statement
 
@@ -36,8 +34,6 @@ Blocked by: 无独立功能开发全局阻塞；设备基本正确性、数据�
 
 ## Testing Decisions
 
-- 当前云 PR checks 按用户决定 `disable-paid-pr-checks-20261029-01` 保持 `user_disabled`、`ci_passed=false`；不启用、不重跑或等待付款额度。本机测试、独立 review、完整组合、适用 production 构建、设备／物理验收及用户最终 merge 继续有效。见[决定与证据](../039-parallel-delivery/records/2026-10-29-disable-paid-pr-checks.md)。
-
 - 两主题真实 GUI parser 与实际 JS refresh；原包 trust gate 对 missing/true/false/错误类型声明的回归。
 - 真实 decoder policy 生命周期、容量拒绝、超预算、不足连续内存与统计 reset。
 - 真实 Core 进度方法验证慢 GUI 等待、重复请求、取消／失败／回滚、重启与清理。
@@ -63,23 +59,3 @@ Blocked by: 无独立功能开发全局阻塞；设备基本正确性、数据�
 - [前置审查](../022-loading-code-audit/records/2026-10-08-review.md)
 - [分层](../../docs/design/architecture/02-layered-architecture.md)
 - [维护补丁](../../docs/adr/0016-maintained-upstream-fixes.md)
-
-
-2026-11-02 用户批准Chat先呈现准备中、后台取得Device／AgentManager／AudioPlayback后开放操作，保留旧同步API并安全取消／回收。新增start_service_async及限定provider lane属于本次明确批准的023/04范围；不扩大到任意provider或全部Native／Runtime／GUI callbacks，不引入全局服务预热／缓存。独立生命周期／时序回归与原三次250ms物理验收继续分别执行，见原04票及当日启动审计。决定approve-chat-async-service-start-20261102-01，直接答复及范围JSON保存在当前执行证据。
-
-
-2026-11-02 当前离线进展：用户批准的Chat后台服务准备已固定ad270累计12文件，独立213TU proof与仅两元数据字段修复的独立复核通过；最终源full受支持权限重试在途。串行后的完整组合、新production／manifest与同PR10发布仍待接续；250ms及物理条件不以Host结果替代。见[04原票](issues/04-phased-app-start.md)及[当日执行记录](../039-parallel-delivery/records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
-
-
-2026-11-02 接续：Chat累计ad270的最终正式源full a5a130已通过并接受（781发现／778执行／3既有skip），已准备在f106唯一串行线上组合；组合自身full、新production／manifest、同PR10及物理250ms仍为后继，不能借源绿灯。见[04原票](issues/04-phased-app-start.md)。
-
-
-2026-11-03 023/04 GUI私有读取／解析拆分在新claim29d的fresh594工作树继续：原3eea未完成checkpoint8d36及失败保留，范围交接增加Host reference CMake PRIVATE include。Native准备态、Runtime总时限待其具体决定；用户已批准的Chat方向与原250ms／物理门槛保持。见[收件与范围交接](../039-parallel-delivery/records/2026-11-03-product-source-acceptance-and-gui-handoff.md)。
-
-2026-11-03 后续用户已明确批准 Runtime 共享启动总时限与 Settings 准备态；上段及历史记录中的对应“待决定”已解除。当前执行边界以[两项启动政策决定](records/2026-11-03-startup-policy-user-decisions.md)和[04 原票](issues/04-phased-app-start.md)为准：共享 D、超时后真实 Owner 回收与 UNKNOWN、Settings 异步读取及迟到结果撤销均须实施和独立复验；目标设备阈值、原三次 250 ms 与人工物理条件保持。批准无需重复取得，尚未实施不能记为完成。
-
-2026-11-04 执行状态：Runtime共享D累计源码已独立审查并串入PR14；目标设备正阈值、完整组合与production及原250ms／物理条件保持未完成。云CI按用户决定禁用、ci_passed=false；本轮证据见[协调记录](../039-parallel-delivery/records/2026-11-04-orchestrator-cycle.md)。
-
-2026-11-07 用户优先级（Tech Lead转交）：“性能问题不要阻塞开发，最后解决”“告诉 main，让 main 加快进度吧”。启动耗时、Loading流畅度、Water／页面帧率和性能比较保留到集中收尾，不作其他已授权独立功能前置；崩溃、死锁、数据完整性及基本功能正确性继续处理，单串口、当前候选、备份／读回／回退门槛保持。Weather04／05／06／09已解除对03整票设备／性能关闭的等待，仅复用已接受的03源码前置；04→05→06共享代码串行，09独立资源任务按容量补位。
-
-2026-11-07 039协作体系已由用户取消／退休；本业务不等待039机制开发、演练、自动接续或整体验收。既有业务源码、失败记录和验收条件保留，继续按实际功能依赖、当前完整检查／production候选、唯一设备数据备份／读回／回退与基本正确性推进。性能优化／测量集中收尾，不阻塞独立功能开发。

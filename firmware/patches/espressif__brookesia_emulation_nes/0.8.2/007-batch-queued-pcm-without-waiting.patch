@@ -1,0 +1,164 @@
+--- a/src/private/nes_impl.hpp
++++ b/src/private/nes_impl.hpp
+@@ -56,6 +56,7 @@
+ constexpr size_t NES_PRESENT_BUFFER_COUNT = 3;
+ constexpr uint8_t NES_AUDIO_SAMPLE_BITS = 16;
+ constexpr uint8_t NES_AUDIO_FRAME_DURATION_MS = 16;
++constexpr size_t NES_AUDIO_BATCH_MAX_FRAMES = 4;
+ constexpr uint32_t NES_AUDIO_FEED_INTERVAL_MS = 4;
+ constexpr const char *NES_AUDIO_SOURCE_NAME = "NES";
+ constexpr const char *NES_AUDIO_SOURCE_ROLE = "game";
+@@ -601,6 +602,7 @@
+         for (uint32_t fed_chunks = 0; fed_chunks < BROOKESIA_EMULATION_NES_AUDIO_FEED_MAX_CHUNKS_PER_TICK;
+                 ++fed_chunks) {
+             size_t feed_size = 0;
++            uint32_t source_frames = 0;
+             {
+                 std::lock_guard lock(audio_queue_mutex_);
+                 if (!audio_started_ || (audio_queue_count_ == 0)) {
+@@ -609,12 +611,19 @@
+                     }
+                     return true;
+                 }
+-                auto &chunk = audio_queue_[audio_queue_head_];
+-                audio_feed_buffer_.swap(chunk.data);
+-                feed_size = chunk.size;
+-                chunk.size = 0;
+-                audio_queue_head_ = (audio_queue_head_ + 1) % audio_queue_.size();
+-                audio_queue_count_--;
++                // Drain only frames already queued; never wait to fill a batch.
++                // The dedicated feed buffer remains owned until its release callback.
++                const size_t available = std::min(audio_queue_count_, NES_AUDIO_BATCH_MAX_FRAMES);
++                for (size_t index = 0; index < available; ++index) {
++                    auto &chunk = audio_queue_[audio_queue_head_];
++                    if (chunk.size > audio_feed_buffer_.size() - feed_size) break;
++                    std::memcpy(audio_feed_buffer_.data() + feed_size, chunk.data.data(), chunk.size);
++                    feed_size += chunk.size;
++                    source_frames++;
++                    chunk.size = 0;
++                    audio_queue_head_ = (audio_queue_head_ + 1) % audio_queue_.size();
++                    audio_queue_count_--;
++                }
+             }
+ 
+             auto audio_operation = audio_operation_;
+@@ -650,18 +659,21 @@
+                 write_result = wait_context.result;
+                 if (write_result == dataflow::AudioWriteResult::Written) {
+                     if (stats != nullptr) {
+-                        stats->fed_chunks++;
++                        stats->fed_chunks += source_frames;
++                        stats->fed_bytes += feed_size;
++                        stats->write_calls++;
+                     }
+                 }
+             }
+             if (write_result == dataflow::AudioWriteResult::DroppedQueueFull) {
+                 std::lock_guard lock(audio_queue_mutex_);
+-                audio_drop_count_++;
++                audio_drop_count_ += source_frames;
+                 if (!audio_queue_drop_logged_) {
+                     audio_queue_drop_logged_ = true;
+                     BROOKESIA_LOGW("NES audio stream queue is full; dropping audio chunks");
+                 }
+-            } else if (write_result != dataflow::AudioWriteResult::DroppedNotActive) {
++            } else if (write_result != dataflow::AudioWriteResult::Written &&
++                       write_result != dataflow::AudioWriteResult::DroppedNotActive) {
+                 bool should_log_error = false;
+                 {
+                     std::lock_guard lock(audio_queue_mutex_);
+@@ -959,7 +971,7 @@
+                 auto &chunk = audio_queue_[i];
+                 chunk.size = 0;
+             }
+-            auto feed_resize_result = audio_feed_buffer_.resize(audio_chunk_bytes_, "audio_feed");
++            auto feed_resize_result = audio_feed_buffer_.resize(audio_chunk_bytes_ * NES_AUDIO_BATCH_MAX_FRAMES, "audio_feed");
+             if (!feed_resize_result) {
+                 audio_queue_.clear();
+                 audio_chunk_bytes_ = 0;
+--- a/include/brookesia/emulation_nes/emulation_nes.hpp
++++ b/include/brookesia/emulation_nes/emulation_nes.hpp
+@@ -53,7 +53,9 @@
+         bool drew_video = false;
+     };
+     struct AudioStepStats {
+-        uint32_t fed_chunks = 0;
++        uint32_t fed_chunks = 0; // NES source frames, preserving the existing metric.
++        uint32_t fed_bytes = 0;
++        uint32_t write_calls = 0;
+         uint32_t elapsed_ms = 0;
+     };
+     class Runtime;
+@@ -117,6 +119,8 @@
+     uint32_t frame_max_present_ms_ = 0;
+     uint32_t frame_max_late_by_ms_ = 0;
+     uint32_t audio_chunks_since_log_ = 0;
++    uint32_t audio_bytes_since_log_ = 0;
++    uint32_t audio_writes_since_log_ = 0;
+     uint32_t audio_max_feed_ms_ = 0;
+     int64_t next_perf_log_ms_ = 0;
+ };
+--- a/src/nes_audio_task.cpp
++++ b/src/nes_audio_task.cpp
+@@ -48,6 +48,8 @@
+     if (stats != nullptr) {
+         std::lock_guard lock(perf_mutex_);
+         audio_chunks_since_log_ += stats->fed_chunks;
++        audio_bytes_since_log_ += stats->fed_bytes;
++        audio_writes_since_log_ += stats->write_calls;
+         audio_max_feed_ms_ = std::max(audio_max_feed_ms_, stats->elapsed_ms);
+     }
+     return result;
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -28,6 +28,8 @@
+     frame_max_present_ms_ = 0;
+     frame_max_late_by_ms_ = 0;
+     audio_chunks_since_log_ = 0;
++    audio_bytes_since_log_ = 0;
++    audio_writes_since_log_ = 0;
+     audio_max_feed_ms_ = 0;
+     consecutive_frame_skip_count_ = 0;
+     skip_next_video_frame_ = false;
+@@ -215,6 +217,8 @@
+             uint32_t avg_step = 0;
+             uint32_t avg_draw_step = 0;
+             uint32_t audio_chunks = 0;
++            uint32_t audio_bytes = 0;
++            uint32_t audio_writes = 0;
+             uint32_t audio_max_feed = 0;
+             uint32_t backpressure = 0;
+             uint32_t frame_skip_level = 0;
+@@ -233,6 +237,8 @@
+                 avg_draw_step = frame_draw_count_since_log_ > 0 ?
+                                 static_cast<uint32_t>(frame_draw_step_ms_ / frame_draw_count_since_log_) : 0;
+                 audio_chunks = audio_chunks_since_log_;
++                audio_bytes = audio_bytes_since_log_;
++                audio_writes = audio_writes_since_log_;
+                 audio_max_feed = audio_max_feed_ms_;
+                 backpressure = frame_backpressure_count_since_log_;
+                 frame_skip_level = current_frame_skip_;
+@@ -249,6 +255,8 @@
+                 frame_draw_step_ms_ = 0;
+                 frame_backpressure_count_since_log_ = 0;
+                 audio_chunks_since_log_ = 0;
++                audio_bytes_since_log_ = 0;
++                audio_writes_since_log_ = 0;
+                 audio_max_feed_ms_ = 0;
+             }
+             const bool should_raise_frame_skip = frames > 0 &&
+@@ -275,12 +283,12 @@
+                 "max_step=%7% ms, max_emulate=%8% ms, max_convert=%9% ms, max_present=%10% ms, "
+                 "max_late_by=%11% ms, audio=%12%, audio_chunks=%13%, audio_max_feed=%14% ms, "
+                 "audio_depth=%15%, audio_drop=%16%, render=%17%x%18%, video_mode=%19%, frame_skip=%20%->%21%, "
+-                "backpressure=%22%, present_drop=%23%, present_error=%24%, presented=%25%",
++                "backpressure=%22%, present_drop=%23%, present_error=%24%, presented=%25%, audio_bytes=%26%, audio_writes=%27%",
+                 frames, drawn, skipped, late, avg_step, avg_draw_step, max_step, max_emulate, max_convert,
+                 max_present, max_late_by, audio_state, audio_chunks, audio_max_feed, perf.audio_queue_depth,
+                 perf.audio_drop_count, perf.render_width, perf.render_height,
+                 BROOKESIA_DESCRIBE_ENUM_TO_STR(perf.video_mode), frame_skip_level, current_frame_skip_, backpressure,
+-                perf.present_drop_count, perf.present_error_count, perf.presented_count
++                perf.present_drop_count, perf.present_error_count, perf.presented_count, audio_bytes, audio_writes
+             );
+             next_perf_log_ms_ = perf_now_ms + BROOKESIA_EMULATION_NES_PERF_LOG_INTERVAL_MS;
+         }

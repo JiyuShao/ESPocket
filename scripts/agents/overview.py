@@ -21,7 +21,7 @@ def cell(value):
 def project(store, stale_after=300):
     with store.transaction() as db:
         facts = {kind: store.rows(db, kind) for kind in
-                 ("control", "claim", "operation", "queue", "ticket-control", "delivery", "check", "review", "integration", "batch", "build", "device", "device_attempt", "execution-status", "execution-lock")}
+                 ("control", "claim", "operation", "delivery", "check", "review", "integration", "batch", "build", "device", "device_attempt")}
     if facts["device"]:
         from device import device_status
         facts["device"] = device_status(store)
@@ -29,22 +29,8 @@ def project(store, stale_after=300):
     tickets = tracker.load(store.root)
     selected = [item for key, item in tickets.items() if not coordinator or any(
         key.startswith(effort + "/issues/") for effort in coordinator["efforts"])]
-    selected_keys = {item["ticket"] for item in selected}
-    execution_rows = []
-    for item in facts["execution-status"]:
-        if selected_keys and item["ticket"] not in selected_keys:
-            continue
-        execution_rows.append({**item, "matt_status": tickets.get(item["ticket"], {}).get("status", "UNKNOWN")})
-    facts["execution-status"] = execution_rows
     for item in selected:
         item["waiting"] = tracker.reasons(store.root, item["ticket"], tickets)
-        queue = next((row for row in facts["queue"] if row["ticket"] == item["ticket"]), None)
-        control = next((row for row in facts["ticket-control"] if row["ticket"] == item["ticket"]), None)
-        if queue:
-            item.update(waiting_since=queue["waiting_since"], selection_reason=
-                        f"priority={queue['priority']}; waiting_since={queue['waiting_since']}; sequence={queue['sequence']}")
-        if control and control.get("state") == "paused":
-            item["waiting"].append("Ticket paused: " + control.get("reason", "pause requested"))
     for claim in facts["claim"]:
         if claim["status"] != "released":
             claim["activity"] = "STALE — retains occupancy" if age_seconds(claim["updated_at"]) > stale_after else claim["status"]
@@ -103,16 +89,6 @@ def html_view(data, generated_at):
          esc("; ".join(item["waiting"]) or "就绪；领取另核对写入范围与预算"),
          esc(datetime.fromtimestamp(item["updated_at"], timezone.utc).isoformat(timespec="seconds"))]
         for item in data["tickets"]]))
-    body += panel("交付阶段与执行观察（Orchestrator 写入，Tech Lead 只读）", table(
-        ["原票", "Matt Status", "Delivery Stage", "Execution Observation", "等待谁", "Lane", "Candidate", "Device Task", "资源", "阻塞／下一步"], [
-        [link(root / row["ticket"], row["ticket"]), esc(row.get("matt_status", "UNKNOWN")),
-         esc(row.get("delivery_stage_label", "—")),
-         esc(row.get("execution_observation", "planned")), esc(row.get("waiting_for", "none")),
-         esc(row.get("lane", "—")),
-         esc(row.get("candidate_id") or "—"), esc(row.get("device_task_id") or "—"),
-         esc(", ".join(row.get("resources", [])) or "—"),
-         esc(json.dumps(row.get("blocker"), ensure_ascii=False) if row.get("blocker") else "—")]
-        for row in facts["execution-status"]]))
     body += panel("并行任务", table(["任务／执行者", "活动", "分支／精确基线", "最近活动", "下一步"], [
         [link(root / item["ticket"], item["owner"] + " · " + item["ticket"]), esc(item["activity"]),
          esc(item["branch"] + " / " + item["baseline"]), esc(item["updated_at"]), esc(item["next_step"])]
@@ -186,17 +162,6 @@ def markdown(data):
         updated = datetime.fromtimestamp(ticket["updated_at"], timezone.utc).isoformat(timespec="seconds")
         lines.append(f"| [{cell(ticket['title'])}](<{path}>) | {cell(ticket['status'])} | "
                      f"{cell('; '.join(ticket['waiting']) or '依赖已解除；领取仍需核对范围与预算')} | {updated} |")
-    lines += ["", "## Delivery Stage / Execution Observation", "", "Matt Status 与 Delivery Stage 分开记录；Execution Observation 只解释执行事实，不创建第二套主状态。", "",
-              "| 原票 | Matt Status | Delivery Stage | Execution Observation | 等待谁 | Lane | Candidate | Device Task | 资源 | 阻塞／下一步 |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
-    for item in facts["execution-status"]:
-        blocker = json.dumps(item.get("blocker"), ensure_ascii=False) if item.get("blocker") else "—"
-        lines.append("| " + " | ".join(cell(value) for value in
-                     (item["ticket"], item.get("matt_status", "UNKNOWN"),
-                      item.get("delivery_stage_label", "—"),
-                      item.get("execution_observation", "planned"), item.get("waiting_for", "none"),
-                      item.get("lane", "—"), item.get("candidate_id") or "—",
-                      item.get("device_task_id") or "—", ", ".join(item.get("resources", [])) or "—", blocker)) + " |")
     lines += ["", "## 并行执行", "", "| 任务／Owner | 活动 | 分支／基线 | 最近活动 | 下一步 |", "|---|---|---|---|---|"]
     for item in facts["claim"]:
         lines.append("| " + " | ".join(cell(value) for value in

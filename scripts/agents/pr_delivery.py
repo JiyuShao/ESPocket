@@ -195,14 +195,6 @@ def obligations(store, db, thread_id, combinations=(), at=None):
     except (OSError, ValueError) as error:
         return [{'action': 'reconcile_ci_policy', 'reason': str(error)}], []
     actions, waiting = [], []
-    def refresh_action(context, disabled, error):
-        # Refreshing a remote PR identity/check is an external observation.
-        # Mark it explicitly so repeated DNS/transport failures enter the
-        # planner's bounded external-wait circuit instead of re-dispatching
-        # the same request forever.
-        return {**context, 'action': 'refresh_pr_evidence' if disabled else 'refresh_pr_ci',
-                'reason': str(error), 'external': True,
-                'failure_class': 'remote-evidence', 'raw_failure': str(error)}
     # Selected project policy closes the other missing seam: an integrated batch
     # cannot disappear from finish merely because its PR was never registered.
     if policy.get('require_integrated_publication') is True:
@@ -220,7 +212,7 @@ def obligations(store, db, thread_id, combinations=(), at=None):
         try:
             receipt = recorded_wait(store, db, item, policy)
         except (WorkflowError, OSError, ValueError, TypeError, KeyError, AttributeError) as error:
-            actions.append(refresh_action(context, disabled, error))
+            actions.append({**context, 'action': 'refresh_pr_evidence' if disabled else 'refresh_pr_ci', 'reason': str(error)})
             continue
         if receipt:
             waiting.append({**context, 'reason': 'account_ci_startup_blocked', 'external': True,
@@ -232,7 +224,7 @@ def obligations(store, db, thread_id, combinations=(), at=None):
                 expected_repository=item['repository'], expected_number=item['pr'],
                 expected_head=item['head_sha'], at=at)
         except (ValueError, TypeError, KeyError, AttributeError) as error:
-            actions.append(refresh_action(context, disabled, error))
+            actions.append({**context, 'action': 'refresh_pr_evidence' if disabled else 'refresh_pr_ci', 'reason': str(error)})
             continue
         actions.extend({**context, **action} for action in result['actions'])
         waiting.extend({**context, **wait, 'external': True, 'human': True} for wait in result['waiting'])

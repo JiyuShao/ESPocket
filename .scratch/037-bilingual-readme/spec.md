@@ -2,7 +2,7 @@
 
 Sequence: 037
 
-Status: resolved
+Status: active
 Blocked by: 02 的剩余补拍等待设备验收会话释放串口
 
 ## Problem Statement
@@ -50,9 +50,3 @@ Blocked by: 02 的剩余补拍等待设备验收会话释放串口
 - [第三方许可证收录记录](records/2026-10-18-third-party-license-bundle.md)
 - [README](../../README.md)、[中文 README](../../README_CN.md)、[第三方说明](../../THIRD_PARTY_NOTICES.md)
 - [宝可梦素材核查](../031-chronos-dials-research/records/2026-10-18-pokemon-ip-review.md)
-
-### 2026-11-02 用户作废决定
-
-记录：[用户作废记录](../037-bilingual-readme/records/2026-11-02-user-scope-retirement.md)
-
-用户明确决定：双语 README 图集剩余补拍需求作废；已完成文档和许可证交付保留。 该状态是范围终止记录，不表示未完成条件已通过。

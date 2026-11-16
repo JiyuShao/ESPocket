@@ -1,0 +1,11 @@
+--- a/include/brookesia/service_manager/dataflow/audio/playback_operation.hpp
++++ b/include/brookesia/service_manager/dataflow/audio/playback_operation.hpp
+@@ -25,6 +25,8 @@
+ struct AudioPlaybackOperationConfig : OperationConfig {
+     AudioStreamConfig stream;
+     bool open_stream = false;
++    // Native route admission policy; false preserves existing explicit source switching.
++    bool only_if_idle = false;
+ };
+ 
+ class AudioPlaybackOperation : public DataFlowOperation {

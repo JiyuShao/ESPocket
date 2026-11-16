@@ -153,6 +153,8 @@ def claim(store, owner, generation, contract):
         from control import authorized_ticket
         if not authorized_ticket(store, db, package["ticket"]):
             raise WorkflowError("Ticket is not listed in a received control instruction")
+        import work_frontier
+        work_frontier.validate_host_launch(store, db, package)
         registered = {item["claim_id"] for item in store.rows(db, "delivery")}
         integration_claims = {item["id"] for item in store.rows(db, "claim") if item["kind"] == "integration"}
         registered.update(item["claim_id"] for item in store.rows(db, "integration")
@@ -242,9 +244,8 @@ def release(store, owner, generation, claim_id, token, result, reason, confirmed
             raise WorkflowError("Confirm executor and descendants stopped; record the handoff/cleanup reason")
         if item["token"] != token:
             raise WorkflowError("Wrong task lease token")
-        controlled = (bool(store.read(db, "ready-authorization", item["ticket"])) or
-                      any(item["ticket"] in receipt["instruction"]["tickets"]
-                          for receipt in store.rows(db, "instruction")))
+        controlled = any(item["ticket"] in receipt["instruction"]["tickets"]
+                         for receipt in store.rows(db, "instruction"))
         managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
         controlled = controlled or str(Path(item["ticket"]).parents[1]) in managed["efforts"]
         if (result == "delivered" and item["kind"] in {"developer", "research"} and controlled and
@@ -274,19 +275,6 @@ def takeover(store, owner, previous_generation, reason, confirmed_stopped=False)
             store.put(db, "claim", item["id"], item)
         store.put(db, "control", "coordinator", current)
         store.event(db, "takeover", {"previous": previous, "current": current, "reason": reason})
-        return current
-
-
-def resume_coordinator(store, owner, generation, reason):
-    if not reason.strip():
-        raise WorkflowError("Coordinator resume requires a reason")
-    with store.transaction() as db:
-        current = store.check_coordinator(db, owner, generation)
-        if not current.get("stopping"):
-            raise WorkflowError("Coordinator is already running")
-        current.update(stopping=False, updated_at=now())
-        store.put(db, "control", "coordinator", current)
-        store.event(db, "resume-coordinator", {"reason": reason})
         return current
 
 
@@ -336,7 +324,7 @@ def ready(store):
                        "waiting_since": item["waiting_since"],
                        "selection_reason": ("; ".join(waiting) if waiting else
                                             f"priority={item['priority']}; waiting_since={item['waiting_since']}; sequence={item['sequence']}")})
-    return sorted(output, key=lambda item: (item["priority"], item["waiting_since"], item["sequence"], item["ticket"]))
+    return sorted(output, key=lambda item: (item.get("priority", 99), item.get("waiting_since", ""), item.get("sequence", 0), item["ticket"]))
 
 
 def finish_generic_operation(store, db, operation_id, reason):
@@ -358,13 +346,6 @@ def parser():
         init.add_argument("--" + name, type=int, default=default)
     commands.add_parser("ready")
     commands.add_parser("status")
-    event = commands.add_parser("event", help="Record an idempotent planner wake event")
-    event.add_argument("--owner", required=True)
-    event.add_argument("--generation", type=int, required=True)
-    event.add_argument("--thread-id", required=True)
-    event.add_argument("--id", required=True)
-    event.add_argument("--kind", required=True)
-    event.add_argument("--payload", required=True, help="JSON object")
     overview = commands.add_parser("overview")
     overview.add_argument("--output", type=Path)
     for command in ("claim", "release", "budget", "stop", "pause", "resume", "reserve-operation", "finish-operation", "authorize-effort"):
@@ -399,20 +380,15 @@ def parser():
     take.add_argument("--previous-generation", type=int, required=True)
     take.add_argument("--reason", required=True)
     take.add_argument("--confirmed-stopped", action="store_true")
-    resume_coordinator_command = commands.add_parser("resume-coordinator")
-    resume_coordinator_command.add_argument("--owner", required=True)
-    resume_coordinator_command.add_argument("--generation", type=int, required=True)
-    resume_coordinator_command.add_argument("--reason", required=True)
     return result
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    if argv and argv[0] in {"integration", "device", "control", "execution-status"}:
+    if argv and argv[0] in {"integration", "device", "control"}:
         import importlib
-        module = "execution_status" if argv[0] == "execution-status" else argv[0]
-        return importlib.import_module(module).main(argv[1:])
+        return importlib.import_module(argv[0]).main(argv[1:])
     args = parser().parse_args(argv)
     try:
         store = Store(args.root)
@@ -428,8 +404,6 @@ def main(argv=None):
                             args.result, args.reason, args.confirmed_stopped)
         elif args.command == "takeover":
             value = takeover(store, args.owner, args.previous_generation, args.reason, args.confirmed_stopped)
-        elif args.command == "resume-coordinator":
-            value = resume_coordinator(store, args.owner, args.generation, args.reason)
         elif args.command in {"pause", "resume"}:
             value = set_ticket_state(store, args.owner, args.generation, args.ticket,
                                      "paused" if args.command == "pause" else "resumed", args.reason)
@@ -444,13 +418,8 @@ def main(argv=None):
             value = generate(store, args.output)
         elif args.command == "status":
             from device import device_status
-            value = {kind: store.list(kind) for kind in
-                     ("control", "claim", "operation", "batch", "build", "execution-status", "execution-lock")}
+            value = {kind: store.list(kind) for kind in ("control", "claim", "operation", "batch", "build")}
             value["device"] = device_status(store)
-        elif args.command == "event":
-            from events import emit
-            value = emit(store, args.owner, args.generation, args.thread_id, args.id,
-                         args.kind, json.loads(args.payload))
         else:
             with store.transaction() as db:
                 current = store.check_coordinator(db, args.owner, args.generation)

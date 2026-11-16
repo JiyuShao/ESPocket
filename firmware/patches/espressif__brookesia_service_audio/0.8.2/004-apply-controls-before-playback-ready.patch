@@ -1,0 +1,19 @@
+--- a/src/audio_playback.cpp
++++ b/src/audio_playback.cpp
+@@ -95,6 +95,16 @@
+ #if BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA
+     load_control_data_from_storage();
+ #endif
++    // The codec starts with PA closed. Apply the final persisted or default
++    // controls even when auto-load is disabled or Storage returned early.
++    if (!apply_control_state_to_hal()) {
++        playback_iface_->close();
++        playback_iface_.reset();
++        player_iface_.reset();
++        control_data_loaded_ = false;
++        BROOKESIA_LOGE("Failed to apply initial audio playback controls");
++        return false;
++    }
+ 
+     return true;
+ }

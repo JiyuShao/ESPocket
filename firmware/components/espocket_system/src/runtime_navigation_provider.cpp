@@ -11,6 +11,11 @@ void RuntimeNavigationProvider::bind(Handler handler)
     std::lock_guard lock(mutex_);
     handler_ = std::move(handler);
 }
+void RuntimeNavigationProvider::bind_assistant(Handler handler)
+{
+    std::lock_guard lock(mutex_);
+    assistant_handler_ = std::move(handler);
+}
 std::vector<esp_brookesia::runtime::NativeModule> RuntimeNavigationProvider::get_native_modules()
 {
     using namespace esp_brookesia::runtime;
@@ -21,7 +26,14 @@ std::vector<esp_brookesia::runtime::NativeModule> RuntimeNavigationProvider::get
         if (!handler_) { reply(std::unexpected("system_unavailable")); return; }
         handler_(arguments, std::move(reply));
     };
-    return {{"espocketNavigation", {std::move(function)}}};
+    NativeFunctionSpec assistant;
+    assistant.name = "dispatch";
+    assistant.async_function = [this](const NativeArgs &arguments, NativeAsyncCallback reply) {
+        std::lock_guard lock(mutex_);
+        if (!assistant_handler_) { reply(std::unexpected("system_unavailable")); return; }
+        assistant_handler_(arguments, std::move(reply));
+    };
+    return {{"espocketNavigation", {std::move(function)}}, {"espocketAssistant", {std::move(assistant)}}};
 }
 }
 

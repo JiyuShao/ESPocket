@@ -117,3 +117,26 @@ menu "ESPocket experimental audio"
         range 0 250
         default 0
 endmenu
+
+menu "ESPocket Assistant"
+    config ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+        bool "Enable finite silent Assistant acceptance command"
+        default n
+        help
+            Test candidates only. In Developer Mode, USB acceptance.assistant
+            executes fixed quiet cases through real local confirmation/input
+            and restores observed preferences. No arbitrary tool arguments are
+            accepted. Disable in the final interactive firmware.
+    config ESPOCKET_ASSISTANT_AI_KEY_VERIFIED
+        bool "Enable board-verified active-low runtime AI key"
+        default n
+        help
+            Enable only after the exact board schematic, idle level and pin
+            conflicts have been checked. GPIO0 is not assumed. Disabled builds
+            retain the Quick Settings entry. Boot download behavior is unchanged.
+    config ESPOCKET_ASSISTANT_AI_KEY_GPIO
+        int "Verified AI key GPIO"
+        depends on ESPOCKET_ASSISTANT_AI_KEY_VERIFIED
+        range 0 48
+        default 0
+endmenu

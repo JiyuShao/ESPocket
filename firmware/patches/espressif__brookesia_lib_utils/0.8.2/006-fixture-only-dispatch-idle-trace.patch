@@ -1,0 +1,61 @@
+--- a/src/task_scheduler.cpp
++++ b/src/task_scheduler.cpp
+@@ -1,3 +1,28 @@
++#if defined(ESP_PLATFORM)
++#include "sdkconfig.h"
++#endif
++
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++#include <cstdint>
++#include <exception>
++extern "C" void espocket_nes_fixture_event(uint32_t, uint32_t) noexcept __attribute__((weak));
++namespace {
++struct FixtureNesTraceScope {
++    uint32_t event;
++    bool enabled;
++    int exceptions = std::uncaught_exceptions();
++    uint32_t outcome = 0;
++    explicit FixtureNesTraceScope(uint32_t value, bool active = true) noexcept
++        : event(value), enabled(active && espocket_nes_fixture_event != nullptr) {
++        if (enabled) espocket_nes_fixture_event(event, 0);
++    }
++    ~FixtureNesTraceScope() noexcept {
++        if (enabled) espocket_nes_fixture_event(event + 1,
++            std::uncaught_exceptions() > exceptions ? 1 : outcome);
++    }
++};
++} // namespace
++#endif
+ /*
+  * SPDX-FileCopyrightText: 2025-2026 Espressif Systems (Shanghai) CO LTD
+  *
+@@ -176,6 +201,9 @@
+             // queries and synchronous wait-slot accounting.
+             tls_current_worker_scheduler = this;
+-
++
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++            const bool fixture_trace_worker = name == "SvcNES0";
++#endif
+             while (!boost::this_thread::interruption_requested() && !io_context_->stopped())
+             {
+                 try {
+@@ -185,8 +213,17 @@
+                     // when more work is already queued. Idle workers wait for
+                     // Asio work so a newly posted task or due timer wakes them
+                     // immediately, rather than waiting out a polling sleep.
+-                    size_t executed = io_context_->run_one();
++                    size_t executed;
++                    {
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++                        FixtureNesTraceScope dispatch_trace(1, fixture_trace_worker);
++#endif
++                        executed = io_context_->run_one();
++                    }
+                     if (executed != 0) {
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++                        FixtureNesTraceScope sleep_trace(3, fixture_trace_worker);
++#endif
+                         boost::this_thread::sleep_for(boost::chrono::milliseconds(1));
+                     }
+                 } catch (const boost::thread_interrupted &) {

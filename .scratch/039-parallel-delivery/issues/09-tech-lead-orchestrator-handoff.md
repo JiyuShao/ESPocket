@@ -1,7 +1,7 @@
 # 09 — Tech Lead 入口与 Orchestrator 交接
 
-**Status:** wontfix
-**Blocked by:** None. 用户取消本Effort，未通过项不再进入039派工。
+**Status:** ready-for-human
+**Blocked by:** 主项目按票暂停／恢复的生产验收尚未完成；039/08 已实现并验证按票 pause/resume，后台 heartbeat 不属于当前手动模式门槛。
 
 ## Scope
 
@@ -51,11 +51,3 @@ Reviewer 使用现有后端在独立小 Git 项目执行真实命令：`stop` �
 下一步完成主项目按票生产验收；接口归属已由用户确认交给 039/08，本票只引用运行证据，不重复建设。039/07、039/08 与 040 未因本次启动自动纳入整体范围。后台 loop 保持暂停，设备和远端分支未操作。
 
 独立报告 SHA-256：`db4c3eddf26937c0aa234608d9d8ad5207bcc6d4415c4566c26539d1322f1e40`，主 checkout 归档 `.agent-runtime/team-start/reviewer-20261021/report.md`，附命令、脚本与 manifest。原位置 `/private/tmp/espocket-039-09-review/report.md` 保留。039/08 的活动票 pause/resume 运行证据见 [2026-10-22 持续调度验收](../records/2026-10-22-continuous-dispatch-execution.md)；本票仍不关闭，主项目生产按票验收与自动唤醒边界继续保留。
-
-### 2026-11-02 范围收拢决定
-
-用户同意收拢该票：交接实现已完成，剩余生产验收不再由本票重复持有，转由主项目发布票和原业务票负责。 原有配置与失败证据保留。
-
-## 用户取消（2026-11-07）
-
-用户明确终止039协作体系建设，后续自行重建。本票按取消／退休关闭，不是交付或机制验收成功；原未通过清单不补勾，全部历史结果与失败保留。不再新增039机制开发、演练或修复。业务候选、设备数据安全与恢复由原业务票持有，不等待本票关闭，也不因取消释放未知预约。见[整体取消记录](../records/2026-11-07-user-cancelled-effort.md)。

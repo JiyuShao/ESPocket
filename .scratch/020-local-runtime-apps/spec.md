@@ -2,7 +2,7 @@
 
 Sequence: 020
 
-Status: resolved
+Status: active
 Blocked by: 补充语音听感确认，详见 02；部署替换已完成
 
 ## Problem Statement
@@ -63,7 +63,3 @@ Blocked by: 补充语音听感确认，详见 02；部署替换已完成
 
 
 离线软件 AEC 与 Chat 0.1.2 已准备，完整候选镜像 `ae90157d1` 未部署；输入、构建、回退和物理门槛见[离线记录](records/2026-10-08-offline-aec-candidate.md)。正式设备仍为 `c60a29d3b`，物理回音／打断／滚动验收保持开放。
-
-### 2026-11-02 用户完成决定
-
-用户确认本地语音和音频相关需求已完成，后续不再继续；既有部署、声学结果和失败证据保留。 Spec 进入 resolved 终态；未完成票不再派工。记录：[用户完成决定](records/2026-11-02-user-completion-decision.md).

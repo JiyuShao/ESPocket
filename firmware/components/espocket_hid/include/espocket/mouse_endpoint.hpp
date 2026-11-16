@@ -8,6 +8,7 @@
 #include <vector>
 
 namespace espocket::hid {
+namespace detail { struct SettingsPairingAccess; }
 enum class Error { unavailable, not_started, paused, disconnected, not_ready, stale_session, invalid_report, busy, io };
 struct MouseReport { uint8_t buttons = 0; int dx = 0, dy = 0, wheel = 0; };
 // Report payload excludes its descriptor's ID. Boot payload has no wheel byte.
@@ -44,6 +45,13 @@ public:
     virtual std::expected<void,Error> pair() = 0;
     virtual std::expected<void,Error> select_peer(const std::string &identity) = 0;
     virtual std::expected<void,Error> forget(const std::string &identity) = 0;
+private:
+    // Product System composition only; not an App capability or a second BLE Owner.
+    friend struct detail::SettingsPairingAccess;
+    virtual std::expected<uint64_t,Error> settings_pairing_request(const std::string &, bool)
+    { return std::unexpected(Error::unavailable); }
+    virtual std::expected<void,Error> settings_pairing_cancel(uint64_t)
+    { return std::unexpected(Error::unavailable); }
 };
 class UnavailableEndpoint final : public Endpoint {
 public:
