@@ -476,9 +476,9 @@ std::unordered_map<std::string, std::unordered_map<std::string, std::string>> i1
 
 std::string make_app_version()
 {
-    return std::to_string(ESPOCKET_SETTINGS_VER_MAJOR) + "." +
-           std::to_string(ESPOCKET_SETTINGS_VER_MINOR) + "." +
-           std::to_string(ESPOCKET_SETTINGS_VER_PATCH);
+    return std::to_string(SETTINGS_VER_MAJOR) + "." +
+           std::to_string(SETTINGS_VER_MINOR) + "." +
+           std::to_string(SETTINGS_VER_PATCH);
 }
 
 static constexpr std::array<NavigationTarget, 26> NAVIGATION_TARGETS = {

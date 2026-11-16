@@ -27,22 +27,9 @@ constexpr int STATUS_INTERVAL_MS = 30'000;
 
 class LvglLock {
 public:
-    LvglLock()
-        : locked_(esp_lv_adapter_lock(-1) == ESP_OK)
-    {}
-
-    ~LvglLock()
-    {
-        if (locked_) {
-            esp_lv_adapter_unlock();
-        }
-    }
-
-    explicit operator bool() const
-    {
-        return locked_;
-    }
-
+    LvglLock() : locked_(esp_lv_adapter_lock(-1) == ESP_OK) {}
+    ~LvglLock() { if (locked_) esp_lv_adapter_unlock(); }
+    explicit operator bool() const { return locked_; }
 private:
     bool locked_ = false;
 };

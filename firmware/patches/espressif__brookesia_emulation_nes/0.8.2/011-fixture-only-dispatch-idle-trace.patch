@@ -1,0 +1,67 @@
+--- a/src/private/nes_impl.hpp
++++ b/src/private/nes_impl.hpp
+@@ -1,3 +1,28 @@
++#if defined(ESP_PLATFORM)
++#include "sdkconfig.h"
++#endif
++
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++#include <cstdint>
++#include <exception>
++extern "C" void espocket_nes_fixture_event(uint32_t, uint32_t) noexcept __attribute__((weak));
++namespace {
++struct FixtureNesTraceScope {
++    uint32_t event;
++    bool enabled;
++    int exceptions = std::uncaught_exceptions();
++    uint32_t outcome = 0;
++    explicit FixtureNesTraceScope(uint32_t value, bool active = true) noexcept
++        : event(value), enabled(active && espocket_nes_fixture_event != nullptr) {
++        if (enabled) espocket_nes_fixture_event(event, 0);
++    }
++    ~FixtureNesTraceScope() noexcept {
++        if (enabled) espocket_nes_fixture_event(event + 1,
++            std::uncaught_exceptions() > exceptions ? 1 : outcome);
++    }
++};
++} // namespace
++#endif
+ #pragma once
+-
++
+ /*
+@@ -549,7 +574,12 @@
+                 input_update(1, 0);
+             }
+             const auto emulate_start_ms = get_current_time_ms();
+-            nes_emulate(draw_video);
++            {
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++                FixtureNesTraceScope emulate_trace(7);
++#endif
++                nes_emulate(draw_video);
++            }
+             if (stats != nullptr) {
+                 stats->emulate_ms = static_cast<uint32_t>(get_current_time_ms() - emulate_start_ms);
+             }
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -164,8 +164,16 @@
+     const auto phase_start_us = static_cast<uint64_t>(
+         std::chrono::duration_cast<std::chrono::microseconds>(step_start.time_since_epoch()).count());
+ #endif
+-    if (!frame_step(draw_video, &stats)) {
+-        return false;
++    {
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++        FixtureNesTraceScope frame_trace(5);
++#endif
++        if (!frame_step(draw_video, &stats)) {
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++            frame_trace.outcome = 2;
++#endif
++            return false;
++        }
+     }
+ #if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+     const auto phase_end_us = static_cast<uint64_t>(

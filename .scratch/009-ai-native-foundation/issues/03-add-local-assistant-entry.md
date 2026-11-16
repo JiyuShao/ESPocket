@@ -18,3 +18,5 @@
 2026-10-18 控制规则已接受：已有会话打开控制时暂停语音，关闭不自动开麦；控制提供继续说话、查看历史、结束会话。QS、业务确认或键盘期间 AI 键不抢占、不排队，PWR 原职责保留。具体验收以 [INT-037–039](../../../docs/design/product/03-interaction-model.md) 和 [AIN-025–027](../../../docs/design/product/02-ai-native.md) 为准；语音与 Display 接入依赖 08 的真实 Owner seam，不为本地入口复制 Provider 或音频 Owner。
 
 2026-10-18 分工提案：本票持有全局 Assistant 的本地入口、Shell 交互及呈现绑定，系统会话/Provider 仍由 08 持有，授权/确认由 04 持有。交接行为见[调用契约](../../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)。提案未更改当前 blocker 或授权开放 AI 写入。
+
+2026-10-19：QS、跨页控制与 Chat 绑定源码已接入；本地 attach/detach 不开麦，控制关闭不自动恢复语音。GPIO 接线未核实路径默认禁用，真实 PWR/触摸/键与静音设备门槛仍待独占候选验收。 见[集成记录](../records/2026-10-19-system-capabilities-integration.md)；代码、host、构建和真机分别判定，本票不提前关闭。

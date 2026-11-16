@@ -20,9 +20,10 @@ configure_file("${CMAKE_CURRENT_LIST_DIR}/resources/gui.json" "${CMAKE_CURRENT_B
 idf_component_register(
     SRCS "src/circular_shell.cpp" "src/shell_document.cpp"
         "src/shell_navigation.cpp" "src/shell_gesture.cpp" "src/shell_keyboard.cpp" "src/shell_message_dialog.cpp" "src/shell_overlay.cpp" "src/shell_status.cpp"
-        "src/shell_quick_settings.cpp"
+        "src/shell_quick_settings.cpp" "src/shell_assistant.cpp"
         "src/launcher_projection.cpp" "src/shell_launcher.cpp"
-        "src/watch_face.cpp" "src/shell_watch_face.cpp" "src/generated/watch_face_catalog.cpp"
+        "src/watch_face.cpp"
+        "src/watch_face_preference.cpp" "src/shell_watch_face.cpp" "src/generated/watch_face_catalog.cpp"
         "src/companion.cpp" "src/shell_companion.cpp" "src/companions_generated/companion_assets.cpp"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "src"

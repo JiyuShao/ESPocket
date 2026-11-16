@@ -18,8 +18,12 @@ execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/proces
 set(PROJECT_DIR ${P})
 include(${CMAKE_BINARY_DIR}/generated/builtin-policy.cmake)
 configure_file(${CMAKE_CURRENT_BINARY_DIR}/espocket_builtin_packages.hpp ${CMAKE_BINARY_DIR}/generated/espocket_builtin_packages.hpp COPYONLY)
-# Solar System's production orbit_textures.cpp includes its four locked resource
-# headers directly; the complete Product source glob below compiles that TU.
+execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/process_control.py
+    --generator-group-receipt ${CMAKE_BINARY_DIR}/generated/texture-process.json
+    ${Python3_EXECUTABLE} ${P}/native_apps/solar_system/tools/pack_textures.py
+    --upstream ${P}/native_apps/badge/upstream --lock ${P}/native_apps/badge/upstream.lock.json
+    --output ${CMAKE_BINARY_DIR}/generated/orbit_texture_data.hpp
+    --report ${CMAKE_BINARY_DIR}/generated/orbit_texture_data.json COMMAND_ERROR_IS_FATAL ANY)
 file(GLOB component_headers ${P}/components/*/include ${P}/native_apps/*/include ${INPUT_ROOT}/*/include)
 include_directories(BEFORE ${P}/native_apps/settings/include ${H} ${component_headers}
     ${INPUT_ROOT}/lvgl__lvgl ${P}/components/espocket_system/src ${CMAKE_BINARY_DIR}/generated)
@@ -53,7 +57,7 @@ target_include_directories(actual_gui BEFORE PRIVATE ${H})
 target_link_libraries(actual_gui PUBLIC actual_lvgl gui_interface service_display)
 file(GLOB_RECURSE product_sources ${P}/components/espocket_system/src/*.cpp
  ${P}/components/espocket_navigation/src/*.cpp ${P}/components/espocket_semantics/src/*.cpp
- ${P}/components/espocket_test_adapter/src/*.cpp
+ ${P}/components/espocket_test_adapter/src/*.cpp ${P}/native_apps/settings/src/*.cpp
  ${P}/components/shell_circular/src/*.cpp ${P}/components/espocket_app_effects/src/*.cpp
  ${P}/native_apps/*/src/*.cpp)
 list(FILTER product_sources EXCLUDE REGEX "/product_fonts.cpp$")
@@ -77,7 +81,7 @@ endif()
 target_link_libraries(native_proof PRIVATE actual_gui emulation_nes service_device service_audio app_store)
 
 target_compile_definitions(actual_product PRIVATE BROOKESIA_APP_SETTINGS_VER_MAJOR=0 BROOKESIA_APP_SETTINGS_VER_MINOR=8 BROOKESIA_APP_SETTINGS_VER_PATCH=3 CONFIG_ESPOCKET_RUNTIME_IMAGE_CACHE_BYTES=1048576)
-target_compile_definitions(actual_product PRIVATE ESPOCKET_SETTINGS_VER_MAJOR=0 ESPOCKET_SETTINGS_VER_MINOR=8 ESPOCKET_SETTINGS_VER_PATCH=3)
+target_compile_definitions(actual_product PRIVATE SETTINGS_VER_MAJOR=0 SETTINGS_VER_MINOR=8 SETTINGS_VER_PATCH=3)
 
 # Separately admitted opt-in BLE business chain. Normal five scenarios keep the
 # same graph and assertions; only the named hardware transport is supplied here.

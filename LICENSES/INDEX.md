@@ -37,26 +37,55 @@ These are copies of supplied documents, including optional components and build 
 | `espressif/button` | 4.2.2 | see supplied texts / headers | [license.txt](managed/espressif__button/license.txt) |
 | `espressif/cjson` | 1.7.19~2 | see supplied texts / headers | [LICENSE](managed/espressif__cjson/LICENSE), [LICENSE](managed/espressif__cjson/cJSON/LICENSE), [license.txt](managed/espressif__cjson/cJSON/tests/unity/docs/license.txt) |
 | `espressif/cmake_utilities` | 0.5.3 | see supplied texts / headers | [license.txt](managed/espressif__cmake_utilities/license.txt) |
+| `espressif/dl_fft` | 0.8.0 | MIT | [dl_fft2r_fc32_ansi.c.txt](managed/espressif__dl_fft/source-notices/base/dl_fft2r_fc32_ansi.c.txt), [dl_fft4r_fc32_ansi.c.txt](managed/espressif__dl_fft/source-notices/base/dl_fft4r_fc32_ansi.c.txt) |
 | `espressif/esp-boost` | 0.6.0 | see supplied texts / headers | [license.txt](managed/espressif__esp-boost/license.txt) |
-| `espressif/esp-sr` | not in current lock | see supplied texts / headers | [LICENSE](managed/espressif__esp-sr/LICENSE) |
+| `espressif/esp-dsp` | 1.8.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp-dsp/LICENSE) |
+| `espressif/esp-sr` | 2.4.4 | see supplied texts / headers | [LICENSE](managed/espressif__esp-sr/LICENSE) |
+| `espressif/esp32-camera` | 2.1.8 | see supplied texts / headers | [LICENSE](managed/espressif__esp32-camera/LICENSE) |
+| `espressif/esp_audio_codec` | 2.5.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp_audio_codec/LICENSE) |
+| `espressif/esp_audio_effects` | 1.3.0~1 | see supplied texts / headers | [LICENSE](managed/espressif__esp_audio_effects/LICENSE) |
+| `espressif/esp_audio_render` | 0.8.1 | see supplied texts / headers | [LICENSE](managed/espressif__esp_audio_render/LICENSE), [LICENSE](managed/espressif__esp_audio_render/test_apps/LICENSE) |
+| `espressif/esp_audio_simple_player` | 0.9.6~1 | see supplied texts / headers | [LICENSE](managed/espressif__esp_audio_simple_player/LICENSE) |
 | `espressif/esp_board_manager` | 0.5.15 | see supplied texts / headers | [LICENSE](managed/espressif__esp_board_manager/LICENSE), [license.txt](managed/espressif__esp_board_manager/boards/m5stack_cores3/components/esp_io_expander_aw9523b/license.txt), [license.txt](managed/espressif__esp_board_manager/test_apps/components/board_customer/boards/custom_component_board/my_sensor/license.txt) |
+| `espressif/esp_cam_sensor` | 2.6.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp_cam_sensor/LICENSE) |
+| `espressif/esp_capture` | 0.8.4 | see supplied texts / headers | [LICENSE](managed/espressif__esp_capture/LICENSE), [LICENSE](managed/espressif__esp_capture/examples/audio_capture/LICENSE), [LICENSE](managed/espressif__esp_capture/test_apps/LICENSE) |
+| `espressif/esp_codec_dev` | 1.5.11 | see supplied texts / headers | [LICENSE](managed/espressif__esp_codec_dev/LICENSE), [LICENSE.txt](managed/espressif__esp_codec_dev/device/zl38063/LICENSE.txt) |
 | `espressif/esp_coze` | 1.0.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp_coze/LICENSE) |
+| `espressif/esp_extractor` | 1.0.7 | see supplied texts / headers | [LICENSE](managed/espressif__esp_extractor/LICENSE) |
+| `espressif/esp_h264` | 1.4.1 | see supplied texts / headers | [LICENSE](managed/espressif__esp_h264/LICENSE) |
+| `espressif/esp_hls_stream` | 1.0.2 | see supplied texts / headers | [LICENSE](managed/espressif__esp_hls_stream/LICENSE) |
+| `espressif/esp_image_effects` | 1.1.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp_image_effects/LICENSE) |
+| `espressif/esp_jpeg` | 1.3.1 | see supplied texts / headers | [license.txt](managed/espressif__esp_jpeg/license.txt) |
 | `espressif/esp_lcd_co5300` | 2.2.0 | see supplied texts / headers | [license.txt](managed/espressif__esp_lcd_co5300/license.txt) |
 | `espressif/esp_lcd_touch` | 1.2.1 | see supplied texts / headers | [license.txt](managed/espressif__esp_lcd_touch/license.txt) |
 | `espressif/esp_lv_decoder` | 0.4.3 | see supplied texts / headers | [license.txt](managed/espressif__esp_lv_decoder/license.txt) |
 | `espressif/esp_lv_fs` | 1.0.1 | see supplied texts / headers | [license.txt](managed/espressif__esp_lv_fs/license.txt) |
 | `espressif/esp_lvgl_adapter` | 0.6.4 | see supplied texts / headers | [LICENSE](managed/espressif__esp_lvgl_adapter/LICENSE) |
 | `espressif/esp_mmap_assets` | 2.0.1 | see supplied texts / headers | [license.txt](managed/espressif__esp_mmap_assets/license.txt) |
+| `espressif/esp_muxer` | 1.2.3 | see supplied texts / headers | [LICENSE](managed/espressif__esp_muxer/LICENSE) |
 | `espressif/esp_new_jpeg` | 1.0.2 | see supplied texts / headers | [LICENSE](managed/espressif__esp_new_jpeg/LICENSE) |
+| `espressif/esp_sccb_intf` | 0.0.9 | Apache-2.0 | [LICENSE](managed/espressif__esp_sccb_intf/LICENSE) |
+| `espressif/esp_video` | 2.5.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp_video/LICENSE) |
+| `espressif/esp_video_codec` | 0.5.7 | see supplied texts / headers | [LICENSE](managed/espressif__esp_video_codec/LICENSE) |
 | `espressif/esp_websocket_client` | 1.8.0 | see supplied texts / headers | [LICENSE](managed/espressif__esp_websocket_client/LICENSE) |
 | `espressif/esp_xiaozhi` | 0.1.2 | see supplied texts / headers | [license.txt](managed/espressif__esp_xiaozhi/license.txt) |
 | `espressif/freetype` | 2.14.3~1 | see supplied texts / headers | [LICENSE](managed/espressif__freetype/LICENSE), [LICENSE-OFL.txt](managed/espressif__freetype/examples/color-emoji-example/main/assets/LICENSE-OFL.txt), [LICENSE.TXT](managed/espressif__freetype/freetype/LICENSE.TXT), [FTL.TXT](managed/espressif__freetype/freetype/docs/FTL.TXT), [GPLv2.TXT](managed/espressif__freetype/freetype/docs/GPLv2.TXT), [LICENSE](managed/espressif__freetype/freetype/subprojects/dlg/LICENSE), [README.txt](managed/espressif__freetype/freetype/src/bdf/README.txt), [README.txt](managed/espressif__freetype/freetype/src/pcf/README.txt) |
+| `espressif/gmf_ai_audio` | 0.8.3 | see supplied texts / headers | [LICENSE](managed/espressif__gmf_ai_audio/LICENSE) |
+| `espressif/gmf_audio` | 0.8.3 | see supplied texts / headers | [LICENSE](managed/espressif__gmf_audio/LICENSE) |
+| `espressif/gmf_core` | 0.8.4 | see supplied texts / headers | [LICENSE](managed/espressif__gmf_core/LICENSE) |
+| `espressif/gmf_fft` | 1.0.0 | see supplied texts / headers | [LICENSE](managed/espressif__gmf_fft/LICENSE) |
+| `espressif/gmf_io` | 0.8.1 | see supplied texts / headers | [LICENSE](managed/espressif__gmf_io/LICENSE) |
+| `espressif/gmf_video` | 0.8.8 | see supplied texts / headers | [LICENSE](managed/espressif__gmf_video/LICENSE) |
 | `espressif/knob` | 1.1.0 | see supplied texts / headers | [license.txt](managed/espressif__knob/license.txt) |
 | `espressif/libpng` | 1.6.58~2 | see supplied texts / headers | [LICENSE](managed/espressif__libpng/LICENSE), [LICENSE](managed/espressif__libpng/libpng/LICENSE), [LICENSE_MIT.txt](managed/espressif__libpng/libpng/ci/LICENSE_MIT.txt), [COPYING](managed/espressif__libpng/libpng/contrib/gregbook/COPYING), [LICENSE](managed/espressif__libpng/libpng/contrib/gregbook/LICENSE), [LICENSE_MIT.txt](managed/espressif__libpng/libpng/contrib/pngexif/LICENSE_MIT.txt), [LICENSE.txt](managed/espressif__libpng/libpng/contrib/pngminus/LICENSE.txt) |
 | `espressif/mcp-c-sdk` | 2.0.1 | see supplied texts / headers | [license.txt](managed/espressif__mcp-c-sdk/license.txt) |
+| `espressif/media_lib_sal` | 0.9.3 | see supplied texts / headers | [LICENSE](managed/espressif__media_lib_sal/LICENSE) |
 | `espressif/mqtt` | 1.1.0 | Apache-2.0 | [LICENSE](managed/espressif__mqtt/LICENSE), [LICENSE](managed/espressif__mqtt/test/tools/paho.mqtt.testing/LICENSE), [NOTICE](managed/espressif__mqtt/test/tools/paho.mqtt.testing/NOTICE), [notice.html](managed/espressif__mqtt/test/tools/paho.mqtt.testing/notice.html) |
 | `espressif/quickjs-ng` | 0.14.0 | MIT AND Apache-2.0 | [LICENSE](managed/espressif__quickjs-ng/quickjs-ng/LICENSE) |
+| `espressif/usb` | 1.6.0 | see supplied texts / headers | [LICENSE](managed/espressif__usb/LICENSE) |
+| `espressif/usb_host_uvc` | 2.5.2 | see supplied texts / headers | [LICENSE](managed/espressif__usb_host_uvc/LICENSE) |
 | `espressif/zlib` | 1.3.2~1 | see supplied texts / headers | [LICENSE](managed/espressif__zlib/LICENSE), [LICENSE](managed/espressif__zlib/zlib/LICENSE), [LICENSE_1_0.txt](managed/espressif__zlib/zlib/contrib/dotzlib/LICENSE_1_0.txt), [LICENSE.Info-Zip](managed/espressif__zlib/zlib/contrib/minizip/LICENSE.Info-Zip) |
+| `jason-mao/av_processor` | 0.6.6 | see supplied texts / headers | [LICENSE](managed/jason-mao__av_processor/LICENSE), [LICENSE](managed/jason-mao__av_processor/esp_xiaozhi/components/esp_board_manager_adapter/LICENSE) |
 | `joltwallet/littlefs` | 1.23.0 | see supplied texts / headers | [LICENSE](managed/joltwallet__littlefs/LICENSE), [LICENSE.md.txt](managed/joltwallet__littlefs/src/littlefs/LICENSE.md.txt) |
 | `lvgl/lvgl` | 9.5.0 | see supplied texts / headers | [COPYRIGHTS.md.txt](managed/lvgl__lvgl/COPYRIGHTS.md.txt), [LICENCE.txt](managed/lvgl__lvgl/LICENCE.txt), [license.rst.txt](managed/lvgl__lvgl/docs/src/introduction/license.rst.txt), [license.rst.txt](managed/lvgl__lvgl/docs/src/xml/editor/license.rst.txt), [license.rst.txt](managed/lvgl__lvgl/docs/src/xml/xml/license.rst.txt), [OFL.txt](managed/lvgl__lvgl/examples/libs/freetype/OFL.txt), [LICENSE](managed/lvgl__lvgl/scripts/built_in_font/font_license/DejaVuSans/LICENSE), [LICENSE.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/FontAwesome5/LICENSE.txt), [OFL.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/Lato/OFL.txt), [OFL.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/Montserrat/OFL.txt), [OFL.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/NotoColorEmoji/OFL.txt), [OFL.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/NotoSansSC/OFL.txt), [LICENSE.txt](managed/lvgl__lvgl/scripts/built_in_font/font_license/SourceHanSansSC/LICENSE.txt), [LICENSE](managed/lvgl__lvgl/src/libs/FT800-FT813/LICENSE), [LICENSE.txt](managed/lvgl__lvgl/src/libs/barcode/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/frogfs/LICENSE.txt), [LICENSE](managed/lvgl__lvgl/src/libs/gif/LICENSE), [LICENSE.txt](managed/lvgl__lvgl/src/libs/lodepng/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/lz4/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/nanovg/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/qrcode/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/thorvg/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/tiny_ttf/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/tjpgd/LICENSE.txt), [LICENSE.txt](managed/lvgl__lvgl/src/libs/vg_lite_driver/LICENSE.txt), [LICENSE_SPRINTF.txt](managed/lvgl__lvgl/src/stdlib/builtin/LICENSE_SPRINTF.txt), [LICENSE_TLSF.txt](managed/lvgl__lvgl/src/stdlib/builtin/LICENSE_TLSF.txt), [OFL.txt](managed/lvgl__lvgl/tests/src/test_files/fonts/noto/OFL.txt), [LICENSE](managed/lvgl__lvgl/tests/src/test_libs/rnd_unicodes/rnd_unicodes/LICENSE) |
 | `waveshare/esp_lcd_touch_cst9217` | 1.0.4 | see supplied texts / headers | [license.txt](managed/waveshare__esp_lcd_touch_cst9217/license.txt) |
@@ -191,13 +220,13 @@ A declaration without a supplied document is recorded as such; it is not rewritt
 ## Local adaptations and references
 
 - [local/firmware/components/espocket_imu/upstream/license.txt](local/firmware/components/espocket_imu/upstream/license.txt)
-- [local/firmware/native_apps/settings/license.txt](local/firmware/native_apps/settings/license.txt)
 - [local/firmware/components/espocket_system/resources/fonts/OFL.txt](local/firmware/components/espocket_system/resources/fonts/OFL.txt)
 - [local/firmware/native_apps/badge/upstream/LICENSE](local/firmware/native_apps/badge/upstream/LICENSE)
 - [local/firmware/native_apps/badge/upstream/NOTICE](local/firmware/native_apps/badge/upstream/NOTICE)
 - [local/firmware/native_apps/brick_breaker/LICENSE](local/firmware/native_apps/brick_breaker/LICENSE)
 - [local/firmware/native_apps/bubble_wrap/LICENSE](local/firmware/native_apps/bubble_wrap/LICENSE)
 - [local/firmware/native_apps/pinball/LICENSE](local/firmware/native_apps/pinball/LICENSE)
+- [local/firmware/native_apps/settings/license.txt](local/firmware/native_apps/settings/license.txt)
 - [local/firmware/native_apps/solar_system/LICENSE](local/firmware/native_apps/solar_system/LICENSE)
 - [local/firmware/native_apps/solar_system/NOTICE](local/firmware/native_apps/solar_system/NOTICE)
 - [local/firmware/native_apps/water/LICENSE](local/firmware/native_apps/water/LICENSE)

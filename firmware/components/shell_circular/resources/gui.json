@@ -247,7 +247,7 @@
           "type": "label",
           "id": "hint",
           "labelProps": {
-            "text": "  Home"
+            "text": "\uf053  Home"
           },
           "styleRefs": [
             "shell.caption"
@@ -400,7 +400,7 @@
           "type": "label",
           "id": "hint",
           "labelProps": {
-            "text": "Home  "
+            "text": "Home  \uf054"
           },
           "styleRefs": [
             "shell.caption"
@@ -541,7 +541,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf1eb"
               },
               "styleRefs": [
                 "shell.text"
@@ -659,7 +659,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf028"
               },
               "styleRefs": [
                 "shell.text"
@@ -965,9 +965,9 @@
           "id": "settings",
           "placement": {
             "mode": "absolute",
-            "x": "153dp",
-            "y": "362dp",
-            "width": "160dp",
+            "x": "83dp",
+            "y": "358dp",
+            "width": "140dp",
             "height": "52dp"
           },
           "styleRefs": [
@@ -994,7 +994,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf013"
               },
               "styleRefs": [
                 "shell.text"
@@ -1048,7 +1048,7 @@
             "scrollable": false
           },
           "labelProps": {
-            "text": ""
+            "text": "\uf077"
           },
           "styleRefs": [
             "shell.hint"
@@ -1088,6 +1088,60 @@
             "width": "52dp",
             "height": "3dp"
           }
+        },
+        {
+          "type": "button",
+          "id": "assistant",
+          "placement": {
+            "mode": "absolute",
+            "x": "243dp",
+            "y": "358dp",
+            "width": "140dp",
+            "height": "52dp"
+          },
+          "styleRefs": [
+            "shell.quickSurface"
+          ],
+          "style": {
+            "padding": 0,
+            "radius": "26dp",
+            "borderWidth": 0,
+            "shadowWidth": 0
+          },
+          "events": [
+            {
+              "type": "clicked",
+              "action": "shell.open_assistant"
+            }
+          ],
+          "children": [
+            {
+              "type": "label",
+              "id": "label",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "labelProps": {
+                "text": "Assistant"
+              },
+              "styleRefs": [
+                "shell.text"
+              ],
+              "style": {
+                "fontSize": "18sp",
+                "textAlign": "center",
+                "padding": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "14dp",
+                "width": "140dp",
+                "height": "26dp"
+              }
+            }
+          ]
         }
       ]
     },
@@ -2473,6 +2527,79 @@
           }
         ]
       }
+    },
+    {
+      "type": "viewScreen",
+      "id": "assistant_status_closed",
+      "commonProps": {
+        "clickable": false,
+        "hidden": true,
+        "scrollable": false
+      },
+      "children": []
+    },
+    {
+      "type": "viewScreen",
+      "id": "assistant_status",
+      "commonProps": {
+        "clickable": false,
+        "scrollable": false
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "text",
+          "commonProps": {
+            "clickable": false,
+            "scrollable": false
+          },
+          "labelProps": {
+            "text": "Assistant"
+          },
+          "styleRefs": [
+            "app.notice"
+          ],
+          "style": {
+            "radius": "16dp",
+            "padding": "6dp",
+            "fontSize": "14sp",
+            "textAlign": "center"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "108dp",
+            "y": "398dp",
+            "width": "250dp",
+            "height": "32dp"
+          }
+        }
+      ],
+      "style": {
+        "backgroundOpacity": 0,
+        "borderWidth": 0,
+        "padding": 0
+      }
+    },
+    {
+      "type": "screenFlow",
+      "id": "assistant_status_flow",
+      "screens": [
+        "assistant_status_closed",
+        "assistant_status"
+      ],
+      "initial": "assistant_status_closed",
+      "transitions": [
+        {
+          "from": [],
+          "action": "show_assistant_status",
+          "to": "assistant_status"
+        },
+        {
+          "from": [],
+          "action": "hide_assistant_status",
+          "to": "assistant_status_closed"
+        }
+      ]
     },
     {
       "type": "viewTemplate",

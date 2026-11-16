@@ -93,6 +93,7 @@ std::expected<void, std::string> CircularShell::on_start(
              OPEN_SETTINGS_ACTION,
              OPEN_SETTINGS_CARD_ACTION,
              OPEN_SETTINGS_QUICK_ACTION,
+             OPEN_ASSISTANT_ACTION,
              OPEN_APP_STORE_ACTION,
              NEXT_LAUNCHER_GROUP_ACTION,
              STEP_BRIGHTNESS_ACTION,
@@ -176,7 +177,7 @@ std::expected<void, std::string> CircularShell::on_action(
         return {};
     }
     if (fixed_launcher_action && launcher_page_ != 0) return {};
-    const bool quick_action = action == OPEN_SETTINGS_QUICK_ACTION ||
+    const bool quick_action = action == OPEN_ASSISTANT_ACTION || action == OPEN_SETTINGS_QUICK_ACTION ||
         action == TOGGLE_WIFI_ACTION ||
         action == TOGGLE_MUTE_ACTION;
     if (quick_action && !quick_settings_open()) return {}; // Retired overlay cannot change settings.
@@ -219,6 +220,12 @@ std::expected<void, std::string> CircularShell::on_action(
             set_status_text(QUICK_WIFI_PATH, "Unavailable");
         }
         return result;
+    }
+    if (action == OPEN_ASSISTANT_ACTION) {
+        if (!quick_settings_open()) return {};
+        if (auto closed = dismiss_quick_settings(); !closed) return closed;
+        if (assistant_input_available() && host_.assistant_open) host_.assistant_open();
+        return {};
     }
     if (action == TOGGLE_MUTE_ACTION) return toggle_mute();
     return {};

@@ -1,0 +1,78 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -116,7 +116,7 @@
+ endif()
+ 
+ set(COMPONENT_INCLUDE_DIRS ${COMPONENT_SRC_DIR})
+-set(COMPONENT_PUBLIC_REQUIRES pthread lwip)
++set(COMPONENT_PUBLIC_REQUIRES pthread lwip vfs)
+ 
+ #
+ # Register component
+--- a/src/boost/config/platform/esp32.hpp
++++ b/src/boost/config/platform/esp32.hpp
+@@ -25,6 +25,11 @@
+ #define BOOST_ASIO_DISABLE_BOOST_CONTEXT_FIBER
+ #define BOOST_ASIO_DISABLE_IOCP
+ #define BOOST_ASIO_DISABLE_SERIAL_PORT
++// ESP virtual pipe descriptors are not selectable. Use the IDF VFS eventfd.
++#define BOOST_ASIO_HAS_EVENTFD 1
++#ifndef BOOST_ASIO_ESP_EVENTFD_MAX_FDS
++# define BOOST_ASIO_ESP_EVENTFD_MAX_FDS 16
++#endif
+ // Avoid TLS compatibility issue on ESP32-P4 (RISC-V)
+ #if CONFIG_IDF_TARGET_ARCH_RISCV
+ #   define BOOST_ASIO_DISABLE_THREAD_KEYWORD_EXTENSION
+--- a/src/boost/asio/detail/impl/eventfd_select_interrupter.ipp
++++ b/src/boost/asio/detail/impl/eventfd_select_interrupter.ipp
+@@ -23,7 +23,9 @@
+ #include <sys/stat.h>
+ #include <sys/types.h>
+ #include <fcntl.h>
+-#if __GLIBC__ == 2 && __GLIBC_MINOR__ < 8 && !defined(__UCLIBC__)
++#if defined(ESP_PLATFORM)
++# include <esp_vfs_eventfd.h>
++#elif __GLIBC__ == 2 && __GLIBC_MINOR__ < 8 && !defined(__UCLIBC__)
+ # include <asm/unistd.h>
+ #else // __GLIBC__ == 2 && __GLIBC_MINOR__ < 8 && !defined(__UCLIBC__)
+ # include <sys/eventfd.h>
+@@ -46,6 +48,31 @@
+ 
+ void eventfd_select_interrupter::open_descriptors()
+ {
++#if defined(ESP_PLATFORM)
++  // IDF registration can retain allocations on failure. Cache the attempt,
++  // including errors, so repeated scheduler construction cannot leak again.
++  static const auto registration_result = [] {
++    const esp_vfs_eventfd_config_t config{BOOST_ASIO_ESP_EVENTFD_MAX_FDS};
++    return esp_vfs_eventfd_register(&config);
++  }();
++  if (registration_result != ESP_OK && registration_result != ESP_ERR_INVALID_STATE)
++  {
++    boost::system::error_code ec(ENODEV,
++        boost::asio::error::get_system_category());
++    boost::asio::detail::throw_error(ec, "esp_vfs_eventfd_register");
++  }
++  // IDF accepts neither Linux EFD_NONBLOCK nor EFD_CLOEXEC flags. Its reads
++  // already return without blocking, and VFS select observes the counter.
++  errno = 0;
++  write_descriptor_ = read_descriptor_ = ::eventfd(0, 0);
++  if (read_descriptor_ == -1)
++  {
++    // Do not fall back to ESP's unselectable virtual pipe.
++    boost::system::error_code ec(errno ? errno : EMFILE,
++        boost::asio::error::get_system_category());
++    boost::asio::detail::throw_error(ec, "eventfd_select_interrupter");
++  }
++#else // defined(ESP_PLATFORM)
+ #if __GLIBC__ == 2 && __GLIBC_MINOR__ < 8 && !defined(__UCLIBC__)
+   write_descriptor_ = read_descriptor_ = syscall(__NR_eventfd, 0);
+   if (read_descriptor_ != -1)
+@@ -91,6 +118,7 @@
+       boost::asio::detail::throw_error(ec, "eventfd_select_interrupter");
+     }
+   }
++#endif // defined(ESP_PLATFORM)
+ }
+ 
+ eventfd_select_interrupter::~eventfd_select_interrupter()

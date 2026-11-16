@@ -1,0 +1,60 @@
+--- a/src/service/base.cpp
++++ b/src/service/base.cpp
+@@ -35,9 +35,18 @@
+ 
+     Attributes attributes;
+ 
+-    boost::shared_mutex state_mutex;
++    // Dispatched event tasks can outlive this Impl: cancel_group only removes
++    // queued tasks. Keep precisely their state lock and run identity alive,
++    // without retaining the service or its scheduler.
++    struct EventState {
++        boost::shared_mutex state_mutex;
++        std::atomic<bool> is_running{false};
++        std::atomic<size_t> epoch{0};
++    };
++    std::shared_ptr<EventState> event_state = std::make_shared<EventState>();
++    boost::shared_mutex &state_mutex = event_state->state_mutex;
+     std::atomic<bool> is_initialized{false};
+-    std::atomic<bool> is_running{false};
++    std::atomic<bool> &is_running = event_state->is_running;
+ 
+     mutable boost::shared_mutex resources_mutex;
+     std::shared_ptr<lib_utils::TaskScheduler> task_scheduler;
+@@ -787,6 +796,11 @@
+         BROOKESIA_DESCRIBE_TO_STR(event_items), BROOKESIA_DESCRIBE_TO_STR(use_dispatch)
+     );
+ 
++    // Snapshot the run before the registry: a concurrent stop/reinit must not
++    // attach an old registry's event to the new run.
++    auto event_state = impl_->event_state;
++    const auto event_epoch = event_state->epoch.load();
++
+     // Thread-safe get the copies of event_registry and task_scheduler
+     std::shared_ptr<EventRegistry> registry;
+     std::shared_ptr<lib_utils::TaskScheduler> scheduler;
+@@ -819,12 +833,10 @@
+         registry->validate_items(event_name, event_items), false, "Event '%1%': failed to validate data", event_name
+     );
+ 
+-    auto emit_signal_task = [this, registry, require_scheduler, event_name, event_items = std::move(event_items)]() {
+-        BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+-
+-        boost::shared_lock lock(impl_->state_mutex);
+-
+-        if (is_running() || !require_scheduler) {
++    auto emit_signal_task = [event_state, event_epoch, registry, require_scheduler, event_name, event_items = std::move(event_items)]() {
++        boost::shared_lock lock(event_state->state_mutex);
++
++        if (!require_scheduler || (event_state->is_running.load() && event_state->epoch.load() == event_epoch)) {
+             auto signal = registry->get_signal(event_name);
+             if (signal) {
+                 BROOKESIA_CHECK_EXCEPTION_EXECUTE((*signal)(event_name, event_items), {}, {
+@@ -1092,6 +1104,7 @@
+         stop_internal();
+     });
+ 
++    ++impl_->event_state->epoch;
+     impl_->is_running.store(true);
+ 
+     // Acquire write lock to protect resource access and prevent concurrent execution with call_function_task

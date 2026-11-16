@@ -9,6 +9,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts.agents.device import require_managed, publish_managed_report
 from firmware.test.device.support.device_test_runner import DeviceTestRunner, LIMITS
 
 
@@ -21,6 +22,7 @@ def main():
     parser.add_argument('--profile', type=Path, default=ROOT / 'firmware/test/device/profiles/circular-466.json')
     parser.add_argument('--output', type=Path, default=Path('/private/tmp/espocket-interaction'))
     args = parser.parse_args()
+    require_managed(args.port, expected_image=args.expected_image, device_id=args.device_id, profile=args.profile, stages=("test",))
     profile = json.loads(args.profile.read_text())
     directory = args.output.resolve() / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + str(uuid.uuid4()))
     directory.mkdir(parents=True, exist_ok=False)
@@ -39,6 +41,7 @@ def main():
     report['port'] = args.port
     report['expectedImage'] = args.expected_image
     (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    publish_managed_report(report, port=args.port, expected_image=args.expected_image, device_id=args.device_id, profile=args.profile)
     print(f"{report['status']}: {directory / 'report.json'}")
     return 0 if report['status'] == 'PASS' else 1
 

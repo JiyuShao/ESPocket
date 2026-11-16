@@ -2,11 +2,19 @@
 
 `setup-agent-team` 首次配置、`start-agent-team` 日常启动与恢复均以本文件为项目入口。Tech Lead 与 Orchestrator 是两个核心长期普通项目聊天。Device Lab 长期普通聊天已按用户决定退役；真机验证改由按需派发的 Device Operator 原生子 Agent 承接，用户设备反馈经 Tech Lead。其他专业执行职能按需使用原生子 Agent。
 
-当前使用原 Orchestrator 的 goal 持续执行与 Tech Lead 低频监督。用户主要在 Tech Lead 确认任务与优先级；具备实际工具和用户授权时，Tech Lead 复用 Orchestrator 并转交启动／恢复指令，无需用户分别操作两个入口。Orchestrator 沿原聊天的 active goal 使用 CLI 准入检查与原生 Agent 持续派工、收取、审查、集成和交付后补位，不等待业务定时轮询。CLI 没有常驻 daemon 或独立 dispatch 进程。原 `espocket-orchestrator` heartbeat 保持 PAUSED；历史 `espocket-loop` 不再是当前业务唤醒入口，不创建替代定时器。
-
-原 `tech-lead` heartbeat 绑定 Tech Lead 聊天，每 30 分钟只读监督一次。健康活动回合不重复发送继续；明确外部阻塞无变化时不重试，恢复条件改变后才沿原 Orchestrator 接续。goal 的 blocked 表示阻塞，不表示完成。只有在原 Orchestrator 自己的原生工具回执中核实 active goal，才能认定它已接入 goal；Tech Lead 自己的 goal 不是执行侧证据。配置保存、实际回合加载与未来定时触发分别验收，见[本次配置记录](../../.scratch/039-parallel-delivery/records/2026-11-08-goal-execution-and-low-frequency-supervision.md)。
+当前使用 Tech Lead 与 Orchestrator 的原生自动唤醒模式。用户主要在 Tech Lead 确认任务与优先级；具备实际工具和用户授权时，Tech Lead 复用 Orchestrator 并转交启动／恢复指令，无需用户分别操作两个入口。活动回合内由 Orchestrator 使用 CLI 准入检查与原生 Agent 持续推进已授权工作；CLI 没有常驻 daemon 或独立 dispatch 进程。回合结束后的后台 heartbeat/loop 由既有 `espocket-loop` 负责再次唤醒，启用状态与实际定时触发证据分开验收。
 
 手动启动指本次回合由用户触发，不表示逐票手动派工。启动不要求填写票号或历史交接编号：从根入口发现本配置，核对既有授权、暂停状态及交付，持续调度已授权且就绪的工作；在本项目内，`ready-for-agent` 就是用户授权执行信号，依赖、资源、暂停和唯一 Owner 仍是派工门槛。每次交付后重算可执行集合。无可执行工作时报告具体阻塞。任务调度循环与回合结束后的后台唤醒分别处理。
+
+## 版本化准入与分支用法
+
+`assigned` 是执行准入和领取状态，不是 Git 分支名。它表示 Orchestrator 已在权威输入中登记了任务、依赖和 Owner；它不会因为某个本地目录存在就自动成立。
+
+需要执行的 ticket、Spec 和机制变更必须先进入 Git 可追踪版本。文件只存在于磁盘、处于未跟踪状态，或只在暂存区而未提交时，都不能作为派工输入；`ready-for-agent` 标签也不会把脏工作区变成正式版本。Orchestrator 的 `control sync` 只读取配置的权威工作区／引用和已提交内容，不扫描任意本地目录来猜测用户意图。
+
+日常新需求和 SOP／机制修改从最新 `origin/develop` 创建 `feature/<effort>-<ticket>-<slug>` 分支，提交并推送该分支，以 `develop` 为 PR base；PR 合并后，Orchestrator 才以新的 develop 版本作为后续任务基线。`main` 用于已完成验收内容的发布晋升和归档，不作为日常需求登记或机制开发入口。项目没有名为 `assigned` 的特殊分支。
+
+每次新版本提交、PR 合并或其他已确认的准入变化后，Orchestrator 在下一回合先运行 `control sync`，再重算 frontier、创建 claim 和派发 worker。heartbeat 只负责唤醒回合，不能替代版本化、同步或准入检查。若没有新的可读版本，必须返回具体的引用／提交缺口并保持 `WAITING_FOR_EVENT`，不能把计划消息当成已领取。
 
 ## 项目契约
 
@@ -19,9 +27,7 @@
 | 专业子 Agent 任务包与交付 | [执行者协议](executor.md) |
 | 真机验证、设备任务与反馈 | 按需派发 Device Operator 原生子 Agent；历史配置与首次接入由 [039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)持有 |
 | 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
-| 回合内调度、持久控制与低频监督 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)：按“计划动作→实际工具→结果→后继→退出”持续推进；原 goal 承接执行，Tech Lead 每 30 分钟监督 |
-
-使用固定版本 run 的 execution-status 路由、只读 overview、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)及其窄入口边界。
+| 回合内调度、持久控制与后台唤醒 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)：回合内调度已接入，按“计划动作→实际工具→结果→后继→退出”推进，后台唤醒按 `espocket-loop` 配置恢复 |
 
 ## 后端与写入责任
 
@@ -31,7 +37,7 @@ ESPocket 使用既有后端，不初始化通用技能附带的 `.agent-team/`�
 
 Tech Lead 记录用户决定、查询证据和交接明确指令；Orchestrator 单写活动原票、共享 Spec／索引与执行状态。新聊天接入先核对既有授权及旧交接编号；缺回执保持待确认。共享写入、模型／推理、Agent 名额、worktree、集成、构建和设备规则均从上述协议及实际配置读取。
 
-Device Lab 长期聊天已退役。Device Operator 原生子 Agent 接收同一 Orchestrator 的设备任务与预算；原票及最新轻量刷机决定优先，[Device Lab 协议](device-lab.md)保留的高级恢复契约只在适用模式执行，不恢复已被替代的默认刷机门槛。受管命令的 attempt 和预约状态仍进入同一账本。Orchestrator 沿原 goal 按需调度，汇总证据、回填活动原票并安排修复，不另设设备调度器或定时器；本配置不扩大设备授权。
+Device Lab 长期聊天已退役。Device Operator 原生子 Agent 按 [Device Lab 协议](device-lab.md)中保留的设备契约接收同一 Orchestrator 的设备任务与预算；受管命令产生的 attempt 和预约状态仍进入同一账本。Orchestrator 汇总证据、回填活动原票并安排修复。继续复用 `espocket-loop` 调度 Device Operator，不另设设备调度器或定时器。
 
 ## 两端读取与能力核对
 

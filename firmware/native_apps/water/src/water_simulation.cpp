@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Particle solver, span painter and boat adapted from locked The-Badge app_water.c.
 #include "espocket/water_simulation.hpp"
+#include "water_stage_probe.hpp"
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -644,6 +645,9 @@ bool Simulation::advance(unsigned elapsed_ms, const Impulse &touch, Frame &frame
     const std::atomic_bool &cancelled, Gravity gravity)
 {
     if (!state_ || cancelled.load()) return false;
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    { stage_probe::Span solver(stage_probe::Stage::solver);
+#endif
     auto &s = *state_;
     if (touch.active) {
         // A real touch stirs nearby particles; it never supplies fabricated IMU samples.
@@ -674,6 +678,11 @@ bool Simulation::advance(unsigned elapsed_ms, const Impulse &touch, Frame &frame
     }
     if (cancelled.load()) return false;
     s.advance_boat(dt);
+#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
+    }
+    stage_probe::Span raster(stage_probe::Stage::raster);
+    auto &s = *state_;
+#endif
     s.frame_ = &frame;
     s.build_spans();
     s.paint_img();

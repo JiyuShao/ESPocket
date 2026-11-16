@@ -1295,6 +1295,43 @@ async function configureSelectedAgent(operation) {
     return true;
 }
 
+var systemAssistantAttached = false;
+var systemAssistantAttaching = false;
+async function attachSystemAssistant() {
+    if (typeof espocketAssistant === "undefined") return true;
+    if (systemAssistantAttached) return true;
+    if (systemAssistantAttaching) return false;
+    var epoch = navigationEpoch;
+    systemAssistantAttaching = true;
+    try {
+        var snapshot = JSON.parse(await espocketAssistant.dispatch(JSON.stringify({operation:"attach"})));
+        if (!navigationAlive || epoch !== navigationEpoch) return false;
+        systemAssistantAttached = true;
+        agentStarted = snapshot.agent_started === true;
+        agentSuspended = snapshot.suspended === true;
+        // A view attach never resumes recording, revives a grant or issues a tool.
+        if (history.length === 0 && Array.isArray(snapshot.history)) {
+            snapshot.history.forEach(function (message) {
+                history.push({speaker:message.speaker, text:message.text, itemPath:""});
+            });
+            scheduleHistoryUiRefresh();
+        }
+        return true;
+    } catch (error) {
+        if (navigationAlive && epoch === navigationEpoch) log("Assistant attachment pending");
+        return false;
+    } finally {
+        if (epoch === navigationEpoch) systemAssistantAttaching = false;
+    }
+}
+function detachSystemAssistant() {
+    systemAssistantAttached = false;
+    systemAssistantAttaching = false;
+    if (typeof espocketAssistant !== "undefined") {
+        espocketAssistant.dispatch(JSON.stringify({operation:"detach"})).catch(function () {});
+    }
+}
+
 async function maybeStartAgent() {
     if (!navigationAlive || operations.pending("discovery") || !agentsLoaded || operations.pending("configure")) return false;
     if (currentPage !== PAGE_CHAT) {
@@ -1304,9 +1341,11 @@ async function maybeStartAgent() {
         setStatus("status.waiting_internet");
         return false;
     }
+    if (typeof espocketAssistant !== "undefined" && !await attachSystemAssistant()) return false;
     if (configErrorLatched || operations.pending("start") || agentStarted) {
         return false;
     }
+    if (!navigationAlive || currentPage !== PAGE_CHAT || agentStarted) return false;
     var operation = operations.begin("configure");
     try {
         if (!await configureSelectedAgent(operation)) return false;
@@ -1328,6 +1367,16 @@ function triggerAgentActionAsync(actionName, failedStatusKey, operation) {
 }
 
 function startAgent() {
+    if (typeof espocketAssistant !== "undefined") {
+        var operation = operations.begin("start");
+        espocketAssistant.dispatch(JSON.stringify({operation:"start"})).catch(function () {
+            if (operations.finish(operation)) {
+                setStatus("status.agent_manager_unavailable");
+                refreshUi();
+            }
+        });
+        return;
+    }
     if (!internetReady) {
         setStatus("status.waiting_internet");
         return;
@@ -1348,7 +1397,10 @@ function stopAgent() {
     if (!agentReady) {
         return;
     }
-    callAsync(agentHandle, "TriggerGeneralAction", {Action: "Stop"}, 0);
+    if (typeof espocketAssistant !== "undefined") {
+        systemAssistantAttached = false;
+        espocketAssistant.dispatch(JSON.stringify({operation:"end"})).catch(function () {});
+    } else callAsync(agentHandle, "TriggerGeneralAction", {Action: "Stop"}, 0);
     agentStarted = false;
     agentSleeping = false;
     agentSuspendedByApp = false;
@@ -1360,6 +1412,13 @@ function stopAgent() {
 
 function suspendAgentIfStarted() {
     if (!agentReady || !agentStarted || agentSuspendedByApp) {
+        return;
+    }
+    if (typeof espocketAssistant !== "undefined") {
+        var epoch = navigationEpoch;
+        espocketAssistant.dispatch(JSON.stringify({operation:"pause"})).then(function () {
+            if (navigationAlive && epoch === navigationEpoch) agentSuspendedByApp = true;
+        }).catch(function () {});
         return;
     }
     var result = agent("Suspend", {}, SERVICE_TIMEOUT_MS);
@@ -1382,6 +1441,10 @@ function reconcileAgentExecutionForPage() {
 
 function resumeAgentIfSuspended() {
     if (!agentReady || !agentSuspendedByApp) {
+        return;
+    }
+    if (typeof espocketAssistant !== "undefined") {
+        startAgent();
         return;
     }
     var result = agent("Resume", {}, SERVICE_TIMEOUT_MS);
@@ -1639,6 +1702,10 @@ function handleServiceEvent(serviceName, eventName, itemsJson) {
 
 function wakeSleepingAgent() {
     if (!agentReady || !agentStarted || !agentSleeping || operations.pending("wake")) return;
+    if (typeof espocketAssistant !== "undefined") {
+        startAgent();
+        return;
+    }
     var operation = operations.begin("wake");
     callAsync(agentHandle, "TriggerGeneralAction", {Action: "WakeUp"}, 0).then(function (result) {
         if (!result.success && operations.finish(operation)) {
@@ -1894,7 +1961,8 @@ brookesia_app.on_stop = function () {
     navigationTimerId = 0;
     cancelHistoryUiRefresh();
     log("stopping");
-    stopAgent();
+    operations.invalidateAgent();
+    detachSystemAssistant();
     clearHistory();
     clearAgentOptions();
     stopSupportServices();

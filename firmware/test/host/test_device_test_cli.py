@@ -28,12 +28,22 @@ class DeviceTestCliTest(unittest.TestCase):
             temporary = Path(directory)
             (temporary / 'serial.py').write_text(
                 "def Serial(*args, **kwargs):\n    raise OSError('controlled transport failure')\n")
-            environment = {**os.environ, 'PYTHONPATH': directory, 'PYTHONDONTWRITEBYTECODE': '1'}
+            environment = {**os.environ, 'PYTHONPATH': directory + os.pathsep + os.environ.get('PYTHONPATH', ''),
+                           'PYTHONDONTWRITEBYTECODE': '1'}
             for entry in ENTRIES:
                 with self.subTest(entry=entry):
                     output = temporary / entry
+                    # This case owns transport-failure evidence only. The lease
+                    # boundary is covered separately below and by device tests.
+                    launcher = (
+                        'import runpy,sys;sys.path.insert(0,' + repr(str(ROOT)) + ');'
+                        'sys.path.insert(0,' + repr(str(ROOT / 'scripts/firmware')) + ');'
+                        'from scripts.agents import device;'
+                        'device.require_managed=lambda *a,**k:None;'
+                        'device.publish_managed_report=lambda *a,**k:None;'
+                        'sys.argv=sys.argv[1:];runpy.run_path(sys.argv[0],run_name="__main__")')
                     result = subprocess.run(
-                        [sys.executable, '-B', str(ROOT / 'scripts/firmware' / entry),
+                        [sys.executable, '-B', '-c', launcher, str(ROOT / 'scripts/firmware' / entry),
                          '--suite', 'cards', '--port', 'fake-port', '--device-id', 'fake-board',
                          '--expected-image', 'fake-image', '--output', str(output),
                          *(['--profile', str(ROOT / 'scripts/firmware/interaction-profile-466.json')]
@@ -50,6 +60,28 @@ class DeviceTestCliTest(unittest.TestCase):
                     self.assertFalse(report['physicalInputVerified'])
                     self.assertFalse(report['visualVerified'])
                     self.assertTrue((reports[0].parent / 'serial.log').is_file())
+
+
+    def test_unmanaged_cli_rejects_before_transport_or_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            (temporary / 'serial.py').write_text("raise AssertionError('serial imported before guard')\n")
+            environment = {**os.environ, 'PYTHONPATH': directory + os.pathsep + os.environ.get('PYTHONPATH', ''),
+                           'PYTHONDONTWRITEBYTECODE': '1'}
+            for name in tuple(environment):
+                if name.startswith('ESPOCKET_DEVICE_'):
+                    environment.pop(name)
+            for entry in ENTRIES:
+                with self.subTest(entry=entry):
+                    output = temporary / entry
+                    result = subprocess.run(
+                        [sys.executable, '-B', str(ROOT / 'scripts/firmware' / entry),
+                         '--port', 'fake-port', '--device-id', 'fake-board', '--expected-image', 'fake-image',
+                         '--output', str(output)], cwd=directory, env=environment, capture_output=True, text=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn('active managed device lease', result.stderr)
+                    self.assertNotIn('serial imported before guard', result.stderr)
+                    self.assertFalse(output.exists())
 
 
 if __name__ == '__main__':

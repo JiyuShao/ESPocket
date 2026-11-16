@@ -53,6 +53,7 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 - [06 — 注册一个 Native App capability](issues/06-register-native-app-capability.md)
 - [07 — 注册一个 Runtime App capability](issues/07-register-runtime-app-capability.md)
 - [08 — 单列 Agent Manager 与 XiaoZhi 接入](issues/08-connect-a-voice-provider.md)
+- [09 — 接通已接受的系统能力](issues/09-connect-accepted-system-capabilities.md)
 
 ## Further Notes
 
@@ -63,6 +64,8 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 原 A0–A5 顺序保留为 ticket group：A0 = 01、A1 = 02、A2 = 03–05、A3 = 06、A4 = 07、A5 = 08。A1 → A2 是最小 mainline；A3–A5 在各自依赖可用时分支推进。
 
 ## Comments
+
+2026-10-19：用户授权集成跨页面 Assistant，并在静音自动设备验收后接通 036 已接受范围。代码与 host 覆盖已落在原有 03/04/05/08 归属，扩展 Owner 矩阵和统一候选验收由 09 持有；见[集成记录](records/2026-10-19-system-capabilities-integration.md)。完整构建、设备、云端 Provider 和声学门槛分别保留，不因本地通过关闭整项。
 
 2026-10-04：用户要求 Agent Manager / XiaoZhi 单列，由 08 独立持有；Files、手机配网和开发诊断的产品计划由 [019](../019-system-shell-remediation/spec.md)继续访谈，不重复分配 HTTP/Store/Wi-Fi 基础服务。
 

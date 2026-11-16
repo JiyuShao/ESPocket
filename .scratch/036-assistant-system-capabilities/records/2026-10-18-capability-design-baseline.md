@@ -22,9 +22,9 @@
 | [system_settings.cpp](../../../firmware/components/espocket_system/src/system_settings.cpp) | 超时支持 0/15/30/60/120/300，当前取最近值；本地名称超 32 bytes 截断 | AI 新入口须严格校验，不静默纠正或截断；设备名不等于 BLE 广播名 |
 | 同一 System 设置实现 | BLE state read 在 unavailable 时会调用 Endpoint start | AI Context 应使用纯快照，不直接复用该 getter |
 | 同一 System 设置实现 | reset 清 product、app.settings、Wi-Fi、BLE peers 并关闭 developer；未见此函数清 Card、Watch Face、GUI theme/lang 偏好；过程可部分失败 | 不能承诺“清除所有数据”；首版手动，先确定范围 |
-| [Settings lifecycle.ipp](../../../firmware/components/espocket_settings/src/app/lifecycle.ipp)、[services.ipp](../../../firmware/components/espocket_settings/src/service/services.ipp) | Settings 启动应用已保存 Wi-Fi enable 偏好，可触发 Start/Stop；Wi-Fi 页面进入自动 scan | 单纯打开非联网页也可能改变连接；开放 AI 导航前必须整改或隔离副作用 |
-| [Settings device.ipp](../../../firmware/components/espocket_settings/src/service/device.ipp)、[services.ipp](../../../firmware/components/espocket_settings/src/service/services.ipp) | 音量/静音错误多为 UI 日志；时区失败可能返回 UI refresh 的结果 | UI helper 返回值不能直接当作语义 Action 执行结果 |
-| [language_theme.ipp](../../../firmware/components/espocket_settings/src/i18n/language_theme.ipp) | 先保存偏好，在 Settings 内记 pending 后提示重启 | 真实 Owner 需要独立提供保存值、当前值、待生效事实；不能把 UI 临时变量当权威 |
+| [Settings lifecycle.ipp](../../../firmware/native_apps/settings/src/app/lifecycle.ipp)、[services.ipp](../../../firmware/native_apps/settings/src/service/services.ipp) | Settings 启动应用已保存 Wi-Fi enable 偏好，可触发 Start/Stop；Wi-Fi 页面进入自动 scan | 单纯打开非联网页也可能改变连接；开放 AI 导航前必须整改或隔离副作用 |
+| [Settings device.ipp](../../../firmware/native_apps/settings/src/service/device.ipp)、[services.ipp](../../../firmware/native_apps/settings/src/service/services.ipp) | 音量/静音错误多为 UI 日志；时区失败可能返回 UI refresh 的结果 | UI helper 返回值不能直接当作语义 Action 执行结果 |
+| [language_theme.ipp](../../../firmware/native_apps/settings/src/i18n/language_theme.ipp) | 先保存偏好，在 Settings 内记 pending 后提示重启 | 真实 Owner 需要独立提供保存值、当前值、待生效事实；不能把 UI 临时变量当权威 |
 | [settings_navigation_adapter.cpp](../../../firmware/components/espocket_system/src/settings_navigation_adapter.cpp) | 映射 14 个稳定页面 ID，但只提供页面快照与 Back；没有公开 open_page | 深链是新增 Owner contract，不能直接调私有界面动作；需更新 ADR-0012 的适配范围 |
 | [system_navigation.cpp](../../../firmware/components/espocket_system/src/system_navigation.cpp)、[system_lifecycle.cpp](../../../firmware/components/espocket_system/src/system_lifecycle.cpp) | launch_app 成功仅表示请求被接受，之后异步启动 | 导航结果要结合生命周期与页面到达，不能提前报告成功 |
 | [Chat lifecycle.js](../../../firmware/runtime_apps/ai_chatbot/src/app/chatbot/lifecycle.js) | on_stop 停 Agent、清历史、停服务、失效操作 epoch | 跨 App 后不依赖原 JS callback；持续语音对话需要单独的现有会话生命周期方案 |

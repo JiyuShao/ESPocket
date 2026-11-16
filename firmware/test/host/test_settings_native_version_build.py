@@ -1,4 +1,8 @@
-"""Compile the real Settings version function with production CMake definitions."""
+"""Compile the real Settings version function with Native and Host definitions.
+
+The small CMake project models the Native directory/manifest naming convention;
+it does not replace an ESP-IDF build or integrate the upstream package helper.
+"""
 import os
 from pathlib import Path
 import re
@@ -30,7 +34,8 @@ class SettingsNativeVersionBuildTest(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='espocket-settings-native-version-') as directory:
             project = Path(directory)
             (project / 'version.cpp').write_text(harness)
-            # Execute the production version definitions over the unchanged function.
+            # Native Settings calls cu_pkg_define_version(COMPONENT_DIR). Its
+            # directory name determines the public compile-definition prefix.
             cmake = ('cmake_minimum_required(VERSION 3.20)\n'
                      'project(settings_version_probe LANGUAGES CXX)\n'
                      'add_executable(version_probe version.cpp)\n'
@@ -47,12 +52,17 @@ class SettingsNativeVersionBuildTest(unittest.TestCase):
             self.assertEqual(result.stdout, version.group(1))
 
     def test_native_directory_and_manifest_definitions_compile_real_function(self):
-        component = (SETTINGS / 'CMakeLists.txt').read_text()
-        self.assertIn('include("${COMPONENT_DIR}/cmake/product_version.cmake")', component)
+        platform = (SETTINGS / 'cmake/esp_platform.cmake').read_text()
+        self.assertIn('cu_pkg_define_version(${COMPONENT_DIR})', platform)
         self.compile_version(
-            'set(COMPONENT_DIR "' + SETTINGS.as_posix() + '")\n'
-            'set(COMPONENT_LIB version_probe)\n'
-            'include("${COMPONENT_DIR}/cmake/product_version.cmake")\n')
+            'get_filename_component(component_name "' + SETTINGS.as_posix() + '" NAME)\n'
+            'string(TOUPPER "${component_name}" component_prefix)\n'
+            'file(READ "' + (SETTINGS / 'idf_component.yml').as_posix() + '" manifest)\n'
+            'string(REGEX MATCH "(^|\\n)version: \\\"?([0-9]+)\\.([0-9]+)\\.([0-9]+)" _ "${manifest}")\n'
+            'target_compile_definitions(version_probe PRIVATE\n'
+            ' "${component_prefix}_VER_MAJOR=${CMAKE_MATCH_2}"\n'
+            ' "${component_prefix}_VER_MINOR=${CMAKE_MATCH_3}"\n'
+            ' "${component_prefix}_VER_PATCH=${CMAKE_MATCH_4}")\n')
 
     def test_product_host_fixture_supplies_native_version_definitions(self):
         fixture = (PRODUCT_FIXTURE / 'CMakeLists.txt').read_text()

@@ -115,6 +115,35 @@ void System::handle_back()
     }
 }
 
+std::expected<System::NavigationBackReceipt, std::string> System::request_navigation_back(
+    RunningInstanceIdentity instance, const PageSnapshot &target,
+    const std::shared_ptr<PageNavigator> &owner)
+{
+    if (stopping_.load(std::memory_order_acquire) || !shell_)
+        return std::unexpected("system_unavailable");
+    const auto active = get_active_app();
+    const auto page = foreground_page_snapshot();
+    if (current_foreground_instance() != instance || !active ||
+            active->app_id != instance.app_id || !active->manifest.visible || !page ||
+            page->app_id != target.app_id || page->page_id != target.page_id ||
+            page->entry_id != target.entry_id || !page->can_back || page->back_pending)
+        return std::unexpected("back_target_changed");
+    if (active->app_id == settings_id_ && settings_adapter_) {
+        auto result = settings_adapter_->request_back();
+        if (!result) return std::unexpected(result.error());
+        // The Settings Owner completes synchronously; do not infer its result
+        // from a later screen type or from another navigation operation.
+        return NavigationBackReceipt{};
+    }
+    if (!owner || navigator_for(active->app_id) != owner || !runtime_page_matches(active->app_id))
+        return std::unexpected("back_target_changed");
+    auto receipt = owner->request_back_with_receipt(
+        static_cast<uint64_t>(esp_timer_get_time() / 1000), target.entry_id);
+    if (!receipt) return std::unexpected(receipt.error() == NavigationError::StaleRequest ?
+        "back_target_changed" : "back_unavailable");
+    return NavigationBackReceipt{*receipt};
+}
+
 void System::handle_back_timeout()
 {
     if (foreground_app_id_.load(std::memory_order_acquire) == settings_id_ && settings_adapter_) {

@@ -1,11 +1,11 @@
 {
-    "type": "imageSet",
-    "images": [
-        {
-            "id": "launcher_icon",
-            "src": "launcher_icon.png",
-            "width": 92,
-            "height": 92
-        }
-    ]
+  "type": "imageSet",
+  "images": [
+    {
+      "id": "launcher_icon",
+      "src": "launcher_icon.png",
+      "width": 64,
+      "height": 64
+    }
+  ]
 }

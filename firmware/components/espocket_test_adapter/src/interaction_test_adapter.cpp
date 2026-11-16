@@ -75,10 +75,12 @@ InteractionTestAdapter::InteractionTestAdapter(std::shared_ptr<DeveloperMode> mo
                                              TestProtocol::Command release,
                                              TestProtocol::TouchCommand touch,
                                              TestProtocol::Command input_tick,
-                                             TestProtocol::ScreenshotReader screenshot_reader)
+                                             TestProtocol::ScreenshotReader screenshot_reader,
+                                             TestProtocol::Command assistant_acceptance)
     : mode_(std::move(mode)), snapshot_reader_(std::move(snapshot_reader)),
       power_short_(std::move(power_short)), release_(std::move(release)), touch_(std::move(touch)),
-      input_tick_(std::move(input_tick)), screenshot_reader_(std::move(screenshot_reader))
+      input_tick_(std::move(input_tick)), screenshot_reader_(std::move(screenshot_reader)),
+      assistant_acceptance_(std::move(assistant_acceptance))
 {}
 
 InteractionTestAdapter::~InteractionTestAdapter()
@@ -104,7 +106,7 @@ std::expected<void, std::string> InteractionTestAdapter::start()
     std::array<char, 65> image_sha{};
     esp_app_get_elf_sha256(image_sha.data(), image_sha.size());
     protocol_ = std::make_unique<TestProtocol>(*mode_, std::string(image_sha.data()), snapshot_reader_,
-                                              power_short_, release_, touch_, screenshot_reader_);
+                                              power_short_, release_, touch_, screenshot_reader_, TestProtocol::Clock{}, assistant_acceptance_);
     running_.store(true, std::memory_order_release);
     driver_ready_.store(false, std::memory_order_release);
     const auto created = xTaskCreateWithCaps(task_entry, "espocket_test_usb", USB_TASK_STACK_BYTES,
@@ -305,6 +307,9 @@ void InteractionTestAdapter::handle_line(std::string_view line)
         return;
     }
     const auto &operation = op->as_string();
+    if (operation=="acceptance.assistant" && object.size()!=3) {
+        send_error(*request_id,"bad_request");return;
+    }
     std::vector<TouchInputStep> steps;
     uint64_t capture_id = 0, offset = 0, length = 0;
     if (operation == "screenshot.read") {

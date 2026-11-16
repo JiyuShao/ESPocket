@@ -24,7 +24,6 @@ REFERENCE = ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle'
 sys.path.insert(0, str(FIXTURE))
 from process_control import cmake_group_options, process_table, spawn_command, stop_command, verify_ninja_console_jobs
 from interruption_control import run_controls
-from texture_provenance import texture_source_report
 
 sys.path.insert(0, str(REFERENCE))
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
@@ -47,8 +46,8 @@ PRODUCT_COMPONENTS = (
     'espocket_test_adapter', 'shell_circular',
     'espocket_app_effects', 'espocket_imu', 'espocket_hid',
 )
-NATIVE_APPS = ('hello', 'bubble_wrap', 'brick_breaker', 'pinball', 'water',
-               'solar_system', 'gravity_maze', 'ble_remote', 'nes_mario', 'badge', 'weather', 'settings')
+NATIVE_APPS = ('settings', 'hello', 'bubble_wrap', 'brick_breaker', 'pinball', 'water',
+               'solar_system', 'gravity_maze', 'ble_remote', 'nes_mario', 'badge', 'weather')
 MODES = ('normal', 'fonts_before', 'fonts_after', 'shell_lock', 'display_unavailable')
 
 
@@ -57,43 +56,6 @@ def digest(path):
 
 
 class RealProductAssemblyFailureTest(unittest.TestCase):
-    def assert_weather_launcher_bytes(self, product, stage_root):
-        # The maintained icon manifest owns current artwork; original-source.json
-        # retains the historical Store launcher, alongside unchanged condition PNGs.
-        manifest = json.loads((ROOT/'scripts/firmware/icons/manifest.json').read_text())
-        outputs = [item for item in manifest['outputs'] if item['name'] == 'weather']
-        self.assertEqual(len(outputs), 1)
-        artwork = outputs[0]
-        self.assertEqual(artwork['png'],
-                         'firmware/native_apps/weather/resources/launcher/res/images/launcher_icon.png')
-        self.assertEqual(digest(product/artwork['png']), artwork['png_sha256'])
-        self.assertEqual(digest(stage_root/'espocket.app.weather/res/images/launcher_icon.png'),
-                         artwork['png_sha256'])
-
-    def test_weather_launcher_rejects_changed_source_and_staged_bytes(self):
-        with tempfile.TemporaryDirectory(prefix='espocket-weather-launcher-controls-') as directory:
-            attempt = Path(directory)
-            product = attempt/'product'
-            package = product/'firmware/native_apps/weather/resources/launcher'
-            shutil.copytree(ROOT/'firmware/native_apps/weather/resources/launcher', package)
-            stage_root = attempt/'apps'
-            shutil.copytree(package/'res', stage_root/'espocket.app.weather/res')
-            source = package/'res/images/launcher_icon.png'
-            staged = stage_root/'espocket.app.weather/res/images/launcher_icon.png'
-            original = source.read_bytes()
-            self.assert_weather_launcher_bytes(product, stage_root)
-            for changed in ((source,), (staged,), (source, staged)):
-                with self.subTest(changed=[str(path.relative_to(attempt)) for path in changed]):
-                    try:
-                        for path in changed:
-                            path.write_bytes(original + b'\0')
-                        with self.assertRaises(AssertionError):
-                            self.assert_weather_launcher_bytes(product, stage_root)
-                    finally:
-                        source.write_bytes(original)
-                        staged.write_bytes(original)
-            self.assert_weather_launcher_bytes(product, stage_root)
-
     def test_weather_copy_and_embedded_resource(self):
         """Probe the actual Product copy/globs and generated link symbol, without a full build."""
         evidence_root = os.environ.get('ESPOCKET_PRODUCT_ASSEMBLY_EVIDENCE_ROOT')
@@ -154,7 +116,35 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
             checker_spec.loader.exec_module(checker)
             package = firmware/'native_apps/weather/resources/launcher'
             checker.check_native_resources(package, stage_root)
-            self.assert_weather_launcher_bytes(product, stage_root)
+            # original-source records the recovered 92px package artwork. Current
+            # Launcher staging follows the approved, reproducible 64px manifest.
+            historical = artwork['launcher_asset']
+            self.assertEqual((historical['width'], historical['height'], historical['sha256']),
+                             (92, 92, '05d0d6af9ea2c5e381c3a72a9396e4754b670de58bee69df00a789ec250dd6e6'))
+            manifest = json.loads((ROOT/'scripts/firmware/icons/manifest.json').read_text())
+            current = [entry for entry in manifest['outputs'] if entry['name'] == 'weather']
+            self.assertEqual(len(current), 1)
+            current = current[0]
+            self.assertEqual((current['width'], current['height']), (64, 64))
+            self.assertEqual(current['png'],
+                             'firmware/native_apps/weather/resources/launcher/res/images/launcher_icon.png')
+            self.assertEqual(current['svg'],
+                             'firmware/native_apps/weather/resources/launcher/source/weather.svg')
+            self.assertEqual(digest(ROOT/current['svg']), current['svg_sha256'])
+            self.assertEqual(digest(package/'res/images/launcher_icon.png'), current['png_sha256'])
+            staged_icon = stage_root/'espocket.app.weather/res/images/launcher_icon.png'
+            self.assertEqual(digest(staged_icon), current['png_sha256'])
+            # Real source/stage integrity must reject even a one-byte change.
+            original_png = staged_icon.read_bytes()
+            try:
+                staged_icon.write_bytes(original_png[:-1] + bytes([original_png[-1] ^ 1]))
+                self.assertNotEqual(digest(staged_icon), current['png_sha256'])
+                with self.assertRaisesRegex(ValueError, 'Staged Native resources differ from source'):
+                    checker.check_native_resources(package, stage_root)
+            finally:
+                staged_icon.write_bytes(original_png)
+            checker.check_native_resources(package, stage_root)
+            self.assertEqual(digest(staged_icon), current['png_sha256'])
             # Link and inspect the real generated bytes, including the terminating NUL.
             expected = ','.join(map(str, document.read_bytes() + b'\0'))
             main = attempt / 'main.cpp'
@@ -321,21 +311,18 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
         report['try_compile_ninja_jobs'] = {str(path.parent): verify_ninja_console_jobs(path.parent)
             for path in (attempt/'build/CMakeFiles/CMakeScratch').glob('TryCompile-*/build.ninja')}
         report['generator_processes'] = {name: json.loads((attempt/'build/generated'/(name+'-process.json')).read_text())
-            for name in ('resource',)}
+            for name in ('resource', 'texture')}
         self.assertTrue(report['try_compile_ninja_jobs'], 'Real compiler probes must be retained and audited')
         for process in report['generator_processes'].values():
             self.assertEqual(process['pgid'], os.getpgrp())
             self.assertEqual(process['exit_code'], 0)
             self.assertTrue(process['waited'])
-        translation_units = json.loads((attempt/'build/compile_commands.json').read_text())
-        report['texture_input_report'] = texture_source_report(
-            product, frozen['product'], translation_units, attempt/'build/generated')
-        report['production_translation_units'] = translation_units
         save()
         run(['cmake', '--build', attempt/'build', '--target', 'native_proof', '-j1'], 1200)
         binary = attempt/'build/native_proof'
-        report.update(binary_sha256=digest(binary),
-                      generated_resources=json.loads((attempt/'build/generated/resource-inputs.json').read_text()))
+        report.update(binary_sha256=digest(binary), production_translation_units=json.loads((attempt/'build/compile_commands.json').read_text()),
+                      generated_resources=json.loads((attempt/'build/generated/resource-inputs.json').read_text()),
+                      texture_input_report=json.loads((attempt/'build/generated/orbit_texture_data.json').read_text()))
         save()
         for mode in MODES:
             case = attempt/('case-'+mode)

@@ -1,0 +1,11 @@
+--- a/src/task_scheduler.cpp
++++ b/src/task_scheduler.cpp
+@@ -185,7 +185,7 @@
+                     // when more work is already queued. Idle workers wait for
+                     // Asio work so a newly posted task or due timer wakes them
+                     // immediately, rather than waiting out a polling sleep.
+-                    size_t executed = io_context_->run_one_for(std::chrono::milliseconds(poll_interval_ms));
++                    size_t executed = io_context_->run_one();
+                     if (executed != 0) {
+                         boost::this_thread::sleep_for(boost::chrono::milliseconds(1));
+                     }

@@ -37,6 +37,18 @@ std::expected<void, std::string> WatchFaceSelection::step(bool next, const Save 
     return {};
 }
 
+std::expected<void, std::string> WatchFaceSelection::select(std::string_view id, const Save &save)
+{
+    const auto found = std::ranges::find(faces_, id, &WatchFaceDescriptor::id);
+    if (found == faces_.end()) return std::unexpected("unknown_watch_face");
+    const auto target = static_cast<size_t>(found - faces_.begin());
+    if (target == index_) return {};
+    if (!save) return std::unexpected("watch_face_storage_unavailable");
+    if (auto saved = save(id); !saved) return saved;
+    index_ = target;
+    return {};
+}
+
 std::optional<size_t> watch_face_frame(const WatchFaceLayer &layer, const WatchFaceSnapshot &snapshot)
 {
     if (layer.frames.empty() || layer.divisor == 0) return std::nullopt;

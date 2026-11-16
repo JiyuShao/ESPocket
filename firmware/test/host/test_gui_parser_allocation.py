@@ -302,5 +302,19 @@ class GuiParserAllocationTest(unittest.TestCase):
                         self.assertFalse(node['common_props']['clickable'])
 
 
+
+class NativeSettingsReadonlyParserTest(unittest.TestCase):
+    """Narrow product resource check using explicitly verified existing inputs."""
+    @classmethod
+    def setUpClass(cls):
+        inputs = os.environ.get('ESPOCKET_SETTINGS_PARSER_INPUTS')
+        if not inputs:
+            raise unittest.SkipTest('set ESPOCKET_SETTINGS_PARSER_INPUTS to verified read-only dependencies')
+        temporary = tempfile.TemporaryDirectory(prefix='settings-native-parser-')
+        cls.addClassCleanup(temporary.cleanup)
+        cls.patched = build(Path(inputs)/'brookesia_gui_interface', Path(temporary.name)/'build', dependencies=inputs)
+
+    test_product_settings_document_parses_with_product_parser = GuiParserAllocationTest.test_product_settings_document_parses_with_product_parser
+
 if __name__ == '__main__':
     unittest.main()

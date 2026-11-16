@@ -1,0 +1,159 @@
+--- a/src/service_http.cpp
++++ b/src/service_http.cpp
+@@ -208,6 +208,10 @@
+     false, "Failed to post progress emitter task"
+     );
+ 
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        accepting_requests_ = true;
++    }
+     stop_guard.release();
+ 
+     return true;
+@@ -217,14 +221,17 @@
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
++    std::vector<std::shared_future<void>> completions;
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        // Close admission atomically with the completion snapshot. Result
++        // cleanup may already have removed a still-finishing request context.
++        accepting_requests_ = false;
++        for (const auto &entry : request_completions_) {
++            completions.push_back(entry.second);
++        }
++    }
+     set_general_state(GeneralState::Stopping);
+-    std::vector<std::shared_future<void>> completions;
+-    {
+-        std::lock_guard<std::mutex> lock(contexts_mutex_);
+-        for (const auto &entry : contexts_) {
+-            completions.push_back(entry.second->completion_future);
+-        }
+-    }
+     cancel_all_requests();
+     // A shared scheduler is not joined by ServiceBase. Drain only this owner's
+     // requests before deinit/restart can clear or reuse their state. Queued
+@@ -233,6 +240,10 @@
+     for (const auto &completion : completions) {
+         completion.wait();
+     }
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        request_completions_.clear();
++    }
+     if (scheduler_ && progress_emitter_task_id_ != 0) {
+         scheduler_->cancel(progress_emitter_task_id_);
+         progress_emitter_task_id_ = 0;
+@@ -358,13 +369,16 @@
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+-    if (scheduler_ == nullptr) {
+-        return std::unexpected("HTTP service is not started");
+-    }
+-    if (general_state_ != GeneralState::Started) {
+-        return std::unexpected(
+-                   "HTTP service is not ready: state(" + BROOKESIA_DESCRIBE_TO_STR(general_state_) + ")"
+-               );
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        if (!accepting_requests_ || scheduler_ == nullptr) {
++            return std::unexpected("HTTP service is not started");
++        }
++        if (general_state_ != GeneralState::Started) {
++            return std::unexpected(
++                       "HTTP service is not ready: state(" + BROOKESIA_DESCRIBE_TO_STR(general_state_) + ")"
++                   );
++        }
+     }
+ 
+     std::string error_message;
+@@ -378,15 +392,6 @@
+     context->response_promise = std::move(response_promise);
+     context->retain_after_finish = context->response_promise == nullptr;
+     context->response.request_id = context->request_id;
+-
+-    {
+-        std::lock_guard<std::mutex> lock(contexts_mutex_);
+-        if (running_request_count_ >= BROOKESIA_SERVICE_HTTP_MAX_CONCURRENT_REQUESTS) {
+-            return std::unexpected("Too many concurrent HTTP requests");
+-        }
+-        running_request_count_++;
+-        contexts_[context->request_id] = context;
+-    }
+ 
+     auto task = [this, context]() {
+         {
+@@ -419,21 +424,45 @@
+             finish_context(context, std::move(response));
+         }
+     };
++    {
++        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        if (!accepting_requests_ || scheduler_ == nullptr) {
++            return std::unexpected("HTTP service is not started");
++        }
++        if (general_state_ != GeneralState::Started) {
++            return std::unexpected(
++                       "HTTP service is not ready: state(" + BROOKESIA_DESCRIBE_TO_STR(general_state_) + ")"
++                   );
++        }
++        if (running_request_count_ >= BROOKESIA_SERVICE_HTTP_MAX_CONCURRENT_REQUESTS) {
++            return std::unexpected("Too many concurrent HTTP requests");
++        }
++        // Reclaim completed futures without retaining their request contexts.
++        // The callback signals through context only, with no later owner access.
++        for (auto it = request_completions_.begin(); it != request_completions_.end();) {
++            if (it->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
++                it = request_completions_.erase(it);
++            } else {
++                ++it;
++            }
++        }
++        request_completions_[context->request_id] = context->completion_future;
++        running_request_count_++;
++        contexts_[context->request_id] = context;
++        // Both native post and the Wasm delayed post enqueue without invoking
++        // this callback inline. Keep registration/post rollback atomic with stop.
+ #if defined(__EMSCRIPTEN__)
+-    // Wasm `post()` is intentionally inline for sync service helpers; defer HTTP so UI render callbacks unwind first.
+-    const bool post_result = scheduler_->post_delayed(std::move(task), 16, &context->task_id);
++        // Wasm `post()` is intentionally inline for sync service helpers; defer HTTP so UI render callbacks unwind first.
++        const bool post_result = scheduler_->post_delayed(std::move(task), 16, &context->task_id);
+ #else
+-    const bool post_result = scheduler_->post(std::move(task), &context->task_id);
++        const bool post_result = scheduler_->post(std::move(task), &context->task_id);
+ #endif
+-    if (!post_result) {
+-        std::lock_guard<std::mutex> lock(contexts_mutex_);
+-        running_request_count_--;
+-        contexts_.erase(context->request_id);
+-        return std::unexpected("Failed to post HTTP request task");
+-    }
+-
+-    {
+-        std::lock_guard<std::mutex> lock(contexts_mutex_);
++        if (!post_result) {
++            running_request_count_--;
++            contexts_.erase(context->request_id);
++            request_completions_.erase(context->request_id);
++            return std::unexpected("Failed to post HTTP request task");
++        }
+         statistics_.submitted_count++;
+     }
+     BROOKESIA_LOGI("Submitted HTTP request: id(%1%), url(%2%)", context->request_id, context->request.url);
+--- a/include/brookesia/service_http/service_http.hpp
++++ b/include/brookesia/service_http/service_http.hpp
+@@ -227,6 +227,9 @@
+ 
+     mutable std::mutex contexts_mutex_;
+     std::map<uint64_t, std::shared_ptr<RequestContext>> contexts_;
++    // Completion outlives result cleanup, but does not retain RequestContext.
++    std::map<uint64_t, std::shared_future<void>> request_completions_;
++    bool accepting_requests_ = false;
+     std::atomic<uint64_t> next_request_id_{1};
+     size_t running_request_count_ = 0;
+     Statistics statistics_;

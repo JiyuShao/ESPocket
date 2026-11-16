@@ -60,6 +60,23 @@ struct PageSnapshot {
     std::string page_id;
     bool can_back = false;
     bool back_pending = false;
+    // Identity of this stack entry, not its declared page type. Only a stale
+    // target guard; a changed identity does not prove any request completed.
+    uint64_t entry_id = 0;
+};
+
+class BackReceipt {
+public:
+    // Empty while pending; terminal results never change. The Navigator is the
+    // sole writer, and callers retain only the requests they still observe.
+    std::optional<std::expected<void, NavigationError>> outcome() const;
+private:
+    friend class PageNavigator;
+    explicit BackReceipt(std::weak_ptr<std::recursive_mutex> owner);
+    void finish(std::expected<void, NavigationError> result);
+    std::weak_ptr<std::recursive_mutex> owner_;
+    mutable std::mutex mutex_;
+    std::optional<std::expected<void, NavigationError>> result_;
 };
 
 class PageNavigator {
@@ -69,6 +86,10 @@ public:
     using AvailabilityHandler = std::function<void(bool default_visible, bool edge_enabled)>;
     using DiagnosticHandler = std::function<void(NavigationError error, std::string_view target)>;
     static constexpr uint64_t BACK_TIMEOUT_MS = 15'000;
+    PageNavigator(const PageNavigator &) = delete;
+    PageNavigator &operator=(const PageNavigator &) = delete;
+    PageNavigator(PageNavigator &&) = default;
+    PageNavigator &operator=(PageNavigator &&) = default;
 
     static std::expected<PageNavigator, NavigationError> create(
         PageDeclaration declaration,
@@ -86,6 +107,10 @@ public:
     void set_availability_handler(AvailabilityHandler handler);
     void set_diagnostic_handler(DiagnosticHandler handler);
     std::expected<std::optional<uint64_t>, NavigationError> request_back(uint64_t now_ms);
+    // Admission errors have no receipt. An admitted request retains its own
+    // immediate/deferred terminal result, including cancellation or failure.
+    std::expected<std::shared_ptr<const BackReceipt>, NavigationError> request_back_with_receipt(
+        uint64_t now_ms, uint64_t expected_entry_id);
     std::expected<void, NavigationError> complete_back(uint64_t token, bool allow);
     std::optional<NavigationError> expire_back(uint64_t now_ms);
     void stop();
@@ -99,21 +124,29 @@ private:
     bool declares(std::string_view page_id) const;
     std::expected<void, NavigationError> present(std::string_view to);
     void publish_availability() const;
+    std::expected<std::optional<uint64_t>, NavigationError> request_back_impl(
+        uint64_t now_ms, std::shared_ptr<BackReceipt> receipt, uint64_t expected_entry_id = 0);
+    void invalidate_pending_back();
 
     PageDeclaration declaration_;
     Presenter presenter_;
     BackHandler back_handler_;
     AvailabilityHandler availability_handler_;
     DiagnosticHandler diagnostic_handler_;
-    std::vector<std::string> stack_;
+    struct Entry { std::string page_id; uint64_t id; };
+    std::vector<Entry> stack_;
+    uint64_t next_entry_id_ = 1;
     struct PendingBack {
         uint64_t token;
         uint64_t started_ms;
+        std::shared_ptr<BackReceipt> receipt;
     };
     std::optional<PendingBack> pending_back_;
     uint64_t next_back_token_ = 1;
-    mutable std::unique_ptr<std::recursive_mutex> mutex_ =
-        std::make_unique<std::recursive_mutex>();
+    // A receipt holds only a weak lifetime reference, including across moves;
+    // destroying/replacing an Owner cannot leave a pending receipt alive forever.
+    mutable std::shared_ptr<std::recursive_mutex> mutex_ =
+        std::make_shared<std::recursive_mutex>();
 };
 
 } // namespace espocket

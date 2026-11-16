@@ -21,14 +21,35 @@
             "app.pageTitle"
           ],
           "style": {
-            "fontSize": "28sp",
+            "fontSize": "24sp",
             "textAlign": "center"
           },
           "placement": {
             "width": "300dp",
-            "height": "42dp",
-            "x": "68dp",
-            "y": "50dp"
+            "height": "34dp",
+            "x": "83dp",
+            "y": "46dp"
+          }
+        },
+        {
+          "type": "container",
+          "id": "game_frame",
+          "commonProps": {
+            "scrollable": false,
+            "clickable": false
+          },
+          "style": {
+            "padding": 0,
+            "bgColor": "#000000",
+            "border_color": "#363636",
+            "border_width": 1,
+            "radius": 0
+          },
+          "placement": {
+            "x": "101dp",
+            "y": "92dp",
+            "width": "264dp",
+            "height": "232dp"
           }
         },
         {
@@ -45,17 +66,17 @@
             "textAlign": "center"
           },
           "placement": {
-            "width": "330dp",
-            "height": "70dp",
-            "x": "68dp",
-            "y": "160dp"
+            "width": "300dp",
+            "height": "84dp",
+            "x": "83dp",
+            "y": "166dp"
           }
         },
         {
           "type": "label",
           "id": "controls",
           "labelProps": {
-            "text": "倾斜移动 · 上半屏跳跃 · 下半屏加速"
+            "text": "倾斜左右 · 点击上方跳跃\n按住下方加速"
           },
           "styleRefs": [
             "app.caption"
@@ -65,30 +86,34 @@
             "textAlign": "center"
           },
           "placement": {
-            "width": "340dp",
-            "height": "28dp",
-            "x": "68dp",
-            "y": "320dp"
+            "width": "300dp",
+            "height": "46dp",
+            "x": "83dp",
+            "y": "340dp"
           }
         },
         {
           "type": "label",
           "id": "start",
           "labelProps": {
-            "text": "START / PAUSE"
+            "text": "开始 / 暂停"
           },
           "styleRefs": [
             "app.caption"
           ],
           "style": {
             "fontSize": "16sp",
-            "textAlign": "center"
+            "textAlign": "center",
+            "padding": "14dp",
+            "bgColor": "#171717",
+            "textColor": "#FFFFFF",
+            "radius": "26dp"
           },
           "placement": {
             "x": "155dp",
-            "y": "400dp",
+            "y": "390dp",
             "width": "156dp",
-            "height": "32dp"
+            "height": "52dp"
           }
         }
       ]

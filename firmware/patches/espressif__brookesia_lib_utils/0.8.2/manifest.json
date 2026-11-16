@@ -239,12 +239,20 @@
     {
       "file": "004-initialise-pthread-defaults.patch",
       "sha256": "c0790aa98f58fc15ea901a4c732eb5bcd9212644d613ec2f0884c9763c4cebcb"
+    },
+    {
+      "file": "005-block-idle-until-selectable-work.patch",
+      "sha256": "b5d6dee4a58f2ec948c67a5cd740338c955abf49e9ec543d4c306df4501f083a"
+    },
+    {
+      "file": "006-fixture-only-dispatch-idle-trace.patch",
+      "sha256": "ae01f8d038a01c7060bd6666d1c405bca49b81bb44c24eefe03863e411f55ab1"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
   "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-04-launcher-and-lifecycle-acceptance.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Upstream worker dispatch allows lower-priority Idle tasks to run under continuous ready work, passes the real worker-loop regression, and completes equivalent Store lifecycle without task watchdogs. Idle workers wake on posted work and due timers without a polling sleep; original-package timer and device watchdog stress regressions pass. Timer scheduling, cancellation, suspension, restart and shutdown serialize timer lifetime and pass the deterministic cancellation race and joint App/voice lifecycle regressions. ThreadConfig initializes every ESP pthread configuration field from platform defaults and passes the deterministic inheritance regression.",
+  "remove_when": "Upstream worker dispatch allows lower-priority Idle tasks to run under continuous ready work, passes the real worker-loop regression, and completes equivalent Store lifecycle without task watchdogs. Idle workers wake on posted work and due timers without a polling sleep; original-package timer and device watchdog stress regressions pass. Timer scheduling, cancellation, suspension, restart and shutdown serialize timer lifetime and pass the deterministic cancellation race and joint App/voice lifecycle regressions. ThreadConfig initializes every ESP pthread configuration field from platform defaults and passes the deterministic inheritance regression. Idle waits block until work, timer or stop using a selectable ESP eventfd; real select wake, work/timer/cancel/stop regressions and device startup/Wi-Fi/UI pass. Fixture-only dispatch/frame/emulate call-boundary hooks must compile out of ordinary builds; their wall times are not CPU ownership or actual Blocked-state measurements. Remove once028/13 bounded diagnostic collection is no longer required.",
   "related_issues": [
     ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
     ".scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md"
@@ -292,7 +300,7 @@
     "src/private/task_scheduler_impl.hpp": "1f8221f7147960978a18d14efa2e82160940acf7ee1f3a3b2271c84cd9a354fa",
     "src/private/utils.hpp": "43296521e5b5631b1bf321ef53053142d7ba31d74e80b08a73ce2bacd79597de",
     "src/state_machine.cpp": "6438f4a0c9d935adc9129aedb04ed9d78d94bc0bc42dcdff9f7aa910ce5bd9ed",
-    "src/task_scheduler.cpp": "e727e3a3eff134865ee8ff78f7b4a21bb61471e6c4ad7118dfd0b28c15174bf8",
+    "src/task_scheduler.cpp": "f116c8ce3ebe508fee706dce4ad3cd8b754e26f91f9c801c2de1daa24b996eb1",
     "src/task_scheduler_facade.cpp": "61a6917d8b1a375d578021da4991e52037aa08e14fb66102cc6f4ab33b5aa82c",
     "src/thread_config.cpp": "d953f6f185100751a86e031a0c38fe3cd1da8b42e04c2221984a577881295bcd",
     "src/thread_mutex.cpp": "8ed873e0e09cb4b497f04628356babc7f0cd7393bfc6510245445ffb75ec1b0b",
