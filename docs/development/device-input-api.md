@@ -28,6 +28,8 @@
 
 `stop()` 撤销管理队列和发送准入，等待后台清理；超时或关闭失败返回错误并保留 Owner 供后续重试。调用者不能将失败当作设备已断开。管理队列最多四项，不无限积累请求。
 
+System 与 Settings 的内部组合另持有临时配对请求 token；它不属于普通 App SDK。进入 Home、息屏、暂停、停止、卸载或离开 Bluetooth 页面时，仅撤销该 token 的排队／广播意图。取消使用 HAL 的 stop-only 操作，不调用 disconnect、close 或 forget；已连接和取消期间完成的合法连接继续保留。较新的 Remote 或配对／选择请求使旧 token 失效，旧取消不能停止新请求。请求受理不等于广播已停止或远端已确认；不支持 stop-only 或后端失败会保留 Owner 错误快照供显示、重试，禁止降级为断连清理。
+
 ## App 策略与证据
 
 组件入口与测试说明见 [IMU README](../../firmware/components/espocket_imu/README.md) 和 [HID README](../../firmware/components/espocket_hid/README.md)。

@@ -106,13 +106,6 @@ _Avoid_: App installation、persistent app identity
 
 ## 测试与证据
 
-**Product Candidate（产品候选）**：
-使用完整产品输入生成、供最终产品验收的固件产物；它与包含额外诊断或故障注入能力的 Test Image 分别标识。
-
-**Release Batch（发布验收批次）**：
-由固定交付、Product Candidate 及其规定验收条件组成的一组发布内容；其证据绑定该组内容，后续交付属于其他批次。
-_Avoid_: 最新开发版本、release 名称即验收通过
-
 **Host Business Flow（Host 业务链路）**：
 在受控硬件替身上运行真实产品代码，验证多个 Owner 串联后的软件状态和生命周期结果。
 _Avoid_: 真机通过、模拟器整机
@@ -128,14 +121,6 @@ _Avoid_: 合成输入通过、截图通过
 **Evidence Attempt（证据尝试）**：
 一次绑定了输入、环境、命令、结果和限制的不可变测试记录；重试必须创建新的 Attempt，不能覆盖旧失败。
 _Avoid_: 最终测试结果、最新报告
-
-**Delivery Stage（交付阶段）**：
-面向用户的一条交付主轴：待开发、执行中、待合并、待生成候选、待验收、验收中和完成；已暂停与已取消是控制／终态。
-_Avoid_: 把阻塞、待用户、stale 或失败当作第二套主状态
-
-**Execution Observation（执行观察）**：
-后台对交付阶段的事实解释，包括 planned、ready、running、blocked、stale、succeeded、failed 和等待对象、证据有效性与下一动作。
-_Avoid_: 用观察结果替换 Delivery Stage，或把计划消息当成 running
 
 ## Shell 交互
 

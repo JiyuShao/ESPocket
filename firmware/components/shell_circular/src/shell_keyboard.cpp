@@ -162,56 +162,81 @@ std::expected<void, std::string> CircularShell::show_keyboard(
 std::expected<void, std::string> CircularShell::show_loading(esp_brookesia::system::core::AppId app_id, bool startup)
 {
     if (!context_ || !loading_state_) return std::unexpected("Circular Shell is unavailable");
-    LvglLock gui_lock;
-    if (!gui_lock) return std::unexpected("Failed to lock LVGL for Loading");
-    std::lock_guard state_lock(loading_state_->mutex);
-    if (loading_state_->overlay) {
-        if (loading_state_->app_id == app_id && !loading_state_->invalidated) {
-            (startup ? loading_state_->startup : loading_state_->app_wait) = true;
-            return {};
+    // Core admission has already happened. Resolve immutable presentation data
+    // before taking LVGL, without delaying the real launch for an animation.
+    std::string name = "Opening app", icon, origin;
+    if (startup && host_.launcher_apps) {
+        auto apps = host_.launcher_apps(context_->gui().get_language());
+        if (apps) for (const auto &app : *apps) if (app.runtime_id == app_id) {
+            name = app.name;
+            icon = app.icon;
+            const std::array<std::pair<std::string_view, std::string_view>, 4> fixed{{
+                {"espocket.app.hello", "hello_native"}, {"espocket.app.hello_runtime", "hello_runtime"},
+                {"brookesia.general.settings", "settings"}, {"brookesia.general.app_store", "app_store"}}};
+            for (const auto &[id, view] : fixed)
+                if (app.manifest_id == id) origin = "/launcher/" + std::string(view) + "/disc";
+            for (const auto &entry : launcher_entries_)
+                if (entry.manifest_id == app.manifest_id) origin = launcher_region_ + "/" + entry.instance + "/disc";
+            break;
         }
-        return std::unexpected("Another Loading owner is active");
     }
-    auto *overlay = lv_obj_create(lv_layer_top());
-    if (!overlay) return std::unexpected("Failed to create Loading feedback");
-    auto *spinner = lv_spinner_create(overlay);
-    auto *label = lv_label_create(overlay);
-    if (!spinner || !label) {
-        lv_obj_delete(overlay);
-        return std::unexpected("Failed to create Loading contents");
+    auto presented = [&]() -> std::expected<void, std::string> {
+        LvglLock gui_lock;
+        if (!gui_lock) return std::unexpected("Failed to lock LVGL for Loading");
+        std::lock_guard state_lock(loading_state_->mutex);
+        if (loading_state_->overlay) {
+            if (loading_state_->app_id == app_id && !loading_state_->invalidated) {
+                (startup ? loading_state_->startup : loading_state_->app_wait) = true;
+                return {};
+            }
+            return std::unexpected("Another Loading owner is active");
+        }
+        auto *overlay = lv_obj_create(lv_layer_top());
+        if (!overlay) return std::unexpected("Failed to create Loading feedback");
+        auto *spinner = lv_spinner_create(overlay);
+        auto *label = lv_label_create(overlay);
+        if (!spinner || !label) {
+            lv_obj_delete(overlay);
+            return std::unexpected("Failed to create Loading contents");
+        }
+        // Compact Circular Shell geometry; colors stay with the registered product theme.
+        lv_obj_set_size(overlay, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+        lv_obj_set_style_bg_color(overlay, lv_color_hex(theme_color("surface.raised")), 0);
+        lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
+        lv_obj_set_style_border_width(overlay, 0, 0);
+        lv_obj_set_style_radius(overlay, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_pad_all(overlay, popup_style::NOTICE_PADDING, 0);
+        lv_obj_set_style_pad_column(overlay, popup_style::GAP, 0);
+        lv_obj_set_flex_flow(overlay, LV_FLEX_FLOW_ROW);
+        lv_obj_set_flex_align(overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_size(spinner, 20, 20);
+        lv_spinner_set_anim_params(spinner, 1200, 90);
+        lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
+        lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
+        lv_obj_set_style_arc_color(spinner, lv_color_hex(theme_color("surface.muted")), LV_PART_MAIN);
+        lv_obj_set_style_arc_color(spinner, lv_color_hex(theme_color("primary.fill")), LV_PART_INDICATOR);
+        lv_label_set_text(label, "Loading");
+        lv_obj_set_style_text_font(label, &lv_font_montserrat_18, 0);
+        lv_obj_set_style_text_color(label, lv_color_hex(theme_color("text.default")), 0);
+        // Keep the whole pill inside the circular edge, scaled to the active display.
+        lv_obj_align(overlay, LV_ALIGN_BOTTOM_MID, 0,
+                         -lv_obj_get_height(lv_layer_top()) / popup_style::NOTICE_INSET_DIVISOR);
+        lv_obj_remove_flag(overlay, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(overlay, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_remove_flag(spinner, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_move_to_index(overlay, 0); // Feedback never takes input or obscures Keyboard/Dialog.
+        (startup ? loading_state_->startup : loading_state_->app_wait) = true;
+        loading_state_->app_id = app_id;
+        loading_state_->overlay = overlay;
+        loading_state_->invalidated = false;
+        return {};
+    }();
+    if (presented && startup && host_.launcher_apps) {
+        std::lock_guard lock(loading_state_->mutex);
+        return loading_state_->launch.show(context_->gui(), name, icon, origin);
     }
-    // Compact Circular Shell geometry; colors stay with the registered product theme.
-    lv_obj_set_size(overlay, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(overlay, lv_color_hex(theme_color("surface.raised")), 0);
-    lv_obj_set_style_bg_opa(overlay, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(overlay, 0, 0);
-    lv_obj_set_style_radius(overlay, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_pad_all(overlay, popup_style::NOTICE_PADDING, 0);
-    lv_obj_set_style_pad_column(overlay, popup_style::GAP, 0);
-    lv_obj_set_flex_flow(overlay, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(overlay, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_size(spinner, 20, 20);
-    lv_spinner_set_anim_params(spinner, 1200, 90);
-    lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(spinner, lv_color_hex(theme_color("surface.muted")), LV_PART_MAIN);
-    lv_obj_set_style_arc_color(spinner, lv_color_hex(theme_color("primary.fill")), LV_PART_INDICATOR);
-    lv_label_set_text(label, "Loading");
-    lv_obj_set_style_text_font(label, &lv_font_montserrat_18, 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(theme_color("text.default")), 0);
-    // Keep the whole pill inside the circular edge, scaled to the active display.
-    lv_obj_align(overlay, LV_ALIGN_BOTTOM_MID, 0,
-                     -lv_obj_get_height(lv_layer_top()) / popup_style::NOTICE_INSET_DIVISOR);
-    lv_obj_remove_flag(overlay, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(overlay, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(spinner, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_flag(label, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_move_to_index(overlay, 0); // Feedback never takes input or obscures Keyboard/Dialog.
-    (startup ? loading_state_->startup : loading_state_->app_wait) = true;
-    loading_state_->app_id = app_id;
-    loading_state_->overlay = overlay;
-    loading_state_->invalidated = false;
-    return {};
+    return presented;
 }
 
 } // namespace espocket

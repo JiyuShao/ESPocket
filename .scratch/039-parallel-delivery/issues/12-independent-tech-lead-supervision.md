@@ -1,6 +1,6 @@
 # 12 — Tech Lead 独立监督与故障接续
 
-**Status:** resolved
+**Status:** ready-for-agent
 **Blocked by:** None.
 
 ## Scope
@@ -20,31 +20,15 @@
 
 ## Acceptance Criteria
 
-- [x] Tech Lead 与 Orchestrator 的两个 heartbeat 均有实际 ID、目标和周期；没有第三个长期聊天或第二个调度权威。
-- [x] 监督入口只读执行账本、使用真实且有时效的原生状态，未知结果保留，现有预约与暂存区不变。
-- [x] 提前结束、失败无后继、未收交付能够产生具体恢复动作；正常长任务、暂停和外部等待不会被错误重派。
-- [x] 故障指纹、交接回执、重试退避与实际进展可恢复，重复唤醒不重复派工或设备写入。
-- [x] 至少一次当前 Tech Lead 回合结束后的原生定时触发，无新增用户救援消息，核对 Orchestrator 并保存真实证据；模拟注入结果单独标明。
-- [x] 代码交付经适用测试及独立检查，协议 Markdown 检查通过，固定版本和实际 PR 可追溯。
-
+- [ ] Tech Lead 与 Orchestrator 的两个 heartbeat 均有实际 ID、目标和周期；没有第三个长期聊天或第二个调度权威。
+- [ ] 监督入口只读执行账本、使用真实且有时效的原生状态，未知结果保留，现有预约与暂存区不变。
+- [ ] 提前结束、失败无后继、未收交付能够产生具体恢复动作；正常长任务、暂停和外部等待不会被错误重派。
+- [ ] 故障指纹、交接回执、重试退避与实际进展可恢复，重复唤醒不重复派工或设备写入。
+- [ ] 至少一次当前 Tech Lead 回合结束后的原生定时触发，无新增用户救援消息，核对 Orchestrator 并保存真实证据；模拟注入结果单独标明。
+- [ ] 代码交付经适用测试及独立检查，协议 Markdown 检查通过，固定版本和实际 PR 可追溯。
 
 ## Resolution
 
 已授权实施。独立监督启用与实际运行证据由日期记录追加，全部条件满足前不关闭。
 
 - [2026-10-25 supervision CLI contract fix](../records/2026-10-25-supervision-cli-contract-fix.md)
-
-
-2026-11-02 接续：用户停用收费云 CI 决定已应用于本票当前 gate，ci_passed=false，旧 billing 等待仅属历史；原本机／独立审查／组合及适用设备门槛保留。源码发布谱系与剩余条件见[当前前沿与设备诊断记录](../records/2026-11-02-execution-frontier-and-device-diagnostics.md)，不以代码合并替代本票全部运行验收。
-
-- [PR CI 交付机制证据](../records/2026-10-25-pr-ci-delivery-mechanism.md)
-
-- [原生身份与执行循环证据](../records/2026-10-26-orchestrator-cycle-0620-identity-gate.md)
-
-
-逐条件对账见[2026-11-02 当前前沿记录](../records/2026-11-02-execution-frontier-and-device-diagnostics.md)。仅勾选已有实际回执的条件，完整验收与未满足项保留。
-
-
-2026-11-02 原六项验收逐条复验完成：独立报告 `/private/tmp/espocket-03907-12-acceptance-audit-20261102/acceptance-audit.json` SHA578dc5f577f5ffd15c4688891c44b96f4972351b71d88f14debb403b759136f5，父核验8项审计文件及真实原生完成回执后对账结案。29行历史源码经独立检查／当前组合与已合并PR谱系可追溯；after-turn的实际触发和read Orchestrator与前一回合handoff分别取证，不错配。当前Tech Lead配置ACTIVE且周期180分钟，prompt中历史30分钟保留而未擅改；espocket-loop当前配置view只渲染卡片，本票沿原始ID／目标／周期和真实heartbeat证据验收，不声称重新枚举了scheduler配置。
-
-本票结案不表示每个后续恢复故障均已解决，不证明强制Stop hook已加载、跨会话历史后代闭包、物理／视觉／250ms或设备最终设置恢复；这些原有证据限制继续有效。最后Markdown复查是本次文档变更的必需后继；详见[当日条件矩阵](../records/2026-11-02-execution-frontier-and-device-diagnostics.md)。

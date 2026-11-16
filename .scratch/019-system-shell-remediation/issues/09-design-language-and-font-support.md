@@ -1,8 +1,8 @@
 # 09 — 设计中文与多语言支持
 
-**What to build:** 以 Super 已实现的语言切换、字体预载与回退链路为默认对齐目标，定义 ESPocket Shell/App 的覆盖、资源预算与兼容实施路径。
+**What to build:** 原计划对齐全产品多语言切换与字体覆盖；当前用户决定界面先使用英语，此扩展退出当前范围。以下原验收条件保留为历史，恢复时重新核对。
 
-**Blocked by:** 字体 backend、实际 cmap/翻译覆盖和 LittleFS/heap 预算需独立兼容验证；语言切换部分失败规则与 10 共同确认。
+**Blocked by:** None.
 
 **Status:** wontfix
 
@@ -12,7 +12,7 @@
 - [ ] 更新产品/开发契约并拆出资源、构建、中文文本/键盘显示与真机验收条件；引用 08 staging 核查。
 - [ ] 用户确认完整设计，Markdown 检查通过；不以中文 manifest 名称证明中文产品支持。
 
-## 兼容设计与执行单元
+## 历史兼容设计与执行单元（当前不执行）
 
 [源码核查](../records/2026-10-04-compatibility-design.md#09-语言与字体)确认 fontSet/list_supported_fonts/set_default_font_for_language 与 language hook 已在锁定接口中；尚缺的是 backend、资源和原生控件接通，不能由 manifest 中文名称替代。
 
@@ -36,6 +36,8 @@
 
 2026-10-16：离线补充 Chat `en`/`zh_CN` key/placeholder 契约测试；产品 CJK 字体 cmap/渲染已有资产测试。完整 Shell/Settings/Files 动态文案、切换失败和资源预算仍需真实设备与语言 Owner 适配。
 
-### 2026-11-02 Core/生命周期范围决定
+## Resolution
 
-用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。
+2026-10-19：用户明确“语言切换暂时不需要吧先英语就行”。按用户当前范围转 `wontfix`，不表示历史条件通过。保留现有语言资源、CJK 字体、icon fallback 与内容显示能力；英语界面不限制聊天内容、SSID 或文件名的语言。本次只调整文档，不移除已有 Settings 入口、不改写设备保存的语言偏好。后续需要多语言时重开原票并核对实际缺口。决定依据见[范围与源码依据](../../039-parallel-delivery/records/2026-10-19-backlog-reconciliation.md#状态主题与语言范围收敛)。
+
+已有主题的 [017/02](../../017-theme-token-migration/issues/02-deploy-and-fix-default-control-colors.md) 最终视觉验收与 [019/05](05-fallback-unavailable-saved-theme.md) 启动回退／重启门槛继续保留。

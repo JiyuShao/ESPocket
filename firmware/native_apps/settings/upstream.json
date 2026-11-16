@@ -1,0 +1,12 @@
+{
+  "component": "espressif/brookesia_app_settings",
+  "version": "0.8.3",
+  "registry_component_hash": "46dd5de734a74672203240420fd52967b3f61f9882b600813d24b1fccd3204a5",
+  "repository_commit": "01939b5e58fd50d18339b1c35fb74c4e808962c7",
+  "repository_path": "app/brookesia_app_settings",
+  "license": "license.txt",
+  "registry_checksums": "CHECKSUMS.json",
+  "checksums_scope": "Original upstream archive only; product changes are versioned in Git.",
+  "product_app_id": "brookesia.general.settings",
+  "product_component": "settings"
+}

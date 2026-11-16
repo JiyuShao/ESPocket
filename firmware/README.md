@@ -140,6 +140,8 @@ USB 客户端只负责线缆协议、响应匹配和快照校验；执行器负�
 
 ## USB 合成输入回归
 
+单主机上的部署、监控、测试、截图与人工阶段由 [Agent 设备入口](../docs/agents/coordinator.md#交接批次和设备)统一预约。先取得稳定设备清单 ID 的 lease，完成候选／数据预检，再以 `scripts/agents/run.py device ... run --stage test --report <new-report.json> -- <原测试命令>` 执行。直接打开串口的受管脚本会拒绝缺少当前预约的调用。下文的测试 CLI 参数仍有效，作为受管命令的 payload 使用；离线 `--self-test` 与日志验证仍可独立运行。
+
 启用设备开发者模式并刷入具有 touch/PWR/snapshot/release capability 的固件后，使用 [run_device_tests.py](../scripts/firmware/run_device_tests.py) 执行单次自动路径。它不自动刷写、重启或开启模式；需要 `pyserial`，可使用 ESP-IDF Python 环境。必须显式指定设备清单 ID 和期望镜像 identity。CLI、466px profile 与报告格式见 [交互测试协议](../docs/development/interaction-test-protocol.md)。输出仅证明 `synthetic-input`，不能满足 GPIO、触摸硬件或视觉条件。
 
 ## Card 样例测试镜像
@@ -186,7 +188,7 @@ Circular Shell 与 Hello Native 以 `resources/gui.json` 为完整 App/Shell 的
 
 [Host-check workflow](../.github/workflows/host-check.yml) 与本地使用同一 `scripts/check.py`，CI 显式增加图检查；[Firmware-build workflow](../.github/workflows/firmware-build.yml) 独立执行 ESP-IDF 配置、Board Manager 生成和完整构建，不烧录设备。
 
-没有物化依赖的 host-only checkout 可先安装与 ESP-IDF 6.0.1 相同的 Component Manager，再准备测试实际读取的锁定组件源码：
+没有物化依赖的 host-only checkout 可先安装与 ESP-IDF 6.0.1 相同的 Component Manager，再准备锁定的 registry、supplemental 和 production 补丁输入源码：
 
 ```bash
 python3 -m pip install idf-component-manager==3.0.3
@@ -194,7 +196,26 @@ python3 scripts/firmware/prepare_host_dependencies.py
 python3 scripts/check.py
 ```
 
-准备命令使用官方 Component Manager 物化 `dependencies.lock` 的 registry 组件、已有 audio／Store 精确补锁和 production patch 的锁定源码；已有目录 hash 不匹配时失败，不覆盖本地改动。旧上游 Settings 仅按现有 patch manifest 的精确身份提供历史回归与文档引用 fixture，不加入产品依赖。版本／hash 冲突拒绝，patch fixture 还逐文件核对 source inventory；不改写版本锁，也不替代固件依赖解析。固件 CI 在 Board Manager 生成后，显式以 `sdkconfig.defaults;components/gen_bmgr_codes/board_manager.defaults` 重新配置，再次运行准备命令，补回初始配置可能清理的可选 production 源码。统一检查本身仍只读，不隐式下载依赖。Host CI 使用 Clang 18 与 libc++ 18，先实际探测 C++23 `std::expected` 和栈帧警告参数；临时 clang++ wrapper 同时覆盖 `CXX` 及硬编码 clang++ 的测试，本地默认使用 clang++。
+准备命令使用官方 Component Manager 合并 `dependencies.lock` 的 registry 组件、supplemental 锁定输入、production 补丁及历史回归 fixture 的上游输入，校验版本、hash 和补丁 manifest 的源码 inventory；不改写版本锁，也不替代固件依赖解析。旧上游 Settings 只按现有 patch manifest 的精确身份提供历史回归与文档 fixture，不加入产品依赖。已有组件校验失败时拒绝继续，不覆盖本地改动。使用 `CHECKSUMS.json` 且旧目录 hash 校验不适用的组件，另取全新官方 registry reference，核对 reference hash、双方文件校验及 inventory 一致性。`--destination <新目录>` 将锁定输入独立物化，目标已存在时拒绝；默认目录继续严格检查已有输入。
+
+默认准备命令还物化 `firmware/build/host-crypto/` 中的 Host 专用密码输入；显式 `--destination` 仍只准备 registry staging，不改变其目录或校验语义。版本化 [Host crypto lock](../scripts/firmware/host-crypto-dependencies.lock.json) 固定 ESP-IDF 6.0.1 的 mbedTLS 源码 revision `582ff482038db6e4010dbf6f943d97b05ad06ea5`（mbedTLS 4.0.0／TF-PSA-Crypto 1.0.0）的逐文件 SHA-256，以及 Hello 原始 npm lock 对应的官方 `@brookesia/packager` 0.1.7 和全部已安装的非可选运行文件。它们只用于 Host 回归，不新增产品依赖或改变 SDK／固件锁。准备器优先读取 `IDF_PATH` 或常规 `~/.espressif/v6.0.1/esp-idf` 的源码，并按固定 inventory 复制；无本地 SDK 时下载该精确 revision 的官方源码归档，同样逐文件核对。指定的本地输入不匹配时失败，不回退其他来源或修改 SDK。
+
+此回归另需本机 C++23 编译器与 C 编译器、CMake、zlib 开发头／库、Node.js 20+、npm 和 `nm`；macOS 使用 `otool`，Linux 命令分支使用 `ldd` 检查动态链接；当前实际运行证据为 macOS ARM，其他平台须独立执行后才能报告通过。macOS 可安装 `cmake node` 并使用 Xcode Command Line Tools 的 zlib；Linux 在已有 Clang／libc++ 环境中另安装 `cmake zlib1g-dev nodejs npm binutils`。准备器使用原始 package.json／package-lock 的独立副本执行 `npm ci --omit=optional --ignore-scripts --no-audit --no-fund`，允许联网并复用 npm 默认内容下载缓存，不修改用户全局配置。Host 签名路径不使用工具链的图像转换模块，因此省略其按 OS／CPU 选择的可选原生依赖；原 lock、官方 packager 及完整性校验保持原值，其余实际安装文件仍全部固定哈希。正式检查不下载、不安装、不跳过缺失输入。首次准备后可单独运行：
+
+```bash
+python3 -B -m unittest -v firmware.test.host.test_core_package_release_crypto
+python3 scripts/check.py
+```
+
+缓存的源码、npm 文件、版本化 lock 或 Hello npm 输入发生漂移时，检查明确失败并给出准备命令；先检查本地变更，再仅删除失效的 `firmware/build/host-crypto/` 并重新准备。不得复用其他 checkout 或未声明临时目录的输入。测试在唯一临时目录中串行构建真实密码库和三个完整 Core translation units，通过官方打包器产生临时 RSA-PSS 身份，验证正式签名包在开发者模式关闭时准入、发布者 identity 精确等于公钥 SHA-256，以及错误公钥、签名／成员篡改、未签名和开发者模式下不回退的七项条件；结束或失败均清理临时私钥。逐文件 inventory、选定宏、真实链接符号与闭包及每个命令输出摘要随回归输出，原始失败保留在该次检查日志中。
+
+Host 密码库使用锁定源码的 standalone 默认配置，只增加原始 builtin private header 的路径别名和不定义 ESP DS 硬件宏的主机 `sdkconfig.h`；不修改密码算法或 Core verifier。回归明确核对真实生产 PSA RSA-PSS 分支及能力宏。此证据不等于 ESP-IDF 生成配置、硬件加速／熵源／FreeRTOS 的二进制等价，也不证明安装、发现、启动、持久凭据或真机验收。
+
+固件 CI 先调用 `configure_ci_board`，在四个 IDF 配置／Board Manager 命令前固定精确依赖，逐次核对 registry 身份；成功后恢复原 manifest／lock 的精确字节，失败保留诊断并阻止 staging。HAL 配置可能原地修改 `media_lib_sal`，随后使用 `--destination` 准备独立 pristine 输入，并以 `build_patched_firmware.py --managed-components` 送入隔离 staging，保留完整 hash 校验。独立 `prepare_patched_board_constraints.py` CLI 仍支持只生成固定约束，其身份、冲突与幂等性测试保留。
+
+普通 `python3` 若未安装 Component Manager，需将 `IDF_PYTHON_ENV_PATH` 指向已有 SDK Python 环境；Host 依赖完整性测试会转交该环境实际运行，不跳过官方校验。
+
+统一检查仍只读，不隐式下载依赖。Host CI 安装匹配的 Clang 18、libclang-rt 18、libc++ 18 和 libc++abi 18，以 `clang`／`clang++` wrapper 同时覆盖 C／C++ 调用；实际预检 C++23 `std::expected`、栈帧警告与混合 C／C++ ASan／UBSan 链接和运行。CI 继续执行六项 board bootstrap 契约和 21 项受保护 PR API 检查；本地默认使用 clang++。
 
 Runtime 异步确认故障最小设备回归使用 `--suite runtime-confirm`，与其他套件共用设备身份、镜像核对和失败报告规则。此套件通过不代表完整 App 契约验收；上游阻塞与诊断见[Runtime 异步 GUI 栈溢出](../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md)。
 
@@ -292,6 +313,9 @@ Chat 0.1.3 的普通界面与动态导航绑定使用产品语义颜色，并声
 
 GUI LVGL 的 ImageDecodePolicy 持有 decoder/cache 内部实现；System 通过公共 header 配置缓存预算和 64 KiB workspace，并读取聚合统计。接口在真实 GUI thread guard 下使用；完整 decoder 集合通过检查才安装，重复配置拒绝，释放不覆盖较新的 callback。原 System decoder 回归已移至 GUI Owner 接口的 host tests。
 
+压缩索引图的平面绘制以实际 `palette + stride × height` 的 compact map 计入同一缓存，仍逐行生成 ARGB；完整变换、`use_indexed`、预乘及第三方 decoder 不套用该估算。同一来源的参数不兼容时退休旧 entry 后重开；已打开者各自持有行状态，缓存命中不复用旧 descriptor。`drop` 或立即 `resize` 从查询集合移除 entry，仍被打开者引用的 map 延迟到最后一次 close 才释放。这段短暂存活不属于新增常驻缓存，仍计入场景峰值。预算不含该临时开销，不能把 512 KiB 当作整条绘制链路的总内存上限。 Host 验证范围见 [cache Owner 测试边界](test/host/support/image_cache/README.md)。
+
+
 产品启动改为 Core 请求与分阶段推进：每次 System Owner tick 在 PWR 后处理一个阶段，GUI 准备以 future 非阻塞等待，成功／失败通过原 hooks 处理。同步阶段内的长 callback 与 GUI parse 仍需独立耗时治理；当前不宣称 250ms 已满足。候选未部署，视觉、性能与启动响应由 [023](../.scratch/023-owner-seam-remediation/spec.md) 验收。
 
 Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShell 私有 `shell_overlay.cpp` implementation；Keyboard 与 Dialog 保留各自绘制。Core 保留请求身份和最终结果裁决，Dialog 自动关闭的呈现计时仍由 Shell 持有。[024](../.scratch/024-shell-overlay-presentation/spec.md) 跟踪真实 interface 回归与真机条件；[host adapter 说明](components/shell_circular/test/support/overlay/README.md)记录替换范围与验证限制。
@@ -301,3 +325,14 @@ Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShe
 ### 离线可靠性测试入口
 
 独立构建可显式传入 `--reliability-fixture <mode>`，在冻结输入前注入生命周期协调或选定故障；普通构建不注入。模式、操作边界和仍需物理证据的限制见 [Reliability fixture](test/device/fixtures/reliability/README.md)。测试候选不得当作普通固件部署，不改设备 NVS 来制造主题故障，也不使用 fresh LittleFS 覆盖用户数据。
+
+
+### 真实 Core / QuickJS / GUI Host 生命周期
+
+`python3 -B -m unittest -v firmware.test.host.test_real_owner_lifecycle` 使用完整真实 Core、Runtime、QuickJS-ng 0.14.0、GUIInterface、ServiceManager、Storage/HAL 与 Boost.JSON 编译单元，串行 `-j1` 构建独立 native 测试。先按上面的统一 Host 入口运行 `python3 scripts/firmware/prepare_host_dependencies.py`；组件清单和 CHECKSUMS 的固定摘要位于 `test/host/fixtures/real_owner_lifecycle/inputs.lock.json`，crypto 复用现有 Host crypto 锁。检查阶段只读已准备输入，缺失或改变时明确失败，不下载、不跳过。需要 CMake、主机 C/C++23 编译器及系统 zlib。
+
+[生命周期夹具](test/host/fixtures/real_owner_lifecycle/README.md)通过测试专用 bootstrap 装配真实 Core Owner，并调用公开生命周期入口；Core 自己调用 JS entry 与 hooks。检查 Running Instance／activity epoch、正常与抛错停止、`preload_dom` 保留与卸载策略、真实 Promise 和排队旧 GUI action。硬件边界使用上游已交付的 `IBackend` MockBackend；文件 provider 只允许访问本次临时目录。它不证明包安装／签名准入、正式 `System::init` 装配、LVGL 像素、ESP/RTOS、250ms 或物理输入。每次运行打印独立证据目录并保留原始命令、退出、日志及 hash，失败不会覆盖前次 attempt。
+
+## Settings Native App
+
+`firmware/native_apps/settings` owns the product Settings source, resource package, tests and upstream license. Its stable App ID remains `brookesia.general.settings`; `espocket_system` supplies the existing product bridge. Production CMake and resource staging select this Native App, while managed Settings is retained only as a locked upstream regression input.

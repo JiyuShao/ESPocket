@@ -82,7 +82,7 @@ struct Nes{
  using GamepadState=espocket::mario::InputState;
  GamepadState pad;bool fail_load=false,fail_start=false,fail_stop=false,fail_pause=false,fail_save=false;int loads=0,starts=0,stops=0,pauses=0,saves=0,inputs=0;
  static auto&get_instance(){static Nes n;return n;}
- Result load(Config c){assert(std::this_thread::get_id()!=callback_thread);++loads;assert(!c.auto_activate_display);assert(c.video_mode==VideoMode::Native&&"Mario must bypass scaled conversion for playable speed");return outcome(fail_load);}
+ Result load(Config c){assert(std::this_thread::get_id()!=callback_thread);++loads;assert(!c.auto_activate_display);assert(c.video_mode==VideoMode::Native&&"Mario must bypass scaled conversion for playable speed");assert(c.video_area.x==105&&c.video_area.y==96&&c.video_area.width==256&&c.video_area.height==224);return outcome(fail_load);}
  Result start(){++starts;return outcome(fail_start);}Result resume(){return start();}
  Result pause(){++pauses;return outcome(fail_pause);}Result save(){assert(std::this_thread::get_id()!=callback_thread);++saves;return outcome(fail_save);}
  Result stop(){++stops;return outcome(fail_stop);}
@@ -94,7 +94,8 @@ using TimerId=int;struct AppManifest{};struct AppGuiDescriptor{};
 struct State{uint64_t instance=1;bool paused=false;std::optional<uint64_t>activity_epoch=5;bool suspended()const{return paused;}};
 struct System{std::optional<State>state=State{};int activity=0;auto execution_state(){return state;}void report_user_activity(uint64_t,uint64_t){++activity;}};
 struct Timer{int next=1,stops=0;bool fail=false;std::expected<int,std::string>start_periodic(const char*,int){if(fail)return std::unexpected("timer");return next++;}void stop(int){++stops;}};
-struct AppContext{System s;Timer t;auto&system_service(){return s;}auto&timer(){return t;}};
+struct Gui{bool fail=false;int clears=0;Result set_text(const std::string&path,const std::string&value){assert(path=="/root/hint"&&value.empty());++clears;return outcome(fail);}};
+struct AppContext{System s;Timer t;Gui g;auto&system_service(){return s;}auto&timer(){return t;}auto&gui(){return g;}};
 }
 namespace espocket {struct PageDeclaration{};}
 ''' + header + r'''
@@ -115,7 +116,8 @@ int main(){using namespace espocket;NesMarioApp app;core::AppContext c;
  auto failure=mario::file_io([]()->Result{throw std::runtime_error("IO");});assert(!failure);
  assert(test_thread_config.stack_alloc_caps==MALLOC_CAP_SPIRAM);
  assert(app.on_start(c)&&!app.timer_&&manager.binds==0&&nes.loads==0);assert(app.on_pause(c)&&app.on_resume(c)&&app.on_stop(c));
- has_rom=true;c.t.fail=true;assert(!app.on_start(c)&&manager.binds==0);c.t.fail=false;
+ assert(c.g.clears==0);has_rom=true;c.g.fail=true;assert(!app.on_start(c)&&!app.timer_&&nes.loads==0);c.g.fail=false;
+ c.t.fail=true;assert(!app.on_start(c)&&manager.binds==0);c.t.fail=false;
  manager.fail=true;assert(!app.on_start(c)&&app.timer_==0);manager.fail=false;
  nes.fail_load=true;assert(!app.on_start(c)&&!app.nes_binding_.is_valid());nes.fail_load=false;
  nes.fail_start=true;assert(!app.on_start(c)&&display.active=="LVGL"&&!app.nes_binding_.is_valid());nes.fail_start=false;

@@ -2,9 +2,9 @@
 
 **What to build:** 复用现有 Watch Face、Card 与 Quick Settings，按真实 Owner 显示最小 Wi-Fi、时间与电量状态，核对未知值和失败降级，不新增状态详情页或独立 peek。
 
-**Blocked by:** 当前a8a新production候选、manifest及独立身份核验已完成，等待受管设备工具修复独立复验／实际加载与唯一设备新鲜前置；真实像素、Owner恢复与物理条件仍未验。
+**Blocked by:** 本批新 production 候选的统一设备安排；真实像素、Owner 恢复与物理条件保持未验。
 
-**Status:** wontfix
+**Status:** ready-for-human
 
 - [x] 核对现有 Wi-Fi、SNTP、Device 的读取、订阅与失败路径，只补与下述最小规则不符的分支，不建立全局状态缓存。
 - [x] Wi-Fi 使用 `Off`、`On`、`Connecting`、`Connected` 和 `Unavailable`；未知枚举、不可用或读取失败不得显示为 `Off`。
@@ -40,7 +40,3 @@
 2026-10-19 最终复验退回：普通 bitmap Watch Face 电量未知仅隐藏数字层，没有明确显示 `?`，此前电量复合条件的全勾选过宽，已撤回。该软件缺口仍属本票，先复用现有反馈 label 补齐未知／恢复回归，再重新组合检查；真机预约不阻塞软件修复，物理条件仍未验。
 
 2026-10-19 bitmap 修正：`282ab1aafc9b7c5e3a0f4b6cdcbd77e41ca86f19` 复用原反馈 label 显示 `Battery: ?`，时间同时未知则显示 `--:--  Battery: ?`，保留错误／notice优先。真实 poll、恢复数字、清问号、selector竞争与失败重试回归通过，独立固定源检查通过且 parent 负控失败；作者统一检查真实退出 0。电量软件条件恢复勾选，物理几何及新候选设备条件保持未完成。
-
-### 2026-11-02 Core/生命周期范围决定
-
-用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

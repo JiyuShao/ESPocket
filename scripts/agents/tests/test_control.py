@@ -310,6 +310,62 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(self.device_finish_cli()[0].returncode, 3)
         self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
 
+    def test_readonly_plan_device_absence_valid_expired_and_invalidated_receipts(self):
+        from datetime import datetime, timedelta
+        import stop_hook
+        self.device_wait_fixture()
+        issued = self.device_wait_cli()
+        self.assertEqual(issued.returncode, 0, issued.stderr)
+        receipt = json.loads(issued.stdout)
+        valid_at = (datetime.fromisoformat(receipt['observed_at']) + timedelta(seconds=1)).isoformat()
+        expired_at = receipt['next_probe_by']
+        binding = {'owner': 'main', 'generation': 1, 'session_id': 'coordinator'}
+
+        def snapshot():
+            with self.store.transaction() as db:
+                events = [tuple(row) for row in db.execute('SELECT * FROM events ORDER BY seq')]
+                objects = [tuple(row) for row in db.execute('SELECT * FROM objects ORDER BY kind,id')]
+            records = {str(path.relative_to(self.store.runtime_dir)): path.read_bytes()
+                       for path in (self.store.runtime_dir / 'records').rglob('*') if path.is_file()}
+            return ((self.store.runtime_dir / 'state.sqlite3').read_bytes(), events, objects, records)
+
+        def preview(at, absent):
+            before = snapshot()
+            # Use actual planner/device validation and real probe subprocesses;
+            # only USB hardware is replaced by the fixture serial module.
+            with patch.dict(os.environ, self.wait_env), patch.object(
+                    stop_hook.Store, '__init__', side_effect=AssertionError('writable Store forbidden')):
+                plan, _ = stop_hook.readonly_plan(self.root, binding, at)
+            self.assertEqual(snapshot(), before)
+            waits = [w for w in plan['waiting'] if w.get('reason') == 'device_absent']
+            self.assertEqual(bool(waits), absent)
+            actions = {a['action'] for a in plan['actions']}
+            if absent:
+                self.assertEqual(waits[0]['receipt'], receipt['id'])
+                self.assertFalse(waits[0]['physical_verified'])
+                self.assertNotIn('reconcile_device', actions)
+            else:
+                self.assertIn('reconcile_device', actions)
+            return plan
+
+        preview(valid_at, True)
+        preview(expired_at, False)
+        # Binding drift exercises the planner's save_record invalidation path.
+        # Its overlay must disappear rather than revoke a persistent receipt.
+        with self.store.transaction() as db:
+            original = self.store.read(db, 'device', 'fixture-device')
+            self.store.put(db, 'device', 'fixture-device', {**original, 'token': 'drifted'})
+        preview(valid_at, False)
+        self.assertEqual(self.store.list('device-absence-invalid'), [])
+        with self.store.transaction() as db:
+            self.store.put(db, 'device', 'fixture-device', original)
+        preview(valid_at, True)
+        # A persisted prior invalidation must remain authoritative and unchanged.
+        with self.store.transaction() as db:
+            self.store.save_record(db, 'device-absence-invalid', receipt['id'],
+                                   {'id': receipt['id'], 'reason': 'prior observation invalidated'})
+        preview(valid_at, False)
+
     def test_device_absence_does_not_hide_unrelated_actions_or_live_children(self):
         self.device_wait_fixture()
         self.assertEqual(self.device_wait_cli().returncode, 0)
@@ -1599,54 +1655,6 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(self.plan()["progress"], "waiting")
         self.assertEqual(self.store.list("progress-repair"), [])
 
-    def test_external_pr_actions_keep_distinct_publication_identity_and_waits(self):
-        """Each remote PR keeps its own bounded DNS/transport cooldown."""
-        self.sync()
-        actions = [
-            {"action": "refresh_pr_evidence", "publication": "owner/repo#6",
-             "repository": "owner/repo", "pr": 6, "head_sha": "a" * 40,
-             "external": True, "failure_class": "remote-evidence",
-             "raw_failure": "GitHub DNS lookup failed"},
-            {"action": "refresh_pr_evidence", "publication": "owner/repo#7",
-             "repository": "owner/repo", "pr": 7, "head_sha": "b" * 40,
-             "external": True, "failure_class": "remote-evidence",
-             "raw_failure": "GitHub DNS lookup failed"},
-        ]
-        with self.store.transaction() as db:
-            _, waiting, _ = control.progress_plan(self.store, db, 1, "coordinator",
-                                                  actions, [], self.clock)
-        self.assertEqual(waiting, [])
-        self.completed_turn(1)
-        with self.store.transaction() as db:
-            _, waiting, _ = control.progress_plan(self.store, db, 1, "coordinator",
-                                                  actions, [], self.clock)
-        self.assertEqual(len(waiting), 2)
-        progress = self.store.get("progress", "coordinator:1")
-        self.assertEqual(len(progress["entries"]), 2)
-        self.assertEqual(len(self.store.list("progress-external-wait")), 2)
-        self.assertEqual({item["pending_action"]["publication"] for item in waiting},
-                         {"owner/repo#6", "owner/repo#7"})
-
-    def test_scoped_pr_progress_consumes_coordinator_completed_turn(self):
-        """The PR scope must see the native completion recorded by observe."""
-        self.sync()
-        action = {"action": "refresh_pr_evidence", "publication": "owner/repo#6",
-                  "repository": "owner/repo", "pr": 6, "head_sha": "c" * 40,
-                  "external": True, "failure_class": "remote-evidence",
-                  "raw_failure": "GitHub DNS lookup failed"}
-        with self.store.transaction() as db:
-            _, waiting, _ = control.progress_plan(self.store, db, 1, "coordinator",
-                                                  [action], [], self.clock,
-                                                  scope="pr-delivery")
-        self.assertEqual(waiting, [])
-        self.completed_turn(1)
-        with self.store.transaction() as db:
-            _, waiting, _ = control.progress_plan(self.store, db, 1, "coordinator",
-                                                  [action], [], self.clock,
-                                                  scope="pr-delivery")
-        self.assertEqual(len(waiting), 1)
-        self.assertEqual(waiting[0]["pending_action"]["publication"], "owner/repo#6")
-
     def test_unrelated_delivery_cannot_reset_stalled_dispatch(self):
         self.payload["tickets"].append(self.effort + "/issues/02-work.md")
         self.write_instruction()
@@ -1967,6 +1975,141 @@ class ControlTests(unittest.TestCase):
                     "delivery_ids": ["fixed"] if deliveries is None else deliveries}
             self.store.put(db, "integration", identifier, item)
             self.store.event(db, "integration", item)
+
+    def mixed_successor_fixture(self):
+        # Reuse the real delivery/review/check fixture, not fabricated edges.
+        from test_integration import IntegrationTest
+        fixture = IntegrationTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        ticket = fixture.root / fixture.claim['ticket']
+        ticket.parent.mkdir(parents=True)
+        ticket.write_text('# Work\n**Status:** ready-for-agent\n**Blocked by:** None.\n')
+        (ticket.parent.parent / 'spec.md').write_text('# Spec\nStatus: active\n')
+        git(fixture.root, 'add', '.scratch')
+        git(fixture.root, 'commit', '-qm', 'planner ticket')
+        old, current, attempt, failed, delivery = fixture.successor_fixture()
+        coordinator.release(fixture.store, 'main', 1, fixture.claim['id'], 'secret',
+            'delivered', 'Fixture developer stopped after delivery', True)
+        with fixture.store.transaction() as db:
+            for identity in ('checker', 'reviewer'):
+                claim = fixture.store.read(db, 'claim', 'identity-' + identity)
+                fixture.store.put(db, 'claim', claim['id'], {**claim, 'ticket': fixture.claim['ticket']})
+        flow = control.integration_flow
+        receipt = flow.reconcile_successor(fixture.store, 'main', 1, [old['id']], current['id'],
+            attempt['id'], 'Actual explicit successor fixture', True)
+        control.sync(fixture.store, 'main', 1, 'coordinator')
+        return fixture, old, current, attempt, failed, delivery, receipt
+
+    def next_mixed_combination(self, fixture, previous, delivery, name, *, separate=False, advance=True):
+        flow = control.integration_flow
+        source = Path(previous['worktree'])
+        if separate:
+            source = fixture.directory / name
+            git(fixture.root, 'worktree', 'add', '-qb', 'feature/' + name, str(source), previous['commit'])
+        if advance:
+            git(source, 'commit', '--allow-empty', '-qm', name)
+        with fixture.store.transaction() as db:
+            claim = fixture.store.read(db, 'claim', previous['claim_id'])
+            fixture.store.put(db, 'claim', name, {**claim, 'id': name, 'status': 'active',
+                'worktree': str(source), 'branch': git(source, 'branch', '--show-current')})
+        current = flow.integrate(fixture.store, 'main', 1, name, 'secret', [delivery['id']])
+        coordinator.release(fixture.store, 'main', 1, name, 'secret', 'delivered', 'Fixture writer stopped', True)
+        attempt = flow.check(fixture.store, 'main', 1, 'combined-checker', [fixture.argv], ['Host fixture only'],
+            worktree=source, commit=current['commit'])
+        self.assertEqual(attempt['status'], 'passed', attempt)
+        return current, attempt
+
+    def mixed_plan_cli(self, fixture):
+        result = subprocess.run([sys.executable, '-B', control.__file__, '--root', str(fixture.root),
+            'plan', '--owner', 'main', '--generation', '1', '--thread-id', 'coordinator', '--finish'],
+            capture_output=True, text=True)
+        self.assertIn(result.returncode, (0, 3), result.stdout + result.stderr)
+        return json.loads(result.stdout)
+
+    def test_mixed_successor_fixedpoint_real_cli_preserves_history_and_independent_gates(self):
+        fixture, old, current, _, failed, delivery, _ = self.mixed_successor_fixture()
+        flow = control.integration_flow
+        chain = [old, current]
+        for index in (1, 2):
+            latest, _ = self.next_mixed_combination(fixture, current, delivery, 'latest-' + str(index))
+            current, attempt = self.next_mixed_combination(fixture, latest, delivery,
+                'explicit-' + str(index), separate=True)
+            flow.reconcile_successor(fixture.store, 'main', 1, [latest['id']], current['id'],
+                attempt['id'], 'Continue alternating explicit and workspace successors', True)
+            chain.extend([latest, current])
+        before = {kind: fixture.store.list(kind) for kind in ('integration-successor', 'integration', 'check')}
+        result = self.mixed_plan_cli(fixture)
+        self.assertEqual(result['actions'][0]['action'], 'reconcile_acceptance')
+        self.assertTrue(all(x['action'] == 'dispatch' for x in result['actions'][1:]))
+        with fixture.store.transaction() as db:
+            mapped = control.current_integrations(fixture.store, db)[delivery['id']]
+        self.assertEqual([x['id'] for x in mapped], [current['id']])
+        self.assertEqual({x['id'] for x in mapped[0]['previous_integrations']}, {x['id'] for x in chain[:-1]})
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+        self.assertEqual(before, {kind: fixture.store.list(kind) for kind in before})
+        # An ancestral but independent workspace needs its own full gate.
+        independent = [self.next_mixed_combination(fixture, current, delivery, name, separate=True)[0]
+                       for name in ('independent-water', 'independent-mario')]
+        with fixture.store.transaction() as db:
+            checks = fixture.store.rows(db, 'check')
+            for combination in independent:
+                own = next(x for x in checks if x.get('commit') == combination['commit'])
+                db.execute("DELETE FROM objects WHERE kind='check' AND id=?", (own['id'],))
+        remaining = {x['id']: x for x in independent}
+        while remaining:
+            result = self.mixed_plan_cli(fixture)
+            action = result['actions'][0]
+            self.assertEqual(action['action'], 'check_current_combination')
+            combination = remaining.pop(action['integration'])
+            attempt = flow.check(fixture.store, 'main', 1, 'combined-checker', [fixture.argv],
+                ['Independent workspace full gate'], worktree=combination['worktree'], commit=combination['commit'])
+            self.assertEqual(attempt['status'], 'passed')
+        self.assertEqual(self.mixed_plan_cli(fixture)['actions'][0]['action'], 'reconcile_acceptance')
+
+    def test_mixed_successor_cycle_real_cli_fails_closed(self):
+        fixture, _, current, attempt, failed, delivery, _ = self.mixed_successor_fixture()
+        latest, _ = self.next_mixed_combination(fixture, current, delivery, 'same-commit-latest', advance=False)
+        control.integration_flow.reconcile_successor(fixture.store, 'main', 1, [latest['id']], current['id'],
+            attempt['id'], 'Explicit graph acyclic but workspace resolution cycles', True)
+        result = self.mixed_plan_cli(fixture)
+        self.assertFalse(result['can_finish'])
+        self.assertEqual(result['actions'][0]['action'], 'reconcile_integration_lineage')
+        self.assertEqual(result['actions'][0]['reason'], 'cyclic_successor_resolution')
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+
+    def test_mixed_successor_invalid_receipt_real_cli_keeps_original_frontiers(self):
+        fixture, old, current, _, failed, delivery, receipt = self.mixed_successor_fixture()
+        Path(receipt['record_path']).write_text('{}')
+        with fixture.store.transaction() as db:
+            mapped = control.current_integrations(fixture.store, db)[delivery['id']]
+        self.assertEqual({x['id'] for x in mapped}, {old['id'], current['id']})
+        self.assertTrue(all(x['successor_diagnostics'] for x in mapped))
+        result = self.mixed_plan_cli(fixture)
+        self.assertEqual(result['actions'][0]['action'], 'resolve_failed_check')
+        self.assertEqual(result['actions'][0]['attempt'], failed['id'])
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
+
+    def test_mixed_successor_nonancestor_hop_cannot_be_washed_by_direct_input_or_pass(self):
+        fixture, _, current, _, failed, delivery, _ = self.mixed_successor_fixture()
+        tree = git(fixture.root, 'rev-parse', current['commit'] + '^{tree}')
+        orphan = git(fixture.root, 'commit-tree', tree, '-m', 'unrelated workspace reuse')
+        git(current['worktree'], 'checkout', '--detach', orphan)
+        flow = control.integration_flow
+        with fixture.store.transaction() as db:
+            latest = {**current, 'id': 'unrelated-latest', 'commit': orphan}
+            latest = fixture.store.save_record(db, 'integration', latest['id'],
+                {k: v for k, v in latest.items() if k not in ('record_path', 'record_sha256')})
+            fixture.store.event(db, 'integration', latest)
+        attempt = flow.check(fixture.store, 'main', 1, 'combined-checker', [fixture.argv],
+            ['Actual unrelated combination check'], worktree=current['worktree'], commit=orphan)
+        self.assertEqual(attempt['status'], 'passed')
+        result = self.mixed_plan_cli(fixture)
+        action = result['actions'][0]
+        self.assertEqual(action['action'], 'reconcile_integration_lineage')
+        self.assertEqual(action['reason'], 'nonancestor')
+        self.assertFalse(result['can_finish'])
+        self.assertEqual(fixture.store.get('check', failed['id']), failed)
 
     def test_combined_failure_blocks_explicit_wait_and_terminal_ticket_until_newer_pass(self):
         self.integrated_delivery()

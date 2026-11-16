@@ -41,11 +41,14 @@ struct Restoration {int offs=0;void screen_off(std::optional<int>){++offs;}};
 namespace espocket {
 struct System {
  Shell *shell_=nullptr;std::atomic<bool> display_on_{true};int display_output_id_=1;
+ std::atomic<uint64_t> display_transition_generation_{0};std::atomic<uint32_t> display_power_jobs_pending_{0};
  Restoration foreground_restoration_;std::atomic<int> token{0};std::atomic<int>* foreground_token_=&token;
+ void assistant_screen_off(){}
  std::optional<int> current_foreground_instance(){return {};}
  void pause_card(){}std::expected<void,std::string> resume_card(){return {};}
  void sync_foreground_suspension(){}
  std::expected<void,std::string> set_display_on(bool);
+ std::expected<void,std::string> publish_display_on(bool);
 };
 ''' + method + r'''
 }

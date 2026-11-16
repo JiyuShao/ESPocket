@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "reference_lock_sha256": "e051e9a5f613590da4f10c7450c7c529f1276d4c3c408fd9f08d506bb359ef1c",
+  "components": {
+    "espressif__brookesia_service_device": {
+      "component_hash": "c2439f25fcdb6a4ef556d5537fd4aa89a5bcdda28eb8a08b983168db2662511d",
+      "checksums_sha256": "5b09ca91a30ce8dc9b1ddde3959c32705e296a70943fdce5350b848b07781122"
+    },
+    "espressif__brookesia_service_audio": {
+      "component_hash": "fa2c42fa777aad7b2f5b8dab3829c7e2448fd211f3dc29418eb1353662e53afc",
+      "checksums_sha256": "13bd043266aa64cf426e7358eb8a45b94165340538319e991cae9af072bf9beb"
+    },
+    "espressif__brookesia_service_sntp": {
+      "component_hash": "e91ca36b3ffd4abc97ff7c5b05d3cec574189395115bac2ceffdc5ecb28c515c",
+      "checksums_sha256": "ff3057b7a3cac496cb2c48d2ff802e0b16b2a0d53187004a5c6d61e3566831e8"
+    },
+    "espressif__brookesia_agent_manager": {
+      "component_hash": "2e24f02bcbc9f4a827f44385a4a122139f2e847b026ce72e607a9bd4fd15033c",
+      "checksums_sha256": "8f86442316aef34ca07a0325273cfd80e02b3ebf80f5b8a5121671be36e4c686"
+    }
+  }
+}

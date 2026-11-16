@@ -11,12 +11,14 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+from scripts.agents.device import require_managed
 from firmware.test.device.support.resource_checks import ANSI_ESCAPE, STARTUP_MARKER, startup_verdict
 
 SYSCORE_MARKER = b"SysCore: [lifecycle.cpp:0070] (init) : Version: 0.8.4"
 
 
 def reset_board(port: str) -> None:
+    require_managed(port, stages=("preflight", "monitor", "restore"))
     command = [
         sys.executable,
         "-m",
@@ -46,6 +48,7 @@ def main() -> int:
     parser.add_argument("--port", default="/dev/cu.usbmodem2101")
     parser.add_argument("--timeout", type=float, default=12.0)
     args = parser.parse_args()
+    require_managed(args.port, stages=("preflight", "monitor", "restore"))
     import serial
 
     reset_board(args.port)

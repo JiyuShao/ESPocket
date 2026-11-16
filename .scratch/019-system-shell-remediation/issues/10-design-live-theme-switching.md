@@ -1,8 +1,8 @@
 # 10 — 设计即时主题切换
 
-**What to build:** 对齐 Super 已实现的运行中主题刷新与保存偏好链路，补齐 ESPocket Surface/Overlay/App 的兼容、失败和验收设计。
+**What to build:** 原计划追加不重启的全界面即时主题刷新；现有 Light/Dark 选择、保存与重启恢复继续使用，本票额外增强退出当前范围。以下原验收条件保留为历史，恢复时重新核对。
 
-**Blocked by:** 部分刷新失败后的可见规则与偏好保存时机待确认；锁定 Core hook 失败不传播、异步保存无 setter 终态，需要真实 Owner seam。
+**Blocked by:** None.
 
 **Status:** wontfix
 
@@ -12,7 +12,7 @@
 - [ ] 产品/架构/开发契约、真实 Owner 实施票与 dark/light 全路径视觉验收条件形成闭环。
 - [ ] 用户确认完整设计，Markdown 检查通过；不把主题资源存在视为全树即时更新。
 
-## 兼容设计与执行单元
+## 历史兼容设计与执行单元（当前不执行）
 
 [源码核查](../records/2026-10-04-compatibility-design.md#10-即时主题)已定位 SystemGuiAccess setter 的实际结果顺序。017 已完成语义颜色迁移，原生控件仍仅启动解析颜色；不能把该成果当即时切换完成。
 
@@ -34,6 +34,6 @@
 
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
 
-### 2026-11-02 Core/生命周期范围决定
+## Resolution
 
-用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。
+2026-10-19：用户指出“主题不是已经有了吗”，当前沿用已实现的 Light/Dark 选择、保存后重启恢复路径。当前增量范围转 `wontfix`，不标记即时刷新已实现，也不勾选其历史条件。已有主题能力、[017/02](../../017-theme-token-migration/issues/02-deploy-and-fix-default-control-colors.md) 的最终视觉验收及 [019/05](05-fallback-unavailable-saved-theme.md) 的启动回退／重启验收保留。以后需要即时切换时重开本票。决定依据见[范围与源码依据](../../039-parallel-delivery/records/2026-10-19-backlog-reconciliation.md#状态主题与语言范围收敛)。

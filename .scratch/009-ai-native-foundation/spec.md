@@ -53,6 +53,7 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 - [06 — 注册一个 Native App capability](issues/06-register-native-app-capability.md)
 - [07 — 注册一个 Runtime App capability](issues/07-register-runtime-app-capability.md)
 - [08 — 单列 Agent Manager 与 XiaoZhi 接入](issues/08-connect-a-voice-provider.md)
+- [09 — 接通已接受的系统能力](issues/09-connect-accepted-system-capabilities.md)
 
 ## Further Notes
 
@@ -64,20 +65,8 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 
 ## Comments
 
+2026-10-19：用户授权集成跨页面 Assistant，并在静音自动设备验收后接通 036 已接受范围。代码与 host 覆盖已落在原有 03/04/05/08 归属，扩展 Owner 矩阵和统一候选验收由 09 持有；见[集成记录](records/2026-10-19-system-capabilities-integration.md)。完整构建、设备、云端 Provider 和声学门槛分别保留，不因本地通过关闭整项。
+
 2026-10-04：用户要求 Agent Manager / XiaoZhi 单列，由 08 独立持有；Files、手机配网和开发诊断的产品计划由 [019](../019-system-shell-remediation/spec.md)继续访谈，不重复分配 HTTP/Store/Wi-Fi 基础服务。
 
 2026-10-18：用户要求先确定全局 Agent 与系统功能接口的实现边界。职责与最小交接提案见[调用契约](../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)：03/08 承担全局 Assistant，04/05 承担系统功能执行，首轮以亮度真实联调汇合。两条线可分别通过替身或可信测试入口验证；当前整票 blocker 尚未细化，分工提案不表示已经开放 AI 写入或启动 firmware 实施。
-
-### 2026-11-02 用户暂缓决定
-
-记录：[用户决定](records/2026-11-02-user-defer-decision.md)。
-
-### 2026-11-09 用户恢复决定
-
-用户明确恢复 009 AI Native。恢复从当前未完成 tickets 重新分诊，不重做已完成的 01/02；`needs-triage` 与 `needs-info` 票仍需先满足各自准入，不因恢复决定自动派工。范围与边界见[恢复决定](records/2026-11-09-user-resume-decision.md)。
-
-2026-11-09：[恢复前沿收件](records/2026-11-09-resume-frontier.md)记录本轮用户恢复授权、固定develop状态及只读核对范围，不重做01/02，不跳过07/08needs-info。
-
-[assigned分诊栅栏](records/2026-11-09-assigned-triage-fence.md)保留活动03–06needs-triage；旧develop ready不作为越过分诊的许可。
-
-[当前入口源码分诊](records/2026-11-09-current-entry-source-audit.md)核对已有实现和剩余门槛，不改变活动票授权或勾选。

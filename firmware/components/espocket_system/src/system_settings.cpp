@@ -2,6 +2,7 @@
 #include "product_settings_storage.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <array>
 #include <utility>
 
@@ -10,6 +11,7 @@
 #include "brookesia/service_helper/system/device.hpp"
 #include "brookesia/service_helper/system/storage.hpp"
 #include "espocket/mouse_endpoint.hpp"
+#include "espocket/detail/settings_pairing.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -189,17 +191,13 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
         return developer_mode_->set_enabled(enabled);
     };
     bridge.factory_reset = [this] { return reset_product_settings(); };
+    auto pairing_token = std::make_shared<std::atomic<uint64_t>>(0);
     bridge.ble_state_read = [this]() -> std::expected<esp_brookesia::app::settings::ProductBleState, std::string> {
         esp_brookesia::app::settings::ProductBleState result;
         if (!ble_endpoint_) return std::unexpected("ble_unavailable");
         auto state = ble_endpoint_->snapshot();
-        if (state.phase == hid::Phase::unavailable) {
-            auto started = ble_endpoint_->start();
-            if (!started) return std::unexpected("ble_start_failed");
-            state = ble_endpoint_->snapshot();
-        }
         result.available = state.phase != hid::Phase::unavailable;
-        result.phase = phase_name(state.phase);
+        result.phase = state.error ? std::string("Failed: ") + hid::error_name(*state.error) : phase_name(state.phase);
         result.connected = state.connected;
         result.ready = state.ready;
         if (state.peer) {
@@ -208,6 +206,9 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
             ble_selected_peer_ = state.peer->identity;
         } else {
             std::lock_guard lock(product_settings_mutex_);
+            const bool known = std::any_of(state.peers.begin(), state.peers.end(),
+                [this](const hid::Peer &peer) { return peer.identity == ble_selected_peer_; });
+            if (!known && state.phase != hid::Phase::starting) ble_selected_peer_.clear();
             result.selected_peer = ble_selected_peer_;
         }
         result.advertising = state.phase == hid::Phase::advertising || state.phase == hid::Phase::pairing;
@@ -216,16 +217,11 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
         }
         return result;
     };
-    bridge.ble_pair = [this]() -> std::expected<void, std::string> {
+    bridge.ble_pair = [this, pairing_token]() -> std::expected<void, std::string> {
         if (!ble_endpoint_) return std::unexpected("ble_unavailable");
-        auto result = ble_endpoint_->start();
-        if (!result) return std::unexpected("ble_start_failed");
-        if (ble_endpoint_->snapshot().phase == hid::Phase::paused) {
-            result = ble_endpoint_->resume();
-            if (!result) return std::unexpected("ble_resume_failed");
-        }
-        result = ble_endpoint_->pair();
-        if (!result) return std::unexpected("ble_pair_failed");
+        auto result = hid::detail::SettingsPairingAccess::request(*ble_endpoint_);
+        if (!result) return std::unexpected(std::string("ble_pair_failed: ") + hid::error_name(result.error()));
+        pairing_token->store(*result);
         return {};
     };
     bridge.ble_disconnect = [this]() -> std::expected<void, std::string> {
@@ -234,21 +230,22 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
         if (!result) return std::unexpected("ble_disconnect_failed");
         return {};
     };
-    bridge.ble_select_peer = [this](std::string identity) -> std::expected<void, std::string> {
+    bridge.ble_select_peer = [this, pairing_token](std::string identity) -> std::expected<void, std::string> {
         if (!ble_endpoint_) return std::unexpected("ble_unavailable");
-        auto result = ble_endpoint_->start();
-        if (!result) return std::unexpected("ble_start_failed");
-        if (ble_endpoint_->snapshot().phase == hid::Phase::paused) {
-            result = ble_endpoint_->resume();
-            if (!result) return std::unexpected("ble_resume_failed");
-        }
-        result = ble_endpoint_->select_peer(identity);
-        if (!result) return std::unexpected("ble_select_failed");
+        auto result = hid::detail::SettingsPairingAccess::request(*ble_endpoint_, identity, true);
+        if (!result) return std::unexpected(std::string("ble_select_failed: ") + hid::error_name(result.error()));
+        pairing_token->store(*result);
         {
             std::lock_guard lock(product_settings_mutex_);
             ble_selected_peer_ = std::move(identity);
         }
         return {};
+    };
+    bridge.ble_pairing_cancel = [this, pairing_token]() -> std::expected<void, std::string> {
+        if (!ble_endpoint_) return std::unexpected("ble_unavailable");
+        auto result = hid::detail::SettingsPairingAccess::cancel(*ble_endpoint_, pairing_token->load());
+        if (!result) return std::unexpected(std::string("ble_cancel_failed: ") + hid::error_name(result.error()));
+        return {}; // Local revocation only; actual stop-only errors remain in the Owner snapshot.
     };
     bridge.ble_forget_peer = [this](std::string identity) -> std::expected<void, std::string> {
         if (!ble_endpoint_) return std::unexpected("ble_unavailable");
@@ -256,10 +253,7 @@ esp_brookesia::app::settings::ProductSettingsBridge System::make_settings_bridge
         if (!result) return std::unexpected("ble_start_failed");
         result = ble_endpoint_->forget(identity);
         if (!result) return std::unexpected("ble_forget_failed");
-        {
-            std::lock_guard lock(product_settings_mutex_);
-            if (ble_selected_peer_ == identity) ble_selected_peer_.clear();
-        }
+        // The Owner accepts asynchronously; selection is cleared only when its snapshot no longer contains the peer.
         return {};
     };
     return bridge;

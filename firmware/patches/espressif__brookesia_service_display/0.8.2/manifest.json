@@ -66,6 +66,10 @@
     {
       "file": "003-opt-in-dedicated-display-workers.patch",
       "sha256": "01f63ec3552f4c4a824c03dc1fda57e69451331460bc2677fbbfbd33cf62b111"
+    },
+    {
+      "file": "004-guard-backlight-request-before-hal-write.patch",
+      "sha256": "14c34995e284dcc98a5a07db0c97ebe91af895077a210aace130cc91b0a391ce"
     }
   ],
   "issue": ".scratch/004-m4-device-capabilities/issues/08-fix-settings-brightness-freeze.md",
@@ -84,11 +88,11 @@
     "cmake/pc_platform.cmake": "0a5712c9296d5d391491e3339d13e2b0d98dda0b222403867f94d561f8bc0283",
     "idf_component.yml": "e376763089b84797d75dd1bc55128e075df8b5cf1c5a9de3937891e0d4467052",
     "include/brookesia/service_display/macro_configs.h": "f023dc97a128263e21acf93dee7d221e4612756a5094f18f2755194ef6755a82",
-    "include/brookesia/service_display/service_display.hpp": "aacbda9ff0bd7fcae0485f91201f74c1be4c6257cacf189992093ec5cea6be19",
+    "include/brookesia/service_display/service_display.hpp": "aeb631d6a2154e3cd7564a13b8070964d5b58d7a297620fbe60bbf0b6730f1f7",
     "include/brookesia/service_display/types.hpp": "252b5cb9989c145666a47fab5f5a1e98d318d4b1195a73f4a1218cdd305c3e3e",
     "include/brookesia/service_display.hpp": "d93f37e5f5d61774b2dfcf96bf60ddfed5d5207ccbf1547a4111dd6ce50271e3",
     "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "src/display_backlight.cpp": "6e08db4c54e3f9e48508cc0550c3e6e029c0ba2ed1a594d2ad8af24d4e50841e",
+    "src/display_backlight.cpp": "f37d77639a88afe3643e1d9b35888b1b05c027320b879b87c5d37525dfc0825e",
     "src/display_dataflow.cpp": "b92b048d46c24a152271a71907c3b9ca3ee8b4b90fe180165be801c525b4d973",
     "src/display_lifecycle.cpp": "5d4dbbacfd2d1076970f92a8688622be7c7d1262889f527b2b11b9e86553ce45",
     "src/display_output_source.cpp": "9039325ae3b14a82e3d1654dcf222334d48377397415d2e4a3846fc452e249b0",
@@ -119,5 +123,6 @@
     "test_apps/sdkconfig.defaults": "a17453df1dfb1b33a59028245fef974d12fbccc4b907cb13efe08ba3621be911",
     "test_apps/sdkconfig.defaults.esp32p4": "05a5f1761ca0abb9d73e774dc8abdc3323d1cbce06b10dff4a69655c850db3f0",
     "test_apps/sdkconfig.defaults.esp32s3": "936edc1c336b7c0666b16ec9040bc79406228ce9358ef4129f84af2fa2054eab"
-  }
+  },
+  "assistant_power_reason": "Trusted Assistant cancellation and physical backlight submission linearize under the existing Display output/state locks; ordinary PWR requests share this Owner."
 }

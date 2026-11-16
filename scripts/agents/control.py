@@ -18,6 +18,7 @@ import sys
 
 from state import Store, WorkflowError, canonical_json, git, now
 import tracker
+import work_frontier
 import device as device_flow
 import pr_delivery
 import integration as integration_flow
@@ -59,6 +60,7 @@ def discover(root, thread_id):
                 not isinstance(value.get("tickets"), list) or not value["tickets"] or
                 any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
             raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+        work_frontier.descriptions(value)
         value["tickets"] = sorted(set(value["tickets"]))
         digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
         previous = instructions.get(value["id"])
@@ -157,27 +159,6 @@ def authorized_ticket(store, db, ticket):
     return False
 
 
-def reconcile_mechanism_verified(root):
-    """Return whether the fixed reconcile successor has a verified BLOCKED result.
-
-    The planner must not keep replaying the historical missing-entrypoint
-    repair once the managed entrypoint has been independently accepted.  The
-    evidence is deliberately read-only and scoped to this repository's
-    immutable supervision artifact; device recovery remains a separate
-    action and is still gated by fresh safety evidence.
-    """
-    marker = Path(root) / ".agent-runtime/supervision/device-reconcile-20261101.json"
-    try:
-        raw = marker.read_text()
-        value, _ = json.JSONDecoder().raw_decode(raw.lstrip())
-    except (OSError, ValueError, TypeError):
-        return False
-    return (value.get("status") == "BLOCKED" and
-            value.get("action") == "reconcile_device" and
-            value.get("read_only") is True and
-            isinstance(value.get("device_id"), str))
-
-
 def observation(path, at=None):
     evidence = json.loads(Path(path).read_text())
     at = instant(at or now())
@@ -210,16 +191,8 @@ def observation(path, at=None):
 def completed_device_observer(path, report_sha256, thread_id, at=None):
     """Validate caller-supplied native evidence, not a live host API query."""
     native = observation(path, at)
-    thread_status = native["thread"].get("status", {}).get("type")
-    # The desktop read_thread bridge can return a fully materialized, completed
-    # turn while the thread container reports ``notLoaded``.  The bridge keeps
-    # that raw status in the immutable envelope; accept it only when the turn
-    # itself is completed and the snapshot contains no in-progress turn/item.
-    materialized_not_loaded = (thread_status == "notLoaded" and native.get("turn")
-                               and native["turn"].get("status") == "completed")
-    if (native["thread"]["id"] != thread_id or
-            (thread_status != "idle" and not materialized_not_loaded) or
-            not native.get("turn") or native["turn"].get("status") != "completed"):
+    if (native["thread"]["id"] != thread_id or native["thread"].get("status", {}).get("type") != "idle"
+            or not native.get("turn") or native["turn"].get("status") != "completed"):
         raise WorkflowError("Device Operator must have a fresh completed idle native turn")
     envelope = json.loads(Path(path).read_text())
     turns = envelope["snapshot"]["turns"]
@@ -303,48 +276,69 @@ def current_integrations(store, db):
     successful = [item for item in records if item.get("status") == "integrated"]
     edges, successor_issues = integration_flow.successor_edges(store, db)
     by_id = {item["id"]: item for item in successful}
-    selected = []
-    for item in successful:
-        cursor = item["id"]
-        while cursor in edges:
-            cursor = edges[cursor]
-        target = by_id.get(cursor, item)
-        selected.append((item, target))
     latest = {}
     def workspace(item):
         return str(Path(item["worktree"]).resolve()) if item.get("worktree") else "id:" + item["id"]
     for item in sorted(successful, key=lambda item: (item.get("created_at", ""), order.get(item["id"], 0))):
         latest[workspace(item)] = item
-    result, previous, issues, proven = {}, {}, {}, set()
-    for item, target in selected:
-        current = latest[workspace(target)]
-        issue = None
-        if item["id"] != current["id"]:
-            if not item.get("commit") or not current.get("commit"):
-                issue = {"reason": "missing_commit_metadata"}
+    def ancestry_issue(older, current):
+        if not older.get("commit") or not current.get("commit"):
+            return {"reason": "missing_commit_metadata"}
+        try:
+            ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
+                                       older["commit"], current["commit"]], capture_output=True)
+        except OSError as error:
+            return {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
+        if ancestry.returncode:
+            return {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
+                    "ancestry_exit_code": ancestry.returncode,
+                    "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+        return None
+
+    def resolve(item):
+        current, seen = item, set()
+        while True:
+            if current["id"] in seen:
+                return current, {"reason": "cyclic_successor_resolution"}
+            seen.add(current["id"])
+            # Only validated explicit receipts may cross workspace boundaries.
+            # A workspace's latest record can itself have an explicit successor.
+            if current["id"] in edges:
+                following = by_id.get(edges[current["id"]])
+                if following is None:
+                    return current, {"reason": "missing_successor_metadata"}
             else:
-                try:
-                    ancestry = subprocess.run(["git", "-C", str(store.root), "merge-base", "--is-ancestor",
-                                               item["commit"], current["commit"]], capture_output=True)
-                except OSError as error:
-                    issue = {"reason": "unknown_ancestry", "ancestry_error": str(error)[:1024]}
-                else:
-                    if ancestry.returncode:
-                        issue = {"reason": "nonancestor" if ancestry.returncode == 1 else "unknown_ancestry",
-                                 "ancestry_exit_code": ancestry.returncode,
-                                 "ancestry_error": ancestry.stderr.decode(errors="replace").strip()[:1024]}
+                following = latest[workspace(current)]
+                if following["id"] == current["id"]:
+                    return current, None
+                issue = ancestry_issue(current, following)
+                if issue:
+                    return following, issue
+            current = following
+
+    result, previous, issues, proven, blocked = {}, {}, {}, set(), {}
+    for item in successful:
+        current, resolution_issue = resolve(item)
+        issue = resolution_issue
+        if item["id"] != current["id"]:
+            issue = issue or ancestry_issue(item, current)
             if not issue:
                 previous.setdefault(current["id"], []).append(item)
         for delivery_id in item.get("delivery_ids", []):
             result.setdefault(delivery_id, {})[current["id"]] = current
             key = (delivery_id, current["id"])
-            if issue:
+            if resolution_issue:
+                # A direct input on another traversal cannot discharge a broken
+                # intermediate hop or a cycle in the combined traversal.
+                blocked.setdefault(key, []).append({**resolution_issue, "integration": item})
+            elif issue:
                 issues.setdefault(key, []).append({**issue, "integration": item})
             else:
                 proven.add(key)
     return {key: [{**item, "previous_integrations": previous.get(item["id"], []),
                    "successor_diagnostics": successor_issues,
-                   "lineage_issues": [] if (key, item["id"]) in proven else issues.get((key, item["id"]), [])}
+                   "lineage_issues": blocked.get((key, item["id"]), []) +
+                       ([] if (key, item["id"]) in proven else issues.get((key, item["id"]), []))}
                   for item in value.values()] for key, value in result.items()}
 
 
@@ -363,7 +357,7 @@ def combined_check_matches(check, combination):
                  Path(source).resolve() == Path(check["source_worktree"]).resolve()))
 
 
-def progress_plan(store, db, generation, thread_id, actions, waiting, at=None, scope=None):
+def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     """Count unchanged executable work across completed turns, never planner calls.
 
     This is a local evidence classifier, not a watchdog for a running process.
@@ -371,16 +365,9 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None, s
     Only execution facts enter the digest: queue order, heartbeats, native success
     and this classifier's own writes cannot manufacture delivery progress.
     """
-    key = f"{thread_id}:{generation}" if scope is None else f"{thread_id}:{generation}:{scope}"
+    key = f"{thread_id}:{generation}"
     previous = store.read(db, "progress", key) or {}
-    # Native turn observations are recorded for the coordinator scope.  A
-    # scoped planner (for example PR publication obligations) must consume
-    # that same completed-turn evidence; otherwise its unchanged-turn counter
-    # never advances and external waits can never be created.
-    recovery = store.read(db, "recovery", key) or (
-        (store.read(db, "recovery", f"{thread_id}:{generation}") or {})
-        if scope is not None else {}
-    )
+    recovery = store.read(db, "recovery", key) or {}
     turn = recovery.get("native_evidence", {}).get("finished_turn") or {}
     new_turn = bool(turn.get("id") and turn["id"] != previous.get("last_turn_id"))
     claims = store.rows(db, "claim")
@@ -467,8 +454,6 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None, s
         return hashlib.sha256(canonical_json(facts).encode()).hexdigest()
 
     entries, repairs = {}, []
-    external_blocked = set()
-    stalled = set()
     material = fingerprint({})
     classifications = (["progress"] if previous.get("material_evidence") and
                        previous["material_evidence"] != material else [])
@@ -477,97 +462,36 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None, s
         if effective_action in {"follow_check", "follow_native", "follow_operation"}:
             classifications.append("waiting")
             continue
-        # Publication actions are independent obligations.  Include their
-        # immutable remote identity so PR6 and PR7 (which share the same
-        # action name and ticket scope) cannot overwrite one another's
-        # external-wait entry or cooldown.
         identity = canonical_json({field: action[field] for field in
-            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action",
-             "publication", "repository", "pr", "head_sha")
+            ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action", "work_item")
             if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
         digest = fingerprint(action)
         old = previous.get("entries", {}).get(identity, {})
-        # The original reconcile repair was created before the managed
-        # entrypoint existed.  Once its independent BLOCKED evidence is
-        # present, discard that stale successor and keep only the real
-        # reconcile action for fresh safety-gated execution.
-        mechanism_verified = (effective_action == "reconcile_device" and
-                              action.get("mechanism_verified") is True)
-        if mechanism_verified:
-            old = {}
         changed = bool(old and old.get("evidence") != digest)
         repeats = 0 if not old or changed else old.get("unchanged_turns", 0)
         if old and not changed and new_turn and turn.get("status") == "completed":
             repeats += 1
         entry = {"action": action, "evidence": digest, "unchanged_turns": repeats}
-        is_external = (action.get("external") is True or action.get("external_failure") is True or
-                       action.get("failure_class") in {"network", "transport", "dns", "remote-evidence",
-                                                       "account", "ci"})
-        if is_external:
-            # Include the declared external cause in the failure fingerprint;
-            # a new transport/DNS cause must be diagnosed independently.
-            digest = hashlib.sha256(canonical_json({
-                "execution": digest,
-                "failure_class": action.get("failure_class"),
-                "failure": action.get("failure", action.get("raw_failure", action.get("error"))),
-            }).encode()).hexdigest()
-        previous_wait = old.get("external_wait")
-        if is_external and previous_wait:
-            retry_at = previous_wait.get("retry_at")
-            if retry_at and instant(at or now()) < instant(retry_at):
-                external_blocked.add(canonical_json(action))
-                entry.update(external_wait=previous_wait, unchanged_turns=old.get("unchanged_turns", 1))
-                waiting.append({**previous_wait, "pending_action": action,
-                                "reason": "External failure is in cooldown"})
-                classifications.append("external_wait")
-                entries[identity] = entry
-                continue
-            # A cooldown expiry is a bounded retry opportunity.  It must
-            # observe a new failure before another cooldown can be created.
-            repeats = 0
-            entry["unchanged_turns"] = 0
-        threshold = 1 if is_external else 2
-        if repeats >= threshold:
+        if repeats >= 2:
             cooling_down = old.get("retry_at") and instant(at or now()) < instant(old["retry_at"])
             if not cooling_down and (new_turn or not old.get("retry_at")):
                 attempts = old.get("repair_attempts", 0) + 1
-                delay = ((600, 1200, 1800)[min(attempts, 3) - 1] if is_external else
-                         (60 * 2 ** (attempts - 1) if attempts < 3 else 1800))
+                delay = 60 * 2 ** (attempts - 1) if attempts < 3 else 1800
                 entry["repair_attempts"] = attempts
                 entry["retry_at"] = (instant(at or now()) + timedelta(seconds=delay)).isoformat()
                 entry["repair_id"] = "progress-" + hashlib.sha256((key + identity + digest).encode()).hexdigest()[:24]
-                if is_external:
-                    wait = {"id": entry["repair_id"], "external": True,
-                            "action": "external_wait", "pending_action": action,
-                            "unchanged_turns": repeats, "retry_at": entry["retry_at"],
-                            "last_turn_id": turn.get("id"), "evidence_sha256": digest,
-                            "raw_failure": action.get("failure", action.get("error")),
-                            "next_step": "Wait for the external condition, then refresh the original evidence"}
-                    entry["external_wait"] = wait
-                    store.put(db, "progress-external-wait", wait["id"], wait)
-                    store.event(db, "progress-external-wait", wait)
-                    external_blocked.add(canonical_json(action))
-                    waiting.append(wait)
-                else:
-                    repair = {"id": entry["repair_id"], "action": "repair_stalled_action", "pending_action": action,
-                              "unchanged_turns": repeats, "retry_at": entry["retry_at"],
-                              "last_turn_id": turn.get("id"), "evidence_sha256": digest,
-                              "next_step": "Inspect why this executable action produced no new execution evidence; repair its cause before retrying"}
-                    store.put(db, "progress-repair", repair["id"], repair)
-                    store.event(db, "progress-stalled", repair)
-                    repairs.append(repair)
+                repair = {"id": entry["repair_id"], "action": "repair_stalled_action", "pending_action": action,
+                          "unchanged_turns": repeats, "retry_at": entry["retry_at"],
+                          "last_turn_id": turn.get("id"), "evidence_sha256": digest,
+                          "next_step": "Inspect why this executable action produced no new execution evidence; repair its cause before retrying"}
+                store.put(db, "progress-repair", repair["id"], repair)
+                store.event(db, "progress-stalled", repair)
+                repairs.append(repair)
             else:
                 entry.update(retry_at=old["retry_at"], repair_id=old["repair_id"],
-                             repair_attempts=old.get("repair_attempts", 1),
-                             external_wait=old.get("external_wait"))
+                             repair_attempts=old.get("repair_attempts", 1))
                 repair = store.read(db, "progress-repair", entry["repair_id"])
-                if is_external:
-                    external_blocked.add(canonical_json(action))
-                    wait = old.get("external_wait") or store.read(db, "progress-external-wait", entry["repair_id"])
-                    if wait:
-                        waiting.append({**wait, "pending_action": action,
-                                        "reason": "External failure is in cooldown"})
-                elif instant(at or now()) >= instant(entry["retry_at"]):
+                if instant(at or now()) >= instant(entry["retry_at"]):
                     repairs.append({**repair, "pending_action": action})
                 else:
                     waiting.append({"reason": "Unchanged executable action is in recovery backoff",
@@ -588,10 +512,8 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None, s
     store.put(db, "progress", key, state)
     if "stalled" in classifications:
         # Keep independent executable work available during this action's backoff.
-        stalled = {canonical_json(entry["action"]) for entry in entries.values()
-                   if entry["unchanged_turns"] >= 2 and not entry.get("external_wait")}
-    actions = [action for action in actions
-               if canonical_json(action) not in stalled and canonical_json(action) not in external_blocked] + repairs
+        stalled = {canonical_json(entry["action"]) for entry in entries.values() if entry["unchanged_turns"] >= 2}
+        actions = [action for action in actions if canonical_json(action) not in stalled] + repairs
     return actions, waiting, state["classification"]
 
 
@@ -882,7 +804,19 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 selected_integration = integration_records.get(action.get("integration"), integration)
                 actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
                                 "integration": selected_integration["id"], **action})
+        device_actions, device_work = work_frontier.plan_device(
+            store, db, owner, generation, receipts, waiting_reasons)
+        actions.extend(device_actions)
+        waiting.extend(item for item in device_work
+                       if item["state"] in {"prerequisite_wait", "resource_wait", "recovery_or_occupied"})
+        described = [(receipt, item) for receipt in receipts.values()
+                     for item in work_frontier.descriptions(receipt["instruction"])]
+        host_resources = work_frontier.host_descriptions(receipts)
+        device_only = {item["ticket"] for _, item in described
+                       if item["resource_class"].startswith("device-")} - set(host_resources)
         for ticket in selected:
+            if ticket in device_only:
+                continue
             if any(item["ticket"] == ticket for item in claims):
                 continue
             if ticket not in tickets:
@@ -925,11 +859,16 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 waiting.append({"ticket": ticket, "reasons": reasons})
             else:
                 try:
-                    store.check_capacity(db, {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                    resources = host_resources.get(ticket, {}).get("resources",
+                        {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                    store.check_capacity(db, resources)
                 except WorkflowError as error:
-                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error)})
+                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error),
+                                    "resources": resources, "next_step": "Replan this ticket after capacity changes; retain current reservations"})
                 else:
-                    actions.append({"action": "dispatch", "ticket": ticket})
+                    actions.append({"action": "dispatch", "ticket": ticket,
+                                    **({"resources": resources, "resource_class": host_resources[ticket]["resource_class"]}
+                                       if ticket in host_resources else {})})
         device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
         waiting.extend(device_waits.values())
         waiting_operations = {item["operation"] for item in device_waits.values()}
@@ -938,21 +877,19 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
                 actions.append({"action": "follow_operation", "operation": operation["id"]})
         for device in store.rows(db, "device"):
             if device.get("state") != "released" and device.get("device_id") not in device_waits:
-                action = {"action": "reconcile_device", "device": device.get("id", device.get("device_id"))}
-                if reconcile_mechanism_verified(store.root):
-                    action["mechanism_verified"] = True
-                actions.append(action)
+                actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
         actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
     return {"can_finish": not actions, "outcome": "action_required" if actions else
             ("recovering" if progress == "stalled" else "blocked" if waiting else
              "complete" if selected else "no_managed_instructions"),
-            "actions": actions, "waiting": waiting, "progress": progress}
+            "actions": actions, "waiting": waiting, "progress": progress, "device_work": device_work}
 
 
 def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     result = _work_plan(store, owner, generation, thread_id, evidence_paths, at)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
+        result["device_status"] = work_frontier.device_summary(store, db, instant(at or now()))
         if current.get("stopping"):
             return result
         eligible = {item["id"] for item in store.rows(db, "delivery") if any(
@@ -960,92 +897,20 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         combinations = {item["id"]: item for key, rows in current_integrations(store, db).items()
                         if key in eligible for item in rows}
         actions, waiting = pr_delivery.obligations(store, db, thread_id, combinations.values(), at)
-        # PR publication evidence is an independent external frontier. Keep
-        # its progress scope separate so repeated DNS/transport failures enter
-        # the bounded external-wait circuit without overwriting device/offline
-        # progress for this coordinator thread.
-        pr_actions, pr_waiting, pr_progress = progress_plan(
-            store, db, generation, thread_id, actions, waiting, at, scope="pr-delivery")
     if any(item.get("action") == "wait_retry" for item in result["actions"]):
-        return {**result, "waiting": result["waiting"] + pr_waiting + [
+        return {**result, "waiting": result["waiting"] + waiting + [
             {"reason": "pr_delivery_deferred_during_owner_cooldown", "pending_action": item}
-            for item in pr_actions]}
-    return {**result, "can_finish": bool(result["can_finish"]) and not pr_actions,
-            "outcome": "action_required" if pr_actions else result["outcome"],
-            "actions": result["actions"] + pr_actions,
-            "waiting": result["waiting"] + pr_waiting}
-
-
-def snapshot(store, owner, generation, thread_id, limit=8):
-    """Return a bounded, read-only view suitable for event wake decisions."""
-    validate_thread_id(store.root, thread_id)
-    if type(limit) is not int or not 1 <= limit <= 50:
-        raise WorkflowError("Snapshot limit must be between 1 and 50")
-    with store.transaction() as db:
-        current = store.check_coordinator(db, owner, generation)
-        claims = [item for item in store.rows(db, "claim") if item.get("status") != "released"]
-        operations = [item for item in store.rows(db, "operation") if item.get("status") != "released"]
-        devices = [item for item in store.rows(db, "device") if item.get("state") != "released"]
-        tickets = tracker.load(store.root)
-        efforts = set(current.get("efforts", []))
-        active_ticket = {item.get("ticket") for item in claims}
-        frontier = []
-        for ticket, item in tickets.items():
-            if efforts and not any(ticket.startswith(effort + "/issues/") for effort in efforts):
-                continue
-            if item.get("status") in tracker.TERMINAL:
-                continue
-            reasons = tracker.reasons(store.root, ticket, tickets)
-            if ticket in active_ticket:
-                reasons.append("claimed")
-            frontier.append({"ticket": ticket, "ready": not reasons, "waiting": reasons[:4]})
-        frontier.sort(key=lambda item: (not item["ready"], item["ticket"]))
-        pending_events = db.execute(
-            "SELECT count(*) FROM objects WHERE kind='event-receipt' "
-            "AND json_extract(payload, '$.status')='pending'"
-        ).fetchone()[0]
-        def event_summary(row):
-            payload = json.loads(row["payload"])
-            # Event payloads may contain full PR observations or immutable
-            # records.  A snapshot only needs routing clues, never history.
-            summary = {key: payload.get(key) for key in
-                       ("id", "action", "ticket", "publication", "thread_id", "status", "external",
-                        "retry_at", "evidence_sha256", "payload_sha256") if key in payload}
-            if "error" in payload:
-                summary["error"] = str(payload["error"])[:240]
-            return {"seq": row["seq"], "at": row["at"], "kind": row["kind"], "payload": summary}
-        recent_events = [event_summary(row) for row in db.execute(
-            "SELECT seq, at, kind, payload FROM events ORDER BY seq DESC LIMIT ?", (limit,))]
-        progress = store.read(db, "progress", f"{thread_id}:{generation}") or {}
-        recovery = store.read(db, "recovery", f"{thread_id}:{generation}") or {}
-        return {
-            "read_only": True,
-            "coordinator": {key: current.get(key) for key in ("owner", "generation", "stopping", "efforts")},
-            "claims": [{key: item.get(key) for key in
-                        ("id", "ticket", "kind", "status", "owner", "native_thread_id", "updated_at")}
-                       for item in claims[:limit]],
-            "operations": [{key: item.get(key) for key in
-                            ("id", "description", "status", "created_at")}
-                           for item in operations[:limit]],
-            "devices": [{key: item.get(key) for key in
-                         ("id", "device_id", "state", "operation_id", "updated_at")}
-                        for item in devices[:limit]],
-            "frontier": {"ready": sum(item["ready"] for item in frontier),
-                          "waiting": sum(not item["ready"] for item in frontier),
-                          "tickets": frontier[:limit]},
-            "events": {"pending": pending_events, "recent": recent_events},
-            "progress": {key: progress.get(key) for key in
-                          ("classification", "last_turn_id", "material_evidence")},
-            "recovery": {key: recovery.get(key) for key in
-                         ("state", "failures", "retry_at", "last_turn_id", "last_failure_turn_id")},
-        }
+            for item in actions]}
+    return {**result, "can_finish": bool(result["can_finish"]) and not actions,
+            "outcome": "action_required" if actions else result["outcome"],
+            "actions": result["actions"] + actions, "waiting": result["waiting"] + waiting}
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("sync", "bind", "observe", "plan", "snapshot"):
+    for name in ("sync", "bind", "observe", "plan"):
         command = commands.add_parser(name)
         command.add_argument("--owner", required=True)
         command.add_argument("--generation", type=int, required=True)
@@ -1058,8 +923,6 @@ def main(argv=None):
         if name == "plan":
             command.add_argument("--native", type=Path, action="append", default=[])
             command.add_argument("--finish", action="store_true", help="Exit 3 while any action remains")
-        if name == "snapshot":
-            command.add_argument("--limit", type=int, default=8)
     command = commands.add_parser("pr-record", help="Record original current-head PR CI evidence in the existing journal")
     command.add_argument("--owner", required=True)
     command.add_argument("--generation", type=int, required=True)
@@ -1093,8 +956,6 @@ def main(argv=None):
             value = bind(store, args.owner, args.generation, args.claim, args.native)
         elif args.command == "observe":
             value = observe(store, args.owner, args.generation, args.thread_id, args.native)
-        elif args.command == "snapshot":
-            value = snapshot(store, args.owner, args.generation, args.thread_id, args.limit)
         else:
             value = plan(store, args.owner, args.generation, args.thread_id, args.native)
         print(json.dumps(value, ensure_ascii=False, indent=2))

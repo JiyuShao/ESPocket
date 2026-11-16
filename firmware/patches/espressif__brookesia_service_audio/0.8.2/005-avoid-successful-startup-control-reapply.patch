@@ -1,0 +1,94 @@
+--- a/include/brookesia/service_audio/service_audio.hpp
++++ b/include/brookesia/service_audio/service_audio.hpp
+@@ -182,7 +182,8 @@
+     void resume_playlist_scheduled_task();
+ 
+     void initialize_control_default_state();
+-    void load_control_data_from_storage();
++    enum class ControlApplyOutcome { NotAttempted, Applied, Failed };
++    ControlApplyOutcome load_control_data_from_storage();
+     void save_volume_data();
+     void save_mute_data();
+     void reset_control_data(uint8_t old_volume, bool old_mute);
+--- a/src/audio_playback.cpp
++++ b/src/audio_playback.cpp
+@@ -93,11 +93,14 @@
+     clear_pending_interrupt_playback();
+     playback_iface_ = std::move(playback_handle);
+ #if BROOKESIA_SERVICE_AUDIO_PLAYBACK_ENABLE_AUTO_LOAD_DATA
+-    load_control_data_from_storage();
++    const auto control_apply = load_control_data_from_storage();
++#else
++    const auto control_apply = ControlApplyOutcome::NotAttempted;
+ #endif
+     // The codec starts with PA closed. Apply the final persisted or default
+     // controls even when auto-load is disabled or Storage returned early.
+-    if (!apply_control_state_to_hal()) {
++    // Preserve fallback and failed-load retry; a successful load already applied this state.
++    if ((control_apply != ControlApplyOutcome::Applied) && !apply_control_state_to_hal()) {
+         playback_iface_->close();
+         playback_iface_.reset();
+         player_iface_.reset();
+--- a/src/audio_playback_control.cpp
++++ b/src/audio_playback_control.cpp
+@@ -178,24 +178,24 @@
+     return {};
+ }
+ 
+-void AudioPlayback::load_control_data_from_storage()
++AudioPlayback::ControlApplyOutcome AudioPlayback::load_control_data_from_storage()
+ {
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+ 
+     if (control_data_loaded_) {
+-        return;
++        return ControlApplyOutcome::NotAttempted;
+     }
+     if (!StorageHelper::is_available()) {
+         BROOKESIA_LOGD("Storage service is not available, skip loading audio playback state");
+         control_data_loaded_ = true;
+-        return;
++        return ControlApplyOutcome::NotAttempted;
+     }
+ 
+     auto namespace_result = make_storage_namespace(get_attributes().name);
+     if (!namespace_result) {
+         BROOKESIA_LOGW("%1%", namespace_result.error());
+         control_data_loaded_ = true;
+-        return;
++        return ControlApplyOutcome::NotAttempted;
+     }
+     const auto kv_namespace = std::move(namespace_result.value());
+     {
+@@ -203,7 +203,7 @@
+         if (!key_result) {
+             BROOKESIA_LOGW("%1%", key_result.error());
+             control_data_loaded_ = true;
+-            return;
++            return ControlApplyOutcome::NotAttempted;
+         }
+         const auto key = std::move(key_result.value());
+         auto result = StorageHelper::get_key_value<int32_t>(kv_namespace, key);
+@@ -226,7 +226,7 @@
+         if (!key_result) {
+             BROOKESIA_LOGW("%1%", key_result.error());
+             control_data_loaded_ = true;
+-            return;
++            return ControlApplyOutcome::NotAttempted;
+         }
+         const auto key = std::move(key_result.value());
+         auto result = StorageHelper::get_key_value<bool>(kv_namespace, key);
+@@ -242,10 +242,12 @@
+         }
+     }
+ 
+-    if (!apply_control_state_to_hal()) {
++    const bool applied = apply_control_state_to_hal();
++    if (!applied) {
+         BROOKESIA_LOGW("Failed to apply persisted audio playback state to HAL, cached state retained");
+     }
+     control_data_loaded_ = true;
++    return applied ? ControlApplyOutcome::Applied : ControlApplyOutcome::Failed;
+ }
+ 
+ void AudioPlayback::save_volume_data()

@@ -86,11 +86,15 @@ int main(){
             text = (shell / 'src/shell_navigation.cpp').read_text()
             inject = text[text.index('std::expected<void, std::string> CircularShell::inject_synthetic_touch('):
                           text.index('std::expected<void, std::string> CircularShell::finish_synthetic_touch(')]
+            header = (shell / 'include/espocket/circular_shell.hpp').read_text()
+            start = header.index('    struct CallbackState {')
+            callback_state = header[start:header.index('    };', start) + len('    };')]
             source = work / 'test.cpp'
             source.write_text(r'''
 #include <cassert>
 #include <expected>
 #include <memory>
+#include <mutex>
 #include <string>
 #include "brookesia/gui_interface/native_pointer.hpp"
 #include "espocket/shell_gesture.hpp"
@@ -98,11 +102,16 @@ using namespace esp_brookesia::gui;
 namespace espocket {
 struct DisplayService {
  struct TouchPoint {int32_t x,y;};
+ int injections=0;
  static DisplayService &get_instance(){static DisplayService instance;return instance;}
- std::expected<void,std::string> inject_touch(const std::string &,int32_t,int32_t){return {};}
- std::expected<void,std::string> inject_touch(const std::string &,std::vector<TouchPoint>){return {};}
+ std::expected<void,std::string> inject_touch(const std::string &,int32_t,int32_t){++injections;return {};}
+ std::expected<void,std::string> inject_touch(const std::string &,std::vector<TouchPoint>){++injections;return {};}
 };
 struct CircularShell {
+''' + callback_state + r'''
+ std::shared_ptr<CallbackState> callback_state_=std::make_shared<CallbackState>();
+ // This partial boundary starts in the Running Instance state set by on_start.
+ CircularShell(){callback_state_->owner=this;}
  std::shared_ptr<ShellGestureState> home_gesture_state_=std::make_shared<ShellGestureState>();
  std::string touch_output_name_="display";ShellTouchTracker synthetic_touch_tracker_;
  std::expected<void,std::string> handle_gesture(const ShellGestureEvent &event){
@@ -124,6 +133,18 @@ int main(){
  ++frame.sequence;frame.points={{233,134,1}};
  auto press=delivery.filter(frame,espocket::native_pointer_access_epoch(state,true,true));
  assert(!press.cancelled && press.points.size()==1);
+ const auto injections=espocket::DisplayService::get_instance().injections;
+ const auto epoch_before_denial=state.input_epoch.load();
+ state.pending_gesture=9;
+ for(bool missing_callback:{false,true}){
+  if(missing_callback)shell.callback_state_.reset();
+  else shell.callback_state_->owner=nullptr;
+  auto denied=shell.inject_synthetic_touch(233,134,true,true);
+  assert(!denied && denied.error()=="invalid_state");
+  assert(espocket::DisplayService::get_instance().injections==injections);
+  assert(state.pending_gesture==9 && state.synthetic_input_active);
+  assert(state.input_epoch==epoch_before_denial);
+ }
 }
 ''')
             binary = work / 'test'

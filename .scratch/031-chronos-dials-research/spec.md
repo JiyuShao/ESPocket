@@ -2,7 +2,7 @@
 
 Sequence: 031
 
-Status: resolved
+Status: active
 Blocked by: 无；完整构建与设备验收由 04 执行。
 
 ## Problem Statement
@@ -112,9 +112,3 @@ Chronos Dials 页面公开了表盘目录和分享链接，但表盘文件下载
 - [ADR-0004：Core owns the Runtime package trust gate](../../docs/adr/0004-core-owns-the-runtime-package-trust-gate.md)
 - [ADR-0019：复用受保护安装版本的验证结果](../../docs/adr/0019-reuse-protected-package-verification.md)
 - [Runtime 包信任契约](../../docs/design/product/05-runtime-package-trust.md)
-
-### 2026-11-02 用户作废决定
-
-记录：[用户作废记录](../031-chronos-dials-research/records/2026-11-02-user-scope-retirement.md)
-
-用户明确决定：Chronos Dials / watchface acceptance 需求作废；已完成的资源、设计和实现证据保留，不再进行剩余设备验收。 该状态是范围终止记录，不表示未完成条件已通过。

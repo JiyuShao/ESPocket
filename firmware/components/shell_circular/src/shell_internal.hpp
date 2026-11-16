@@ -43,6 +43,7 @@ constexpr std::string_view OPEN_DYNAMIC_APP_ACTION = "shell.open_dynamic_app";
 constexpr std::string_view NEXT_LAUNCHER_GROUP_ACTION = "shell.next_launcher_group";
 constexpr std::string_view STEP_BRIGHTNESS_ACTION = "shell.step_brightness";
 constexpr std::string_view SET_BRIGHTNESS_QUICK_ACTION = "shell.set_brightness_quick";
+constexpr std::string_view OPEN_ASSISTANT_ACTION = "shell.open_assistant";
 constexpr std::string_view TOGGLE_MUTE_ACTION = "shell.toggle_mute";
 constexpr std::string_view TOGGLE_WIFI_ACTION = "shell.toggle_wifi";
 constexpr std::string_view WATCH_FACE_TIME_PATH = "/watch_face/time";

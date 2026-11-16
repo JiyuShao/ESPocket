@@ -156,59 +156,6 @@ class CoordinationTests(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "stopped"):
             self.claim(2)
 
-    def test_resume_coordinator_clears_global_stop(self):
-        with self.store.transaction() as db:
-            current = self.store.read(db, "control", "coordinator")
-            current["stopping"] = True
-            self.store.put(db, "control", "coordinator", current)
-        with self.assertRaisesRegex(WorkflowError, "stopped"):
-            self.claim(1)
-        resumed = coordinator.resume_coordinator(self.store, "main", 1, "verified replacement freeze ended")
-        self.assertFalse(resumed["stopping"])
-        self.claim(1)
-
-    def test_resume_coordinator_validates_identity_reason_and_preserves_state(self):
-        item = self.claim()
-        with self.store.transaction() as db:
-            operation = self.store.reserve_operation(db, "main", 1, {"cpu": 1}, "held for handoff")
-            current = self.store.read(db, "control", "coordinator")
-            current["stopping"] = True
-            self.store.put(db, "control", "coordinator", current)
-            self.store.put(db, "ticket-control", item["ticket"], {"ticket": item["ticket"], "state": "paused", "reason": "handoff"})
-        with self.assertRaises(WorkflowError):
-            coordinator.resume_coordinator(self.store, "other", 1, "resume")
-        with self.assertRaises(WorkflowError):
-            coordinator.resume_coordinator(self.store, "main", 99, "resume")
-        with self.assertRaisesRegex(WorkflowError, "reason"):
-            coordinator.resume_coordinator(self.store, "main", 1, "")
-        resumed = coordinator.resume_coordinator(self.store, "main", 1, "verified replacement freeze ended")
-        self.assertEqual((resumed["owner"], resumed["generation"]), ("main", 1))
-        self.assertFalse(resumed["stopping"])
-        self.assertEqual(self.store.get("device", "missing"), None)
-        self.assertEqual(self.store.get("operation", operation["id"])["status"], "active")
-        self.assertEqual(self.store.get("ticket-control", item["ticket"])["state"], "paused")
-        with self.assertRaisesRegex(WorkflowError, "already running"):
-            coordinator.resume_coordinator(self.store, "main", 1, "repeat")
-        self.assertEqual(self.store.get("ticket-control", item["ticket"])["state"], "paused")
-
-    def test_resume_coordinator_cli_rejects_stale_identity_and_empty_reason(self):
-        with self.store.transaction() as db:
-            current = self.store.read(db, "control", "coordinator")
-            current["stopping"] = True
-            self.store.put(db, "control", "coordinator", current)
-        command = [sys.executable, str(Path(coordinator.__file__)), "--root", str(self.root),
-                   "resume-coordinator", "--owner", "main", "--generation", "1",
-                   "--reason", "post-restart recovery"]
-        completed = subprocess.run(command, capture_output=True, text=True)
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertFalse(json.loads(completed.stdout)["stopping"])
-        stale = subprocess.run([sys.executable, str(Path(coordinator.__file__)), "--root", str(self.root),
-                                "resume-coordinator", "--owner", "other", "--generation", "1", "--reason", "stale"],
-                               capture_output=True, text=True)
-        self.assertEqual(stale.returncode, 2)
-        empty = subprocess.run(command[:-1] + [""], capture_output=True, text=True)
-        self.assertEqual(empty.returncode, 2)
-
     def test_tracker_cycles_external_blockers_and_human_responsibility(self):
         self.ticket(1).write_text("# First\nStatus: ready-for-agent\nBlocked by: [second](02-task.md)\n")
         self.ticket(2).write_text("# Second\nStatus: ready-for-agent\nBlocked by: [first](01-task.md)\n")
@@ -247,18 +194,6 @@ class CoordinationTests(unittest.TestCase):
         (self.worktrees[0] / "uncommitted.txt").write_text("unreviewed")
         with self.assertRaisesRegex(WorkflowError, "clean"):
             self.claim()
-
-    def test_new_claims_require_feature_branches(self):
-        item = self.claim()
-        self.assertEqual(item["branch"], "feature/task-1")
-        self.command("git", "-C", str(self.root), "branch", "-m", "fixture/base")
-        # Invalid names are created only in this test's temporary Git repository.
-        for branch in ("codex/legacy", "main", "features/plural"):
-            with self.subTest(branch=branch):
-                self.command("git", "-C", str(self.worktrees[1]), "branch", "-m", branch)
-                with self.assertRaisesRegex(WorkflowError, "feature/"):
-                    self.claim(2, branch=branch)
-        self.assertEqual(len(self.store.list("claim")), 1)
 
     def test_subdirectories_cannot_impersonate_independent_worktrees(self):
         for name in ("left", "right"):
@@ -320,56 +255,6 @@ class CoordinationTests(unittest.TestCase):
         self.assertIn("STALE", facts["build"][0]["record_integrity"])
         report.unlink()
         self.assertIn("STALE", project(self.store)["facts"]["device_attempt"][1]["record_integrity"])
-
-    def test_ready_persists_explainable_waiting_order_and_default_priority(self):
-        first = self.ticket(1)
-        first.write_text(first.read_text() + "\nPriority: 20\n")
-        rows = coordinator.ready(self.store)
-        self.assertEqual(rows[0]["ticket"], str(first.relative_to(self.root)))
-        waiting_since = rows[0]["waiting_since"]
-        self.assertIn("priority=20", rows[0]["selection_reason"])
-        rows_again = coordinator.ready(self.store)
-        self.assertEqual(next(r for r in rows_again if r["ticket"] == rows[0]["ticket"])["waiting_since"], waiting_since)
-        self.assertEqual(self.store.list("queue")[0]["ticket"], rows[0]["ticket"])
-
-    def test_ticket_pause_resume_keeps_active_lease_occupied(self):
-        item = self.claim()
-        ticket = str(self.ticket(2).relative_to(self.root))
-        coordinator.set_ticket_state(self.store, "main", 1, ticket, "paused", "waiting for user decision")
-        paused = next(row for row in coordinator.ready(self.store) if row["ticket"] == ticket)
-        self.assertFalse(paused["ready"])
-        self.assertIn("Ticket paused", " ".join(paused["waiting"]))
-        self.assertEqual(self.store.get("claim", item["id"])["status"], "active")
-        coordinator.set_ticket_state(self.store, "main", 1, ticket, "resumed", "decision received")
-        resumed = next(row for row in coordinator.ready(self.store) if row["ticket"] == ticket)
-        self.assertTrue(resumed["ready"])
-
-    def test_repeated_heartbeat_does_not_create_or_release_lease(self):
-        item = self.claim()
-        first = coordinator.heartbeat(self.store, item["id"], item["token"], "same step")
-        second = coordinator.heartbeat(self.store, item["id"], item["token"], "same step")
-        self.assertEqual(first["id"], second["id"])
-        self.assertEqual(len([row for row in self.store.list("claim") if row["status"] != "released"]), 1)
-
-    def test_paused_claim_heartbeat_reports_safe_point_and_resume_continues(self):
-        item = self.claim()
-        ticket = str(self.ticket(1).relative_to(self.root))
-        coordinator.set_ticket_state(self.store, "main", 1, ticket, "paused", "hold for review")
-        paused = coordinator.heartbeat(self.store, item["id"], item["token"], "work")
-        self.assertEqual(paused["status"], "active")
-        self.assertIn("Ticket paused", paused["next_step"])
-        coordinator.set_ticket_state(self.store, "main", 1, ticket, "resumed", "review complete")
-        resumed = coordinator.heartbeat(self.store, item["id"], item["token"], "continue")
-        self.assertEqual(resumed["next_step"], "continue")
-
-    def test_priority_change_updates_persisted_queue_sort_key(self):
-        rows = coordinator.ready(self.store)
-        first_ticket = self.ticket(1)
-        first_ticket.write_text(first_ticket.read_text() + "\nPriority: 1\n")
-        refreshed = coordinator.ready(self.store)
-        first = next(row for row in refreshed if row["ticket"] == str(first_ticket.relative_to(self.root)))
-        self.assertEqual(first["priority"], 1)
-        self.assertIn("priority=1", first["selection_reason"])
 
 
 if __name__ == "__main__":

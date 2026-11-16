@@ -39,6 +39,9 @@ class CardReplacementRollbackTest(unittest.TestCase):
 #include <optional>
 #include <string>
 #include <string_view>
+#include <chrono>
+#include <thread>
+#include <mutex>
 namespace esp_brookesia::system::core { struct AppInfo { struct { std::string id = "app.old"; } manifest; }; }
 namespace espocket {
 struct System {
@@ -74,21 +77,45 @@ struct System {
 }
 using namespace espocket;
 struct Fixture {
+    struct Disk {
+        std::mutex mutex;
+        std::string persisted;
+        unsigned saves = 0;
+        bool fail_save = false;
+    };
     System system;
-    std::string persisted;
-    unsigned saves = 0;
-    bool fail_save = false;
+    std::shared_ptr<Disk> disk = std::make_shared<Disk>();
     Fixture() {
         system.cards_ = std::make_unique<CardRegistry>();
         system.card_store_ = std::make_unique<CardConfigurationStore>(
             *system.cards_, [] { return std::expected<std::optional<std::string>, std::string>{std::optional<std::string>{}}; },
-            [this](std::string_view json) -> std::expected<void, std::string> {
-                ++saves;
-                if (fail_save) return std::unexpected("writer_failure");
-                persisted = json;
+            [disk=disk](std::string_view json) -> std::expected<void, std::string> {
+                std::lock_guard lock(disk->mutex);
+                ++disk->saves;
+                if (disk->fail_save) return std::unexpected("writer_failure");
+                disk->persisted = json;
                 return {};
             });
     }
+    ~Fixture() {
+        { std::lock_guard lock(disk->mutex); disk->fail_save = false; }
+        auto drain = system.card_store_->close();
+        const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        while(!drain.complete()) { assert(std::chrono::steady_clock::now()<deadline); std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    }
+    void settle() {
+        const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(3);
+        do {
+            system.card_store_->tick();
+            assert(std::chrono::steady_clock::now()<deadline);
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while(system.card_store_->pending());
+    }
+    void apply(CardConfiguration value) { assert(system.card_store_->request_apply(std::move(value))); settle(); }
+    std::string persisted() { std::lock_guard lock(disk->mutex); return disk->persisted; }
+    unsigned saves() { std::lock_guard lock(disk->mutex); return disk->saves; }
+    void clear_saves() { std::lock_guard lock(disk->mutex); disk->saves=0; }
+    void fail(bool value) { std::lock_guard lock(disk->mutex); disk->fail_save=value; }
 };
 PageDeclaration old_declaration() {
     return {"app.old", "root", {"root", "detail"}, {{"summary", "root"}, {"control", "detail"}}};
@@ -104,58 +131,67 @@ int main() {
     Fixture commit;
     assert(commit.system.cards_->register_app(old_declaration()));
     assert(commit.system.cards_->register_app(other_declaration()));
-    assert(commit.system.card_store_->apply(original));
-    commit.saves = 0;
-    const auto old_json = commit.persisted;
+    commit.apply(original);
+    commit.clear_saves();
+    const auto old_json = commit.persisted();
     commit.system.remember_replaced_card_state("app.old");
     auto reduced = old_declaration(); reduced.cards = {{"control", "detail"}};
     assert(commit.system.cards_->update_app(reduced));
-    assert(commit.persisted == old_json && commit.saves == 0);
+    assert(commit.persisted() == old_json && commit.saves() == 0);
     assert(commit.system.on_app_replacement_committed(app, app));
-    assert(commit.saves == 1 && decode_card_configuration(commit.persisted) == commit.system.cards_->configuration());
+    commit.settle();
+    assert(commit.saves() == 1 && decode_card_configuration(commit.persisted()) == commit.system.cards_->configuration());
     assert(!commit.system.replaced_card_state_);
 
     Fixture postcommit_failure;
     assert(postcommit_failure.system.cards_->register_app(old_declaration()));
     assert(postcommit_failure.system.cards_->register_app(other_declaration()));
-    assert(postcommit_failure.system.card_store_->apply(original));
-    const auto retained_json = postcommit_failure.persisted;
-    postcommit_failure.saves = 0;
+    postcommit_failure.apply(original);
+    const auto retained_json = postcommit_failure.persisted();
+    postcommit_failure.clear_saves();
     postcommit_failure.system.remember_replaced_card_state("app.old");
     assert(postcommit_failure.system.cards_->update_app(reduced));
-    postcommit_failure.fail_save = true;
-    auto persistence_failed = postcommit_failure.system.on_app_replacement_committed(app, app);
-    assert(!persistence_failed);
-    assert(persistence_failed.error() == "Card update persistence failed: writer_failure");
-    assert(postcommit_failure.persisted == retained_json && postcommit_failure.saves == 1);
-    assert(postcommit_failure.system.replaced_card_state_); // Explicitly retained for repair; no rollback of committed bytes.
+    postcommit_failure.fail(true);
+    auto accepted = postcommit_failure.system.on_app_replacement_committed(app, app);
+    assert(accepted); // Lifecycle commit accepted repair; it did not wait for Storage.
+    assert(!postcommit_failure.system.replaced_card_state_);
+    assert(postcommit_failure.system.cards_->configuration() != original);
+    // A failed background repair never rolls back the committed declarations.
+    auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds(2);
+    while(postcommit_failure.saves()==0) { assert(std::chrono::steady_clock::now()<deadline); std::this_thread::yield(); }
+    assert(postcommit_failure.persisted() == retained_json);
+    postcommit_failure.fail(false);
+    postcommit_failure.settle();
+    assert(decode_card_configuration(postcommit_failure.persisted()) == postcommit_failure.system.cards_->configuration());
 
     Fixture rollback;
     assert(rollback.system.cards_->register_app(old_declaration()));
     assert(rollback.system.cards_->register_app(other_declaration()));
-    assert(rollback.system.card_store_->apply(original));
-    rollback.saves = 0;
+    rollback.apply(original);
+    rollback.clear_saves();
     rollback.system.remember_replaced_card_state("app.old");
     assert(rollback.system.cards_->update_app(reduced));
     rollback.system.fail_migration = true;
     auto failed = rollback.system.on_app_replacement_rolled_back(app, app);
     assert(!failed && failed.error() == "migration_failed");
+    rollback.settle();
     assert(rollback.system.cards_->declaration("app.old")->cards.size() == 2);
     assert(rollback.system.cards_->configuration() == original);
-    assert(decode_card_configuration(rollback.persisted) == original && rollback.saves == 1);
+    assert(decode_card_configuration(rollback.persisted()) == original && rollback.saves() == 1);
 
     Fixture no_cards;
     assert(no_cards.system.cards_->register_app(other_declaration()));
     const CardConfiguration other_only{{}, {other}};
-    assert(no_cards.system.card_store_->apply(other_only));
-    no_cards.saves = 0;
+    no_cards.apply(other_only);
+    no_cards.clear_saves();
     no_cards.system.remember_replaced_card_state("app.old");
     assert(no_cards.system.cards_->register_app(old_declaration()));
     assert(no_cards.system.cards_->replace_configuration({{summary}, {other}}));
     assert(no_cards.system.on_app_replacement_rolled_back(app, app));
+    no_cards.settle();
     assert(no_cards.system.cards_->declaration("app.old").error() == CardError::UnknownApp);
     assert(no_cards.system.cards_->configuration() == other_only);
-    assert(decode_card_configuration(no_cards.persisted) == other_only && no_cards.saves == 1);
+    assert(decode_card_configuration(no_cards.persisted()) == other_only && no_cards.saves() == 1);
 }
 '''
         with tempfile.TemporaryDirectory(prefix='espocket-card-replacement-') as directory:
@@ -173,7 +209,7 @@ int main() {
                 str(NAVIGATION / 'src/card_configuration_store.cpp'), str(boost),
                 '-o', str(binary),
             ], check=True)
-            subprocess.run([str(binary)], check=True, timeout=5)
+            subprocess.run([str(binary)], check=True, timeout=10)
 
 
 if __name__ == '__main__':

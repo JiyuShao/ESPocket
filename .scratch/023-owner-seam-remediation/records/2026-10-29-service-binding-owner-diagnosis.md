@@ -91,7 +91,7 @@ python3 -B /private/tmp/service-binding-owner-diagnosis-evidence-20261029/run_ma
 
 `python3 scripts/docs/check.py --markdown` 实际退出1：独立worktree没有整套managed_components，历史文档依赖链接缺失；本记录尚待协调者从原票／Spec建立入链，discoverability亦报未被引用。这不是完整文档通过；本次单记录的局部链接检查、diff空白检查单独报告。协调者整合索引并在完整检查环境复验，不能把父检查或历史绿灯算成本记录自检通过。
 
-源码与范围依据：[原023/04](../issues/04-phased-app-start.md)、[前次路径审计](2026-10-08-startup-storage.md)、[当批共享重构范围](2026-10-08-core-start-sharing.md)、[Core维护manifest](../../../firmware/patches/espressif__brookesia_system_core/0.8.4/manifest.json)、[ServiceManager维护manifest](https://github.com/JiyuShao/ESPocket-Private/blob/858a476221c37f36b9c359d4456ab6e9b79b0d40/firmware/patches/espressif__brookesia_service_manager/0.8.2/manifest.json)、[分层证据ADR](../../../docs/adr/0025-layered-testing-and-evidence.md)。临时证据的16段提取hash绑定到这些manifest认可的最终源码，不把测试声明替身视为上游实现。
+源码与范围依据：[原023/04](../issues/04-phased-app-start.md)、[前次路径审计](2026-10-08-startup-storage.md)、[当批共享重构范围](2026-10-08-core-start-sharing.md)、[Core维护manifest](../../../firmware/patches/espressif__brookesia_system_core/0.8.4/manifest.json)、[ServiceManager维护manifest](../../../firmware/patches/espressif__brookesia_service_manager/0.8.2/manifest.json)、[分层证据ADR](../../../docs/adr/0025-layered-testing-and-evidence.md)。临时证据的16段提取hash绑定到这些manifest认可的最终源码，不把测试声明替身视为上游实现。
 
 
 ## 协调者文档门禁后继
