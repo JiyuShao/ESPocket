@@ -88,6 +88,47 @@ def validate_thread_id(root, thread_id):
         raise WorkflowError("thread-id must be the bound native chat ID, not an automation identifier")
 
 
+def snapshot(store, owner, generation, thread_id, *, limit=40):
+    """Return a bounded, read-only coordination snapshot.
+
+    The snapshot is intentionally assembled from the existing journal in one
+    transaction.  It never admits work, updates progress, or manufactures a
+    wake; callers can use it to inspect the current frontier without changing
+    the durable state they are inspecting.
+    """
+    if type(limit) is not int or limit < 1:
+        raise WorkflowError("Snapshot limit must be a positive integer")
+    validate_thread_id(store.root, thread_id)
+    with store.transaction() as db:
+        coordinator = store.check_coordinator(db, owner, generation)
+        receipts = [item for item in store.rows(db, "event-receipt")
+                     if item.get("thread_id") == thread_id]
+        pending = sum(item.get("status") == "pending" for item in receipts)
+        recent = []
+        for row in db.execute(
+                "SELECT seq, at, kind, payload FROM events "
+                "WHERE payload LIKE ? ORDER BY seq DESC LIMIT ?",
+                (f'%\"thread_id\":\"{thread_id}\"%', limit)):
+            recent.append({"seq": row[0], "at": row[1], "kind": row[2],
+                           "payload": json.loads(row[3])})
+        tickets = tracker.load(store.root)
+        frontier = {
+            "ready_tickets": sorted(key for key, item in tickets.items()
+                                     if item.get("status") == "ready-for-agent"),
+            "claims": len([item for item in store.rows(db, "claim")
+                           if item.get("status") != "released"]),
+            "deliveries": len(store.rows(db, "delivery")),
+        }
+        return {
+            "read_only": True,
+            "owner": coordinator["owner"],
+            "generation": coordinator["generation"],
+            "thread_id": thread_id,
+            "events": {"pending": pending, "recent": recent},
+            "frontier": frontier,
+        }
+
+
 def sync(store, owner, generation, thread_id):
     validate_thread_id(store.root, thread_id)
     sources = discover(store.root, thread_id)
@@ -95,7 +136,8 @@ def sync(store, owner, generation, thread_id):
         current = store.check_coordinator(db, owner, generation)
         if current.get("stopping"):
             raise WorkflowError("Coordinator stopping; instructions remain pending in Markdown")
-        managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+        managed = store.read(db, "control", "managed-efforts") or {"type": "policy", "efforts": []}
+        managed["type"] = "policy"
         received = []
         # Validate every replay before accepting any new instruction.
         for identifier, source in sources.items():
@@ -129,6 +171,7 @@ def sync(store, owner, generation, thread_id):
         if discovered:
             current["efforts"] = sorted(set(current["efforts"]) | discovered)
             store.event(db, "ready-efforts-discovered", {"efforts": sorted(discovered)})
+        current["type"] = "coordinator"
         store.put(db, "control", "coordinator", current)
         store.put(db, "control", "managed-efforts", managed)
     return received
@@ -148,7 +191,8 @@ def authorized_ticket(store, db, ticket):
         return True
     # Newly admitted efforts still require the listed tickets for non-ready
     # states, while existing admission retains its original contract.
-    managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+    managed = store.read(db, "control", "managed-efforts") or {"type": "policy", "efforts": []}
+    managed["type"] = "policy"
     if str(Path(ticket).parents[1]) not in managed["efforts"]:
         return True  # Existing admission retains its original contract.
     for receipt in store.rows(db, "instruction"):
@@ -466,6 +510,33 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             ("action", "ticket", "claim", "delivery", "integration", "attempt", "operation", "thread_id", "device", "id", "next_action", "work_item")
             if field in action and not (field == "attempt" and effective_action == "resolve_failed_check")})
         digest = fingerprint(action)
+        if action.get("external"):
+            wait_id = "external-" + hashlib.sha256((key + identity).encode()).hexdigest()[:24]
+            previous_wait = store.read(db, "progress-external-wait", wait_id)
+            if previous_wait is None:
+                wait = {
+                    "id": wait_id,
+                    "thread_id": thread_id,
+                    "coordinator_generation": generation,
+                    "action": action,
+                    "external": True,
+                    "reason": action.get("error") or "External action requires recovery",
+                    "retry_at": (instant(at or now()) + timedelta(minutes=30)).isoformat(),
+                    "recorded_at": now(),
+                }
+                store.put(db, "progress-external-wait", wait_id, wait)
+                store.event(db, "progress-external-wait", wait)
+                waiting.append({**action, "external": True,
+                                "reason": "External action is waiting for its recovery condition",
+                                "retry_at": wait["retry_at"]})
+            else:
+                waiting.append({**action, "external": True,
+                                "reason": "External failure is in cooldown",
+                                "retry_at": previous_wait.get("retry_at")})
+            entries[identity] = {"action": action, "evidence": digest,
+                                 "unchanged_turns": 0, "external_wait": wait_id}
+            classifications.append("waiting")
+            continue
         old = previous.get("entries", {}).get(identity, {})
         changed = bool(old and old.get("evidence") != digest)
         repeats = 0 if not old or changed else old.get("unchanged_turns", 0)
@@ -502,6 +573,9 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
             classifications.append("progress" if changed else
                                    "failure" if effective_action == "resolve_failed_check" else "pending")
         entries[identity] = entry
+    external_waits = {canonical_json(entry["action"])
+                      for entry in entries.values() if entry.get("external_wait")}
+    actions = [action for action in actions if canonical_json(action) not in external_waits]
     state = {"thread_id": thread_id, "coordinator_generation": generation,
              "last_turn_id": turn.get("id"), "entries": entries, "material_evidence": material,
              "classification": ("stalled" if "stalled" in classifications else

@@ -838,7 +838,7 @@ class ControlTests(unittest.TestCase):
         self.git("config", "user.name", "Control Test")
         self.git("config", "user.email", "control@example.invalid")
         (self.root / ".gitignore").write_text(".agent-runtime/\n")
-        (self.root / "CONTEXT.md").write_text("# Context\n")
+        (self.root / "GLOSSARY.md").write_text("# Glossary\n")
         self.old_effort, self.effort = ".scratch/001-existing", ".scratch/002-new"
         for effort in (self.old_effort, self.effort):
             directory = self.root / effort
@@ -887,7 +887,7 @@ class ControlTests(unittest.TestCase):
     def package(self):
         return {"ticket": self.ticket, "owner": "worker", "kind": "developer",
                 "baseline": self.baseline, "worktree": str(self.worktree), "branch": "feature/control",
-                "scopes": ["docs"], "context": ["CONTEXT.md"], "check_commands": [["python3", "--version"]],
+                "scopes": ["docs"], "context": ["GLOSSARY.md"], "check_commands": [["python3", "--version"]],
                 "environment": {"offline": "true"}, "limits": ["No device evidence"], "next_step": "Implement"}
 
     def claim(self):

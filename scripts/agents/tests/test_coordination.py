@@ -24,7 +24,7 @@ class CoordinationTests(unittest.TestCase):
         self.command("git", "-C", str(self.root), "config", "user.name", "Workflow Test")
         self.command("git", "-C", str(self.root), "config", "user.email", "workflow@example.invalid")
         (self.root / ".gitignore").write_text(".agent-runtime/\n")
-        (self.root / "CONTEXT.md").write_text("# Context\n")
+        (self.root / "GLOSSARY.md").write_text("# Glossary\n")
         self.effort = ".scratch/001-demo"
         directory = self.root / self.effort
         (directory / "issues").mkdir(parents=True)
@@ -53,7 +53,7 @@ class CoordinationTests(unittest.TestCase):
         return {"ticket": str(self.ticket(number).relative_to(self.root)), "owner": f"worker-{number}",
                 "kind": "developer", "baseline": self.baseline, "worktree": str(self.worktrees[number - 1]),
                 "branch": f"feature/task-{number}", "scopes": [f"firmware/app-{number}"],
-                "context": ["CONTEXT.md"], "check_commands": [["python3", "-c", "print('checked')"]],
+                "context": ["GLOSSARY.md"], "check_commands": [["python3", "-c", "print('checked')"]],
                 "environment": {"offline": "true"}, "limits": ["No hardware acceptance"],
                 "next_step": "Implement and test", **changes}
 
