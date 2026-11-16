@@ -22,7 +22,7 @@ class MechanismTests(unittest.TestCase):
         self.command("git", "init", "-q", str(self.root))
         self.command("git", "-C", str(self.root), "config", "user.name", "Mechanism Test")
         self.command("git", "-C", str(self.root), "config", "user.email", "mechanism@example.invalid")
-        (self.root / "CONTEXT.md").write_text("# Context\n")
+        (self.root / "GLOSSARY.md").write_text("# Glossary\n")
         self.effort = ".scratch/001-demo"
         (self.root / self.effort / "issues").mkdir(parents=True)
         self.ticket = self.root / self.effort / "issues/01-task.md"

@@ -93,7 +93,8 @@ def sync(store, owner, generation, thread_id):
         current = store.check_coordinator(db, owner, generation)
         if current.get("stopping"):
             raise WorkflowError("Coordinator stopping; instructions remain pending in Markdown")
-        managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+        managed = store.read(db, "control", "managed-efforts") or {"type": "policy", "efforts": []}
+        managed["type"] = "policy"
         received = []
         # Validate every replay before accepting any new instruction.
         for identifier, source in sources.items():
@@ -127,6 +128,7 @@ def sync(store, owner, generation, thread_id):
         if discovered:
             current["efforts"] = sorted(set(current["efforts"]) | discovered)
             store.event(db, "ready-efforts-discovered", {"efforts": sorted(discovered)})
+        current["type"] = "coordinator"
         store.put(db, "control", "coordinator", current)
         store.put(db, "control", "managed-efforts", managed)
     return received
@@ -146,7 +148,8 @@ def authorized_ticket(store, db, ticket):
         return True
     # Newly admitted efforts still require the listed tickets for non-ready
     # states, while existing admission retains its original contract.
-    managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
+    managed = store.read(db, "control", "managed-efforts") or {"type": "policy", "efforts": []}
+    managed["type"] = "policy"
     if str(Path(ticket).parents[1]) not in managed["efforts"]:
         return True  # Existing admission retains its original contract.
     for receipt in store.rows(db, "instruction"):

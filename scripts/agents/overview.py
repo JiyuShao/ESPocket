@@ -21,14 +21,14 @@ def cell(value):
 def project(store, stale_after=300):
     with store.transaction() as db:
         facts = {kind: store.rows(db, kind) for kind in
-                 ("control", "claim", "operation", "queue", "ticket-control", "delivery", "check", "review", "integration", "batch", "build", "device", "device_attempt", "execution-status", "execution-lock")}
+                 ("control", "claim", "operation", "queue", "ticket-control", "delivery", "check", "review", "integration", "batch", "build", "device", "device_attempt", "execution-status", "task-execution", "execution-lock")}
     if facts["device"]:
         from device import device_status
         facts["device"] = device_status(store)
-    coordinator = next((item for item in facts["control"] if "owner" in item), None)
+    coordinator = next((item for item in facts["control"] if item.get("type") == "coordinator"), None)
     tickets = tracker.load(store.root)
     selected = [item for key, item in tickets.items() if not coordinator or any(
-        key.startswith(effort + "/issues/") for effort in coordinator["efforts"])]
+        key.startswith(effort + "/issues/") for effort in coordinator.get("efforts", []))]
     selected_keys = {item["ticket"] for item in selected}
     execution_rows = []
     for item in facts["execution-status"]:
@@ -36,6 +36,11 @@ def project(store, stale_after=300):
             continue
         execution_rows.append({**item, "matt_status": tickets.get(item["ticket"], {}).get("status", "UNKNOWN")})
     facts["execution-status"] = execution_rows
+    facts["task-execution"] = [
+        {**item, "matt_status": tickets.get(item["ticket"], {}).get("status", "UNKNOWN")}
+        for item in facts["task-execution"]
+        if not selected_keys or item.get("ticket") in selected_keys
+    ]
     for item in selected:
         item["waiting"] = tracker.reasons(store.root, item["ticket"], tickets)
         queue = next((row for row in facts["queue"] if row["ticket"] == item["ticket"]), None)
@@ -87,8 +92,8 @@ def html_view(data, generated_at):
                 "</tbody></table></div>")
     def panel(title, body):
         return "<section><h2>" + esc(title) + "</h2>" + body + "</section>"
-    coordinator = next((item for item in facts["control"] if "owner" in item), {})
-    budget = next((item for item in facts["control"] if "runtime_limit" in item), {})
+    coordinator = next((item for item in facts["control"] if item.get("type") == "coordinator"), {})
+    budget = next((item for item in facts["control"] if item.get("type") == "budget"), {})
     occupied = {}
     for item in facts["claim"] + facts["operation"]:
         if item["status"] != "released":
@@ -113,6 +118,12 @@ def html_view(data, generated_at):
          esc(", ".join(row.get("resources", [])) or "—"),
          esc(json.dumps(row.get("blocker"), ensure_ascii=False) if row.get("blocker") else "—")]
         for row in facts["execution-status"]]))
+    body += panel("Workflow Board / TaskExecution", table(
+        ["ID", "原票", "依赖", "执行者", "资源", "下一步"], [
+        [esc(row.get("id")), esc(row.get("ticket")),
+         esc(", ".join(row.get("dependencies", [])) or "—"), esc(row.get("executor") or "待绑定"),
+         esc(", ".join(row.get("resources", [])) or "—"), esc(row.get("next_action") or "—")]
+        for row in facts["task-execution"]]))
     body += panel("并行任务", table(["任务／执行者", "活动", "分支／精确基线", "最近活动", "下一步"], [
         [link(root / item["ticket"], item["owner"] + " · " + item["ticket"]), esc(item["activity"]),
          esc(item["branch"] + " / " + item["baseline"]), esc(item["updated_at"]), esc(item["next_step"])]
@@ -197,6 +208,13 @@ def markdown(data):
                       item.get("execution_observation", "planned"), item.get("waiting_for", "none"),
                       item.get("lane", "—"), item.get("candidate_id") or "—",
                       item.get("device_task_id") or "—", ", ".join(item.get("resources", [])) or "—", blocker)) + " |")
+    lines += ["", "## Workflow Board / TaskExecution", "", "TaskExecution 记录每张票的一次实际执行尝试；重试保留旧尝试。", "",
+              "| ID | 原票 | 依赖 | 执行者 | 资源 | 下一步 |", "|---|---|---|---|---|---|"]
+    for item in facts["task-execution"]:
+        lines.append("| " + " | ".join(cell(value) for value in
+                     (item.get("id"), item.get("ticket"), ", ".join(item.get("dependencies", [])) or "—",
+                      item.get("executor") or "待绑定", ", ".join(item.get("resources", [])) or "—",
+                      item.get("next_action") or "—")) + " |")
     lines += ["", "## 并行执行", "", "| 任务／Owner | 活动 | 分支／基线 | 最近活动 | 下一步 |", "|---|---|---|---|---|"]
     for item in facts["claim"]:
         lines.append("| " + " | ".join(cell(value) for value in
