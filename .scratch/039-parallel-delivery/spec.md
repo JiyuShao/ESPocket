@@ -9,7 +9,7 @@ Sequence: 039
 Status: resolved
 
 The 2026-11-09 PR registration attempt and DNS failure evidence are recorded in
-[the PR registration record](records/2026-11-09-pr-registration-dns-failure.md).
+[the PR registration record](records/2026-11-09-pr-registration-dns-failure.md). Retry evidence: [2026-11-09 PR registration DNS retry](records/2026-11-09-pr-registration-dns-retry.md). The 2026-11-10 delivery retry blocker is recorded in [the PR delivery DNS blocker record](records/2026-11-10-pr-delivery-dns-blocker.md). Device observation: [2026-11-09 device observation stale](records/2026-11-09-device-observation-stale.md). PR 20 audit: [2026-11-09 PR20 conflict audit](records/2026-11-09-pr20-conflict-audit.md). Safe rebuild audit: [2026-11-09 PR20 safe rebuild audit](records/2026-11-09-pr20-safe-rebuild-audit.md).
 
 2026-11-05 当前执行：PR14 已由用户合并至 develop bd285d3。PR15当前941经过完整七命令check4ffd、来源独立审查和同firmware tree全新production905/manifest核验，已真实转为可审阅并fresh pr-record，等待用户merge。Mario三行scheduler测试提取修复独立接受后串行至11bd，PR17 draft已同步，当前六命令checkd26f全部raw0（Host369/0skip），自身production字段窄修49e9独立通过且batch64e7已冻结；首次target configure因sandbox sysctl拒绝，fresh2受控权限准备中。Water6cc完整九命令d5efe通过，闭环diagnostic输入batchcbeaa已冻结，production d17b原始0／manifest396b711d及不同作者完整身份复验592976已通过，PR16真实ready但diagnostic／设备与物理门槛保持。设备gen9已无刷写恢复并合法released；新gen10 health通过，但备份读回因RSS超512MiB受控停止，失败203fa保留、无完整备份／verify／刷写；gen10独立noflash恢复870cd及recover874967实际原始0并合法released，当前512MiB内有界读回修复在途。原UNKNOWN、缺失例外、当前数据与持续正常Pet进度批准保持；收费云CI保持user_disabled／ci_passed=false。设备业务、实际BLEpeer、Loading终态/时钟、Water/页面真实帧率和物理门槛分别保留，详见[当前日期记录](records/2026-11-05-orchestrator-cycle.md)。
 Blocked by: None. 用户取消／退休，非机制验收通过。
@@ -579,3 +579,13 @@ check985于04:00:42Z真实终态failed，driver raw1、cleanup_unknown=false；�
 ## 用户终止与业务接续（2026-11-07）
 
 039已按用户取消关闭，Status resolved仅表示Effort退出活动队列，不表示机制验收通过。新关闭05／07／10，既有08／09／11的wontfix保持；01／02／03／04／06／12／14／15原resolved结果保留。业务不再以039/05、07、08、09、10、11的机制演练或整体验收为前置。当前功能Host gate属于019／023／035／041固定0f业务验证，保持原运行；设备gen11仅作035/02必要的数据／恢复安全收尾，不再延伸039工具体系。
+
+The [2026-11-09 Host check sysmon failure](records/2026-11-09-host-check-sysmon-failure.md) records the incomplete current-check attempt and its recovery condition.
+
+The [2026-11-09 Host agent test failure](records/2026-11-09-host-agent-tests-process-inspection-failure.md) records the current process-inspection boundary and recovery condition.
+
+The [2026-11-09 Host contract suite pass](records/2026-11-09-host-contract-suite-pass.md) confirms the non-device coordination and delivery gates independently of the unavailable process-inspection capability.
+
+The [2026-11-09 PR20 exception merge attempt](records/2026-11-09-pr20-exception-merge-attempt.md) records the explicit historical-snapshot exception and its failed protected remote attempt.
+
+The [2026-11-09 Firmware Host suite pass](records/2026-11-09-firmware-host-suite-pass.md) records the 235-test offline firmware evidence; production and device gates remain separate.

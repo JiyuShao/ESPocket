@@ -76,8 +76,30 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 
 用户明确恢复 009 AI Native。恢复从当前未完成 tickets 重新分诊，不重做已完成的 01/02；`needs-triage` 与 `needs-info` 票仍需先满足各自准入，不因恢复决定自动派工。范围与边界见[恢复决定](records/2026-11-09-user-resume-decision.md)。
 
+### 2026-11-09 Native capability 后置决定
+
+用户确认本轮只推进 03–05；06 Native App capability 与 07 Runtime App capability 暂停，后续可恢复但不取消。Settings Native App 不在本轮注册 Assistant capability。详见[Native capability 暂缓决定](records/2026-11-09-native-capability-defer-decision.md)。
+
+### 2026-11-09 亮度契约决定
+
+本轮 Assistant 只提供查询亮度和设置绝对亮度两个操作；整数百分比、Owner 范围、失败不读缓存、设置后读回和 `Uncertain` 规则见[亮度契约决定](records/2026-11-09-brightness-contract-decisions.md)。
+
 2026-11-09：[恢复前沿收件](records/2026-11-09-resume-frontier.md)记录本轮用户恢复授权、固定develop状态及只读核对范围，不重做01/02，不跳过07/08needs-info。
 
 [assigned分诊栅栏](records/2026-11-09-assigned-triage-fence.md)保留活动03–06needs-triage；旧develop ready不作为越过分诊的许可。
 
 [当前入口源码分诊](records/2026-11-09-current-entry-source-audit.md)核对已有实现和剩余门槛，不改变活动票授权或勾选。
+
+### 2026-11-09 当前回合范围更新
+
+按 [009/03–05 范围更新](records/2026-11-09-scope-03-05-only.md)，本轮只推进 03→04→05；06/07 暂停且不新建派工或分诊。下一实际动作是 03 的离线 trusted-entry contract/BOOT source triage；本轮不操作设备、不选择 voice Provider、不开放 remote write。
+
+### 2026-11-09 03–05 brightness contract
+
+The [Assistant brightness contract](records/2026-11-09-brightness-contract.md) is the mandatory implementation and review boundary for 03–05. Display Service remains the sole Owner; 06/07 remain paused.
+
+The [009/03 offline triage](records/2026-11-09-03-offline-triage.md) identifies the current semantic seam evidence and the contract gaps that must be resolved before implementation; it does not authorize code changes or device work.
+
+The [trusted entry and BOOT source triage](records/2026-11-09-03-trusted-entry-boot-source-triage.md) narrows the remaining 03 source evidence: the current brightness seam is not yet the integer/requested-effective-observed contract, and product BOOT mapping remains unverified.
+
+The [unified Owner semantics decision](records/2026-11-10-unified-owner-semantics-decision.md) is now the governing 03–05 implementation boundary: Display Service is the sole brightness Owner; System supplies admission and one-time request association; supersession and `requested/effective/observed` result semantics are required. It does not authorize Native/Runtime capability, Provider, device, or remote-write work.

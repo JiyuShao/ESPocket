@@ -24,3 +24,11 @@
 ### 2026-11-02 用户暂缓决定
 
 用户明确暂缓该 Assistant 范围。该票移出当前派工，不代表已实现或已验收；未来重新启用时恢复具体 triage。
+
+### 2026-11-09 当前契约边界
+
+本票只处理查询亮度与设置绝对亮度：整数百分比，越界拒绝；查询失败返回 `Unavailable` 且不读缓存；设置后必须读回 `requested`、`effective`、`observed`，无法确认返回 `Uncertain`。Display Service 是唯一亮度 Owner，不新增 Assistant state 或 HAL 直连。06/07 仍暂停。
+
+### 2026-11-10 统一 Owner 语义决定
+
+按[统一 Owner 语义决定](../records/2026-11-10-unified-owner-semantics-decision.md)，本票的 Assistant 只是调用方；System 只做系统准入和一次性请求关联，Invocation 由 Display Service Owner 执行。BOOT source mapping 仍是实现前置证据，当前 `needs-triage` 不变；不派发设备、Provider、Native/Runtime capability 或 remote write。

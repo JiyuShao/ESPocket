@@ -69,3 +69,5 @@
 `019-reliability-fixture` 仅为 `DRAFT_BLOCKED_NOT_DISPATCHED`：Original01901/02 sameobject lifecycle/failurecleanup physicalacceptance; normalcandidate reliability_fixture=null cannot coverthis。本包除共同设备条件外，明确缺少 No existingmatching reliability_fixture testcandidate/manifest; existing0f reliability_fixture=null；Fixed managedserialobserver/timeout/output/restoreinput contract missing; supportedREADME is notphysicalreceipt。Owner为Orchestrator收敛本包输入、受派唯一DeviceOperator执行；本包输入固定并独立审查、共同设备条件成立且最新设备停止范围明确解除后才可派发。
 
 上一版“已生成任务包”仅表示草案文件存在，不表示受管执行合同完整。runner argv／SHA／超时仍未固定者保持null与local blocker；冻结profile的实存hash已核对，CLI/support发现不等于对应专用case存在。019普通smoke不冒称reliability fixture，Water internal不冒称面板FPS／页面帧间隔；精确lease字符串identity与被动USB整数观察分开。最新授权保持offline-only／设备停止；没有查询、备份、刷写、新预约或重复构建。原revision1/2及审查失败保留。完整九包、owner、步骤、输出／恢复计划、各缺项和恢复条件见 `.agent-runtime/supervision/device-slice-schedule-20261108.json`；无关文档、其他票及后置性能不得成为独立基本正确性包的前置。
+
+2026-11-10 Host 后继：生命周期 callback、Owner boundary 与 real same-object fixture 的定向结果见[Host lifecycle follow-up](../records/2026-11-10-host-lifecycle-followup.md)；startup diagnostic 的 host-crypto 依赖仍缺，不改变设备或物理验收状态。

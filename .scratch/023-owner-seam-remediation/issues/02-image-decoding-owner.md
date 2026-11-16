@@ -17,3 +17,5 @@
 真机未验证时保持开放；离线 evidence 另写入 records。
 
 [离线结果与未验证条件](../records/2026-10-08-offline-remediation.md)。
+
+2026-11-10 Host 后继：Owner boundary、image decoding、display serialization 与 Native content 定向组见[Host follow-up](../records/2026-11-10-owner-seam-host-followup.md)；不改变真机验收勾选。
