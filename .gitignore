@@ -353,6 +353,7 @@ pyrightconfig.json
 .claude/*
 !.claude/settings.json
 !.claude/scheduled_tasks.json
+.loopx/
 
 ## ESP-IDF build output
 firmware/build/

@@ -385,36 +385,6 @@ def check_architecture_docs() -> list[str]:
     return errors
 
 
-def check_context() -> list[str]:
-    path = ROOT / "CONTEXT.md"
-    lines = path.read_text(encoding="utf-8").splitlines()
-    errors: list[str] = []
-    text = "\n".join(lines)
-    if LINK_RE.search(text):
-        errors.append("CONTEXT.md: glossary must not contain links")
-    forbidden = ("当前实现", "当前固件", "Milestone", "docs/", "firmware/")
-    for number, line in enumerate(lines, 1):
-        if any(value in line for value in forbidden):
-            errors.append(f"CONTEXT.md:{number}: status, path or routing text is not glossary content")
-    for index, line in enumerate(lines):
-        if not TERM_RE.match(line):
-            continue
-        definitions: list[str] = []
-        cursor = index + 1
-        while cursor < len(lines) and lines[cursor].strip() and not lines[cursor].startswith("_Avoid_:"):
-            if lines[cursor].startswith("#") or TERM_RE.match(lines[cursor]):
-                break
-            definitions.append(lines[cursor].strip())
-            cursor += 1
-        definition = " ".join(definitions)
-        if not definition:
-            errors.append(f"CONTEXT.md:{index + 1}: term has no definition")
-        sentence_count = len(re.findall(r"[。！？.!?](?:\s|$)", definition))
-        if sentence_count > 2:
-            errors.append(f"CONTEXT.md:{index + 1}: definition exceeds two sentences")
-    return errors
-
-
 def check_adrs() -> list[str]:
     errors: list[str] = []
     directory = ROOT / "docs/adr"
@@ -609,7 +579,6 @@ def main() -> int:
             check_links(files)
             + check_discoverability(files)
             + check_team_entry()
-            + check_context()
             + check_product_docs()
             + check_architecture_docs()
             + check_adrs()

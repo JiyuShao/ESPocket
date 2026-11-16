@@ -35,6 +35,25 @@ Tech Lead 只读投影并监督。Delivery Stage、Execution Observation、候�
 `serial-port:<path>` 锁。Execution Observation 为 `blocked`、`stale` 或 `failed` 时会保留已持有资源，
 直到同一协调者按恢复状态接续或完成受控释放；`已暂停`／`已取消`在安全点释放。
 
+### Agent Workflow Engine 入口
+
+`scripts/agents/workflow_engine.py` 是现有 Orchestrator 使用的本机工作流接口，提供一次
+有界 Scheduler Loop，不启动常驻 daemon，也不创建第二个调度 Owner。它复用同一
+`.agent-runtime/state.sqlite3`：`ingest` 写入幂等唤醒事件，`admit` 创建带显式依赖和资源需求的
+`TaskExecution`，`reconcile` 返回当前可执行动作；没有动作时返回 `WAITING_FOR_EVENT`。
+
+```bash
+python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> ingest \
+  --id <stable-event-id> --kind <event-kind> --payload '<json-object>'
+python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> reconcile
+```
+
+`bind` 只有在真实 Worker 绑定后才能把任务标为 `running`。绑定证据必须指向同一仓库中独立的
+Git worktree，并与分配的 branch 和 commit 完全一致；主 checkout、错误分支或错误提交会被拒绝。
+`result`、`recover` 只更新执行事实和后继动作，不替代 Matt 的 `Status:`、人工 merge 或项目
+Policy 的候选／设备门槛。重复事件和重复绑定保持幂等，`blocked`／`stale`／`failed` 不会因重试
+自动释放资源。
+
 ## 每轮步骤与完成条件
 
 1. **对齐 Matt**：读取用户授权、Tech Lead 交接与已确认决定、原 Spec／ticket、领域文档和现有证据。将已确认范围、依赖、验收条件和待决定事项写回原位置，待决定项交回 Tech Lead。本步结束时，每项工作都能回链原票；待澄清项与就绪项已分开。
@@ -83,7 +102,7 @@ python3 scripts/agents/run.py status
   "worktree": "/absolute/path/to/isolated-worktree",
   "branch": "feature/039-03-overview",
   "scopes": ["scripts/agents/overview.py"],
-  "context": ["CONTEXT.md", "docs/agents/executor.md"],
+  "context": ["GLOSSARY.md", "docs/agents/executor.md"],
   "check_commands": [["python3", "-B", "-m", "unittest", "discover", "-s", "scripts/agents/tests"]],
   "environment": {"offline": "true"},
   "resources": {"cpu": 1, "memory_mb": 512, "disk_mb": 256},

@@ -13,7 +13,7 @@
 | 配置 | 权威位置 |
 |---|---|
 | 需求、任务、依赖和验收 | [Markdown tracker](issue-tracker.md)，原 Spec／ticket 持有状态 |
-| 领域与决策读取 | [Domain docs](domain.md)，从 CONTEXT 与相关 ADR 开始 |
+| 领域与决策读取 | [Domain docs](domain.md)，从 GLOSSARY 与相关 ADR 开始 |
 | 用户讨论、授权与指令交接 | [Tech Lead 协议](tech-lead.md) |
 | 唯一执行调度、资源与恢复 | [Orchestrator 协议](coordinator.md) |
 | 专业子 Agent 任务包与交付 | [执行者协议](executor.md) |
