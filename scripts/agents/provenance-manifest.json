@@ -1,0 +1,97 @@
+{
+  "schema": "espocket-provenance-baseline/v3",
+  "authoritative_commit": "573c183e18575761edd86bafeefd41d7d6f5031f",
+  "authoritative_repository": "/private/tmp/espocket-repair-isolation-20261108",
+  "captured_from_workspace_head": "6937a6a0e452ebcf8685fa837d734b305897b52a",
+  "captured_workspace_device_sha256": "ea101babfd6572d25bab25680a55df38a4aa10789c84c01b05b4b962496cacf3",
+  "captured_workspace_runner_sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b",
+  "task_scope_sha256": "f31185aab0a61ad21e4386b487d7dc8c530da80060be144a21f61059357fad37",
+  "files": [
+    {
+      "path": "scripts/agents/adapter.py",
+      "bytes": 18705,
+      "sha256": "a63b0683af8e7c48ade644c00f0deb47b6f4d3d6814197556b3dce8b1b52e609"
+    },
+    {
+      "path": "scripts/agents/device.py",
+      "bytes": 99629,
+      "sha256": "ea101babfd6572d25bab25680a55df38a4aa10789c84c01b05b4b962496cacf3"
+    },
+    {
+      "path": "scripts/agents/managed_runner.py",
+      "bytes": 6725,
+      "sha256": "0490d44b66673aa1943ae88ef3d0de918ec7f0e14e9132626fe68d1f94e4dee3"
+    },
+    {
+      "path": "scripts/agents/plans.py",
+      "bytes": 5948,
+      "sha256": "7f9a35999c39d822090105e63347bbc8d1876df861987624af8e0045c15dbe90"
+    },
+    {
+      "path": "scripts/agents/security_monitor.py",
+      "bytes": 2995,
+      "sha256": "6ad0edcabee3b46344109efd0aaddc3a0d3cc80ac71cf8478e906b20e9d702b2"
+    },
+    {
+      "path": "scripts/agents/security_monitor_runner.py",
+      "bytes": 5883,
+      "sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b"
+    },
+    {
+      "path": "scripts/agents/tests/test_adapter.py",
+      "bytes": 2894,
+      "sha256": "0eb4d8d310fcfafea44442b4e2d9c5772fa225be4cf70c00cdd4ed4f8ae9a010"
+    },
+    {
+      "path": "scripts/agents/tests/test_device_security_monitor_cli.py",
+      "bytes": 1694,
+      "sha256": "38c7125c0b978a217ed5deae04aea3df9b5db472800515ff47ece4dd8965dd5d"
+    },
+    {
+      "path": "scripts/agents/tests/test_device_security_monitor_integration.py",
+      "bytes": 3891,
+      "sha256": "bfbab12651cedf8d3c07b4f788c84fc9db9485e0c3f314f1a7494d3cde62c4ad"
+    },
+    {
+      "path": "scripts/agents/tests/test_fresh_observation_admission.py",
+      "bytes": 4151,
+      "sha256": "5377145c75bf053cf5727f88fd9438d76f91bde5466598e88f5e89709109bc6e"
+    },
+    {
+      "path": "scripts/agents/tests/test_managed_runner_security_stop.py",
+      "bytes": 1107,
+      "sha256": "2fd39927d8aa5e2d230c13116e0e045a7de620a8416c8398620a57ba2ca0bf8f"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_gate_split.py",
+      "bytes": 1444,
+      "sha256": "98154996ead1d09c9cdb6b8027e5ec87fc0888f5360f2182a2ac46daa2932e46"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_monitor.py",
+      "bytes": 1342,
+      "sha256": "eb2d7413020af8ac6984944d95afc40828e1e9907a9d8fdbc5a5e4e7fb3f63cb"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_monitor_runner.py",
+      "bytes": 2437,
+      "sha256": "dd49d24642e20f62e7e38e69132f803037f232433f9d901c0f57ff52160d23d1"
+    },
+    {
+      "path": "scripts/agents/tests/test_security_runner_chain.py",
+      "bytes": 1079,
+      "sha256": "1114d7b23b26bb99a896e3dd6a5efe65ce6dadcb39defb1dbfc763806721f8e4"
+    }
+  ],
+  "source_provenance": {
+    "device_py": "scripts/agents/device.py",
+    "device_py_sha256": "ea101babfd6572d25bab25680a55df38a4aa10789c84c01b05b4b962496cacf3",
+    "security_monitor_runner": "scripts/agents/security_monitor_runner.py",
+    "security_monitor_runner_sha256": "d1c03ddc32c7988cb3755823f90e0ba2b0f57f77f8d9764432ac2b443336405b",
+    "test_fresh_observation": "scripts/agents/tests/test_fresh_observation_admission.py",
+    "test_fresh_observation_sha256": "5377145c75bf053cf5727f88fd9438d76f91bde5466598e88f5e89709109bc6e",
+    "test_security_monitor_runner": "scripts/agents/tests/test_security_monitor_runner.py",
+    "test_security_monitor_runner_sha256": "dd49d24642e20f62e7e38e69132f803037f232433f9d901c0f57ff52160d23d1"
+  },
+  "note": "The verified workspace inputs were captured into immutable commits; this manifest points only to committed files and excludes generated pycache."
+}
