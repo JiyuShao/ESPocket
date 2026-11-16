@@ -2,9 +2,9 @@
 
 **What to build:** 单独评估官方构建分析、ccache/目标级并行策略与只读 Profiler 查询，给出可复现的采用建议。
 
-**Blocked by:** None.
+**Blocked by:** 无；执行完整基线构建时协调当前构建/设备占用。
 
-**Status:** resolved
+**Status:** ready-for-agent
 
 - [x] 对照固定上游 analyze_build.py 与 compile_tuning.cmake，核实锁定产品工具链/Ninja 元数据兼容性。
 - [x] 在同环境记录 clean/incremental 构建时间、资源开销与缓存条件；不直接复制固定并行数或放宽 warning policy。
@@ -20,16 +20,3 @@
 
 
 2026-10-05：隔离交付已三方整合入当前 checkout；新增 Core 补丁按当前组合重新准确应用，整合中两处空 Overlay 重试回归已修复。联合 host checks、构建和设备结果见[联合整合记录](../records/2026-10-05-joint-integration.md)。此前隔离阶段记录保留；本票未满足的条件继续开放。
-
-
-## Resolution
-
-2026-11-01 独立证据对账确认本票五项评估条件均已完成，本次只修正原票状态，没有新增工具采用、固件构建或设备结论：
-
-1. 固定 Super commit、analyze_build.py／compile_tuning.cmake SHA 与锁定 Ninja／工具链兼容性已实际核查。
-2. 同环境 clean 486.35 秒、未改输入 incremental 2.88 秒，以及 time -l／缓存与并发限制已有实际记录；不将该数值解释为 ccache 收益或隔离性能基准。
-3. 实际 Profiler／Console 入口、指标可用性、配置与 USB 限制已核查；设备真实开销明确未测。
-4. 构建分析器建议手动 artifact 使用，编译调优延后实测，Memory 有条件复用／Thread 延后；没有擅自采用并行数、编译 flags 或新 USB reader。
-5. 命令、版本、测量值与当时 257 项 Markdown 检查通过已归档；未测量项保持显式限制。当前恢复 checkout 的文档 gate 另行运行，不能用历史通过替代本轮结果。
-
-证据：[工具与构建观测](../records/2026-10-04-resource-staging-tools-audit.md)、[Profiler 入口审计](../records/2026-10-16-offline-theme-profiler.md)、[联合整合](../records/2026-10-05-joint-integration.md)、[本次独立对账](../records/2026-11-01-build-profiler-evaluation-reconciliation.md)。实际调优采用、设备开销及其他票的物理／性能门槛不由本次关闭。

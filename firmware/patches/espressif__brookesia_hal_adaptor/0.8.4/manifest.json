@@ -165,12 +165,24 @@
     {
       "file": "013-restore-pa-state-after-codec-open.patch",
       "sha256": "ee87823eef96f4dbdfa3c5d55eb90a0abfe94e96e7bc612a85555e455946d784"
+    },
+    {
+      "file": "014-keep-initial-pa-closed.patch",
+      "sha256": "73e67d560b9b5f8075426401dc8086e69c8384903aecbbd962a7b8bcb13da00d"
+    },
+    {
+      "file": "015-stop-mouse-advertising-only.patch",
+      "sha256": "9c4da5bb214921b89a12706d4fba2e371a4c180aac68abf706ab0a3fff1fc052"
+    },
+    {
+      "file": "016-avoid-mouse-gap-notify-reentry.patch",
+      "sha256": "e9e624c9978cee5076025a6e16b2aba3667e9668bf1dc7047054d022ab8cef92"
     }
   ],
   "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
   "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-03-http-cancel-patch.md",
   "upstream_submission": "not submitted",
-  "remove_when": "Official HAL cancellation no longer mutates an active client and equivalent open/read/retry/timeout/stop regressions pass. Active playback close must also join final events without sharing the lifecycle lock with callback delivery. Remove decoder output gain when the official Audio processor supplies bounded voice gain at the actual Codec output, preserving volume, mute and playback-only unity. Remove capture suppression when upstream provides tested playback-aware capture/AEC with no self-trigger after remote speech stop. Remove WiFi latency policy when upstream offers equivalent default-preserving configuration and measured conversation loss regressions pass. Remove experimental software reference when equivalent tested upstream AEC reference and interruption support exist. Remove display DMA staging when upstream safely handles PSRAM producers at the configured transport speed and equivalent pixel/completion/timeout/device regressions pass.",
+  "remove_when": "Official HAL cancellation no longer mutates an active client and equivalent open/read/retry/timeout/stop regressions pass. Active playback close must also join final events without sharing the lifecycle lock with callback delivery. Remove decoder output gain when the official Audio processor supplies bounded voice gain at the actual Codec output, preserving volume, mute and playback-only unity. Remove capture suppression when upstream provides tested playback-aware capture/AEC with no self-trigger after remote speech stop. Remove WiFi latency policy when upstream offers equivalent default-preserving configuration and measured conversation loss regressions pass. Remove experimental software reference when equivalent tested upstream AEC reference and interruption support exist. Remove display DMA staging when upstream safely handles PSRAM producers at the configured transport speed and equivalent pixel/completion/timeout/device regressions pass. Equivalent initial closed PA and final persisted/default control application before readiness must pass startup/rebind/mute regressions.",
   "additional_issue": ".scratch/004-m4-device-capabilities/issues/04-adopt-playback-only-audio.md",
   "additional_report": ".scratch/004-m4-device-capabilities/records/2026-10-03-playback-only-patch.md",
   "patched_files": {
@@ -195,7 +207,7 @@
     "include/brookesia/hal_adaptor/wifi/device.hpp": "3c7414b8c17012ee0faa51af9c3719ab11d104d6922b9c71e94ea079058826c0",
     "include/brookesia/hal_adaptor.hpp": "5f11af36b5e7531a6886542ecf28180e0c9b932744d482dad2f77eb411a9a577",
     "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
-    "src/audio/codec_player_impl.cpp": "44010212dbefd0b7b4f281bde327dad47467053c5c108a2797b2c7d0cace467e",
+    "src/audio/codec_player_impl.cpp": "b9311b4f97d428311392c69036b6787c18b77241203c25b74ed95d2838cf49b6",
     "src/audio/codec_player_impl.hpp": "b75b3bdf1b177240fbaa703f78e368dd931eb594f34f8618197c9849ec1ad77f",
     "src/audio/codec_recorder_impl.cpp": "e302476826642f4d947495872fede0219f4b19ba8092655fe3500fca36aca5dc",
     "src/audio/codec_recorder_impl.hpp": "74c4c2857b09309a05ca29b3d5182dfadba385b7d1e7b4d4aafba05771156b0b",
@@ -207,9 +219,9 @@
     "src/audio/processor_type_converter.hpp": "2f48bd178f92a1d54ed2a85d9ed41d817d80e7626dbec28b3613fef3a1cb65ac",
     "src/bluetooth/a2dp_sink.cpp": "d98ce743aef08be6f20b0117fa853b3ec927294fbf744deaef99105b5459bd8b",
     "src/bluetooth/a2dp_sink.hpp": "0a8879ef9c1848b4082b701448da070d6b9f96d0e5e2ca8f387d2131aadde747",
-    "src/bluetooth/ble/backend.cpp": "530b974e89007ae0c224b075602a34b75e56d45724d0750063beb790b8bb5aea",
-    "src/bluetooth/ble/backend.hpp": "6f7670c66d4566280b1a3cab6e25538ef70315f2caad874ce1942a86f2931317",
-    "src/bluetooth/ble/device.cpp": "7b39becf2e04a88d0d9e3a4743a4b8b68e5838e5c5d08ec2faa1be1f678e83f3",
+    "src/bluetooth/ble/backend.cpp": "9c56c0be48c320fdd7ad72bcbe4af2e0fe5fdb832b751890fd1b279a4f8ecc9b",
+    "src/bluetooth/ble/backend.hpp": "89d4c73e66a5102fde0253593ffc06379065a0fb16c3ce4f8e6cdfc3095ed18f",
+    "src/bluetooth/ble/device.cpp": "900f8430e167ebcd9f3a8c6e0ee7e2525c78a5961f2951267a76211a0f012fcb",
     "src/bluetooth/device.cpp": "f9c470b74084d350a981a17ae5db1d5a62c8bb610a4f88ab0309b5b145deed5a",
     "src/bluetooth/host_coordinator.cpp": "d4487f8e4d2c373b9c72f061902572813d0ab4f056eddd4bafd48480c07a49f8",
     "src/bluetooth/host_coordinator.hpp": "7dbe94e2f25d61645a05cdef02c5508e6f24d4a856ec0853adfda819b8c4a10c",
@@ -284,8 +296,8 @@
     "tools/media_lib_sal_esp_tls_idf6.patch": "a1f2e9ae82188bff575f86a8cc0e0a3949f73d53219d1acb67779291b25eef43",
     "src/audio/playback_capture_guard.hpp": "ed0593dbc2f423bc6c26200d34d0f982f8d7314ed04ef5404658284d33183c21",
     "src/audio/software_aec_reference.hpp": "17963ca9ec8b6b662396bf52d159552bb5d440d093f8003cc6ef1b799bffd451",
-    "include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp": "6263229673c558fbc8e2d286b494a0bc89ffbc13e9decec4a6f994ce8d77fb36",
-    "src/bluetooth/ble/mouse_profile.cpp": "1c7b4590e46b4e69337802b43836615d0403235c18e6aee09ca2676254f9c9c0",
+    "include/brookesia/hal_adaptor/bluetooth/ble/mouse.hpp": "219e9190162e01870dc0e1b3a3d2188d289755416694306369a2b9b8f41467d5",
+    "src/bluetooth/ble/mouse_profile.cpp": "afea36dc98d7d37037d88240bb39c7046a765b2350d0608d9e92198197ec316f",
     "src/bluetooth/ble/mouse_profile.hpp": "3e909c39e6073312fd7b01c800723d6e6d1d3a05ad005484489ef8ec4be6e051"
   },
   "decoder_gain_issue": ".scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md",
@@ -304,5 +316,11 @@
   "display_dma_report": ".scratch/028-badge-native-app-migration/records/2026-10-18-mario-unified-integration.md",
   "display_dma_reason": "Generic panels stage external-memory frames in bounded internal DMA strips; preserve one final ISR notification, older unrelated completions, a total timeout and outstanding buffer lifetime.",
   "codec_mute_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
-  "codec_mute_reason": "Codec enable can override the PA GPIO while the HAL retains a mute target. Force reapply on open and close the codec on control restoration failure; remove after equivalent upstream fix."
+  "codec_mute_reason": "Codec enable can override the PA GPIO while the HAL retains a mute target. Force reapply on open and close the codec on control restoration failure; remove after equivalent upstream fix.",
+  "startup_controls_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+  "startup_controls_reason": "Keep the codec PA closed during construction and apply the actual AudioPlayback Owner persisted or default controls before service readiness, including absent Storage, missing keys and auto-load disabled; close and release output on final control-application failure. Physical codec-internal GPIO transients and acoustic behavior still require separate device measurement.",
+  "settings_pairing_issue": ".scratch/035-035-product-settings-app/issues/04-settings-native-app-and-bluetooth-pairing.md",
+  "settings_pairing_reason": "Additive default-false stop-only cancels advertising intent under the same GAP/host-sync serialization without terminating a connection or changing disconnect/close. Remove when an equivalent upstream operation and cancellation/connect-race regressions pass.",
+  "mouse_gap_notify_reentry_issue": ".scratch/028-badge-native-app-migration/issues/07-native-ble-remote.md",
+  "mouse_gap_notify_reentry_reason": "NimBLE notify_custom synchronously emits NOTIFY_TX while MouseProfile send/release owns its mutex. Ignore unconsumed GAP events before locking; preserve serialization and session/security/neutral-report semantics for all four consumed events. Remove after an equivalent locked upstream fix passes synchronous notify success/failure, lifecycle and late-event regressions."
 }

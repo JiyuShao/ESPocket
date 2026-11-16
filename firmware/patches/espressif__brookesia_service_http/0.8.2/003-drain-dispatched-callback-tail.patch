@@ -1,0 +1,123 @@
+--- a/src/service_http.cpp
++++ b/src/service_http.cpp
+@@ -389,7 +389,35 @@
+     }
+ 
+     auto task = [this, context]() {
+-        execute_request(context);
++        {
++            // This context-only gate precedes every access through `this`.
++            // A canceled pending callback can run after owner teardown safely.
++            std::lock_guard<std::mutex> lock(context->dispatch_mutex);
++            if (context->dispatch_abandoned) {
++                return;
++            }
++            context->dispatch_started = true;
++        }
++        lib_utils::FunctionGuard completion_guard([context]() {
++            context->completion_promise.set_value();
++        });
++        // Completion belongs to the entire dispatched callback, not merely its
++        // terminal result. An exception before execute_request must also finish.
++        try {
++            execute_request(context);
++        } catch (const std::exception &e) {
++            HttpResponse response;
++            response.request_id = context->request_id;
++            response.error = ErrorCode::RequestFailed;
++            response.error_message = e.what();
++            finish_context(context, std::move(response));
++        } catch (...) {
++            HttpResponse response;
++            response.request_id = context->request_id;
++            response.error = ErrorCode::RequestFailed;
++            response.error_message = "HTTP callback failed";
++            finish_context(context, std::move(response));
++        }
+     };
+ #if defined(__EMSCRIPTEN__)
+     // Wasm `post()` is intentionally inline for sync service helpers; defer HTTP so UI render callbacks unwind first.
+@@ -878,7 +906,7 @@
+     );
+ }
+ 
+-void Http::finish_context(std::shared_ptr<RequestContext> context, HttpResponse response)
++void Http::finish_context(std::shared_ptr<RequestContext> context, HttpResponse response, bool queued_only)
+ {
+     RequestState state = RequestState::Failed;
+     if (response.error == ErrorCode::Ok) {
+@@ -889,6 +917,10 @@
+ 
+     {
+         std::lock_guard<std::mutex> lock(contexts_mutex_);
++        // The queued snapshot may be stale: dispatch can have claimed Running.
++        if (queued_only && context->state != RequestState::Queued) {
++            return;
++        }
+         // Shutdown can race dispatch or the worker's terminal completion.
+         if (context->state == RequestState::Completed || context->state == RequestState::Failed ||
+                 context->state == RequestState::Canceled) {
+@@ -905,11 +937,6 @@
+         }
+         running_request_count_--;
+     }
+-    // Only the terminal winner owns this signal. It covers the entire finish
+-    // tail, including promise wakeups and cleanup, even if that tail throws.
+-    lib_utils::FunctionGuard completion_guard([context]() {
+-        context->completion_promise.set_value();
+-    });
+     // A publication/serialization failure must not strand the response promise
+     // or prevent teardown from observing completed cleanup.
+     BROOKESIA_CHECK_EXCEPTION_EXECUTE(publish_request_finished(*context), {}, {
+@@ -959,6 +986,21 @@
+     }
+ 
+     for (auto &context : contexts) {
++        bool owns_completion = false;
++        {
++            std::lock_guard<std::mutex> lock(context->dispatch_mutex);
++            if (!context->dispatch_started && !context->dispatch_abandoned) {
++                context->dispatch_abandoned = true;
++                owns_completion = true;
++            }
++        }
++        // Only cancellation that prevents owner entry may complete on behalf
++        // of a callback. A dispatched callback signals after its whole tail.
++        lib_utils::FunctionGuard canceled_completion_guard([context, owns_completion]() {
++            if (owns_completion) {
++                context->completion_promise.set_value();
++            }
++        });
+         bool queued;
+         {
+             std::lock_guard<std::mutex> lock(contexts_mutex_);
+@@ -971,7 +1013,7 @@
+             HttpResponse response;
+             response.request_id = context->request_id;
+             response.error = ErrorCode::Canceled;
+-            finish_context(context, std::move(response));
++            finish_context(context, std::move(response), true);
+         }
+     }
+ }
+--- a/include/brookesia/service_http/service_http.hpp
++++ b/include/brookesia/service_http/service_http.hpp
+@@ -57,6 +57,9 @@
+         std::atomic<bool> cancel_requested{false};
+         std::shared_ptr<std::promise<HttpResponse>> response_promise;
+         bool retain_after_finish = true;
++        std::mutex dispatch_mutex;
++        bool dispatch_started = false;
++        bool dispatch_abandoned = false;
+         std::promise<void> completion_promise;
+         std::shared_future<void> completion_future = completion_promise.get_future().share();
+     };
+@@ -210,7 +213,7 @@
+     void publish_request_progress(const RequestContext &context);
+     void emit_pending_progress();
+     void publish_request_finished(const RequestContext &context);
+-    void finish_context(std::shared_ptr<RequestContext> context, HttpResponse response);
++    void finish_context(std::shared_ptr<RequestContext> context, HttpResponse response, bool queued_only = false);
+     void cleanup_finished_requests();
+     void set_context_transaction(RequestContext &context, std::shared_ptr<HttpTransaction> transaction);
+     void clear_context_transaction(RequestContext &context);

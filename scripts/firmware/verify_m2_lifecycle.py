@@ -6,9 +6,14 @@ from __future__ import annotations
 import argparse
 import re
 import statistics
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from scripts.agents.device import require_managed
 
 
 ANSI_ESCAPE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -216,6 +221,7 @@ def capture_should_stop(data: bytes) -> bool:
 
 
 def capture_serial(port: str, timeout: float) -> bytes:
+    require_managed(port, stages=("preflight", "monitor", "restore"), recovery_allowed=True)
     import serial
 
     deadline = time.monotonic() + timeout

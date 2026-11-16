@@ -12,6 +12,9 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 DEST = ROOT / "LICENSES"
+SUPPLEMENTAL_LOCK = "firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/audio-candidate-dependencies.json"
+COLLECTION_IDENTITIES = "LICENSES/candidate-component-identities.json"
+SOURCE_REFERENCES = "LICENSES/component-source-references.json"
 LEGAL_NAME = re.compile(r"^(?:licen[cs]e|copying|notice|copyrights?)(?:$|[._-])", re.I)
 EXCLUDED_SUFFIXES = {".py", ".c", ".h", ".yaml", ".yml", ".cmake"}
 EXTRA_NAMES = {"ftl.txt", "gplv2.txt", "bdf-license.txt", "ofl.txt", "unlicense", "unlicence"}
@@ -21,11 +24,14 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def legal_name(path: Path):
+    return (not any(part in {".git", "__pycache__"} for part in path.parts)
+            and path.suffix.lower() not in EXCLUDED_SUFFIXES
+            and (LEGAL_NAME.match(path.name) or path.name.lower() in EXTRA_NAMES))
+
+
 def legal_files(base: Path):
-    return sorted(p for p in base.rglob("*") if p.is_file()
-                  and not any(part in {".git", "__pycache__"} for part in p.relative_to(base).parts)
-                  and p.suffix.lower() not in EXCLUDED_SUFFIXES
-                  and (LEGAL_NAME.match(p.name) or p.name.lower() in EXTRA_NAMES))
+    return sorted(p for p in base.rglob("*") if p.is_file() and legal_name(p.relative_to(base)))
 
 
 def text_name(path: Path) -> Path:
@@ -46,7 +52,59 @@ def lock_components():
             match = re.fullmatch(r"    (version|component_hash): (.+)", line)
             if match:
                 result[current][match[1]] = match[2].strip("'\"")
+    for relative in (SUPPLEMENTAL_LOCK, COLLECTION_IDENTITIES):
+        supplemental = json.loads((ROOT / relative).read_text())
+        if supplemental["schema_version"] != 1:
+            raise ValueError("Unknown supplementary dependency schema")
+        for name, identity in supplemental["dependencies"].items():
+            if name in result and result[name] != identity:
+                raise ValueError(f"Conflicting supplementary dependency: {name}")
+            result[name] = identity
     return result
+
+
+def component_source(spec: str, locked):
+    """Accept only an exact pinned component resolved by Component Manager."""
+    name, separator, spelling = spec.partition("=")
+    if not separator or name not in locked or not locked[name].get("component_hash"):
+        raise ValueError("Component source must be a pinned NAME=PATH")
+    directory = Path(spelling).resolve()
+    identity = locked[name]
+    if (directory / ".component_hash").read_text().strip() != identity["component_hash"]:
+        raise ValueError(f"Resolved component hash differs from lock: {name}")
+    metadata = (directory / "idf_component.yml").read_text()
+    version = re.search(r"^version:\s*([^\n]+)$", metadata, re.M)
+    if not version or version[1].strip("'\"") != identity["version"]:
+        raise ValueError(f"Resolved component version differs from lock: {name}")
+    # The marker and CHECKSUMS are both supplied local files. Bind the latter
+    # to an independently verified retained package before trusting its entries.
+    # Modern registry pins need not equal the legacy directory hash.
+    try:
+        references = json.loads((ROOT / SOURCE_REFERENCES).read_text())
+    except FileNotFoundError as exc:
+        raise ValueError("Missing trusted component source references") from exc
+    if references.get("schema_version") != 1:
+        raise ValueError("Unknown trusted component source reference schema")
+    reference = references.get("components", {}).get(name)
+    if (not reference or any(reference.get(key) != identity[key] for key in ("version", "component_hash"))
+            or not re.fullmatch(r"[0-9a-f]{64}", reference.get("checksum_manifest_sha256", ""))):
+        raise ValueError(f"Missing trusted component source reference for pinned identity: {name}")
+    checksum_bytes = (directory / "CHECKSUMS.json").read_bytes()
+    if sha(checksum_bytes) != reference["checksum_manifest_sha256"]:
+        raise ValueError(f"Resolved component checksum manifest differs from trusted reference: {name}")
+    checksums = json.loads(checksum_bytes)
+    if checksums.get("version") != "1.0" or checksums.get("algorithm") != "sha256":
+        raise ValueError(f"Unknown resolved component checksums: {name}")
+    expected = {entry["path"]: entry for entry in checksums["files"]}
+    missing = [name for name in expected if legal_name(Path(name)) and not (directory / name).is_file()]
+    if missing:
+        raise ValueError(f"Resolved component document missing: {name}: {missing}")
+    for source in [directory / "idf_component.yml", *legal_files(directory)]:
+        entry = expected.get(source.relative_to(directory).as_posix())
+        data = source.read_bytes()
+        if not entry or len(data) != entry["size"] or sha(data) != entry["hash"]:
+            raise ValueError(f"Resolved component document checksum differs: {source}")
+    return name, directory
 
 
 def declared_license(path: Path):
@@ -73,6 +131,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--idf-path", type=Path, default=os.environ.get("IDF_PATH"))
     parser.add_argument("--check", action="store_true", help="Verify the saved inventory; do not regenerate")
+    parser.add_argument("--component-source", action="append", default=[], metavar="NAME=PATH",
+                        help="Use an exactly pinned resolved component outside the root cache")
     args = parser.parse_args()
     if args.check:
         manifest = json.loads((DEST / "manifest.json").read_text())
@@ -113,22 +173,61 @@ def main():
 
     # Managed components include optional libraries, examples and their notices.
     locked = lock_components()
-    for directory in sorted(p for p in managed.iterdir() if p.is_dir()):
-        name = directory.name.replace("__", "/", 1)
+    sources = {p.name.replace("__", "/", 1): p for p in managed.iterdir() if p.is_dir()}
+    overrides = {}
+    for spec in args.component_source:
+        name, directory = component_source(spec, locked)
+        if name in overrides:
+            raise ValueError(f"Duplicate resolved component source: {name}")
+        overrides[name] = directory
+        sources[name] = directory
+    for name, directory in sorted(sources.items()):
+        canonical = name.replace("/", "__", 1)
         files = legal_files(directory)
         for source in files:
-            add(source, Path("managed") / directory.name / text_name(source.relative_to(directory)))
+            source_name = (f"$COMPONENT_SOURCE/{canonical}/{source.relative_to(directory).as_posix()}"
+                           if name in overrides else None)
+            add(source, Path("managed") / canonical / text_name(source.relative_to(directory)), source_name=source_name)
         component = {"name": name, **locked.get(name, {}),
                      "declared_license": declared_license(directory / "idf_component.yml"),
-                     "documents": [d["file"] for d in documents if d["file"].startswith(f"managed/{directory.name}/")]}
+                     "documents": [d["file"] for d in documents if d["file"].startswith(f"managed/{canonical}/")]}
+        if name in overrides:
+            component["collection_source"] = {"directory": str(directory),
+                "component_manifest_sha256": sha((directory / "idf_component.yml").read_bytes()),
+                "checksum_manifest_sha256": sha((directory / "CHECKSUMS.json").read_bytes())}
         hash_path = directory / ".component_hash"
         if hash_path.is_file():
             component["materialized_component_hash"] = hash_path.read_text().strip()
         components.append(component)
 
+    # dl_fft declares MIT in metadata but supplies Apache-2.0 source notices.
+    # Preserve both original notices without selecting one as the package grant.
+    fft_name = "espressif/dl_fft"
+    if fft_name in sources:
+        directory = sources[fft_name]
+        checksums = json.loads((directory / "CHECKSUMS.json").read_text())
+        expected = {entry["path"]: entry for entry in checksums["files"]}
+        for relative in ("base/dl_fft2r_fc32_ansi.c", "base/dl_fft4r_fc32_ansi.c"):
+            source = directory / relative
+            data = source.read_bytes()
+            entry = expected[relative]
+            if len(data) != entry["size"] or sha(data) != entry["hash"]:
+                raise ValueError(f"Resolved source notice checksum differs: {source}")
+            lines = []
+            for line in data.splitlines(keepends=True):
+                if not line.startswith(b"//"):
+                    break
+                lines.append(line)
+            if not lines or b"Copyright" not in lines[0]:
+                raise ValueError(f"No leading source notice: {source}")
+            source_name = (f"$COMPONENT_SOURCE/espressif__dl_fft/{relative}"
+                           if fft_name in overrides else None)
+            add(source, Path("managed/espressif__dl_fft/source-notices") / (relative + ".txt"),
+                source_name=source_name, kind="verbatim leading line comments", content=b"".join(lines))
+
     # Retain notices already supplied with local adaptations and references.
     retained = [
-        "firmware/components/espocket_settings/license.txt",
+        "firmware/native_apps/settings/license.txt",
         "firmware/components/espocket_imu/upstream/license.txt",
         "firmware/components/espocket_system/resources/fonts/OFL.txt",
         "firmware/native_apps/badge/upstream/LICENSE", "firmware/native_apps/badge/upstream/NOTICE",
@@ -229,9 +328,9 @@ def main():
         component["documents"] = [d["file"] for d in documents if d["file"].startswith(prefix)]
     manifest = {"schema": 1, "scope": "supplied legal documents, including optional and build-only dependencies; not a binary clearance report",
                 "inputs": {p: sha((ROOT / p).read_bytes()) for p in
-                           ["firmware/dependencies.lock", "firmware/store-app-dependencies.json", "firmware/runtime_apps/hello/package-lock.json"]},
+                           ["firmware/dependencies.lock", SUPPLEMENTAL_LOCK, COLLECTION_IDENTITIES, "firmware/store-app-dependencies.json", "firmware/runtime_apps/hello/package-lock.json", SOURCE_REFERENCES]},
                 "idf_revision": idf_revision, "components": components, "npm_packages": npm_packages,
-                "locked_components_not_materialized": sorted(k for k in locked if k not in {"brookesia_hal_custom", "idf"} and not (managed / k.replace("/", "__", 1)).is_dir()),
+                "locked_components_not_materialized": sorted(k for k in locked if k not in {"brookesia_hal_custom", "idf"} and k not in sources),
                 "documents": sorted(documents, key=lambda d: d["file"])}
     (DEST / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
     for retired in sorted(previous_files - {d["file"] for d in documents}):

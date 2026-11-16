@@ -4,7 +4,7 @@
 
 **Blocked by:** 锁定 Settings 准入与 Utils 共享采集缺少 caller ownership seam，需完成真实 Owner 扩展兼容证明；线程构建支持及性能/设备门槛未验收。
 
-**Status:** wontfix
+**Status:** needs-info
 
 - [ ] 固定上游 Settings Debug、Utils 事件/快照和 Super Shell overlay 的完整功能与源码证据；保留内存、线程、阈值和 GUI 调试等已有控制的归属，不重复制造 Profiler。
 - [ ] 明确现有 Settings Debug 的准入适配、浮层布局、采样开销与不支持指标的真实反馈；当前配置关闭线程统计时不得报告 CPU 数据可用。
@@ -37,7 +37,3 @@
 2026-10-04 隔离兼容设计：补充锁定 API、真实 Owner、圆屏/资源、停止安全、Exposure Decision 与执行单元；仅文档核查，不计实施/构建/设备完成。详见[核查记录](../records/2026-10-04-compatibility-design.md)。
 
 2026-10-16：完成离线诊断边界收尾，见[诊断设计记录](../records/2026-10-16-offline-diagnostics-design.md)。M2/M6/render/timer 和 Developer Mode USB 入口均保留原 Owner；Settings→Utils→Shell 浮层的 caller lease、真实开关、采样开销和设备视觉仍未实施或验收。
-
-### 2026-11-02 Core/生命周期范围决定
-
-用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

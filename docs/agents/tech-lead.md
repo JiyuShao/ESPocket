@@ -2,11 +2,6 @@
 
 Tech Lead 与用户澄清需求、讨论方案、拆解新任务、解释进度和风险，并把用户明确确认的执行指令交给指定 Orchestrator。Matt 继续持有从讨论、Spec、ticket 到验收的工作链；执行调度遵循[Orchestrator 协议](coordinator.md)，具体执行遵循[执行者协议](executor.md)。
 
-Tech Lead 不写执行任务状态。Orchestrator 使用独立的 [Delivery Stage / Execution Observation](execution-status.md)
-记录每个实际工作包的用户阶段和执行事实；Matt 的 `Status:` 仍是票据授权与验收权威。
-监督时同时读取三者，报告“票据状态 + Delivery Stage + Execution Observation + 阻塞原因 + 下一动作”，
-不把一方翻译或覆盖成另一方。
-
 ## 职能名称
 
 | 显示名称 | 职责 | 项目角色配置 |
@@ -51,8 +46,6 @@ Orchestrator 先按交接编号核对既有处理，再核对授权、范围、�
 消息工具报错或没有回执时，记录“未确认送达／待回执”。Tech Lead 继续可独立完成的查询、研究和文档工作；执行控制保持待确认，不以消息发送成功代替运行结果，也不自行接管账本或派工。
 
 ## 暂停与恢复
-
-日常监督仅使用原 `tech-lead` heartbeat，每 30 分钟读取真实执行证据。原 Orchestrator 沿自己的永久 Workflow Goal 持续执行；`espocket-orchestrator` heartbeat 保持 ACTIVE、每 15 分钟用于回合后唤醒和恢复，不能替代当前回合内的调度循环。没有动作时由 Orchestrator 将 goal 置于 `WAITING_FOR_EVENT`，新的 ready、交付或恢复条件变化再接续。健康回合不重复催促；外部阻塞无变化不重试，条件改变才交接恢复。核验执行侧 goal 必须取得 Orchestrator 自己的状态回执；当前 Tech Lead 的 goal 或消息送达不构成替代证据。没有受支持的跨聊天 goal 设置／查询工具时，记录缺口并沿原聊天核验，不创建替代聊天或调度器。配置保存、原回合加载和未来定时触发按[配置记录](../../.scratch/039-parallel-delivery/records/2026-11-08-goal-execution-and-low-frequency-supervision.md)分别取证。
 
 - **暂停**：Orchestrator 先停止对应范围的新派工，让现有工作在安全点保存固定版本、产物和待办，再回执已暂停。尚未到安全点时回执正在暂停并说明占用。
 - **恢复**：Orchestrator 重新核对所有权、进程、领取、工作区和证据，再恢复准入并续接已有工作；恢复结果回链事实。

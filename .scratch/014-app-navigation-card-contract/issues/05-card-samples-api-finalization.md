@@ -4,7 +4,7 @@
 
 **Blocked by:** [03 Card 注册与生命周期](03-card-registry-lifecycle.md)；[04 Native/Runtime 导航绑定](04-samples-api-finalization.md)。
 
-**Status:** resolved
+**Status:** needs-info
 
 - [x] 两种样例均覆盖 Card 打开 Root/目标 Page，目标栈以 Root 为底，PWR Home 后再次打开从 Root 开始。
 - [ ] Card ID/目标 Page 失效时降级、配置迁移、错误诊断与 API 错误结果一致。
@@ -29,9 +29,3 @@
 - 2026-10-02（物理反馈）：用户报告左侧正常，右侧 Open 后空白，仅 Home 提示；实际异常设备的最小合成路径也未进入 Runtime。重启后启动与视觉恢复正常，但触发原因尚未确定，不能将重启视为修复。已保留失败、重启对比与两条未复现诊断路径，正在采集一次物理 Open 的实时日志；见 [设备记录](../records/2026-10-02-card-device-run.md)。
 
 - 2026-10-02（用户验收决定）：用户明确“没问题就过吧”，接受当前 Card 交互验收；结合左侧反馈、右侧 Root 物理/视觉确认及真实 Core 启动日志、37 步合成输入和组件证据，标记当前样例路径/呈现/记录条件完成。此前右侧空白保留为未确定根因、重启后未再复现，不声称源码修复。整票仅剩 03 的实际 package replacement/迁移依赖，状态改为 needs-info；008/03 通用回收验收仍独立。
-
-## Resolution
-
-### 2026-11-02 Cards 配置过期决定
-
-用户明确确认当前 Cards 失败来自过期测试配置。后续按现行设备能力更新 fixture/mapping，不修改产品契约；旧 Native/Runtime 期待不再作为当前阻塞。原有实现、失败和设备记录保留。记录：[Cards 配置决定](../records/2026-11-02-cards-fixture-expired.md)。

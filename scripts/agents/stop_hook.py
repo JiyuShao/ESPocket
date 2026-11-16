@@ -183,14 +183,9 @@ def decide(plan, material, previous, binding, event, at):
     status = 'waiting' if plan.get('waiting') or plan.get('actions') else 'complete'
     duplicate = same and event.get('turn_id') and previous.get('turn_id') == event['turn_id']
     if actions and duplicate and previous.get('status') == 'continued':
-        # A second Stop invocation for the same turn is the continuation we
-        # already requested. Returning ``block`` again would recursively keep
-        # the same turn alive forever when its action is externally blocked
-        # (for example, a DNS failure). Preserve the first decision and enter
-        # the existing bounded cooldown so the next native wake can retry it.
-        retry = retry or (now + timedelta(seconds=binding['cooldown_seconds'])).isoformat()
-        status = 'stalled'
-        result = {'systemMessage': '同一 Orchestrator 回合的 Stop 续接已重复；已停止递归续接并进入有界退避，保留原动作与证据。'}
+        # A host retry of the same Stop event reuses its continuation decision.
+        # It must not consume another attempt simply because the hook ran twice.
+        count = max(0, count - 1)
     if actions:
         cooling = retry and now < control.instant(retry)
         if cooling or count >= binding['max_unchanged_continuations']:
@@ -206,7 +201,7 @@ def decide(plan, material, previous, binding, event, at):
             status = 'continued'
             selected = canonical_json(actions[:3])[:2200]
             result = {'decision': 'block', 'reason':
-                      '使用 agent-team-start，以 Orchestrator 身份继续当前已授权工作。'
+                      '使用 start-agent-team，以 Orchestrator 身份继续当前已授权工作。'
                       '宿主 Stop 检查发现仍有可执行动作：' + selected +
                       '。先核对现有执行和证据，落实具体动作或记录真实阻塞；'
                       '健康在途工作使用原生等待，不重复派工。不释放未知占用，不扩大权限，'

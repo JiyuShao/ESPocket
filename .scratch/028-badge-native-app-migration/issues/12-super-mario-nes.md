@@ -4,7 +4,7 @@
 
 **Blocked by:** [09 真机玩法与无线验收](09-device-acceptance.md)。离线实现可继续检查，最终玩法与输入结论需要真实设备。
 
-**Status:** wontfix
+**Status:** ready-for-human
 
 ## Acceptance
 
@@ -34,10 +34,3 @@ NES 原生画面保持在圆屏中心，控制不叠加在画面上。倾斜提�
 
 
 2026-10-18 继续修复：真实 Output 字节序、8 KiB DMA 条带批量与底部 Start／暂停输入已实现并构建；候选身份、原始反馈和后续真机结果统一记在[颜色与速度修复记录](../records/2026-10-18-mario-color-and-speed.md)。
-
-### 2026-11-02 用户完成决定
-
-用户确认 Badge 原生应用迁移已完成，后续不再继续；既有实现、构建和设备限制证据保留。 未完成验收不再执行；原历史证据保留，不能据此反推新的测试通过。
-
-
-2026-11-04：按用户后续明确设备问题指令 `team-user-bugs-and-monitoring-20261104-01` 限定诊断Mario Loading／动画反馈；不重开已终止的完整Badge迁移范围。当前设备dfe600f18的gen5受管诊断真实触发SvcNES0相关IDLE1 watchdog，首张游戏截图未完整，Loading／动画未验；已停止后续诊断并保留原始失败及recovery预约。恢复读回又发现Pet字段差异，正在离线分类，未放宽比较器或释放。见[当日执行记录](../../039-parallel-delivery/records/2026-11-04-orchestrator-cycle.md#cycle3-真实设备失败与保留恢复占用)。后继是明确watchdog反馈与当前源码／镜像对应、限定修复和独立复验；旧完成决定及物理未验历史不回填。

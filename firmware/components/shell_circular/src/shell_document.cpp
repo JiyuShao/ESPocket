@@ -80,6 +80,8 @@ esp_brookesia::system::core::AppGuiDescriptor CircularShell::get_gui_descriptor(
         .root = boost::json::serialize(document),
         .resources = std::move(resources),
         .screen_flows = {
+            {.screen_flow = "assistant_status_flow", .layer = esp_brookesia::system::core::GuiAppLayer::SystemTop,
+             .mount_mode = esp_brookesia::gui::MountStackMode::Stack},
             {
                 .screen_flow = std::string(PAGE_FLOW),
                 .layer = esp_brookesia::system::core::GuiAppLayer::AppDefault,

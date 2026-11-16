@@ -4,7 +4,7 @@
 
 **Blocked by:** [018/01 规则确认](../../018-system-super-reference-audit/issues/01-audit-system-and-shell.md)（已完成）；[005/07 Runtime 隔离](../../005-m5-application-ecosystem/issues/07-isolate-runtime-keyboard-results.md)（已完成）。
 
-**Status:** wontfix
+**Status:** ready-for-human
 
 - [x] 确认弹窗优先于键盘，键盘保留草稿并暂停输入；弹窗结束只恢复仍有效的原请求，Loading 优先级最低。
 - [x] 键盘 Back 取消输入，不 pop 底层 App Page；覆盖默认按钮和 Edge Back。
@@ -30,10 +30,3 @@
 当前仲裁实现与真实 interface 回归由 [024/01](../../024-shell-overlay-presentation/issues/01-overlay-presentation.md)覆盖；新增设备条件同轮执行，不重复实现。
 
 2026-10-16：离线场景继续覆盖重叠 Overlay、遮挡期间过期、请求失效、GUI lock 重试和 stop 后迟到输入；新增批次记录见[离线收尾](../../027-reliability-closeout/records/2026-10-16-offline-next-batch.md)。
-
-
-2026-11-02 固定候选dfe600f18：完整Native/Runtime Apps合成套件原56步+4次Launcher稳定观察共60/60通过，覆盖Home／新实例、Back确认／取消／超时与唤醒状态；attempt device-attempt-62e64fc4c34943c8980c237d4a7f4ab3，原断言保持。输入与显示清理／串口关闭均通过，原失败保留。该结果不证明物理触摸、视觉、250ms或全局设置恢复；UNKNOWN预约和原票其余门槛保留。详见[当日执行证据](../../039-parallel-delivery/records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
-
-### 2026-11-02 Core/生命周期范围决定
-
-用户明确只保留 Core/生命周期修复；该扩展范围不再继续。原有设计、失败和限制证据保留。

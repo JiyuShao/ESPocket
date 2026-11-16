@@ -4,7 +4,7 @@
 
 **Blocked by:** 实施无设计阻塞；普通模式发行验收依赖 [08 兼容签名包与发布路径](08-publish-compatible-signed-package.md)，开发者模式例外边界由 [09](09-allow-unsigned-developer-installation.md) 持有。
 
-**Status:** wontfix
+**Status:** ready-for-agent
 
 - [x] Signature、member integrity 与 compatibility 在 unpacking 前 fail closed。
 - [x] Update rollback 与 cleanup 保留上一可信版本。
@@ -42,7 +42,3 @@ Receipt 绑定 package/version identity、artifact 与 manifest digest、signing
 2026-10-04 截图推进：当前镜像 f3fdd7e82 的构建、检查、app-only 写入、启动和默认 512-byte 分块截图通过，已能直接读取实际屏幕。Local 扫描完成后 Flappy Bird 显示 Installed，Core 启动也发现该包；此前“尚未安装”只代表当时未取得正向证据，不能继续作为当前设备状态。计算坐标在当前滚动位置指向 AI Chatbot，先前弹窗不算 Flappy Bird Cancel/Continue 证据。receipt、准确安装过程和外部启动条件仍未满足，票保持开放；见[截图设备证据](../../012-test-automation-contract/records/2026-10-04-rendered-frame-screenshot.md)。
 
 2026-10-04 全部执行：用户已授权其余实现与真机验收，不再存在备份或启动入口的人工 blocker。正式发行输入尚未准备，按用户回复保留 08 的外部发布阻塞；本轮 Launcher、Store、signed test lifecycle 与模式切换证据见[自动验收记录](../records/2026-10-04-launcher-and-lifecycle-acceptance.md)。
-
-### 2026-11-02 用户作废决定
-
-用户明确决定：Application Ecosystem 的未完成范围不再继续；已完成和历史失败证据保留，未完成 tickets 以 wontfix 终止。 未完成验收不再执行；原有历史记录保留，不能据此声称功能已实现或通过。

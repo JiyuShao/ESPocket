@@ -1,0 +1,16 @@
+--- a/src/runtime/runtime.cpp
++++ b/src/runtime/runtime.cpp
+@@ -73,7 +73,12 @@
+     }
+     auto result = runtime_->call_function(*record.runtime_app_id, APP_MODULE_NAME, function_name, args);
+     if (!result) {
+-        if (is_missing_runtime_function_error(result.error())) {
++        // JavaScript reports genuine absent standard hooks as successful no-op
++        // from its engine type check. A failed JS result is a real exception,
++        // never an absent hook inferred from script-controlled message text.
++        // Other backends retain their existing compatibility behavior.
++        if (record.info.manifest.runtime_type != runtime::BackendType::JavaScript &&
++                is_missing_runtime_function_error(result.error())) {
+             return {};
+         }
+         return std::unexpected(result.error());

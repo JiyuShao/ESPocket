@@ -1,0 +1,522 @@
+{
+  "schema_version": 1,
+  "purpose": "Offline trusted checksum manifests for exact pinned component-source legal-document validation; not firmware dependency resolution or a license grant.",
+  "provenance": {
+    "check_id": "check-d9af3a9dc0ce4ebbb820978d59f1adf7",
+    "record_sha256": "d5ca534d94435e4e63e3bceb37b4261b12957481c82235d12f993742ebe354f2",
+    "commit": "2f0423df10eb0f4ef23cb90db2b690da67f454d4",
+    "tree": "b5dea1d874c9229ea45f10daa9047f2241e00ae8",
+    "retained_snapshot": "/Users/jiyu/Code/personal/@projects/ESPocket/.agent-runtime/snapshots/check-d9af3a9dc0ce4ebbb820978d59f1adf7",
+    "verification": "Independent prepare_host_dependencies reference verification (legacy directory hashes or fresh official registry reference inventory for modern CHECKSUMS packages); retained marker/version and all checksum entries rechecked offline before digest retention. Expected digests are never generated from supplied overrides.",
+    "command_logs": [
+      {
+        "argv": [
+          "/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
+          "scripts/firmware/prepare_host_dependencies.py"
+        ],
+        "sha256": "843c22fc578798aba2a500837d0fd9cf2cf6ad60af44e84e9a1e3347982f5b92"
+      },
+      {
+        "argv": [
+          "/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
+          "-B",
+          "-m",
+          "unittest",
+          "discover",
+          "-s",
+          "scripts/firmware/tests"
+        ],
+        "sha256": "2b2879c5f19b93e9a408e552accd78335b04d53621706b4b158420b80f665cc9"
+      },
+      {
+        "argv": [
+          "python3",
+          "scripts/check.py"
+        ],
+        "sha256": "b6f009f1455a627b7dae19741b28bfb1aa23d70af3b3f4dc52b8fb3675e34170"
+      }
+    ]
+  },
+  "components": {
+    "espressif/brookesia_agent_coze": {
+      "component_hash": "fb0531c3e0daa8fa68956c1459536471dadf3858ef78d033445057479d40c16b",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "84f222761474439eacc07f3dc799d35db2691456c1c9dd32df98bfd3651cfe81",
+      "component_manifest_sha256": "a58626dc3e6be4ae699baff8316b8e935e864ff8a6d3ecad7f770b547869884a"
+    },
+    "espressif/brookesia_agent_manager": {
+      "component_hash": "2e24f02bcbc9f4a827f44385a4a122139f2e847b026ce72e607a9bd4fd15033c",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "8f86442316aef34ca07a0325273cfd80e02b3ebf80f5b8a5121671be36e4c686",
+      "component_manifest_sha256": "fbe8291009826051a957d373f91d2203a47b808ce34b04b93f7945ab9e50fcee"
+    },
+    "espressif/brookesia_agent_xiaozhi": {
+      "component_hash": "ff4b086e501d92d1c21a55c17ab1f9f72fcea463213ed2b905ecccbf0ca0e30a",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "96ea3aeafc19794d91d8ee2e964a23320ae08376a03c0f02ecb228e7536637f9",
+      "component_manifest_sha256": "55fffce279643b59c7e0f09882c5f16f66188f9bfc72c8a00b9cadb62e02f45d"
+    },
+    "espressif/brookesia_app_store": {
+      "component_hash": "ad0bbb0e101e79c88cf1686fe7dc27c3428e8499451ae46b5cac744845eb5036",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "0343dcf9936287885a2c8f06538675b226477c66f15019b1c906b94b6a00d79d",
+      "component_manifest_sha256": "fed83818cdf69c6166304b640035f0fb347c4ab25a73ff9542c87b57e2d619f6"
+    },
+    "espressif/brookesia_emulation_nes": {
+      "component_hash": "3608fb144a79d5a1b6d9bafd2ff22b37e555c6c1a2effbbf46481d03dc403e07",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "05a48fc3533e51da56112878b2a320bfe7ee64c6cb3d7571d5ed0aaf408d5b25",
+      "component_manifest_sha256": "4ba35fabe6304541e5d4413c48793cec9feb96dca9212ef1deb39edf481b5ad5"
+    },
+    "espressif/brookesia_gui_interface": {
+      "component_hash": "8fdb7914e96fb869f2b4cd9bc590af06e1928a78cb1f64526f6cc2979080a2a2",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "6df45b5e849b940f44023df37212985274a0136a8e3cd9deae235dd4a23f0f85",
+      "component_manifest_sha256": "dbdef55630447ca13f0fee32e471e8d39b931172eee2d88f885c0293ecff9db4"
+    },
+    "espressif/brookesia_gui_lvgl": {
+      "component_hash": "b0f444b1edc792211709695493c00e96386f2e57d20e7c8b8e12510aa3990b51",
+      "version": "0.8.5",
+      "checksum_manifest_sha256": "009942b3b31529bd8aac898af1a83f9c5e294badf05bace7fbd9c029dfda7c46",
+      "component_manifest_sha256": "5f401a192572eec0e224215795eb1b364d1296fb57ad68235965bd4bbf8fdc72"
+    },
+    "espressif/brookesia_hal_adaptor": {
+      "component_hash": "e4cbe9d919117cb4d420c5b54140f81e05382243c9e1c8d8acf9aa13e2ddc75c",
+      "version": "0.8.4",
+      "checksum_manifest_sha256": "8241724fe330d5fc5fc56b9c92ace2e741524a7b274754873bb6450dbd19cf83",
+      "component_manifest_sha256": "f3d70326811700f934dd362223737b5ce5f3d4d1d4dd24abc44a167d0c435256"
+    },
+    "espressif/brookesia_hal_boards": {
+      "component_hash": "df5675923a8617fa3afbb28dffb8b88e6688be2d9a7dd38f68a4b70e5ee298ce",
+      "version": "0.8.0",
+      "checksum_manifest_sha256": "6ea710371ed7fdf10c01c4d7df697631e77916e98618f06781ca11e4d4b43fa7",
+      "component_manifest_sha256": "39bf5e5cd4dfcbd7df71b989095fc266507621c26486afef9bb62178fd108d8e"
+    },
+    "espressif/brookesia_hal_interface": {
+      "component_hash": "aef0a1f2346c1aa7d8b9675042801bd54664f9f9ffb9c0cfe4e7500aa07d0b53",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "17ed3c4a9c87a60ec4af7e449509930e517948d6409e086844221ba8ca678426",
+      "component_manifest_sha256": "80c115bb858c3cb1bd1fab100ba0fc379e457b501cf6dc9b159c1fd5d7b7e7de"
+    },
+    "espressif/brookesia_lib_utils": {
+      "component_hash": "d68f7e6dcb2f40d4d69f875c2c5e0051b5d8cf3971cdbe35369f2f3f2098311d",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "b35cdae29dd04ddd1d88d3948a26192d50283374600fc99b6d39ae0dd7133111",
+      "component_manifest_sha256": "223485115fc176dc6f17ef3f129e2ffb1457df5cfefbea46b20acf4e6f41b3b1"
+    },
+    "espressif/brookesia_mcp_utils": {
+      "component_hash": "54dda52921ef4f7ef7412b65437de5c7a6bec1f56dfb33924bc3f2e8afd2ceda",
+      "version": "0.8.0",
+      "checksum_manifest_sha256": "a6064a555405ee8dfe361e025dc9d9f58506f69f015ff98fc4c84a0460e014ea",
+      "component_manifest_sha256": "c628709462ca7df33aba7117dfafe87173e97b5de186f68aa8db24c2b243e85e"
+    },
+    "espressif/brookesia_runtime_js": {
+      "component_hash": "be4ae9c11b34b259ea9148fb3b4f475125587849d2b635bc2c8c5026883359cb",
+      "version": "0.8.3",
+      "checksum_manifest_sha256": "b52481003de0accd60364c5ab76c0a653455f8b8e7c9f7b4a964e4c848ecdc45",
+      "component_manifest_sha256": "1a661ad96f37ed7e61a60cd82b79f22b8a49eb263ae65ef75bb2b1272423cee4"
+    },
+    "espressif/brookesia_runtime_manager": {
+      "component_hash": "c98f5275d666e62dc8384a164b240ec2497885aacf3c2d9d81cb4282433008d8",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "37b84a687c0583b1c1024a3909cc90f57e332f2d6f2296def883dc177b8b5544",
+      "component_manifest_sha256": "c6229fd13fef872bcf1f8f413620f92421b1416b4d1a49ceeeed5b34fe5179be"
+    },
+    "espressif/brookesia_service_audio": {
+      "component_hash": "fa2c42fa777aad7b2f5b8dab3829c7e2448fd211f3dc29418eb1353662e53afc",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "13bd043266aa64cf426e7358eb8a45b94165340538319e991cae9af072bf9beb",
+      "component_manifest_sha256": "27b27d8d0956a0eb6502e33807c0b16a4992bb23961f4ffcebbf7fac4026b9aa"
+    },
+    "espressif/brookesia_service_device": {
+      "component_hash": "c2439f25fcdb6a4ef556d5537fd4aa89a5bcdda28eb8a08b983168db2662511d",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "5b09ca91a30ce8dc9b1ddde3959c32705e296a70943fdce5350b848b07781122",
+      "component_manifest_sha256": "1a85354df3ef4cb6066b6a67101bd0a15513f74fbd9c6e0d1b9c55d7792654ea"
+    },
+    "espressif/brookesia_service_display": {
+      "component_hash": "2cd3731644ea9f7b93ad439f8de6210baeb1a85fec7bcfe09a97ec285aabd4be",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "76adc77e33ce8a96d347d53fc7a7d7b1716724992e98f890f969e4155d613b03",
+      "component_manifest_sha256": "e376763089b84797d75dd1bc55128e075df8b5cf1c5a9de3937891e0d4467052"
+    },
+    "espressif/brookesia_service_helper": {
+      "component_hash": "86207780be249fd45d32d0d263d011bd5415ffb61ef219ff4a70fe35b63277d7",
+      "version": "0.8.4",
+      "checksum_manifest_sha256": "e0708b38e03ba9542c84aa97eab934e3288d9ef779934216799ed7a99393f8de",
+      "component_manifest_sha256": "eaa233e601231420c1b5026e97704c678dfb6ff7c3dedac1c3fc73d16faba52f"
+    },
+    "espressif/brookesia_service_http": {
+      "component_hash": "501a2ccff2c76005696f513e207de6cea1abd4d2eed630c5c6ac19f5ae11cb6f",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "2e3b652c3bb66f2fbab6363d32ce01c0083db9a6415f1f7e899eb09d30157a3c",
+      "component_manifest_sha256": "3b1e000dca6af3487e7280939fa125b1ae2cc42093d8d0d250c11556718ad010"
+    },
+    "espressif/brookesia_service_manager": {
+      "component_hash": "4d8d063bcb368c77de089c15f494365cf38a4f560313c583d464d58b0bd05aa2",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "fadc803d65ec01aa0157099f2a93229e0d2104439a3f2a4589822418c58ea4c0",
+      "component_manifest_sha256": "0850e7af9a1487763eb558f58d68687aaa89b138e406c7aba054185ce85ab25c"
+    },
+    "espressif/brookesia_service_sntp": {
+      "component_hash": "e91ca36b3ffd4abc97ff7c5b05d3cec574189395115bac2ceffdc5ecb28c515c",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "ff3057b7a3cac496cb2c48d2ff802e0b16b2a0d53187004a5c6d61e3566831e8",
+      "component_manifest_sha256": "8f162de3de3df2363c72091ced7531b9cb645d0c266b96ac9ea1ee68c395a20e"
+    },
+    "espressif/brookesia_service_storage": {
+      "component_hash": "2746c32429841b24b25df6d5469a6fcb190f66917b092c574b796d83e229bcfe",
+      "version": "0.8.3",
+      "checksum_manifest_sha256": "4b8d7586102446a655c4f774121f0b6d76ff22b3e0981365516d6546dbb1b578",
+      "component_manifest_sha256": "ad4eb545be5818a7c2bfa1ecfaf83cc9e87e224ee8605c7d9d2fdad89d07e60c"
+    },
+    "espressif/brookesia_service_usb": {
+      "component_hash": "2e2c737e8bb20099edcfd799096df580566e154844cdaa887a06044ce17bdaa7",
+      "version": "0.8.0",
+      "checksum_manifest_sha256": "3d5d0e8447fa5e3f08baa1567bfae67e111c979da9e56dd22c52d22a9854db92",
+      "component_manifest_sha256": "cd0fb36741eaaec0a751f215271888d4dcb53ebdd2d9cba31c198f6a945930bb"
+    },
+    "espressif/brookesia_service_wifi": {
+      "component_hash": "44f63bc4c9814b9a335f66c42a4c9bb360ce4a88e899490fa59683851a22bbea",
+      "version": "0.8.2",
+      "checksum_manifest_sha256": "5491019195a466716bf092dfee86de436fc9b601e6904b5f9cb858f0bd791066",
+      "component_manifest_sha256": "1ed9641e407a8b7e5164e0d832e593dae7168fee4f992c0c9dd604ac98b9b1c2"
+    },
+    "espressif/brookesia_system_core": {
+      "component_hash": "58764bb8065cba92bf576c788cf6c3bb0964c39eb4758cfe19095972d5a46152",
+      "version": "0.8.4",
+      "checksum_manifest_sha256": "103a7c943b628290f2efe351275395814afaf5db72f433e812e718ca2c6fba90",
+      "component_manifest_sha256": "1016f1b5369601fe468dbf0a1667f25c2f7d037cdb601c2ea8619edc75400537"
+    },
+    "espressif/button": {
+      "component_hash": "7cb7e2944b5828f409af0c92f7fcc0e2d405de09c3325b7ee4a0eba5fb28dfdc",
+      "version": "4.2.2",
+      "checksum_manifest_sha256": "f8a8f70f0d2d8bc3070bebf292e063392d3f23700e1d94d33ae8be5e1187785e",
+      "component_manifest_sha256": "ef0eb29b1105c1a9a54f42fcde3c86e7df008fe8e4fa7651b7ede470fba935d1"
+    },
+    "espressif/cjson": {
+      "version": "1.7.19~2",
+      "component_hash": "e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469",
+      "checksum_manifest_sha256": "aa07cb0a25b584460b3dd4119384af41bbec0ddc49c0efa0cbd015cbb439f9d3",
+      "component_manifest_sha256": "8cf02081bf037b8d0b89e613f5803d463d4a93d2eab892c4bbe20020cdbd4396"
+    },
+    "espressif/cmake_utilities": {
+      "component_hash": "351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f",
+      "version": "0.5.3",
+      "checksum_manifest_sha256": "8a8857db28aa1ed552b027319b6c4434c98dc01a6d92cb3004ad4d5a70a4003e",
+      "component_manifest_sha256": "8c21ccd7648224f955d0f8e694fca3e5c469db87ceea389ebbf66b6e5c5da239"
+    },
+    "espressif/dl_fft": {
+      "version": "0.8.0",
+      "component_hash": "965be7152132b365061abf5fc5fc7b85e525f73b94a204cdda61cfe9572c0d77",
+      "checksum_manifest_sha256": "77d2869655a21c9ea423eacc34736c8498b26c24fd80e904d4f7a0b12e4ac374",
+      "component_manifest_sha256": "a599055ee4e8725c39bc1d02f25f02bf2e3b01732ca34a9f1d1fe6a4d9a5a992"
+    },
+    "espressif/esp-boost": {
+      "component_hash": "332946a64356203e9443a3bae9cec93ef8aab6df37de2f61270c972f238f9b3f",
+      "version": "0.6.0",
+      "checksum_manifest_sha256": "3b8ba5da5e6acf47ca5e40d95ab7cabf8651e42836b2162da0d8fdcdecae2297",
+      "component_manifest_sha256": "466464e765628ccc7174149cc168eeff6b227f69475a77f7cdda1bb73a013603"
+    },
+    "espressif/esp-dsp": {
+      "version": "1.8.0",
+      "component_hash": "12e44db246517a627bc0fe2b255b8335410c0215c98bfba2df5a8e3edea839ef",
+      "checksum_manifest_sha256": "1ea306b6788e638222a01e2dffb78b07e2c4ee5392bbe8a694037ac61200b355",
+      "component_manifest_sha256": "bf17a34ac40d2f438cea4d69e6cf614feefb80cdaf923f227a81c323996017f8"
+    },
+    "espressif/esp-sr": {
+      "version": "2.4.4",
+      "component_hash": "e89fce9c0afe1b6782a9fbc65b5fc2ba5841ed4a39704d08414aad891ccce1a3",
+      "checksum_manifest_sha256": "d418af7db9ae5706f559baad0a0b05409361451875439d96b971e07804b337c2",
+      "component_manifest_sha256": "7ee571b7cc7b8938b568c5e5d4f27d81753937453354b36b890c61b7903571b7"
+    },
+    "espressif/esp32-camera": {
+      "component_hash": "d1770097ec47996a9aba49b8d99672863c9855ea2d47e91fe31e11e58e8c7813",
+      "version": "2.1.8",
+      "checksum_manifest_sha256": "2f6fd4b181d11ce2436e67e81edf06d58ee8ca4f363cdeec4c3b0fe6c522c2c9",
+      "component_manifest_sha256": "cfef3e8f875507b89340af6dd8546f08eb21e63b136733be4f665b4b991f2916"
+    },
+    "espressif/esp_audio_codec": {
+      "version": "2.5.0",
+      "component_hash": "16e2880dbdd5a72264051f750f33a6e5a38fd25621c83e3a32a85a152d2d2643",
+      "checksum_manifest_sha256": "3d5015b429f7c3052b4d1d4fc5a76b78ba35fa67a4a0ec93ffdb5113f1526aeb",
+      "component_manifest_sha256": "fba749aaed7749779447d0b1e7eb27988e3dee4567a172153537b1d3314321e8"
+    },
+    "espressif/esp_audio_effects": {
+      "version": "1.3.0~1",
+      "component_hash": "6ad72ee106e25b07c9ae5b8ec77b566ef8d697473095f1c982e13247005b9ba6",
+      "checksum_manifest_sha256": "7b615966f4a05005431cc308e7875e938172d96a0add328ae904967ab480cd47",
+      "component_manifest_sha256": "23c570d7e1a6d2a31e40e440bc0e55af505c48ac6c00103ff9507f085ad1e180"
+    },
+    "espressif/esp_audio_render": {
+      "version": "0.8.1",
+      "component_hash": "0e940c088dc4071224c08d2b798a8c923c9ebe5ac77ef7633db172a480147718",
+      "checksum_manifest_sha256": "fa8644d16fe47ab2c8d8e7085991a2e837a6fcf8df20a91f7d6365a222d379b5",
+      "component_manifest_sha256": "09a36066f2c75ade38cca9cfb8f98f7817846185fee83287b58f68d863441e40"
+    },
+    "espressif/esp_audio_simple_player": {
+      "version": "0.9.6~1",
+      "component_hash": "84d3f8a4e7a41ad33a2ed33e640cf20313422a25f697f8d4e13c1af9699735a2",
+      "checksum_manifest_sha256": "e0703b354a171579f501c68f3af831a639b6feb0be2a74bb1d4dc2bb96051dec",
+      "component_manifest_sha256": "ba4be8142297b1d7bce5ad44a3baaaf84297c6bf6dbc964fe733ffce5fb14142"
+    },
+    "espressif/esp_board_manager": {
+      "component_hash": "cd823baf12c50fb94703b5b2ee36aa7bd5a256f16744fcc63eaf3cf995e6fe3e",
+      "version": "0.5.15",
+      "checksum_manifest_sha256": "5cf8d9bbf0e6dbc50a1bd1fa533a3c1c645f7b31f8c8ef1053a4fc1e95790395",
+      "component_manifest_sha256": "573b58f32065bd431cae921af8114b42a4dd9fc0cc467f45abb4e1561a152019"
+    },
+    "espressif/esp_cam_sensor": {
+      "component_hash": "0dd6634a71cc8756f0e46c961476304a23a82db4f4c4deb8aecfa30161d2185c",
+      "version": "2.6.0",
+      "checksum_manifest_sha256": "b50b992873b0df1af4f712cb24fcd444a55fdd131546cfda603e9727b7b82853",
+      "component_manifest_sha256": "4fdde9eaf173ea128fc8fc133b3e98993c9e673008ced4d9eaf7b66148c4c2c6"
+    },
+    "espressif/esp_capture": {
+      "component_hash": "a4eb200170dee73e0223a922051c569267a8db8f1f6ad91321221fb35b2af5db",
+      "version": "0.8.4",
+      "checksum_manifest_sha256": "7ce1c3320872766b7df552337eb5c704f723fc1f4293571d4bea4549341e6640",
+      "component_manifest_sha256": "1038539fb6b49973e5c832ce740a6267d26a5580305d43fbbc229669a11aef5f"
+    },
+    "espressif/esp_codec_dev": {
+      "version": "1.5.11",
+      "component_hash": "df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348",
+      "checksum_manifest_sha256": "8d6eb3a93b3de9e5363f9f637c4947469003bbc644066149556081d6dc920dc6",
+      "component_manifest_sha256": "9b933ca7ca16413fb771ca9bffa30afc205f81c3f7b00da4b3238a8174b3ad36"
+    },
+    "espressif/esp_coze": {
+      "component_hash": "e448e7fe42fbe8757425a14d1524fe2ee23f0ad91bea302dfdaa0edd37fd8da0",
+      "version": "1.0.0",
+      "checksum_manifest_sha256": "486425c80971cc773c2e2b679bbbe1e482d3716267e4206165fd7aedc879ad17",
+      "component_manifest_sha256": "1291019324ca7e22b11b3a934f4b4404d749fe403a28278686a8b9f4c31f530c"
+    },
+    "espressif/esp_extractor": {
+      "version": "1.0.7",
+      "component_hash": "d2e99ae3e45f2d3b0b35d5615e0ef32d5b813daed6f79253aab94b6e76445086",
+      "checksum_manifest_sha256": "2d1ab9c4e98b285a54c682bc64f7b8246491b71c82d08871cc48e0181bca9060",
+      "component_manifest_sha256": "bc0b97b2cfa20f847050f477492a28659b3e22934e50e6bad2d4e5d566f98bfb"
+    },
+    "espressif/esp_h264": {
+      "component_hash": "3d60078419ceac61cd87579664ae6a5a9b9a42d6f2edf4e23d753af8d2a67da9",
+      "version": "1.4.1",
+      "checksum_manifest_sha256": "198e3df82cad725702a9494bb5bd23e73e9dd2e458f4b0450765f539de87615e",
+      "component_manifest_sha256": "8c79bc4f11b64689320024448115230ed6f39b5929c534188d541e40426dc9db"
+    },
+    "espressif/esp_hls_stream": {
+      "version": "1.0.2",
+      "component_hash": "b4202f5e93987ccbe82d0e22829bb42cad7c259d47e3638ea9ea5cf88916ec27",
+      "checksum_manifest_sha256": "670a615e237ae2ee6a8a74c2c33465f66aca516d54730319f8cc461d01e708b7",
+      "component_manifest_sha256": "0fa2ae4bf64123846c919fcf8353bdc70c015a47c168113a87116c74c19b4bdd"
+    },
+    "espressif/esp_image_effects": {
+      "component_hash": "a9a9a18173dc338f94559e61ebbfc1aeff5ebb2f7703e7e3d2431c5bb3450fe6",
+      "version": "1.1.0",
+      "checksum_manifest_sha256": "9a4df2a94ef7b3f289fd8f1ceab1cdb35910b315255613698f210871fcec68c2",
+      "component_manifest_sha256": "fdbbb5aba8ced6dd078b938ba5fbe671cd2db6f5f079c7d818e274d4daec7cee"
+    },
+    "espressif/esp_jpeg": {
+      "component_hash": "defb83669293cbf86d0fa86b475ba5517aceed04ed70db435388c151ab37b5d7",
+      "version": "1.3.1",
+      "checksum_manifest_sha256": "cd8063d9026f352e5ef5b68805342c72c49edec8ff9f50d84b4ae6a91ca51ad6",
+      "component_manifest_sha256": "e0aee999ac891551353178542fe48607cd370f3fb52b88ffe90eb08ad15b9be0"
+    },
+    "espressif/esp_lcd_co5300": {
+      "component_hash": "1a5cbaa0069c3c72c238e5a1eb32ec9dd390ec1c7c46b24bf44b9037f2fe6c56",
+      "version": "2.2.0",
+      "checksum_manifest_sha256": "f3a721067213d05a01307497fc14c7a4f0bdeb8f66f096b25582bbdc9dcea246",
+      "component_manifest_sha256": "9b39a7e1112612918d3c5a622f018c7e39f37ffd9478680a0a0360fcaa1c7454"
+    },
+    "espressif/esp_lcd_touch": {
+      "component_hash": "3f85a7d95af876f1a6ecca8eb90a81614890d0f03a038390804e5a77e2caf862",
+      "version": "1.2.1",
+      "checksum_manifest_sha256": "761566314e032a5026c8fc71b6f7b4a483039b4622a4bb1fab13e9c59b63dea0",
+      "component_manifest_sha256": "007dc69052e52d0556b410f45dded316237b2434878767fb379f2b9bd84e4616"
+    },
+    "espressif/esp_lv_decoder": {
+      "component_hash": "331d23c304cea5d1aed0ad3cea7774874dbaeebb2217e8db6bf3cc8485ac9f9f",
+      "version": "0.4.3",
+      "checksum_manifest_sha256": "2af3c3a6bd5df40c3d3ffa4d4304bd74e3ad338a03fe6aafb96cf4b7c642f7f6",
+      "component_manifest_sha256": "806622cdd7da440d34626d728d01e9469892c5dadacb02c985b792d9a40b678f"
+    },
+    "espressif/esp_lv_fs": {
+      "component_hash": "66896007884b817df34c964f9a114fff538ee2674e99fee7159162498b93f94b",
+      "version": "1.0.1",
+      "checksum_manifest_sha256": "bb20a473ccd85d98306385e50c1f85b23241cdb6e0aec6d0efb68367c35c609a",
+      "component_manifest_sha256": "85551415c412fc3a612fdef2f1678911fc2b652008a8af9758e8aa3799a32040"
+    },
+    "espressif/esp_lvgl_adapter": {
+      "component_hash": "bcb316bedda9e934d32567082a969a8e8f8f406dd32d23c359a299249dc18e81",
+      "version": "0.6.4",
+      "checksum_manifest_sha256": "66f064c35f804d002d9c3d2c8b31185e48d907c18070ba968b20b0cd7e42de19",
+      "component_manifest_sha256": "56b4821fafe70129b41057e237107b0f3ecce452bb013ab054b156feac86daa0"
+    },
+    "espressif/esp_mmap_assets": {
+      "component_hash": "42310c362596de2a37248c2937b1754bc29cd0356b9839e2a77cf791e6bcdde1",
+      "version": "2.0.1",
+      "checksum_manifest_sha256": "d4f3334c31b19f89cbbf845cce05a9495b00be3da0d660aca917adca0fbe0b17",
+      "component_manifest_sha256": "cfbc6ffc718e6ff82ba8b1febf55d776bb36bbc73e56b12e38f158daec8fe1ca"
+    },
+    "espressif/esp_muxer": {
+      "component_hash": "7de5d869121f8decaf4dd1dcaf0d7ffa9be0e9bd58be55dcf544eac4958a61ef",
+      "version": "1.2.3",
+      "checksum_manifest_sha256": "0e497d778b23578202a52a9752c7f3a131fef8cb8775b52541a68bc7aa41c0b0",
+      "component_manifest_sha256": "3a0116cd28c949378d5c83805eb79b7072c9a99540fa02c350e29d8d56c573b3"
+    },
+    "espressif/esp_new_jpeg": {
+      "component_hash": "e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c",
+      "version": "1.0.2",
+      "checksum_manifest_sha256": "9649b221fb75b1133223f008930db591df6d39b9247e183f102abecc985bbc68",
+      "component_manifest_sha256": "9f042dbeaf7c206d08805ece59a286f642f4829a4f2cb976f46f23721496f6ad"
+    },
+    "espressif/esp_sccb_intf": {
+      "component_hash": "eb6a7d5c992f09583c163b2e3f5e95a0fdc87a2d9f8e026f3e59153935553889",
+      "version": "0.0.9",
+      "checksum_manifest_sha256": "a8b71054a3d64bc500a5f81176d175614729e4bb912660e8c7ba40b222dbbaf5",
+      "component_manifest_sha256": "a12ff531aad84adb8131cfcd1fb165100b1b68665a473ea58d9d2c6971fffc92"
+    },
+    "espressif/esp_video": {
+      "component_hash": "5694b16c12b8bb26b56ad3f999ad10119f1314d64b2d1c518bc7dfed902df9e1",
+      "version": "2.5.0",
+      "checksum_manifest_sha256": "6d8df0ba2b1a44a6052fc67e8126e1ea5521d71947e96704ad35a7d64bd2c1a0",
+      "component_manifest_sha256": "e5fbc02f7e26bc8b44e2ef35fbab9e4cce26966bfd6e2f8eb5dd06f643530a5f"
+    },
+    "espressif/esp_video_codec": {
+      "component_hash": "e717c04f9dc491a3fefd655500d7009a107391127e6903c4005bfec0bbd3c29c",
+      "version": "0.5.7",
+      "checksum_manifest_sha256": "eca890ff2771eb0c539da8acb877ffcb4608aff21857dd2d49bf23f19aaf6b24",
+      "component_manifest_sha256": "40675d4a7763502b88cd800280424f0526c3587f06fe24bc0f0301ed87b6f8e6"
+    },
+    "espressif/esp_websocket_client": {
+      "component_hash": "dc00233af846f3a744ada283a300e0d586040aadc3ee67361645ecdce4523672",
+      "version": "1.8.0",
+      "checksum_manifest_sha256": "4681e4473bc1ec0f2ca2fc1a0e2cffc5d846d82ee06c0b1b6e86ac9bff7b7b89",
+      "component_manifest_sha256": "2304c43d6c508feee04e7653dc07934f9e4b3a1dface06945a8ec2bdfa3f3410"
+    },
+    "espressif/esp_xiaozhi": {
+      "component_hash": "8e2e8a32abee72b29fd1833990a033f07bc6e468867ece1176513da467292e3f",
+      "version": "0.1.2",
+      "checksum_manifest_sha256": "454714c040299994d4f8449861bd3314377be9b787681cf1a1f271313bcb1e8c",
+      "component_manifest_sha256": "8e0e8ca10deab0fc8b893c2a9edc552f2b2ba2bf0bbf1f482db6686d60dfb040"
+    },
+    "espressif/freetype": {
+      "component_hash": "aa9f7657a69b2b1c1f49044017fc424081d4e0fe6e97834cb43883548d44e3ca",
+      "version": "2.14.3~1",
+      "checksum_manifest_sha256": "3cced6e457276890b467d9aa97da17ed0e41dd0bc7415fe6fde2f7dfcedece47",
+      "component_manifest_sha256": "578f95a951a3c517d8a6b474ad00f79cd545056dc07fbdfbd03e0d2fe26f3f11"
+    },
+    "espressif/gmf_ai_audio": {
+      "version": "0.8.3",
+      "component_hash": "73a3a73ce506c8d35324a557bda12270f676471c42d5159a55dfe30a436133da",
+      "checksum_manifest_sha256": "d03b3e912083bb0387c5675399db472209684c6146e687b80ae2325a1f08e584",
+      "component_manifest_sha256": "d615933cedbc838221c8317f939d74d8d3057c1f29d4a852701d43661744ec5c"
+    },
+    "espressif/gmf_audio": {
+      "version": "0.8.3",
+      "component_hash": "dc88b927adc66bd617aacb39fee28ff61a339f1ab603ff21dc9d0d226eea4947",
+      "checksum_manifest_sha256": "40c3bb215b7cf94dc3816542d0652bd0e6b3b3e0cf0fe089b378fcc43d0f4a6a",
+      "component_manifest_sha256": "00b11b5571a118f70ff1ccf3bf70d50ebfb5f62ab46b95f8980c11f3bac000b6"
+    },
+    "espressif/gmf_core": {
+      "version": "0.8.4",
+      "component_hash": "6e11017fc41cdb19a8035e334c9e9caced803d67547fb0e60f69cba5fd735f6a",
+      "checksum_manifest_sha256": "5f18fe9b4baf6e8489780ae48049752dbd937bb5877b62c8b64fcba6428d0a22",
+      "component_manifest_sha256": "73d70a84b15a445a6717798c16b738248d920026991af38cc0a54262bc4dfddf"
+    },
+    "espressif/gmf_fft": {
+      "version": "1.0.0",
+      "component_hash": "b59451ef2f96d22b80c27a162515b21f1b85954dda434c0b092172164028779d",
+      "checksum_manifest_sha256": "f6ccc8a2fd5be23f3c12d23c6cf6291c597b76be83334ca74d52ed770e9b7196",
+      "component_manifest_sha256": "b3227657bf6977c794d2b4cf881de6c36b6bdd42c9ab07b76a0f94351daeed78"
+    },
+    "espressif/gmf_io": {
+      "version": "0.8.1",
+      "component_hash": "c6e9b6f560156dc110477214aab279c677e8746ca07a41d08da0452addac7f28",
+      "checksum_manifest_sha256": "5aa46d038d13797bd8282b9836ffd2916b96979f085367073617038cdfe29560",
+      "component_manifest_sha256": "eae8c6fd968ee10b9f466c468f8834c891af9f49318ddc816b3b27d1f5f2a0c4"
+    },
+    "espressif/gmf_video": {
+      "component_hash": "d0485b6ec48f47f6ef7b6424e3643a1fc90ca16dcfca4c537c1fcdcafe3a7312",
+      "version": "0.8.8",
+      "checksum_manifest_sha256": "5c4a3d3bb6bdd3dc74d9264a9cc93b3b0344c41239f1ef0029689653618e6642",
+      "component_manifest_sha256": "e7048270021626007b8cbdd9d6f4caa46134c0f0add2edac0289452f67641ca7"
+    },
+    "espressif/knob": {
+      "component_hash": "b56694054cd34a683ac2a6f3661963ba00b1dab741a4f3bb59ed6666cbc9f3fb",
+      "version": "1.1.0",
+      "checksum_manifest_sha256": "e0d2c783d9ad1b94a03bbab3b1439ee18c824c906233aa8fb59ce3d3ded82a9a",
+      "component_manifest_sha256": "c4aa3476b35bed37d04fedbf1777ba025fea109e909e0faa053fd48fb1ece3de"
+    },
+    "espressif/libpng": {
+      "component_hash": "d094357a329f78668629d7c9656064b2b0123196eb6d25ca77db3782e0752480",
+      "version": "1.6.58~2",
+      "checksum_manifest_sha256": "2b73808f8a774428bfb141cdb4f44107c06ebbee2a89f824d4228f803c6cd02e",
+      "component_manifest_sha256": "8f535724ca8ab5ed53e66b2f710628ef2cfed5a829b0bdf075c77b4b11bbcef6"
+    },
+    "espressif/mcp-c-sdk": {
+      "component_hash": "58252f2ca194794f11aff0ff559b6c16cc57c0838d99558011c2f95eeae87e00",
+      "version": "2.0.1",
+      "checksum_manifest_sha256": "189ee549bef1c5d1d807e8a3c0f3584988d24315813769949d9fb7803b656803",
+      "component_manifest_sha256": "6fd8cdf197496489d3757755d7cd8eb92bb0b8c69dd5951a984306deaf002002"
+    },
+    "espressif/media_lib_sal": {
+      "version": "0.9.3",
+      "component_hash": "ab439aa852ecde6f2510a755045eac0cad8a540f1c76096d4d08fdcf4e7753c2",
+      "checksum_manifest_sha256": "beac596f47a1b90acb10d46040728cdd29f68675caaf8df6aee6d4ebb44b3cda",
+      "component_manifest_sha256": "db11579ebe635d9baf348c8f209cfd6dcba454fb98b112b4a69a6e924bb3b54d"
+    },
+    "espressif/mqtt": {
+      "component_hash": "fb18bc3b65aa8c94693a9811ffc322cca8a65d92d5ec84983d3e385080e3969c",
+      "version": "1.1.0",
+      "checksum_manifest_sha256": "54f1f855d301e07c3fa4acb46fe0a5ba6cdce7a4664db92ff2a505768c67c46d",
+      "component_manifest_sha256": "c1d6abb1664e315b26cdb09646071b822766791fe376ab921bfb73ccae084492"
+    },
+    "espressif/quickjs-ng": {
+      "component_hash": "51ead31abca34af01a44df24128e9ea10331cf35beb976a18fae62a03d36d6e2",
+      "version": "0.14.0",
+      "checksum_manifest_sha256": "27ad783433433b08147de409782ca82c85d9bee97de0b44b48c4b0b1113719f8",
+      "component_manifest_sha256": "29cd6a866dacd1acd0a099692748be2388008e9febbedb013a65dd5b95c36189"
+    },
+    "espressif/usb": {
+      "component_hash": "99eee72ea224d9117d4c342442717a1f20bf8112e2ab5d7d7038b827874f4c92",
+      "version": "1.6.0",
+      "checksum_manifest_sha256": "6ee717816da596f7e69eb8d00484d5a86fda39d86216c2b07ef5511cae84af4a",
+      "component_manifest_sha256": "da59208eee4b3f5e0c666dddd589a3fced771bcbfc1da1b59366b7735298b597"
+    },
+    "espressif/usb_host_uvc": {
+      "component_hash": "ecb2604b71cb5a65d64e5f441be54793b1838096043ad8cf1fa0d3012de18a9a",
+      "version": "2.5.2",
+      "checksum_manifest_sha256": "79a4c06a5f9cd58294de67f5ac0f430c92e71d45cf1fb7a37161246e58b09e7c",
+      "component_manifest_sha256": "4d92bfe4bc4db7b78fa0963aa52dd5820f7f8e7fa304d19992107ad1401837d2"
+    },
+    "espressif/zlib": {
+      "component_hash": "9083cada65f1c9d298ef92266232d071c6f2f335164e2799554b3eae73aedc55",
+      "version": "1.3.2~1",
+      "checksum_manifest_sha256": "c60bfccc912496321ccf4096e323bf88ef860f8e0be7168778cd39c8cfc90aa9",
+      "component_manifest_sha256": "fec255a264621ff3019650d5776d5cb74e43ea0ec599453e7c121f5bdaa1d719"
+    },
+    "jason-mao/av_processor": {
+      "version": "0.6.6",
+      "component_hash": "67b9054b361f90c18bddf781bd934b735c63062217a25a53e59f4eff15f78c58",
+      "checksum_manifest_sha256": "d59d4558afae727e588a070ec66fca0d48ecd6070ad83f737789e57c03237f3e",
+      "component_manifest_sha256": "4950db339381bb5e0bc5fa5243cf094b81b2424a5233a426efa9fb8879b77ff1"
+    },
+    "joltwallet/littlefs": {
+      "component_hash": "f65ef32c718e87638ee966b9b02f21639c45bed59c8d0126fd03e9c1f3275a92",
+      "version": "1.23.0",
+      "checksum_manifest_sha256": "184c7981629d651b50266ac7dddd0981e8d0892bf1edeb99a5d1076308d85324",
+      "component_manifest_sha256": "4aef1ddee22bac4484f1c74eb0f5f64cce3216b462718ea46db5306a28f7d56a"
+    },
+    "lvgl/lvgl": {
+      "component_hash": "184e532558c1c45fefed631f3e235423d22582aafb4630f3e8885c35281a49ae",
+      "version": "9.5.0",
+      "checksum_manifest_sha256": "f1f90c07506098e1c8080a66aacfdca026ad27b45711e2d39a448d2577537d86",
+      "component_manifest_sha256": "c713947eaf831339d5949a9e50827faac2be4b67f20501bc8b5e5dc8f04c6816"
+    },
+    "waveshare/esp_lcd_touch_cst9217": {
+      "component_hash": "27a00845832b7987cacf4c4125cbed5415d940987583065b01870ac080930856",
+      "version": "1.0.4",
+      "checksum_manifest_sha256": "78ea2a763cd469de2840fc5a53996745dbd836cced29f50f66078a8437a054ab",
+      "component_manifest_sha256": "9e79f2c132ef90fe6701d740176b688715596d158cc756d337420f8360dfe185"
+    }
+  }
+}

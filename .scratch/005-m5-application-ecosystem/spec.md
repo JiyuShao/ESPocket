@@ -2,7 +2,7 @@
 
 Sequence: 005
 
-Status: resolved
+Status: retrospective-active
 Blocked by: [003/02 Runtime lifecycle 与共存](../003-m3-runtime-app/issues/02-prove-runtime-lifecycle-coexistence.md)（已完成）；上游及分发依赖见各 ticket。
 Historical basis: 2026-09-29 根据已接受 Store 工作、真机失败和未解决 distribution gate 重建。
 
@@ -32,8 +32,6 @@ ESPocket 需要官方 Store 与远程 Runtime distribution path，但锁定的�
 - 所有前置 gate 通过前，dynamic installation 与 exposure 保持禁用。
 
 ## Testing Decisions
-
-- 当前云 PR checks 按用户决定 `disable-paid-pr-checks-20261029-01` 保持 `user_disabled`、`ci_passed=false`；不启用、不重跑或等待付款额度。本机测试、独立 review、完整组合、适用 production 构建、设备／物理验收及用户最终 merge 继续有效。见[决定与证据](../039-parallel-delivery/records/2026-10-29-disable-paid-pr-checks.md)。
 
 - 分别保留 offline、cached 与 online Store 结果。
 - 不为增加一次样本而重复已知不安全 crash。
@@ -127,14 +125,3 @@ ESPocket 需要官方 Store 与远程 Runtime distribution path，但锁定的�
 该票已完成：启用实测 32 MiB Flash 并保留数据，所有非 Camera App 安装／启动／Home 通过，Calculator 四角运算与 Weather 滚动通过；最终普通镜像 `69edbcc15` 的 apps/navigation/surfaces 与精确构建验证通过。Weather 首次启动 6.554 s，Chronos 12.289 s，Launcher 仍有软件绘制限制；不宣称全局 30 FPS。按授权合并本地 main，保留其它工作与原有发行／物理门槛。见[最终记录](records/2026-10-06-storage-round-runtime.md)。
 
 2026-10-04：用户明确“可以，全部执行”。继续已有备份、app-only 刷写与真机输入授权，执行动态 Launcher、安装确认、外部运行、模式切换、在线稳定性及更新卸载矩阵；正式签名路径完成可执行准备和测试签名验收，缺少真实发行身份或外部发布权限时明确保留。保持 LittleFS 数据，不刷构建文件系统。
-
-
-2026-11-02 最新固定交付：同 PR10 已发布 headf106；真实卸载测试9f0f独立接受并串行后，f106自身完整组合check27d977已通过780发现／777执行／3既有skip，受保护正文及新鲜身份登记完成。云 CI 用户停用、ci_passed=false；production 仍准确绑定5704，原信任、Settings真实关闭开发者模式链、性能和设备／物理验收继续按原票逐项开放。详见[本轮执行记录](../039-parallel-delivery/records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
-
-### 2026-11-02 用户作废决定
-
-记录：[用户作废记录](../005-m5-application-ecosystem/records/2026-11-02-user-scope-retirement.md)
-
-用户明确决定：Application Ecosystem 的未完成范围不再继续；已完成和历史失败证据保留，未完成 tickets 以 wontfix 终止。 该状态是范围终止记录，不表示未完成条件已通过。
-
-2026-11-03 用户询问与当前黑白 Launcher 相近的轻量 Weather 替代方案；仅完成[网上方案核查](records/2026-11-03-lightweight-weather-research.md)，不恢复历史执行范围。候选布局与图标需要适配，尚无替代实现或新性能结论。

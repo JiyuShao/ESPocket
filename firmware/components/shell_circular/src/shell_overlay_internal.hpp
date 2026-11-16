@@ -1,6 +1,7 @@
 #pragma once
 
 #include "espocket/circular_shell.hpp"
+#include "launch_feedback.hpp"
 #include <algorithm>
 #include <array>
 #include <cinttypes>
@@ -26,22 +27,9 @@ constexpr int STATUS_INTERVAL_MS = 30'000;
 
 class LvglLock {
 public:
-    LvglLock()
-        : locked_(esp_lv_adapter_lock(-1) == ESP_OK)
-    {}
-
-    ~LvglLock()
-    {
-        if (locked_) {
-            esp_lv_adapter_unlock();
-        }
-    }
-
-    explicit operator bool() const
-    {
-        return locked_;
-    }
-
+    LvglLock() : locked_(esp_lv_adapter_lock(-1) == ESP_OK) {}
+    ~LvglLock() { if (locked_) esp_lv_adapter_unlock(); }
+    explicit operator bool() const { return locked_; }
 private:
     bool locked_ = false;
 };
@@ -98,6 +86,7 @@ struct CircularShell::LoadingState {
     esp_brookesia::system::core::AppId app_id = esp_brookesia::system::core::INVALID_APP_ID;
     lv_obj_t *overlay = nullptr;
     bool invalidated = false;
+    LaunchFeedback launch;
 };
 
 struct CircularShell::KeyboardState {

@@ -13,15 +13,13 @@ ROOT = Path(__file__).resolve().parents[4]
 COMPONENT = ROOT / "firmware/components/espocket_system"
 SETTINGS = Path(os.environ.get(
     "ESPOCKET_SETTINGS_COMPONENT_DIR",
-    str(ROOT / "firmware/components/espocket_settings" if
-        (ROOT / "firmware/components/espocket_settings").is_dir() else
-        ROOT / "firmware/managed_components/espressif__brookesia_app_settings")
+    str(ROOT / "firmware/native_apps/settings")
 ))
 
 
 class SettingsCompatibility(unittest.TestCase):
     def test_locked_resources_match_adapter(self):
-        product_owned = SETTINGS.resolve() == (ROOT / "firmware/components/espocket_settings").resolve()
+        product_owned = SETTINGS.resolve() == (ROOT / "firmware/native_apps/settings").resolve()
         lock = (ROOT / "firmware/dependencies.lock").read_text()
         main = (ROOT / "firmware/main/idf_component.yml").read_text()
         if product_owned:
@@ -76,7 +74,7 @@ class SettingsCompatibility(unittest.TestCase):
         self.assertTrue(required <= routes)
 
     def test_approved_local_override_rejects_unexpected_source(self):
-        if SETTINGS.resolve() == (ROOT / "firmware/components/espocket_settings").resolve():
+        if SETTINGS.resolve() == (ROOT / "firmware/native_apps/settings").resolve():
             self.skipTest("product-owned Settings component does not use the registry override flow")
         import shutil
         import sys
@@ -172,15 +170,16 @@ using namespace esp_brookesia::system::core;
 struct FakeSettings : IApp {
     int installed = 0, uninstalled = 0, started = 0, stopped = 0;
     int paused = 0, resumed = 0, backs = 0, actions = 0, timers = 0;
+    bool fail_start=false, fail_pause=false, fail_resume=false;
     AppManifest get_manifest() const override { return {"brookesia.general.settings"}; }
     AppGuiDescriptor get_gui_descriptor() const override { return {42}; }
     std::expected<void, std::string> on_install(AppContext &) override { ++installed; return {}; }
     void on_uninstall(AppContext &) override { ++uninstalled; }
     std::expected<void, std::string> on_start(AppContext &c) override {
-        ++started; c.runtime.screen = "settings_home"; return {};
+        ++started; if(fail_start)return std::unexpected("start_error"); c.runtime.screen = "settings_home"; return {};
     }
-    std::expected<void, std::string> on_pause(AppContext &) override { ++paused; return {}; }
-    std::expected<void, std::string> on_resume(AppContext &) override { ++resumed; return {}; }
+    std::expected<void, std::string> on_pause(AppContext &) override { ++paused; return fail_pause ? std::expected<void,std::string>(std::unexpected("pause_error")) : std::expected<void,std::string>{}; }
+    std::expected<void, std::string> on_resume(AppContext &) override { ++resumed; return fail_resume ? std::expected<void,std::string>(std::unexpected("resume_error")) : std::expected<void,std::string>{}; }
     std::expected<void, std::string> on_stop(AppContext &) override { ++stopped; return {}; }
     std::expected<void, std::string> on_action(AppContext &c, std::string_view a) override {
         ++actions;
@@ -223,16 +222,55 @@ int main() {
     assert(adapter.on_timer(context, 7, "upstream_timer") && app->timers == 1);
     assert(adapter.edge_back_enabled());
     assert(adapter.on_pause(context) && app->paused == 1);
-    assert(!adapter.snapshot() && !adapter.edge_back_enabled());
-    assert(adapter.on_resume(context) && app->resumed == 1);
-    assert(adapter.snapshot()->page_id == "settings.display");
+    auto paused_page=adapter.snapshot();
+    assert(paused_page && paused_page->page_id == "settings.display" && paused_page->can_back);
+    assert(!adapter.edge_back_enabled());
+    const auto actions_before_pause=app->actions;
+    assert(!adapter.open_page("settings.wifi") && !adapter.request_back());
+    assert(app->actions == actions_before_pause);
+    // The actual live Owner remains the source while covered; never a cached page.
+    context.runtime.screen="language";
+    adapter.refresh();
+    assert(adapter.snapshot()->page_id=="settings.language" && !adapter.edge_back_enabled());
+    context.runtime.screen="unknown_while_paused";
+    assert(!adapter.snapshot());
+    context.runtime.screen.reset();assert(!adapter.snapshot());
+    context.runtime.screen="language";
+    app->fail_resume=true;
+    assert(!adapter.on_resume(context));
+    assert(adapter.snapshot()->page_id=="settings.language" && !adapter.edge_back_enabled());
+    assert(!adapter.open_page("settings.wifi") && !adapter.request_back());
+    assert(app->actions == actions_before_pause);
+    app->fail_resume=false;
+    assert(adapter.on_resume(context) && app->resumed == 2);
+    assert(adapter.snapshot()->page_id == "settings.language" && adapter.edge_back_enabled());
+    // Core revokes work before pause callback; callback failure must not reenable it.
+    app->fail_pause=true;
+    assert(!adapter.on_pause(context));
+    assert(adapter.snapshot()->page_id=="settings.language" && !adapter.edge_back_enabled());
+    assert(!adapter.open_page("settings.wifi") && !adapter.request_back());
+    assert(app->actions == actions_before_pause);
+    app->fail_pause=false;assert(adapter.on_resume(context));
     auto failure = adapter.on_action(context, "fail");
     assert(!failure && failure.error() == "upstream_error");
     assert(adapter.on_stop(context) && app->stopped == 1);
     assert(!adapter.snapshot() && !adapter.request_back());
     assert(adapter.on_start(context) && adapter.snapshot()->page_id == "settings.root");
-    adapter.on_uninstall(context);
+    assert(adapter.on_stop(context));
+    auto ephemeral=std::make_unique<AppContext>();
+    assert(adapter.on_start(*ephemeral));
+    ephemeral->runtime.screen="wifi_connect";
+    assert(adapter.on_pause(*ephemeral));
+    assert(adapter.snapshot()->page_id=="settings.wifi_connect");
+    assert(adapter.on_stop(*ephemeral));ephemeral.reset();
+    assert(!adapter.snapshot() && !adapter.edge_back_enabled());
+    // A fresh Running Instance reads its own flow, with no old pointer or projection.
+    auto fresh=std::make_unique<AppContext>();
+    assert(adapter.on_start(*fresh) && adapter.snapshot()->page_id=="settings.root");
+    adapter.on_uninstall(*fresh);fresh.reset();
     assert(app->uninstalled == 1 && !adapter.snapshot());
+    app->fail_start=true;
+    assert(!adapter.on_start(context) && !adapter.snapshot());
 }
 '''
 

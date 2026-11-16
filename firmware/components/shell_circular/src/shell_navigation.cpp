@@ -130,12 +130,21 @@ std::expected<void, std::string> CircularShell::configure_home_gesture()
     gesture_connection_ = display.connect_touch_gesture(
                               output->name,
     [state = home_gesture_state_,
+     callback_state = std::weak_ptr<CallbackState>(callback_state_),
      display_on_provider = host_.display_on,
      app_visible_provider = host_.app_visible,
      back_ui_provider = host_.back_ui](
         const std::string &, const DisplayService::TouchGestureInfo &info
     ) {
         std::lock_guard input_lock(state->input_mutex);
+        auto callback = callback_state.lock();
+        if (!callback) return;
+        {
+            std::lock_guard owner_lock(callback->mutex);
+            if (!callback->owner) return;
+        }
+        // on_stop drains input_mutex before revoking the Owner; no provider or
+        // Service call runs while CallbackState::mutex is held.
         if (state->synthetic_input_active.load(std::memory_order_acquire)) { return; }
         ShellGestureEvent event;
         switch (info.event_type) {
@@ -200,6 +209,11 @@ std::expected<void, std::string> CircularShell::handle_gesture(const ShellGestur
         return std::unexpected("Shell gesture input is unavailable");
     }
     std::lock_guard input_lock(home_gesture_state_->input_mutex);
+    if (!callback_state_) return std::unexpected("invalid_state");
+    {
+        std::lock_guard owner_lock(callback_state_->mutex);
+        if (!callback_state_->owner) return std::unexpected("invalid_state");
+    }
     auto timed_event = event;
     timed_event.time_ms = esp_timer_get_time() / 1000;
     process_shell_gesture(*home_gesture_state_, timed_event, {
@@ -262,18 +276,29 @@ std::expected<void, std::string> CircularShell::inject_synthetic_touch(
     if (!home_gesture_state_ || touch_output_name_.empty()) {
         return std::unexpected("invalid_state");
     }
-    if (first) {
+    {
         std::lock_guard input_lock(home_gesture_state_->input_mutex);
-        // The queue already owns a released sequence. A new press must keep
-        // the Native delivery epoch; revocation would swallow this whole tap.
-        home_gesture_state_->pending_gesture.store(0, std::memory_order_release);
-        home_gesture_state_->synthetic_input_active.store(true, std::memory_order_release);
+        if (!callback_state_) return std::unexpected("invalid_state");
+        {
+            std::lock_guard owner_lock(callback_state_->mutex);
+            if (!callback_state_->owner) return std::unexpected("invalid_state");
+        }
+        if (first) {
+            // The queue already owns a released sequence. A new press must keep
+            // the Native delivery epoch; revocation would swallow this whole tap.
+            home_gesture_state_->pending_gesture.store(0, std::memory_order_release);
+            home_gesture_state_->synthetic_input_active.store(true, std::memory_order_release);
+        }
+        // Display injection only updates its snapshot under its mutex; gesture
+        // delivery runs after that mutex is released, never inline from inject.
+        // Keep this admitted write inside the on_stop input drain barrier.
+        auto &display = DisplayService::get_instance();
+        auto injected = pressed ? display.inject_touch(touch_output_name_, x, y) :
+                        display.inject_touch(touch_output_name_, std::vector<DisplayService::TouchPoint>{});
+        if (!injected) { return std::unexpected("internal"); }
     }
-    auto &display = DisplayService::get_instance();
-    auto injected = pressed ? display.inject_touch(touch_output_name_, x, y) :
-                    display.inject_touch(touch_output_name_, std::vector<DisplayService::TouchPoint>{});
-    if (!injected) { return std::unexpected("internal"); }
-    return handle_gesture(synthetic_touch_tracker_.sample(x, y, pressed, first));
+    auto result = handle_gesture(synthetic_touch_tracker_.sample(x, y, pressed, first));
+    return result;
 }
 
 std::expected<void, std::string> CircularShell::finish_synthetic_touch(bool cancelled)

@@ -32,6 +32,8 @@ public:
 
     std::expected<PageSnapshot, std::string> snapshot() const;
     // Called by Shell's App callback, under Core's shared App callback gate.
+    static bool supports_page(std::string_view page_id);
+    std::expected<void, std::string> open_page(std::string_view page_id);
     std::expected<void, std::string> request_back();
     // Safe for the raw GUI input callback; never makes a synchronous GUI query.
     bool edge_back_enabled() const;
@@ -41,7 +43,9 @@ private:
     void refresh_availability();
     std::shared_ptr<esp_brookesia::system::core::IApp> app_;
     std::string app_id_;
+    // The Running Instance and its GUI flow survive pause; only execution is revoked.
     esp_brookesia::system::core::AppContext *context_ = nullptr;
+    bool paused_ = false;
     mutable std::recursive_mutex mutex_;
     std::atomic_bool edge_enabled_ = false;
     std::string last_error_;

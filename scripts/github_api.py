@@ -210,7 +210,39 @@ class GitHubAPI:
         marker = self.batch_marker(batch)
         return [pr for pr in prs if marker in str(pr.get("body") or "")]
 
-    def protected_pr(
+    def pull_request(self, number: int) -> Mapping[str, Any]:
+        if type(number) is not int or number < 1:
+            raise ValueError("positive PR number required")
+        return self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/pulls/{number}")
+
+    def release_observation(self, head: str) -> Mapping[str, Any]:
+        """Read current refs and effective protection; errors remain blockers."""
+        from datetime import datetime, timezone
+        main, release, develop = self.ref("main"), self.ref(head), self.ref("develop")
+        prefix = f"repos/{quote(self.owner)}/{quote(self.repo)}"
+        protection = self._request("GET", prefix + "/branches/main/protection")
+        rules = []
+        for page in range(1, 101):
+            items = self._request("GET", prefix + f"/rules/branches/main?per_page=100&page={page}")
+            if not isinstance(items, list):
+                raise GitHubAPIError("protocol", "Effective rules response must be a list")
+            rules.extend(items)
+            if len(items) < 100:
+                break
+        else:
+            raise GitHubAPIError("protocol", "Effective rules exceeded pagination bound")
+        return {"observed_at": datetime.now(timezone.utc).isoformat(),
+                "repository": f"{self.owner}/{self.repo}", "main": main.sha,
+                "head": release.sha, "develop": develop.sha,
+                "protection": protection, "rules": rules, "checks": self.check_runs(release.sha)}
+
+    def protected_pr(self, *, base: str, write: bool = False, **kwargs: Any) -> Mapping[str, Any]:
+        """Development PR entry. Product main writes require the release gate."""
+        if write and base.removeprefix("refs/").removeprefix("heads/") == "main":
+            raise GitHubAPIError("release_gate", "Main publication requires integration release-publish evidence gate")
+        return self._protected_pr(base=base, write=write, **kwargs)
+
+    def _protected_pr(
         self,
         *,
         base: str,

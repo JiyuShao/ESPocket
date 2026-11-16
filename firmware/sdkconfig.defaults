@@ -53,6 +53,11 @@ CONFIG_ESP_WIFI_RX_BA_WIN=10
 CONFIG_ESP_WIFI_IRAM_OPT=n
 CONFIG_ESP_WIFI_RX_IRAM_OPT=n
 CONFIG_BROOKESIA_SYSTEM_CORE_WORKER_STACK_SIZE=94208
+# System workers run deep GUI/font paths but their stacks must not consume the
+# internal heap needed by display initialization and the pthread scheduler.
+# Keep the large stacks in PSRAM on boards that provide it; the system-core
+# Kconfig default is conditional, so pin it in the product candidate inputs.
+CONFIG_BROOKESIA_SYSTEM_CORE_WORKER_STACK_IN_EXT=y
 # Store-path measurement used 8,688 bytes; 12 KiB retains 3,600 bytes while
 # 16 KiB per internal worker prevents the 46,600-byte LVGL buffer allocation.
 CONFIG_BROOKESIA_SERVICE_MANAGER_SECONDARY_SCHEDULER_WORKER_STACK_SIZE=12288

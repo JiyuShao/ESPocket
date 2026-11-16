@@ -23,6 +23,3 @@
 - 2026-10-19：用户授权实施 Agent。将原 02 的“实际 production 完整构建验证”移到本票，原条件保持；02 持有工具实现，05 继续持有物理验收，避免离线代码完成阻塞其他工具实施或被误写成硬件通过。
 
 - [2026-10-24 production candidate configuration blocker](../records/2026-10-24-production-candidate-config-blocker.md)
-- [2026-11-01 hello diagnostic and recovery result](../records/2026-11-01-device-hello-diagnostic.md)
-
-- [2026-11-01 fresh baseline and managed candidate validation](../records/2026-11-01-fresh-baseline-managed-validation.md)：后继候选 batch `batch-a017deab6823460e8864d52ffa7a1be0` / build `build-a0f1b27c7a45467482d731aecef2d485` 的设备阶段由 05 持有；不将 preflight 或构建通过提升为物理通过。收费云 CI 为用户禁用，`ci_passed=false`。

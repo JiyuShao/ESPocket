@@ -1,5 +1,6 @@
 """Production sphere renderer, motion, controlled input and bounded worker regressions."""
 import os
+import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
@@ -11,13 +12,17 @@ def run(code, sources=('orbit_renderer.cpp', 'orbit_textures.cpp', 'orbit_motion
     with tempfile.TemporaryDirectory(prefix='orbit-test-') as d:
         cpp, binary = Path(d)/'test.cpp', Path(d)/'test'
         cpp.write_text(code)
+        spec=importlib.util.spec_from_file_location('orbit_pack',ROOT/'tools/pack_textures.py')
+        pack=importlib.util.module_from_spec(spec);spec.loader.exec_module(pack)
+        pack.generate(ROOT.parent/'badge/upstream',ROOT.parent/'badge/upstream.lock.json',
+                      Path(d)/'orbit_texture_data.hpp',Path(d)/'textures.json')
         for name, content in (extra_files or {}).items():
             path=Path(d)/name
             path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(content)
         subprocess.run([os.environ.get('CXX','clang++'),'-std=c++23','-Wall','-Wextra','-Werror','-pthread',
-                        '-I',d,'-I',str(ROOT/'include'),'-I',str(ROOT/'src'),*flags,str(cpp),
-                        *(str(ROOT/'src'/s) for s in sources),'-o',str(binary)],check=True)
+                        '-I',d,'-I',str(ROOT/'test/support'),'-I',str(ROOT/'include'),'-I',str(ROOT/'src'),*flags,str(cpp),
+                        *(str(ROOT/'src'/s) for s in sources),'-lz','-o',str(binary)],check=True)
         subprocess.run([str(binary)],check=True,timeout=45)
 
 
@@ -29,8 +34,22 @@ class OrbitTest(unittest.TestCase):
 #include "espocket/orbit_input.hpp"
 using namespace espocket::orbit;
 int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();assert(entry.longitude>0);
- motion.advance(33,{Touch::Phase::Press,223,233});motion.advance(33,{Touch::Phase::Move,253,240});
- auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.tilt!=0 && drag.lean!=0);
+ motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
+ // Center-to-point motion is radial: its lean cross product is zero, apart
+ // from rounding when a compiler fuses multiplication and addition.
+ auto radial=motion.attitude();assert(radial.longitude!=entry.longitude && radial.tilt!=0 && std::fabs(radial.lean)<1e-6f);
+ motion.advance(33,{Touch::Phase::Move,246,260}); // Add a tangential component.
+ auto drag=motion.attitude();assert(drag.longitude!=entry.longitude && drag.longitude!=radial.longitude && drag.tilt!=0 && drag.tilt!=radial.tilt && drag.lean>0.01f);
+ // Incoming non-radial and alternate-origin examples remain independent.
+ Motion angled;assert(angled.advance(33,{}));const auto angled_entry=angled.attitude();
+ angled.advance(33,{Touch::Phase::Press,233,200});angled.advance(33,{Touch::Phase::Move,253,207});
+ auto angled_drag=angled.attitude();assert(angled_drag.longitude!=angled_entry.longitude && angled_drag.tilt!=0 && angled_drag.lean!=0);
+ Motion radial_sample;assert(radial_sample.advance(33,{}));
+ radial_sample.advance(33,{Touch::Phase::Press,233,233});radial_sample.advance(33,{Touch::Phase::Move,253,240});
+ assert(std::abs(radial_sample.attitude().lean)<1e-6f);
+ Motion alternate;assert(alternate.advance(33,{}));
+ alternate.advance(33,{Touch::Phase::Press,223,233});alternate.advance(33,{Touch::Phase::Move,253,240});
+ assert(alternate.attitude().tilt!=0 && alternate.attitude().lean!=0);
  motion.advance(33,{Touch::Phase::Release});const auto released=motion.attitude();assert(released.moving);
  bool final=false;for(int i=0;i<600;++i)final=motion.advance(33,{});assert(!final && !motion.attitude().moving);
  motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
@@ -54,6 +73,40 @@ int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.a
  assert(input.read(true,false,17,{{0,0,1}},true).touch.phase==Touch::Phase::Cancel);
 }
 ''')
+
+    def test_radial_drag_has_no_lean_and_tangential_drag_has_signed_lean(self):
+        run(r'''
+#include <cassert>
+#include <cmath>
+#include "espocket/orbit_renderer.hpp"
+using namespace espocket::orbit;
+int main(){
+ for(int sign:{-1,1}){
+  Motion motion;motion.advance(33,{Touch::Phase::Press,center,center});
+  motion.advance(33,{Touch::Phase::Move,center+20,center});
+  assert(std::fabs(motion.attitude().lean)<1e-6f);
+  motion.advance(33,{Touch::Phase::Move,center+20,center+sign*20});
+  const float expected=sign*400.0f/(2.0f*radius*radius)*3.1415927f;
+  assert(sign*motion.attitude().lean>0.01f);
+  assert(std::fabs(motion.attitude().lean-expected)<1e-6f);
+ }
+}
+''', sources=('orbit_motion.cpp',))
+
+    def test_center_radial_drag_has_near_zero_lean(self):
+        run(r'''
+#include <cassert>
+#include <cmath>
+#include "espocket/orbit_renderer.hpp"
+using namespace espocket::orbit;
+int main(){Motion motion;assert(motion.advance(33,{}));const auto entry=motion.attitude();
+ motion.advance(33,{Touch::Phase::Press,233,233});motion.advance(33,{Touch::Phase::Move,253,240});
+ const auto radial=motion.attitude();
+ assert(radial.longitude!=entry.longitude && radial.tilt!=0 && radial.moving);
+ // A center-to-edge vector has no tangential component; tolerate float rounding.
+ assert(std::fabs(radial.lean)<1e-6f);
+}
+''',sources=('orbit_motion.cpp',))
 
     def test_renderer_bounds_each_kind_orientation_and_cancel(self):
         run(r'''
@@ -137,7 +190,7 @@ int main(){Worker w;assert(w.pause());assert(w.resume());assert(w.start(Kind::Ea
  Renderer oracle;assert(oracle.initialize(Kind::Earth));auto image=Frame::create();std::atomic_bool no_cancel{false};assert(oracle.paint({.longitude=.75f},*image,no_cancel));assert(hash(*latest)==hash(*image));
  assert(w.pause());assert(!w.take_frame());latest.reset();second.reset();assert(w.resume());w.submit({});auto resumed=await(w);assert(hash(*resumed)==initial);resumed.reset();assert(w.stop());assert(w.stop());
  const int baseline=live;
- for(int failure=0;failure<3;++failure){fail_at=calls+failure;assert(w.start(Kind::Moon));for(int i=0;i<3000&&w.status()==Worker::Status::Starting;++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+ for(int failure=0;failure<4;++failure){fail_at=calls+failure;assert(w.start(Kind::Moon));for(int i=0;i<3000&&w.status()==Worker::Status::Starting;++i)std::this_thread::sleep_for(std::chrono::milliseconds(1));
   assert(w.status()==Worker::Status::Failed);assert(live==baseline);assert(w.pause());assert(w.resume());assert(w.stop());assert(live==baseline);
  }
  fail_at=-1;assert(w.start(Kind::Earth));w.submit({});auto fresh=await(w);assert(hash(*fresh)==initial);fresh.reset();assert(w.stop());

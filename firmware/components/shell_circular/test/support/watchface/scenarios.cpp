@@ -114,13 +114,20 @@ int main()
     assert(shell.watch_face_selection_.selecting());
     assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
     shell.poll_watch_face();
+    assert(Storage::pending_saves.size() == 1);
+    assert(Storage::stored == "blue_arctic" && Storage::writes == 0);
+    assert(shell.watch_face_selection_.current()->id == "blue_arctic");
+    Storage::complete_next_save();
+    shell.poll_watch_face();
     assert(Storage::stored == "tiger" && Storage::writes == 1);
     assert(context.g.views.size() == 1 && context.g.views.contains("/watch_face/dial_host/dial_tiger_selector"));
     Storage::fail_write = true;
-    assert(!shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(Storage::pending_saves.size() == 1);
+    Storage::complete_next_save();
     shell.poll_watch_face();
     assert(shell.watch_face_selection_.current()->id == "tiger" && Storage::stored == "tiger");
-    assert(context.g.texts.at("/watch_face/diagnostic").find("Cannot save") != std::string::npos);
+    assert(context.g.texts.at("/watch_face/diagnostic").find("Selection save not verified") != std::string::npos);
     Storage::fail_write = false;
 
     // PWR consumes both the selector and any queued swipe; the next PWR may sleep.
@@ -150,6 +157,9 @@ int main()
     // Failed mount retries without leaking a second face; late stop destroys the old view.
     assert(shell.select_watch_face(GestureIntent::WatchFaceSelect));
     assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(Storage::pending_saves.size() == 1);
+    Storage::complete_next_save();
+    assert(Storage::stored == "blue_arctic" && Storage::writes == 2);
     context.g.fail_destroy = true;
     shell.poll_watch_face();
     assert(context.g.views.size() == 1);
@@ -168,6 +178,7 @@ int main()
     shell.poll_watch_face();
     assert(shell.watch_face_selection_.current()->id == "blue_arctic");
     assert(shell.on_stop(context));
+    assert(Storage::pending_saves.empty());
     Storage::stored = "space"; // Removed production ID falls back without rewriting NVS.
     assert(shell.on_start(context));
     shell.poll_watch_face();
@@ -275,9 +286,16 @@ int main()
     assert(context.g.texts.at("/watch_face/selection").empty());
     assert(context.g.texts.at("/watch_face/selection_hint").empty());
     Storage::fail_write = true;
-    assert(!shell.select_watch_face(GestureIntent::WatchFaceNext));
+    // Preference admission is asynchronous; a failed callback cannot publish
+    // the staged face and remains uncertain rather than a synchronous reject.
+    assert(shell.select_watch_face(GestureIntent::WatchFaceNext));
+    assert(Storage::pending_saves.size() == 1);
+    assert(shell.watch_face_selection_.current()->id == "status");
+    Storage::complete_next_save();
+    assert(Storage::pending_saves.empty());
     shell.poll_watch_face();
-    assert(context.g.texts.at("/watch_face/diagnostic") == "Cannot save; try again");
+    assert(shell.watch_face_selection_.current()->id == "status");
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Selection save not verified");
     context.g.fail_bindings = true;
     shell.watch_face_battery_ = 80;
     shell.watch_face_second_ = -1;
@@ -287,7 +305,7 @@ int main()
     context.g.fail_bindings = false;
     now += 1'000'001;
     shell.poll_watch_face();
-    assert(context.g.texts.at("/watch_face/diagnostic") == "Cannot save; try again");
+    assert(context.g.texts.at("/watch_face/diagnostic") == "Selection save not verified");
     assert(context.g.bindings.at(selector_path + "battery:hidden") == "false");
     shell.watch_face_battery_ = -1;
     shell.watch_face_second_ = -1;

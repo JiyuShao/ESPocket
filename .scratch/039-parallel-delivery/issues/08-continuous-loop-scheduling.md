@@ -1,7 +1,7 @@
 # 08 — 持续 loop 调度、优先级与自动补位
 
-**Status:** wontfix
-**Blocked by:** None. 用户取消本Effort，未通过项不再进入039派工。
+**Status:** ready-for-agent
+**Blocked by:** [07 分支流程迁移](07-development-release-promotion.md)；[040/01 测试与需求矩阵](../../040-testing-strategy/issues/01-testing-strategy-and-matrix.md)。
 
 ## Scope
 
@@ -29,21 +29,3 @@
 ## Resolution
 
 持续调度运行时子集已在 `3d9864630fd165efb3940fc52b49ff99ca40648b` 固定，并组合现有 `feature/` 兼容性修改为 integration `2642547b39865a73305b2b8273a452dd8b4ee4eb`。真实原生 A/B/C/D 与活动票 pause/resume 轨迹已完成；A→B 是 Orchestrator 回合内重算 frontier。2026-10-22 用户授权恢复既有 `espocket-loop` 自动唤醒，2026-10-24进一步确认本项目所有 `ready-for-agent` 票自动进入派工前沿。自动化 ACTIVE 只代表配置启用，仍需原生定时器实际触发与同代次恢复证据；远端迁移、设备和主项目发布仍按原票保留未验。
-
-### 2026-11-02 范围收拢决定
-
-用户同意收拢该票：已完成的调度实现和既有证据保留；剩余范围不再作为独立开发任务，发布验收继续由 039/05、039/07 和业务票持有。 原有配置与失败证据保留。
-
-
-2026-11-04 `workspace-lifecycle-cleanup-20261104-01` 已同步并输出固定小批次：四个已核实干净终态源码快照共158269440分配字节，因未登记所有权交给机制修复线，不直接删除；两项已登记终态旧快照的未知 build／SDK 保持保留。健康 V7 原生90239持续推进，未释放活动资源。具体审计、后继CLI调用点和限制见[清理决定的小批次交接](../records/2026-11-04-agent-temporary-storage-cleanup-decision.md#生命周期修复的小批次交接)。独立机制测试、实际运行接通与完整产品验收分别记录。
-
-
-2026-11-04 固定040affd已由独立Owner29项回归通过并实际加载，四个干净终态legacy快照经新受限入口真实删除，四次raw0、登记600→596、实际free差38281216字节；旧check/log/operation不变，新增四条immutable receipt。当前证明为真实恢复回收接通，机制发布和产品完整验收仍分开；详见[首批恢复验收](../records/2026-11-04-agent-temporary-storage-cleanup-decision.md#固定入口实际启用与首批恢复验收)。V7继续；剩余容量已接出gen5唯一Operator准备，不用完整检查占用作为设备全局延期理由。
-
-## 2026-11-04 — 三工作线与设备选单
-
-已收 `parallel-performance-device-workflow-design-20261104-01`，长期步骤已映射至[协调协议](../../../docs/agents/coordinator.md#独立工作线与设备窗口)及[执行流程](../../../docs/agents/execution-cycle.md)。计划／finish 新硬化由 [039/10](10-autonomous-repair-and-acceptance.md)持有；本票保留真实并行、设备窗口、补位和 PR 的原验收。读取设计、预约取得、规则落盘、实际 commit 加载及设备启动分层记录。现装 dfe Water 可恢复窗口独立于 Mario 仪表与产品 production；内部帧率及物理体验仍按采集能力待验。
-
-## 用户取消（2026-11-07）
-
-用户明确终止039协作体系建设，后续自行重建。本票按取消／退休关闭，不是交付或机制验收成功；原未通过清单不补勾，全部历史结果与失败保留。不再新增039机制开发、演练或修复。业务候选、设备数据安全与恢复由原业务票持有，不等待本票关闭，也不因取消释放未知预约。见[整体取消记录](../records/2026-11-07-user-cancelled-effort.md)。

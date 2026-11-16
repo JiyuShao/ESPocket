@@ -15,7 +15,7 @@
 constexpr int LV_EVENT_DELETE=99,LV_EVENT_CLICKED=0;
 #define LV_SYMBOL_DOWN "down"
 struct lv_event_t {void* data;void* target=nullptr;void* current=nullptr;int code=0;};
-struct lv_obj_t {void(*destroy)(lv_event_t*)=nullptr;void* destroy_data=nullptr;std::vector<lv_obj_t*> children;bool deleted=false;bool hidden=false;void(*click)(lv_event_t*)=nullptr;void* data=nullptr;std::string text;int width=0,height=0,bg_opa=-1,max_height=0;};
+struct lv_obj_t {void(*destroy)(lv_event_t*)=nullptr;void* destroy_data=nullptr;std::vector<lv_obj_t*> children;const void* object_class=nullptr;bool deleted=false;bool hidden=false;void(*click)(lv_event_t*)=nullptr;void* data=nullptr;std::string text;int width=0,height=0,bg_opa=-1,max_height=0;};
 inline std::vector<std::unique_ptr<lv_obj_t>> allocated;
 inline int fail_after=-1,lock_depth=0,lock_calls=0;inline bool lock_fail=false;inline int64_t now=0;
 inline int64_t esp_timer_get_time() {return now;}
@@ -33,7 +33,15 @@ inline lv_obj_t layer;
 inline lv_obj_t* lv_layer_top(){return &layer;}
 inline lv_obj_t* lv_obj_create(lv_obj_t* parent){if(fail_after==0)return nullptr;if(fail_after>0)--fail_after;
     allocated.push_back(std::make_unique<lv_obj_t>());auto* o=allocated.back().get();parent->children.push_back(o);return o;}
-inline auto lv_label_create=lv_obj_create;inline auto lv_button_create=lv_obj_create;inline auto lv_spinner_create=lv_obj_create;
+inline auto lv_label_create=lv_obj_create;inline auto lv_spinner_create=lv_obj_create;
+inline int lv_button_class=0;
+inline lv_obj_t* lv_button_create(lv_obj_t* parent){auto* o=lv_obj_create(parent);if(o)o->object_class=&lv_button_class;return o;}
+inline bool lv_obj_has_flag(lv_obj_t* o,int flag){return flag==LV_OBJ_FLAG_HIDDEN&&o->hidden;}
+inline void lv_obj_update_layout(lv_obj_t*){}
+inline lv_obj_t* lv_obj_get_child(lv_obj_t* o,int index){return index>=0&&size_t(index)<o->children.size()?o->children[index]:nullptr;}
+inline bool lv_obj_check_type(lv_obj_t* o,const void* type){return o->object_class==type;}
+struct lv_area_t{int32_t x1,y1,x2,y2;};
+inline void lv_obj_get_coords(lv_obj_t*,lv_area_t* a){*a={200,200,260,260};}
 inline void lv_obj_delete(lv_obj_t* o){assert(!o->deleted);o->deleted=true;for(auto* child:o->children)lv_obj_delete(child);if(o->destroy){lv_event_t e{o->destroy_data,o,o,LV_EVENT_DELETE};o->destroy(&e);}}
 inline void lv_label_set_text(lv_obj_t* o,const char* text){o->text=text;}
 inline void* lv_event_get_user_data(lv_event_t* e){return e->data;}

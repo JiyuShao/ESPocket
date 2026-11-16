@@ -2,7 +2,7 @@
 
 Sequence: 021
 
-Status: resolved
+Status: active
 Blocked by: 单个阻塞启动阶段的 Loading 响应缺口；真机顶部手势、覆盖层恢复及非 GUI 显示需设备返回
 
 ## Problem Statement
@@ -51,9 +51,3 @@ Quick Settings 只能从 Watch Face 进入；App、Launcher、Card、键盘和�
 离线实现、统一检查与完整构建已通过，候选 `e178681cf` 未部署；真实触摸和场景恢复尚未验收。结果与镜像证明见[记录](records/2026-10-08-global-quick-settings.md)。
 
 全仓审查确认：App 主动等待期间的顶部意图可以由 Shell tick 处理；023 已将启动改为 Core 持有的分阶段请求，GUI future 等待会释放 App Owner；但单阶段内的同步准入、Runtime/Native lifecycle 与持锁 GUI parse 仍可阻塞，不能保证启动期间及时打开 Quick Settings。该场景尚未完成，不能仅归为物理验收待办。见 [023 启动整改](../023-owner-seam-remediation/issues/04-phased-app-start.md)。
-
-### 2026-11-02 用户作废决定
-
-记录：[用户作废记录](../021-global-quick-settings/records/2026-11-02-user-scope-retirement.md)
-
-用户明确决定：Global Quick Settings 需求作废，不再继续实现或等待真机验收。 该状态是范围终止记录，不表示未完成条件已通过。

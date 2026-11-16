@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "dependencies_lock_sha256": "15a1920521c3a2bba881e70f3ac13b15d9c6e9fa91b59059f0fe58ece8225490",
+  "components": {
+    "espressif__quickjs-ng": {
+      "component_hash": "51ead31abca34af01a44df24128e9ea10331cf35beb976a18fae62a03d36d6e2",
+      "checksums_sha256": "27ad783433433b08147de409782ca82c85d9bee97de0b44b48c4b0b1113719f8"
+    },
+    "espressif__esp-boost": {
+      "component_hash": "332946a64356203e9443a3bae9cec93ef8aab6df37de2f61270c972f238f9b3f",
+      "checksums_sha256": "3b8ba5da5e6acf47ca5e40d95ab7cabf8651e42836b2162da0d8fdcdecae2297"
+    },
+    "espressif__brookesia_lib_utils": {
+      "component_hash": "d68f7e6dcb2f40d4d69f875c2c5e0051b5d8cf3971cdbe35369f2f3f2098311d",
+      "checksums_sha256": "b35cdae29dd04ddd1d88d3948a26192d50283374600fc99b6d39ae0dd7133111"
+    },
+    "espressif__brookesia_service_manager": {
+      "component_hash": "4d8d063bcb368c77de089c15f494365cf38a4f560313c583d464d58b0bd05aa2",
+      "checksums_sha256": "fadc803d65ec01aa0157099f2a93229e0d2104439a3f2a4589822418c58ea4c0"
+    },
+    "espressif__brookesia_service_helper": {
+      "component_hash": "86207780be249fd45d32d0d263d011bd5415ffb61ef219ff4a70fe35b63277d7",
+      "checksums_sha256": "e0708b38e03ba9542c84aa97eab934e3288d9ef779934216799ed7a99393f8de"
+    },
+    "espressif__brookesia_runtime_manager": {
+      "component_hash": "c98f5275d666e62dc8384a164b240ec2497885aacf3c2d9d81cb4282433008d8",
+      "checksums_sha256": "37b84a687c0583b1c1024a3909cc90f57e332f2d6f2296def883dc177b8b5544"
+    },
+    "espressif__brookesia_runtime_js": {
+      "component_hash": "be4ae9c11b34b259ea9148fb3b4f475125587849d2b635bc2c8c5026883359cb",
+      "checksums_sha256": "b52481003de0accd60364c5ab76c0a653455f8b8e7c9f7b4a964e4c848ecdc45"
+    },
+    "espressif__brookesia_gui_interface": {
+      "component_hash": "8fdb7914e96fb869f2b4cd9bc590af06e1928a78cb1f64526f6cc2979080a2a2",
+      "checksums_sha256": "6df45b5e849b940f44023df37212985274a0136a8e3cd9deae235dd4a23f0f85"
+    },
+    "espressif__brookesia_hal_interface": {
+      "component_hash": "aef0a1f2346c1aa7d8b9675042801bd54664f9f9ffb9c0cfe4e7500aa07d0b53",
+      "checksums_sha256": "17ed3c4a9c87a60ec4af7e449509930e517948d6409e086844221ba8ca678426"
+    },
+    "espressif__brookesia_system_core": {
+      "component_hash": "58764bb8065cba92bf576c788cf6c3bb0964c39eb4758cfe19095972d5a46152",
+      "checksums_sha256": "103a7c943b628290f2efe351275395814afaf5db72f433e812e718ca2c6fba90"
+    },
+    "espressif__brookesia_service_storage": {
+      "component_hash": "2746c32429841b24b25df6d5469a6fcb190f66917b092c574b796d83e229bcfe",
+      "checksums_sha256": "4b8d7586102446a655c4f774121f0b6d76ff22b3e0981365516d6546dbb1b578"
+    }
+  }
+}

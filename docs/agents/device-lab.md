@@ -13,16 +13,6 @@
 5. 端口占用、断连、身份不符、启动失败或清理失败时保留具体 attempt、lease 和恢复步骤。恢复必须先核对旧进程已停止，再使用同一设备、token、代次和受管 recovery API；不得手改 SQLite、释放未知占用或重复盲目刷写。
 6. Device Operator 回传任务编号、候选版本、attempt／报告路径与 hash、结果、人工待办、失败复现和最终状态。Orchestrator 单写活动原票、共享索引和后继调度。
 
-## 同连接双采集与独立核验
-
-原票明确记录用户批准同连接双采集时，Device Operator 可以在一个受管 `backup` attempt 内保持同一串口和静止 ROM，完成 A、B 两遍真实全范围读取。关闭重开串口、分阶段采集进程隔离不作为此模式的独立性条件；两遍物理读取与不同作者核验保持。
-
-1. 执行前固定来源、设备身份、容量、分区、最新保留下限及资源／恢复预算。短校准须实际覆盖两遍读取、独立计数／摘要和正常启动恢复；校准不能代替完整备份。
-2. A、B 分别从设备读取全部地址到不同新文件，各自初始化覆盖计数、读取状态和增量哈希。保持同一连接及 ROM，中间不运行应用；保存足以独立重建命令地址、响应数据、完整覆盖和两遍边界的有界原始证据。B 不得由 A 复制或缓存代替。
-3. 两遍与实际正常启动／hello、串口关闭、进程清理一起进入不可变采集回执；缺读、摘要不同、预算超限或恢复失败均保留失败及预约。采集报告注明实际 `acquisition_attempt` 和每个 pass 的来源。
-4. 另一作者通过新的受管 `verify` attempt 独立核验冻结的采集回执、原始覆盖证据、两份全文件及摘要和数据保留下限。报告写明 `verification_mode=offline-acquisition-attestation`、`acquisition_attempt=<backup attempt>`、`acquisition_pass=passB`，准确声明本阶段未重新连接设备采集；两个 attempt 和文件引用分别保留。
-5. 备份／核验不替代候选预检、刷写校验、数据保留、回退、最终恢复或物理验收。其余门槛和历史未知保持，只有原契约全部满足后才转换或释放预约。
-
 ## 历史索引
 
 - 首次接入与聊天配置：[039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)、[配置记录](../../.scratch/039-parallel-delivery/records/2026-10-24-device-lab-setup.md)。

@@ -2,7 +2,7 @@
 
 Sequence: 024
 
-Status: resolved
+Status: blocked
 Blocked by: 真机覆盖恢复与触摸验收待设备返回
 
 ## Problem Statement
@@ -48,7 +48,3 @@ Quick Settings、Dialog 与 Keyboard 的覆盖、清理和结果交付顺序分�
 - [2026-10-08 离线结果](records/2026-10-08-offline-presentation.md)
 
 - [Overlay Owner 决策](../../docs/adr/0017-overlay-arbitration-preserves-request-ownership.md)
-
-### 2026-11-02 用户完成决定
-
-用户确认 Shell Overlay 需求已完成，后续不再继续；既有离线实现、物理限制和失败证据保留。 Spec 进入 resolved 终态；未完成票不再派工。记录：[用户完成决定](records/2026-11-02-user-completion-decision.md).

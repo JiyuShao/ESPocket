@@ -70,7 +70,7 @@
 
 ### Settings / Store 的价值还包括 App 编写方式
 
-[Settings service/services.ipp](https://github.com/espressif/esp-brookesia/blob/e937455b0db1a3e873b1da61d6d13652f3dcc7e2/app/brookesia_app_settings/src/service/services.ipp)在 release_wifi_service 时推进 generation；后续异步偏好/连接结果检查 generation 和当前状态。[Store lifecycle.ipp](https://github.com/espressif/esp-brookesia/blob/e937455b0db1a3e873b1da61d6d13652f3dcc7e2/app/brookesia_app_store/src/app/lifecycle.ipp)在 start/stop 改变 async_generation，延后 startup load，stop 取消操作、请求、timer、事件、UI 和各 Service binding。项目锁定的 [Settings services](../../../firmware/managed_components/espressif__brookesia_app_settings/src/service/services.ipp)与 [Store lifecycle](../../../firmware/managed_components/espressif__brookesia_app_store/src/app/lifecycle.ipp)已有这些路径。
+[Settings service/services.ipp](https://github.com/espressif/esp-brookesia/blob/e937455b0db1a3e873b1da61d6d13652f3dcc7e2/app/brookesia_app_settings/src/service/services.ipp)在 release_wifi_service 时推进 generation；后续异步偏好/连接结果检查 generation 和当前状态。[Store lifecycle.ipp](https://github.com/espressif/esp-brookesia/blob/e937455b0db1a3e873b1da61d6d13652f3dcc7e2/app/brookesia_app_store/src/app/lifecycle.ipp)在 start/stop 改变 async_generation，延后 startup load，stop 取消操作、请求、timer、事件、UI 和各 Service binding。项目锁定的 [Settings services](../../../firmware/native_apps/settings/src/service/services.ipp)与 [Store lifecycle](../../../firmware/managed_components/espressif__brookesia_app_store/src/app/lifecycle.ipp)已有这些路径。
 
 可在后续真实 App 的开发参考中提炼如下规则，而不是再建统一 App manager：
 

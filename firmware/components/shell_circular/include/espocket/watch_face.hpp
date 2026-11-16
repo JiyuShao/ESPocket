@@ -51,6 +51,7 @@ public:
     size_t size() const { return faces_.size(); }
     // Persist before exposing the new selection. A Storage failure preserves the old face.
     std::expected<void, std::string> step(bool next, const Save &save);
+    std::expected<void, std::string> select(std::string_view id, const Save &save);
 private:
     std::span<const WatchFaceDescriptor> faces_;
     size_t index_ = 0;

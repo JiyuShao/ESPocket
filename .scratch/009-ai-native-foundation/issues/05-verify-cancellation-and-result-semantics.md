@@ -4,7 +4,7 @@
 
 **Blocked by:** 04 — 执行 user-goal authorization。
 
-**Status:** needs-triage
+**Status:** ready-for-agent
 
 - [ ] PWR 或 caller cancellation 阻止尚未提交的工作。
 - [ ] 已提交工作通过观察确认，不假定已回滚。
@@ -18,6 +18,4 @@
 
 2026-10-18 分工提案：本票持有功能执行的提交排序、取消边界及结果不变量；与 08 共享最终亮度联调验收。离线 Brightness 验证与真实 Provider 结果保真分别记录，互不替代；见[调用契约](../../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)。
 
-### 2026-11-02 用户暂缓决定
-
-用户明确暂缓该 Assistant 范围。该票移出当前派工，不代表已实现或已验收；未来重新启用时恢复具体 triage。
+2026-10-19：已实现 End/Provider retirement 取消未提交、排队与真实 Owner claim 排序；已提交结果继续发布且不进入新 Session。生产 Runtime/Brightness/Display/Watch Face/Card 的 host 覆盖对应竞态，未替代真实 Provider 与设备结果。 见[集成记录](../records/2026-10-19-system-capabilities-integration.md)；代码、host、构建和真机分别判定，本票不提前关闭。
