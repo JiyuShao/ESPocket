@@ -571,11 +571,16 @@ class WorkflowEngine:
                 return {**recovery, "state": "WAITING_FOR_EVENT" if recovery["can_finish"] else "READY",
                         "processed_events": 0}
             tickets = tracker.load(self.store.root)
+            pipeline = control.cycle_obligations(self.store, db, self.owner, self.generation,
+                                                 self.thread_id, tickets, include_dispatch=False)
+            actions = list(pipeline["actions"])
+            waiting = list(pipeline["waiting"])
+            device_tickets = {item.get("ticket") for item in pipeline.get("device_work", [])}
             scope = tuple(current.get("efforts", ()))
             pending = [self.store.read(db, "event-receipt", row["id"])
                        for row in self.store.rows(db, "event-receipt")
                        if row.get("status") == "pending" and row.get("thread_id") == self.thread_id]
-            actions = []
+            handled = set()
             for key, ticket in sorted(tickets.items()):
                 if scope and not any(key.startswith(effort + "/issues/") for effort in scope):
                     continue
@@ -584,6 +589,11 @@ class WorkflowEngine:
                 active = [item for item in _execution_rows(self.store, db)
                           if item.get("ticket") == key and item.get("delivery_stage") not in {"completed", "cancelled"}]
                 if not active:
+                    # Existing claims and fixed device work already have a
+                    # concrete successor in the original pipeline.
+                    if key in device_tickets or any(row.get("ticket") == key and
+                            row.get("status") != "released" for row in self.store.rows(db, "claim")):
+                        continue
                     from control import authorized_ticket
                     if authorized_ticket(self.store, db, key):
                         item = self._admit_without_contract(db, key)
@@ -592,9 +602,15 @@ class WorkflowEngine:
                     continue
                 item = active[0]
                 if item.get("execution_observation") == "ready":
+                    handled.add(item["id"])
+                    actions = [action for action in actions if not (
+                        action.get("action") == "bind_or_reconcile_native" and
+                        action.get("claim") == item.get("claim_id"))]
                     actions.append({"action": "bind_executor", "execution_id": item["id"], "ticket": key,
                                     "next_step": item.get("next_action")})
                 elif item.get("execution_observation") == "blocked":
+                    if item.get("waiting_for") in {"user", "external", "device", "review"}:
+                        continue
                     blockers = _dependency_blockers(self.store, db, key, item.get("dependencies", []))
                     blockers += _resource_blockers(self.store, db, item.get("resources", []),
                                                     item.get("resource_requirements", {}), item["id"],
@@ -614,12 +630,33 @@ class WorkflowEngine:
                         self.store.event(db, "task-execution-ready", {"id": item["id"], "ticket": key})
                         actions.append({"action": "bind_executor", "execution_id": item["id"], "ticket": key,
                                         "next_step": item["next_action"]})
+                        handled.add(item["id"])
                 elif item.get("execution_observation") == "succeeded":
+                    handled.add(item["id"])
                     actions.append({"action": "follow_success", "execution_id": item["id"], "ticket": key,
                                     "next_step": item.get("next_action")})
-            publication_actions, waiting = control.delivery_obligations(
+            for item in _execution_rows(self.store, db):
+                if item["id"] in handled or item.get("delivery_stage") in {"completed", "cancelled"}:
+                    continue
+                context = {"execution_id": item["id"], "ticket": item["ticket"],
+                           "next_step": item.get("next_action")}
+                observation = item.get("execution_observation")
+                if item.get("delivery_stage") == "paused" or observation == "blocked":
+                    waiting.append({**context, "reason": item.get("blocker") or "TaskExecution paused",
+                                    "waiting_for": item.get("waiting_for")})
+                elif observation in {"stale", "failed"}:
+                    actions.append({**context, "action": "recover_task_execution",
+                                    "reason": item.get("blocker")})
+                elif observation == "running":
+                    actions.append({**context, "action": "follow_task_execution",
+                                    "native_binding": item.get("native_binding")})
+                else:
+                    actions.append({**context, "action": "reconcile_task_execution",
+                                    "delivery_stage": item.get("delivery_stage")})
+            publication_actions, publication_waiting = control.delivery_obligations(
                 self.store, db, current, self.thread_id)
             actions.extend(publication_actions)
+            waiting.extend(publication_waiting)
             for receipt in pending:
                 receipt["status"] = "processed"
                 receipt["processed_at"] = now()

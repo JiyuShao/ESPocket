@@ -97,6 +97,31 @@ class WorkflowEngineTests(unittest.TestCase):
         self.assertEqual(self.store.list("task-execution"), [])
         self.assertEqual(self.store.get("event-receipt", "retained-event")["status"], "pending")
 
+    def test_unreleased_legacy_operation_keeps_finish_open(self):
+        for path in (self.first, self.second):
+            path.write_text(path.read_text().replace("ready-for-agent", "resolved"))
+        with self.store.transaction() as db:
+            operation = self.store.reserve_operation(db, "main", 1, {"workers": 1, "cpu": 1,
+                "memory_mb": 64, "disk_mb": 32}, "Uncollected host operation")
+        plan = self.engine.reconcile()
+        self.assertFalse(plan["can_finish"])
+        self.assertIn(operation["id"], [action.get("operation") for action in plan["actions"]
+                                      if action["action"] == "follow_operation"])
+
+    def test_running_and_failed_executions_have_explicit_successors(self):
+        self.second.write_text(self.second.read_text().replace("ready-for-agent", "resolved"))
+        item = self.engine.admit_task_execution(self.first_ticket)
+        self.engine.bind_executor(item["id"], "worker-1", {
+            "thread_id": "thread-1", "worktree": str(self.worker),
+            "branch": "feature/first", "commit": git(self.worker, "rev-parse", "HEAD")})
+        running = self.engine.reconcile()
+        self.assertFalse(running["can_finish"])
+        self.assertIn("follow_task_execution", [a["action"] for a in running["actions"]])
+        self.engine.record_result(item["id"], "failed", reason="Offline failure", next_action="Repair input")
+        failed = self.engine.reconcile()
+        self.assertFalse(failed["can_finish"])
+        self.assertIn("recover_task_execution", [a["action"] for a in failed["actions"]])
+
     def test_native_binding_and_success_release_named_resources(self):
         item = self.engine.admit_task_execution(self.first_ticket, resources=["serial-port:test"])
         self.assertEqual(item["execution_observation"], "ready")

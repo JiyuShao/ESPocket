@@ -832,6 +832,362 @@ def delivery_obligations(store, db, current, thread_id, at=None):
     return pr_delivery.obligations(store, db, thread_id, combinations.values(), at)
 
 
+def cycle_obligations(store, db, owner, generation, thread_id, tickets,
+                      natives=None, native_history=(), at=None, *, include_dispatch=True):
+    """Plan the original pipeline in the caller's fenced transaction.
+
+    The Engine reuses collection, integration, device and recovery duties while
+    its TaskExecution projection remains the sole source of new dispatch.
+    """
+    natives = natives or {}
+    actions, waiting = [], []
+    current = store.check_coordinator(db, owner, generation)
+    receipts = {item["id"]: item for item in active_receipts(store, db, thread_id)}
+    sources, conflicts = instruction_frontier(store.root, thread_id, store.rows(db, "instruction"),
+                                              store.rows(db, "instruction-location"))
+    for identifier in sorted(set(sources) | set(receipts) | set(conflicts)):
+        source, receipt = sources.get(identifier), receipts.get(identifier)
+        if identifier in conflicts:
+            actions.append({"action": "reconcile_changed_instruction", "id": identifier})
+        elif receipt is None:
+            actions.append({"action": "receive_instruction", "id": identifier})
+        elif source is None or receipt["digest"] != source["digest"]:
+            actions.append({"action": "reconcile_changed_instruction", "id": identifier})
+    affected_tickets = {ticket for affected in conflicts.values() for ticket in affected}
+    queue = {item["ticket"]: item for item in store.rows(db, "queue")}
+    requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"] if not retired(ticket)}
+    ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent" and not retired(ticket)}
+    pending_efforts = {str(Path(ticket).parents[1]) for identifier, source in sources.items()
+                       if identifier not in receipts for ticket in source["instruction"]["tickets"]}
+    missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets}
+                             - set(current["efforts"]) - pending_efforts)
+    if missing_efforts and not current.get("stopping"):
+        actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
+    requested.update(ticket for ticket in ready_tickets
+                     if str(Path(ticket).parents[1]) in current["efforts"])
+    def order(ticket):
+        item = tickets.get(ticket, {})
+        receipt_times = [receipt["received_at"] for receipt in receipts.values()
+                         if ticket in receipt["instruction"]["tickets"]]
+        received = min(receipt_times, default=queue.get(ticket, {}).get("waiting_since", now()))
+        return (item.get("priority", 1000), queue.get(ticket, {}).get("waiting_since", received),
+                item.get("sequence", 10**9), ticket)
+    selected = sorted(requested, key=order)
+    all_claims = store.rows(db, "claim")
+    claims = [item for item in all_claims if item["status"] != "released"]
+    recovery = coordinator_recovery(store, db, owner, generation, thread_id, at, natives.get(thread_id))
+    if recovery:
+        return recovery
+    deliveries = store.rows(db, "delivery")
+    reviewed = {item["delivery_id"] for item in store.rows(db, "review") if item.get("status") == "accepted"}
+    integrated = {identifier for item in store.rows(db, "integration") if item.get("status") == "integrated"
+                  for identifier in item.get("delivery_ids", [])}
+    integrated_claims = {item.get("claim_id") for item in store.rows(db, "integration")
+                         if item.get("status") == "integrated"}
+    checks = store.rows(db, "check")
+    check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
+                   db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
+    operations = [item for item in store.rows(db, "operation") if item["status"] != "released"]
+    combinations = current_integrations(store, db)
+
+    def failed_check_action(identifier, attempt):
+        return {"action": "resolve_failed_check", "delivery": identifier, "attempt": attempt["id"],
+                "error": attempt.get("error"), "failed_commands": [
+                    {key: result.get(key) for key in ("argv", "exit_code", "timed_out", "error", "log_path")}
+                    for result in attempt.get("results", []) if result.get("exit_code") != 0 or
+                    result.get("timed_out") or result.get("interrupted") or result.get("error")],
+                "next_step": "Inspect the retained failure, repair its cause, then create a new check attempt"}
+
+    def delivery_action(delivery):
+        identifier = delivery["id"]
+        active_checks = [item["id"] for item in operations
+                         if item.get("description") == "Independent check of " + delivery["commit"]]
+        if active_checks:
+            return {"action": "follow_check", "delivery": identifier, "operations": active_checks}
+        attempts = [item for item in checks if item.get("delivery_id") == identifier and
+                    item.get("commit") == delivery["commit"]]
+        latest = max(attempts, key=lambda item: (item.get("created_at", ""),
+                     check_order.get(item["id"], 0))) if attempts else None
+        # Once an integrated record has a concrete current combination,
+        # delivery-level checks belong to the pre-integration handoff.
+        # A later failed handoff check must not shadow the combination's
+        # own passed check and repeatedly reopen resolve_failed_check.
+        # Legacy integrations without commit/worktree evidence still use
+        # the historical delivery check until their lineage is repaired.
+        current_combinations = combinations.get(identifier, []) if identifier in integrated else []
+        has_current_combination = any(item.get("commit") and item.get("worktree")
+                                      for item in current_combinations)
+        if latest and latest.get("status") != "passed" and not has_current_combination:
+            return failed_check_action(identifier, latest)
+        if identifier in integrated:
+            for combination in current_combinations:
+                if combination.get("lineage_issues"):
+                    candidates = []
+                    for issue in combination["lineage_issues"]:
+                        prior = [item for item in checks if combined_check_matches(item, issue["integration"])]
+                        prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
+                                           check_order.get(item["id"], 0))) if prior else None
+                        candidates.append((issue, prior_latest))
+                    issue, prior_latest = max(candidates, key=lambda candidate: (
+                        bool(candidate[1] and candidate[1].get("status") != "passed"),
+                        (candidate[1] or {}).get("created_at", ""),
+                        check_order.get((candidate[1] or {}).get("id"), 0)))
+                    old = issue["integration"]
+                    context = ({"prior_attempt": prior_latest["id"], "prior_status": prior_latest.get("status")}
+                               if prior_latest else {})
+                    if prior_latest and prior_latest.get("status") != "passed":
+                        context.update(prior_failed_attempt=prior_latest["id"],
+                                       prior_failed_commit=prior_latest.get("commit"),
+                                       prior_error=prior_latest.get("error"))
+                    return {"action": "reconcile_integration_lineage", "delivery": identifier,
+                            "integration": combination["id"], "commit": combination.get("commit"),
+                            "worktree": combination.get("worktree"), "previous_integration": old["id"],
+                            "previous_commit": old.get("commit"),
+                            "unresolved_integrations": [item["integration"]["id"] for item in combination["lineage_issues"]],
+                            **{key: value for key, value in issue.items() if key != "integration"}, **context,
+                            "next_step": "Reconcile the previous delivered input with the current workspace lineage before acceptance"}
+                active = [item["id"] for item in operations if combination.get("commit") and
+                          item.get("description") == "Independent check of " + combination["commit"]]
+                if active:
+                    return {"action": "follow_check", "delivery": identifier,
+                            "integration": combination["id"], "operations": active}
+                attempts = [item for item in checks if combined_check_matches(item, combination)]
+                combined_latest = max(attempts, key=lambda item: (item.get("created_at", ""),
+                                      check_order.get(item["id"], 0))) if attempts else None
+                if combined_latest and combined_latest.get("status") != "passed":
+                    return {**failed_check_action(identifier, combined_latest), "integration": combination["id"]}
+                if not combined_latest and combination.get("commit") and combination.get("worktree"):
+                    prior = [item for item in checks if any(combined_check_matches(item, old)
+                             for old in combination.get("previous_integrations", []))]
+                    prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
+                                       check_order.get(item["id"], 0))) if prior else None
+                    context = ({"prior_failed_attempt": prior_latest["id"],
+                                "prior_failed_commit": prior_latest.get("commit")}
+                               if prior_latest and prior_latest.get("status") != "passed" else {})
+                    return {"action": "check_current_combination", "delivery": identifier,
+                            "integration": combination["id"], "commit": combination["commit"],
+                            "worktree": combination["worktree"], **context,
+                            "check_commands": [
+                                ["/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
+                                 "scripts/firmware/prepare_host_dependencies.py"],
+                                ["python3", "scripts/check.py"],
+                            ],
+                            "next_step": "Run an independent unified check of this exact current combination before acceptance"}
+            action = "reconcile_acceptance"
+        elif identifier in reviewed:
+            action = "integrate_delivery"
+        elif latest:
+            return {"action": "accept_delivery", "delivery": identifier, "attempt": latest["id"]}
+        else:
+            action = "review_delivery"
+        return {"action": action, "delivery": identifier}
+
+    def waiting_reasons(ticket):
+        reasons = tracker.reasons(store.root, ticket, tickets)
+        if ticket in affected_tickets:
+            reasons.append("Acknowledged instruction changed or conflicting; reconcile its original receipt")
+        pause = store.read(db, "ticket-control", ticket)
+        if pause and pause.get("state") == "paused":
+            reasons.append("Ticket paused: " + pause["reason"])
+        if current.get("stopping"):
+            reasons.append("Coordinator stopping")
+        return reasons
+
+    bound = {item.get("native_thread_id") for item in claims}
+    for identifier, native in natives.items():
+        if identifier != thread_id and identifier not in bound:
+            actions.append({"action": "reconcile_unclaimed_native", "thread_id": identifier})
+    for claim in claims:
+        claim_deliveries = [item for item in deliveries if item["claim_id"] == claim["id"]]
+        if claim["coordinator_generation"] != generation or claim["status"] != "active":
+            actions.append({"action": "reconcile_claim", "claim": claim["id"]})
+        elif claim_deliveries:
+            latest = max(claim_deliveries, key=lambda item: item.get("revision", 0))
+            actions.append({**delivery_action(latest), "claim": claim["id"]})
+        elif claim.get("kind") == "integration":
+            # The integration writer is a native executor under the same
+            # binding fence; its durable successor can release the slot
+            # only after recording a combination and auditing stop state.
+            if not claim.get("native_thread_id"):
+                actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
+                continue
+            linked = [item for item in store.rows(db, "integration")
+                      if item.get("claim_id") == claim["id"] and
+                      item.get("status") == "integrated"]
+            linked.sort(key=lambda item: (item.get("created_at", ""), item.get("id", "")))
+            integration = linked[-1] if linked else None
+            delivery_ids = set(integration.get("delivery_ids", [])) if integration else set()
+            linked_deliveries = [item for item in deliveries if item.get("id") in delivery_ids]
+            linked_deliveries.sort(key=lambda item: (item.get("revision", 0),
+                                                     item.get("created_at", ""), item.get("id", "")))
+            if integration and linked_deliveries:
+                active_for_combination = [item for item in operations
+                                          if integration.get("commit") and
+                                          item.get("description") == "Independent check of " + integration["commit"]]
+                if not active_for_combination:
+                    # The writer's integrated record is durable and the
+                    # process audit has to be completed before the claim
+                    # can release its worker slot.  Emit this handoff
+                    # before planning the check so the claim cannot make
+                    # its own successor fail capacity admission.
+                    actions.append({"action": "release_integration_claim", "claim": claim["id"],
+                                    "integration": integration["id"],
+                                    "commit": integration.get("commit"),
+                                    "worktree": integration.get("worktree"),
+                                    "result": "delivered",
+                                    "check_commands": [
+                                        ["/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
+                                         "scripts/firmware/prepare_host_dependencies.py"],
+                                        ["python3", "scripts/check.py"],
+                                    ],
+                                    "next_step": "After confirming the integration writer and descendants stopped, run run.py release --confirmed-stopped; then run the fixed current-combination check"})
+                else:
+                    actions.append({"action": "follow_operation", "claim": claim["id"],
+                                    "integration": integration["id"],
+                                    "operations": [item["id"] for item in active_for_combination],
+                                    "next_step": "Wait for the integration operation and its descendants to finish before releasing the claim"})
+            elif integration:
+                actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
+                                "integration": integration["id"],
+                                "next_step": "Register or recover the integrated claim delivery before acceptance"})
+            else:
+                actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
+                                "next_step": "Reconcile the active integration claim with its integration record before release"})
+        elif not claim.get("native_thread_id"):
+            actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
+        else:
+            native = natives.get(claim["native_thread_id"])
+            if not native:
+                action = "refresh_native_evidence"
+            elif (not any(Path(directory).resolve() == Path(claim["worktree"]).resolve() for directory in
+                          [native["thread"].get("cwd", ""), *native["command_worktrees"]]) or
+                  git(claim["worktree"], "branch", "--show-current") != claim["branch"]):
+                action = "reconcile_native_worktree"
+            elif (native["thread"].get("status", {}).get("type") == "active" and native["turn"] and
+                  native["turn"].get("status") == "inProgress"):
+                action = "follow_native"
+            else:
+                action = "collect_or_reconcile_native"
+            actions.append({"action": action, "claim": claim["id"], "thread_id": claim["native_thread_id"]})
+    # A released integration claim can belong to an older effort than the
+    # current instruction selection.  Its integrated record still owns a
+    # mandatory current-combination check (or its failure/acceptance
+    # successor), so do not let selection filtering strand that lifecycle
+    # immediately after the worker slot is released.
+    action_deliveries = {item.get("delivery") for item in actions if item.get("delivery")}
+    integration_records = {row["id"]: {**json.loads(row["payload"]), "id": row["id"]} for row in
+                           db.execute("SELECT id, payload FROM objects WHERE kind='integration' ORDER BY id")}
+    for integration in integration_records.values():
+        if integration.get("status") != "integrated" or not integration.get("claim_id"):
+            continue
+        claim = store.read(db, "claim", integration["claim_id"])
+        if not claim or claim.get("kind") != "integration" or claim.get("status") != "released":
+            continue
+        for delivery_id in integration.get("delivery_ids", []):
+            if delivery_id in action_deliveries:
+                continue
+            delivery = next((item for item in deliveries if item.get("id") == delivery_id), None)
+            if not delivery:
+                actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
+                                "integration": integration["id"], "delivery": delivery_id,
+                                "next_step": "Recover the integrated claim delivery before its current-combination check"})
+                continue
+            action = delivery_action(delivery)
+            action_deliveries.add(delivery_id)
+            if action["action"] == "reconcile_acceptance":
+                ticket = delivery.get("ticket")
+                if tickets.get(ticket, {}).get("status") in tracker.TERMINAL:
+                    continue
+                reasons = waiting_reasons(ticket)
+                if reasons:
+                    waiting.append({"ticket": ticket, "delivery": delivery_id, "reasons": reasons})
+                    continue
+            selected_integration = integration_records.get(action.get("integration"), integration)
+            actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
+                            "integration": selected_integration["id"], **action})
+    device_actions, device_work = work_frontier.plan_device(
+        store, db, owner, generation, receipts, waiting_reasons)
+    actions.extend(device_actions)
+    waiting.extend(item for item in device_work
+                   if item["state"] in {"prerequisite_wait", "resource_wait", "recovery_or_occupied"})
+    described = [(receipt, item) for receipt in receipts.values()
+                 for item in work_frontier.descriptions(receipt["instruction"])]
+    host_resources = work_frontier.host_descriptions(receipts)
+    device_only = {item["ticket"] for _, item in described
+                   if item["resource_class"].startswith("device-")} - set(host_resources)
+    for ticket in selected:
+        if ticket in device_only:
+            continue
+        if any(item["ticket"] == ticket for item in claims):
+            continue
+        if ticket not in tickets:
+            actions.append({"action": "reconcile_missing_ticket", "ticket": ticket})
+            continue
+        submitted = [item for item in deliveries if item.get("ticket") == ticket]
+        if tickets[ticket]["status"] in tracker.TERMINAL:
+            if submitted:
+                latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+                if latest["id"] in action_deliveries:
+                    continue
+                next_action = delivery_action(latest)
+                if latest["id"] not in integrated or next_action["action"] != "reconcile_acceptance":
+                    actions.append({**next_action, "action": "reconcile_terminal_delivery", "ticket": ticket,
+                                    "next_action": next_action["action"]})
+            continue
+        if submitted:
+            latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
+            if latest["id"] in action_deliveries:
+                continue
+            next_action = delivery_action(latest)
+            reasons = (waiting_reasons(ticket) if latest["id"] in integrated and
+                       next_action["action"] == "reconcile_acceptance" else [])
+            if reasons:
+                waiting.append({"ticket": ticket, "delivery": latest["id"], "reasons": reasons})
+            else:
+                actions.append({**next_action, "ticket": ticket})
+            continue
+        handed_back = [item for item in all_claims if item["ticket"] == ticket and
+                       item["status"] == "released" and item.get("result") == "delivered" and
+                       item["kind"] not in {"review", "test"} and
+                       not (item["kind"] == "integration" and item["id"] in integrated_claims)]
+        if handed_back:
+            latest = max(handed_back, key=lambda item: item.get("ended_at", ""))
+            actions.append({"action": "reconcile_missing_delivery", "ticket": ticket,
+                            "claim": latest["id"]})
+            continue
+        if not include_dispatch:
+            continue
+        reasons = waiting_reasons(ticket)
+        if reasons:
+            waiting.append({"ticket": ticket, "reasons": reasons})
+        else:
+            try:
+                resources = host_resources.get(ticket, {}).get("resources",
+                    {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
+                store.check_capacity(db, resources)
+            except WorkflowError as error:
+                actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error),
+                                "resources": resources, "next_step": "Replan this ticket after capacity changes; retain current reservations"})
+            else:
+                actions.append({"action": "dispatch", "ticket": ticket,
+                                **({"resources": resources, "resource_class": host_resources[ticket]["resource_class"]}
+                                   if ticket in host_resources else {})})
+    device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
+    waiting.extend(device_waits.values())
+    waiting_operations = {item["operation"] for item in device_waits.values()}
+    for operation in store.rows(db, "operation"):
+        if operation["status"] != "released" and operation["id"] not in waiting_operations:
+            actions.append({"action": "follow_operation", "operation": operation["id"]})
+    for device in store.rows(db, "device"):
+        if device.get("state") != "released" and device.get("device_id") not in device_waits:
+            actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
+    actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
+    return {"can_finish": not actions, "outcome": "action_required" if actions else
+            ("recovering" if progress == "stalled" else "blocked" if waiting else
+             "complete" if selected else "no_managed_instructions"),
+            "actions": actions, "waiting": waiting, "progress": progress, "device_work": device_work}
+
+
 def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
     natives, native_history = {}, []
@@ -839,352 +1195,10 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         item = observation(path, at)
         native_history.append(item)
         natives[item["thread"]["id"]] = item
-    actions, waiting = [], []
     tickets = tracker.load(store.root)
     with store.transaction() as db:
-        current = store.check_coordinator(db, owner, generation)
-        receipts = {item["id"]: item for item in active_receipts(store, db, thread_id)}
-        sources, conflicts = instruction_frontier(store.root, thread_id, store.rows(db, "instruction"),
-                                                  store.rows(db, "instruction-location"))
-        for identifier in sorted(set(sources) | set(receipts) | set(conflicts)):
-            source, receipt = sources.get(identifier), receipts.get(identifier)
-            if identifier in conflicts:
-                actions.append({"action": "reconcile_changed_instruction", "id": identifier})
-            elif receipt is None:
-                actions.append({"action": "receive_instruction", "id": identifier})
-            elif source is None or receipt["digest"] != source["digest"]:
-                actions.append({"action": "reconcile_changed_instruction", "id": identifier})
-        affected_tickets = {ticket for affected in conflicts.values() for ticket in affected}
-        queue = {item["ticket"]: item for item in store.rows(db, "queue")}
-        requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"] if not retired(ticket)}
-        ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent" and not retired(ticket)}
-        pending_efforts = {str(Path(ticket).parents[1]) for identifier, source in sources.items()
-                           if identifier not in receipts for ticket in source["instruction"]["tickets"]}
-        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets}
-                                 - set(current["efforts"]) - pending_efforts)
-        if missing_efforts and not current.get("stopping"):
-            actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
-        requested.update(ticket for ticket in ready_tickets
-                         if str(Path(ticket).parents[1]) in current["efforts"])
-        def order(ticket):
-            item = tickets.get(ticket, {})
-            receipt_times = [receipt["received_at"] for receipt in receipts.values()
-                             if ticket in receipt["instruction"]["tickets"]]
-            received = min(receipt_times, default=queue.get(ticket, {}).get("waiting_since", now()))
-            return (item.get("priority", 1000), queue.get(ticket, {}).get("waiting_since", received),
-                    item.get("sequence", 10**9), ticket)
-        selected = sorted(requested, key=order)
-        all_claims = store.rows(db, "claim")
-        claims = [item for item in all_claims if item["status"] != "released"]
-        recovery = coordinator_recovery(store, db, owner, generation, thread_id, at, natives.get(thread_id))
-        if recovery:
-            return recovery
-        deliveries = store.rows(db, "delivery")
-        reviewed = {item["delivery_id"] for item in store.rows(db, "review") if item.get("status") == "accepted"}
-        integrated = {identifier for item in store.rows(db, "integration") if item.get("status") == "integrated"
-                      for identifier in item.get("delivery_ids", [])}
-        integrated_claims = {item.get("claim_id") for item in store.rows(db, "integration")
-                             if item.get("status") == "integrated"}
-        checks = store.rows(db, "check")
-        check_order = {json.loads(row["payload"])["id"]: row["seq"] for row in
-                       db.execute("SELECT seq, payload FROM events WHERE kind='check' ORDER BY seq")}
-        operations = [item for item in store.rows(db, "operation") if item["status"] != "released"]
-        combinations = current_integrations(store, db)
-
-        def failed_check_action(identifier, attempt):
-            return {"action": "resolve_failed_check", "delivery": identifier, "attempt": attempt["id"],
-                    "error": attempt.get("error"), "failed_commands": [
-                        {key: result.get(key) for key in ("argv", "exit_code", "timed_out", "error", "log_path")}
-                        for result in attempt.get("results", []) if result.get("exit_code") != 0 or
-                        result.get("timed_out") or result.get("interrupted") or result.get("error")],
-                    "next_step": "Inspect the retained failure, repair its cause, then create a new check attempt"}
-
-        def delivery_action(delivery):
-            identifier = delivery["id"]
-            active_checks = [item["id"] for item in operations
-                             if item.get("description") == "Independent check of " + delivery["commit"]]
-            if active_checks:
-                return {"action": "follow_check", "delivery": identifier, "operations": active_checks}
-            attempts = [item for item in checks if item.get("delivery_id") == identifier and
-                        item.get("commit") == delivery["commit"]]
-            latest = max(attempts, key=lambda item: (item.get("created_at", ""),
-                         check_order.get(item["id"], 0))) if attempts else None
-            # Once an integrated record has a concrete current combination,
-            # delivery-level checks belong to the pre-integration handoff.
-            # A later failed handoff check must not shadow the combination's
-            # own passed check and repeatedly reopen resolve_failed_check.
-            # Legacy integrations without commit/worktree evidence still use
-            # the historical delivery check until their lineage is repaired.
-            current_combinations = combinations.get(identifier, []) if identifier in integrated else []
-            has_current_combination = any(item.get("commit") and item.get("worktree")
-                                          for item in current_combinations)
-            if latest and latest.get("status") != "passed" and not has_current_combination:
-                return failed_check_action(identifier, latest)
-            if identifier in integrated:
-                for combination in current_combinations:
-                    if combination.get("lineage_issues"):
-                        candidates = []
-                        for issue in combination["lineage_issues"]:
-                            prior = [item for item in checks if combined_check_matches(item, issue["integration"])]
-                            prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
-                                               check_order.get(item["id"], 0))) if prior else None
-                            candidates.append((issue, prior_latest))
-                        issue, prior_latest = max(candidates, key=lambda candidate: (
-                            bool(candidate[1] and candidate[1].get("status") != "passed"),
-                            (candidate[1] or {}).get("created_at", ""),
-                            check_order.get((candidate[1] or {}).get("id"), 0)))
-                        old = issue["integration"]
-                        context = ({"prior_attempt": prior_latest["id"], "prior_status": prior_latest.get("status")}
-                                   if prior_latest else {})
-                        if prior_latest and prior_latest.get("status") != "passed":
-                            context.update(prior_failed_attempt=prior_latest["id"],
-                                           prior_failed_commit=prior_latest.get("commit"),
-                                           prior_error=prior_latest.get("error"))
-                        return {"action": "reconcile_integration_lineage", "delivery": identifier,
-                                "integration": combination["id"], "commit": combination.get("commit"),
-                                "worktree": combination.get("worktree"), "previous_integration": old["id"],
-                                "previous_commit": old.get("commit"),
-                                "unresolved_integrations": [item["integration"]["id"] for item in combination["lineage_issues"]],
-                                **{key: value for key, value in issue.items() if key != "integration"}, **context,
-                                "next_step": "Reconcile the previous delivered input with the current workspace lineage before acceptance"}
-                    active = [item["id"] for item in operations if combination.get("commit") and
-                              item.get("description") == "Independent check of " + combination["commit"]]
-                    if active:
-                        return {"action": "follow_check", "delivery": identifier,
-                                "integration": combination["id"], "operations": active}
-                    attempts = [item for item in checks if combined_check_matches(item, combination)]
-                    combined_latest = max(attempts, key=lambda item: (item.get("created_at", ""),
-                                          check_order.get(item["id"], 0))) if attempts else None
-                    if combined_latest and combined_latest.get("status") != "passed":
-                        return {**failed_check_action(identifier, combined_latest), "integration": combination["id"]}
-                    if not combined_latest and combination.get("commit") and combination.get("worktree"):
-                        prior = [item for item in checks if any(combined_check_matches(item, old)
-                                 for old in combination.get("previous_integrations", []))]
-                        prior_latest = max(prior, key=lambda item: (item.get("created_at", ""),
-                                           check_order.get(item["id"], 0))) if prior else None
-                        context = ({"prior_failed_attempt": prior_latest["id"],
-                                    "prior_failed_commit": prior_latest.get("commit")}
-                                   if prior_latest and prior_latest.get("status") != "passed" else {})
-                        return {"action": "check_current_combination", "delivery": identifier,
-                                "integration": combination["id"], "commit": combination["commit"],
-                                "worktree": combination["worktree"], **context,
-                                "check_commands": [
-                                    ["/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
-                                     "scripts/firmware/prepare_host_dependencies.py"],
-                                    ["python3", "scripts/check.py"],
-                                ],
-                                "next_step": "Run an independent unified check of this exact current combination before acceptance"}
-                action = "reconcile_acceptance"
-            elif identifier in reviewed:
-                action = "integrate_delivery"
-            elif latest:
-                return {"action": "accept_delivery", "delivery": identifier, "attempt": latest["id"]}
-            else:
-                action = "review_delivery"
-            return {"action": action, "delivery": identifier}
-
-        def waiting_reasons(ticket):
-            reasons = tracker.reasons(store.root, ticket, tickets)
-            if ticket in affected_tickets:
-                reasons.append("Acknowledged instruction changed or conflicting; reconcile its original receipt")
-            pause = store.read(db, "ticket-control", ticket)
-            if pause and pause.get("state") == "paused":
-                reasons.append("Ticket paused: " + pause["reason"])
-            if current.get("stopping"):
-                reasons.append("Coordinator stopping")
-            return reasons
-
-        bound = {item.get("native_thread_id") for item in claims}
-        for identifier, native in natives.items():
-            if identifier != thread_id and identifier not in bound:
-                actions.append({"action": "reconcile_unclaimed_native", "thread_id": identifier})
-        for claim in claims:
-            claim_deliveries = [item for item in deliveries if item["claim_id"] == claim["id"]]
-            if claim["coordinator_generation"] != generation or claim["status"] != "active":
-                actions.append({"action": "reconcile_claim", "claim": claim["id"]})
-            elif claim_deliveries:
-                latest = max(claim_deliveries, key=lambda item: item.get("revision", 0))
-                actions.append({**delivery_action(latest), "claim": claim["id"]})
-            elif claim.get("kind") == "integration":
-                # The integration writer is a native executor under the same
-                # binding fence; its durable successor can release the slot
-                # only after recording a combination and auditing stop state.
-                if not claim.get("native_thread_id"):
-                    actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
-                    continue
-                linked = [item for item in store.rows(db, "integration")
-                          if item.get("claim_id") == claim["id"] and
-                          item.get("status") == "integrated"]
-                linked.sort(key=lambda item: (item.get("created_at", ""), item.get("id", "")))
-                integration = linked[-1] if linked else None
-                delivery_ids = set(integration.get("delivery_ids", [])) if integration else set()
-                linked_deliveries = [item for item in deliveries if item.get("id") in delivery_ids]
-                linked_deliveries.sort(key=lambda item: (item.get("revision", 0),
-                                                         item.get("created_at", ""), item.get("id", "")))
-                if integration and linked_deliveries:
-                    active_for_combination = [item for item in operations
-                                              if integration.get("commit") and
-                                              item.get("description") == "Independent check of " + integration["commit"]]
-                    if not active_for_combination:
-                        # The writer's integrated record is durable and the
-                        # process audit has to be completed before the claim
-                        # can release its worker slot.  Emit this handoff
-                        # before planning the check so the claim cannot make
-                        # its own successor fail capacity admission.
-                        actions.append({"action": "release_integration_claim", "claim": claim["id"],
-                                        "integration": integration["id"],
-                                        "commit": integration.get("commit"),
-                                        "worktree": integration.get("worktree"),
-                                        "result": "delivered",
-                                        "check_commands": [
-                                            ["/Users/jiyu/.espressif/tools/python/v6.0.1/venv/bin/python",
-                                             "scripts/firmware/prepare_host_dependencies.py"],
-                                            ["python3", "scripts/check.py"],
-                                        ],
-                                        "next_step": "After confirming the integration writer and descendants stopped, run run.py release --confirmed-stopped; then run the fixed current-combination check"})
-                    else:
-                        actions.append({"action": "follow_operation", "claim": claim["id"],
-                                        "integration": integration["id"],
-                                        "operations": [item["id"] for item in active_for_combination],
-                                        "next_step": "Wait for the integration operation and its descendants to finish before releasing the claim"})
-                elif integration:
-                    actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
-                                    "integration": integration["id"],
-                                    "next_step": "Register or recover the integrated claim delivery before acceptance"})
-                else:
-                    actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
-                                    "next_step": "Reconcile the active integration claim with its integration record before release"})
-            elif not claim.get("native_thread_id"):
-                actions.append({"action": "bind_or_reconcile_native", "claim": claim["id"]})
-            else:
-                native = natives.get(claim["native_thread_id"])
-                if not native:
-                    action = "refresh_native_evidence"
-                elif (not any(Path(directory).resolve() == Path(claim["worktree"]).resolve() for directory in
-                              [native["thread"].get("cwd", ""), *native["command_worktrees"]]) or
-                      git(claim["worktree"], "branch", "--show-current") != claim["branch"]):
-                    action = "reconcile_native_worktree"
-                elif (native["thread"].get("status", {}).get("type") == "active" and native["turn"] and
-                      native["turn"].get("status") == "inProgress"):
-                    action = "follow_native"
-                else:
-                    action = "collect_or_reconcile_native"
-                actions.append({"action": action, "claim": claim["id"], "thread_id": claim["native_thread_id"]})
-        # A released integration claim can belong to an older effort than the
-        # current instruction selection.  Its integrated record still owns a
-        # mandatory current-combination check (or its failure/acceptance
-        # successor), so do not let selection filtering strand that lifecycle
-        # immediately after the worker slot is released.
-        action_deliveries = {item.get("delivery") for item in actions if item.get("delivery")}
-        integration_records = {row["id"]: {**json.loads(row["payload"]), "id": row["id"]} for row in
-                               db.execute("SELECT id, payload FROM objects WHERE kind='integration' ORDER BY id")}
-        for integration in integration_records.values():
-            if integration.get("status") != "integrated" or not integration.get("claim_id"):
-                continue
-            claim = store.read(db, "claim", integration["claim_id"])
-            if not claim or claim.get("kind") != "integration" or claim.get("status") != "released":
-                continue
-            for delivery_id in integration.get("delivery_ids", []):
-                if delivery_id in action_deliveries:
-                    continue
-                delivery = next((item for item in deliveries if item.get("id") == delivery_id), None)
-                if not delivery:
-                    actions.append({"action": "reconcile_integration_claim", "claim": claim["id"],
-                                    "integration": integration["id"], "delivery": delivery_id,
-                                    "next_step": "Recover the integrated claim delivery before its current-combination check"})
-                    continue
-                action = delivery_action(delivery)
-                action_deliveries.add(delivery_id)
-                if action["action"] == "reconcile_acceptance":
-                    ticket = delivery.get("ticket")
-                    if tickets.get(ticket, {}).get("status") in tracker.TERMINAL:
-                        continue
-                    reasons = waiting_reasons(ticket)
-                    if reasons:
-                        waiting.append({"ticket": ticket, "delivery": delivery_id, "reasons": reasons})
-                        continue
-                selected_integration = integration_records.get(action.get("integration"), integration)
-                actions.append({"claim": selected_integration.get("claim_id") or claim["id"],
-                                "integration": selected_integration["id"], **action})
-        device_actions, device_work = work_frontier.plan_device(
-            store, db, owner, generation, receipts, waiting_reasons)
-        actions.extend(device_actions)
-        waiting.extend(item for item in device_work
-                       if item["state"] in {"prerequisite_wait", "resource_wait", "recovery_or_occupied"})
-        described = [(receipt, item) for receipt in receipts.values()
-                     for item in work_frontier.descriptions(receipt["instruction"])]
-        host_resources = work_frontier.host_descriptions(receipts)
-        device_only = {item["ticket"] for _, item in described
-                       if item["resource_class"].startswith("device-")} - set(host_resources)
-        for ticket in selected:
-            if ticket in device_only:
-                continue
-            if any(item["ticket"] == ticket for item in claims):
-                continue
-            if ticket not in tickets:
-                actions.append({"action": "reconcile_missing_ticket", "ticket": ticket})
-                continue
-            submitted = [item for item in deliveries if item.get("ticket") == ticket]
-            if tickets[ticket]["status"] in tracker.TERMINAL:
-                if submitted:
-                    latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
-                    if latest["id"] in action_deliveries:
-                        continue
-                    next_action = delivery_action(latest)
-                    if latest["id"] not in integrated or next_action["action"] != "reconcile_acceptance":
-                        actions.append({**next_action, "action": "reconcile_terminal_delivery", "ticket": ticket,
-                                        "next_action": next_action["action"]})
-                continue
-            if submitted:
-                latest = max(submitted, key=lambda item: (item.get("created_at", ""), item.get("revision", 0)))
-                if latest["id"] in action_deliveries:
-                    continue
-                next_action = delivery_action(latest)
-                reasons = (waiting_reasons(ticket) if latest["id"] in integrated and
-                           next_action["action"] == "reconcile_acceptance" else [])
-                if reasons:
-                    waiting.append({"ticket": ticket, "delivery": latest["id"], "reasons": reasons})
-                else:
-                    actions.append({**next_action, "ticket": ticket})
-                continue
-            handed_back = [item for item in all_claims if item["ticket"] == ticket and
-                           item["status"] == "released" and item.get("result") == "delivered" and
-                           item["kind"] not in {"review", "test"} and
-                           not (item["kind"] == "integration" and item["id"] in integrated_claims)]
-            if handed_back:
-                latest = max(handed_back, key=lambda item: item.get("ended_at", ""))
-                actions.append({"action": "reconcile_missing_delivery", "ticket": ticket,
-                                "claim": latest["id"]})
-                continue
-            reasons = waiting_reasons(ticket)
-            if reasons:
-                waiting.append({"ticket": ticket, "reasons": reasons})
-            else:
-                try:
-                    resources = host_resources.get(ticket, {}).get("resources",
-                        {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256})
-                    store.check_capacity(db, resources)
-                except WorkflowError as error:
-                    actions.append({"action": "reconcile_capacity", "ticket": ticket, "reason": str(error),
-                                    "resources": resources, "next_step": "Replan this ticket after capacity changes; retain current reservations"})
-                else:
-                    actions.append({"action": "dispatch", "ticket": ticket,
-                                    **({"resources": resources, "resource_class": host_resources[ticket]["resource_class"]}
-                                       if ticket in host_resources else {})})
-        device_waits = device_flow.absence_waits(store, db, owner, generation, thread_id, at, native_observations=native_history)
-        waiting.extend(device_waits.values())
-        waiting_operations = {item["operation"] for item in device_waits.values()}
-        for operation in store.rows(db, "operation"):
-            if operation["status"] != "released" and operation["id"] not in waiting_operations:
-                actions.append({"action": "follow_operation", "operation": operation["id"]})
-        for device in store.rows(db, "device"):
-            if device.get("state") != "released" and device.get("device_id") not in device_waits:
-                actions.append({"action": "reconcile_device", "device": device.get("id", device.get("device_id"))})
-        actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
-    return {"can_finish": not actions, "outcome": "action_required" if actions else
-            ("recovering" if progress == "stalled" else "blocked" if waiting else
-             "complete" if selected else "no_managed_instructions"),
-            "actions": actions, "waiting": waiting, "progress": progress, "device_work": device_work}
+        return cycle_obligations(store, db, owner, generation, thread_id, tickets,
+                                 natives, native_history, at)
 
 
 def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
