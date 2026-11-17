@@ -598,8 +598,9 @@ class ControlTests(unittest.TestCase):
         (directory / 'pr-check-policy.json').write_text(json.dumps({'required_checks': ['validate']}))
         self.pr_evidence = self.root / '.agent-runtime/pr-observation.json'
         observation = {'schema_version': 1, 'repository': 'owner/repo', 'observed_at': self.clock,
-            'pull_request': {'number': 6, 'state': 'open', 'draft': draft, 'head': {'sha': self.baseline},
-                             'base': {'sha': self.baseline, 'repo': {'full_name': 'owner/repo'}}},
+            'pull_request': {'number': 6, 'state': 'open', 'draft': draft, 'mergeable': True, 'mergeable_state': 'clean',
+                             'head': {'sha': self.baseline, 'ref': 'feature/test'},
+                             'base': {'sha': self.baseline, 'ref': 'develop', 'repo': {'full_name': 'owner/repo'}}},
             'checks_head_sha': self.baseline, 'files': [], 'statuses': [],
             'check_runs': [{'id': 1, 'name': 'validate', 'head_sha': self.baseline,
                             'status': 'completed', 'conclusion': conclusion}]}
@@ -839,7 +840,7 @@ class ControlTests(unittest.TestCase):
         self.git("config", "user.name", "Control Test")
         self.git("config", "user.email", "control@example.invalid")
         (self.root / ".gitignore").write_text(".agent-runtime/\n")
-        (self.root / "GLOSSARY.md").write_text("# Glossary\n")
+        (self.root / "GLOSSARY.md").write_text("# Context\n")
         self.old_effort, self.effort = ".scratch/001-existing", ".scratch/002-new"
         for effort in (self.old_effort, self.effort):
             directory = self.root / effort
@@ -1149,21 +1150,22 @@ class ControlTests(unittest.TestCase):
         self.sync()
         self.payload["authorization"] = "Different meaning"
         self.write_instruction()
-        with self.assertRaisesRegex(WorkflowError, "reused"):
-            self.sync()
+        self.assertIn({"id": self.payload["id"], "receipt": "reconciliation-required"}, self.sync())
         self.assertEqual(self.actions(), ["reconcile_changed_instruction"])
         self.record.unlink()
         self.assertEqual(self.actions(), ["reconcile_changed_instruction"])
         with self.assertRaisesRegex(WorkflowError, "not listed"):
             self.claim()
 
-    def test_conflicting_duplicate_rolls_back_every_admission(self):
+    def test_conflicting_duplicate_never_acknowledges_the_conflicting_id(self):
         extra = self.record.with_name("duplicate.md")
         self.write_instruction(extra, {**self.payload, "tickets": [self.effort + "/issues/02-work.md"]})
-        with self.assertRaisesRegex(WorkflowError, "reused"):
-            self.sync()
+        self.assertEqual(self.sync(), [{"id": self.payload["id"], "receipt": "reconciliation-required"}])
         self.assertEqual(self.store.list("instruction"), [])
-        self.assertEqual(self.store.get("control", "coordinator")["efforts"], [self.old_effort])
+        self.assertIn({"action": "reconcile_changed_instruction", "id": self.payload["id"]}, self.plan()["actions"])
+        self.assertFalse(any(item["action"] == "dispatch" for item in self.plan()["actions"]))
+        with self.assertRaisesRegex(WorkflowError, "not listed"):
+            self.claim()
 
     def test_stale_owner_cannot_receive_or_bind(self):
         with self.assertRaisesRegex(WorkflowError, "stale"):

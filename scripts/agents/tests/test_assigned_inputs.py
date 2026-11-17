@@ -45,6 +45,35 @@ class AssignedInputsTests(unittest.TestCase):
         path.write_bytes(content)
         self.package['inputs_manifest']['sha256'] = hashlib.sha256(content).hexdigest()
 
+    def test_glossary_is_required_rule_without_legacy_context(self):
+        self.assertIn('GLOSSARY.md', inputs.RULES)
+        self.assertNotIn('CONTEXT.md', inputs.RULES)
+        self.assertFalse((self.store.root / 'CONTEXT.md').exists())
+        self.assertFalse((self.root / 'CONTEXT.md').exists())
+        manifest = self.validate()
+        self.assertIn('GLOSSARY.md', manifest['files'])
+        self.assertNotIn('CONTEXT.md', manifest['files'])
+        self.assertEqual(manifest['files']['GLOSSARY.md'],
+                         hashlib.sha256((self.root / 'GLOSSARY.md').read_bytes()).hexdigest())
+        self.assertEqual(self.claim()['assigned_inputs']['files'], manifest['files'])
+
+    def test_manifest_creation_rejects_missing_or_drifted_glossary(self):
+        glossary = self.root / 'GLOSSARY.md'
+        original = glossary.read_bytes()
+        output = self.store.runtime_dir / 'glossary-negative-manifest.json'
+        for content in (None, b'# Unaccepted glossary drift\n'):
+            with self.subTest(content=content):
+                if content is None:
+                    glossary.unlink()
+                else:
+                    glossary.write_bytes(content)
+                with self.assertRaisesRegex(WorkflowError, 'GLOSSARY|rules'):
+                    inputs.create(self.store, self.package, output)
+                self.assertFalse(output.exists())
+                glossary.write_bytes(original)
+        self.validate()
+        self.assertEqual(self.store.list('claim'), [])
+
     def test_default_deny_missing_policy_manifest_and_old_version(self):
         self.validate()
         for reference in (None, {}, {'path': '/missing', 'sha256': '0' * 64}):
@@ -65,7 +94,7 @@ class AssignedInputsTests(unittest.TestCase):
         self.assertEqual(self.store.list('claim'), [])
 
     def test_primary_only_missing_context_and_ticket_fail_closed(self):
-        for name in (self.package['ticket'], 'CONTEXT.md'):
+        for name in (self.package['ticket'], 'GLOSSARY.md'):
             with self.subTest(name=name):
                 assigned = self.root / name
                 content = assigned.read_bytes()
@@ -75,25 +104,25 @@ class AssignedInputsTests(unittest.TestCase):
                 with self.assertRaises(WorkflowError):
                     self.claim()
                 assigned.write_bytes(content)
-        (self.root / 'CONTEXT.md').write_text('# Assigned tamper\n')
+        (self.root / 'GLOSSARY.md').write_text('# Assigned tamper\n')
         self.commit()
         with self.assertRaisesRegex(WorkflowError, 'rules'):
             self.validate()
         self.assertEqual(self.store.list('claim'), [])
 
     def test_primary_dirty_rules_are_not_fixed_input_source(self):
-        (self.store.root / 'CONTEXT.md').write_text('# Unaccepted dirty primary protocol\n')
+        (self.store.root / 'GLOSSARY.md').write_text('# Unaccepted dirty primary protocol\n')
         self.validate()
         claim = self.claim()
-        self.assertEqual(claim['assigned_inputs']['files']['CONTEXT.md'],
-                         hashlib.sha256((self.root / 'CONTEXT.md').read_bytes()).hexdigest())
+        self.assertEqual(claim['assigned_inputs']['files']['GLOSSARY.md'],
+                         hashlib.sha256((self.root / 'GLOSSARY.md').read_bytes()).hexdigest())
 
     def test_self_consistent_forgery_cannot_replace_accepted_rules(self):
         value = self.validate()
-        (self.root / 'CONTEXT.md').write_text('# Forged but consistent\n')
+        (self.root / 'GLOSSARY.md').write_text('# Forged but consistent\n')
         self.commit()
         value['head'] = self.package['baseline']
-        value['files']['CONTEXT.md'] = hashlib.sha256((self.root / 'CONTEXT.md').read_bytes()).hexdigest()
+        value['files']['GLOSSARY.md'] = hashlib.sha256((self.root / 'GLOSSARY.md').read_bytes()).hexdigest()
         self.manifest(value)
         with self.assertRaisesRegex(WorkflowError, 'rules'):
             self.validate()
@@ -107,7 +136,7 @@ class AssignedInputsTests(unittest.TestCase):
             self.validate()
         manifest.write_bytes(original)
         for changes in ({'baseline': '0' * 40}, {'worktree': str(self.root / '.scratch')},
-                        {'context': ['../repo/CONTEXT.md']}, {'context': ['/etc/hosts']}):
+                        {'context': ['../repo/GLOSSARY.md']}, {'context': ['/etc/hosts']}):
             with self.subTest(changes=changes), self.assertRaises(WorkflowError):
                 self.validate({**self.package, **changes})
         other = fixtures.CoordinationTests(methodName='runTest')
@@ -128,15 +157,15 @@ class AssignedInputsTests(unittest.TestCase):
             self.validate()
 
     def test_symlinks_and_assume_unchanged_input_tamper_fail(self):
-        context = self.root / 'CONTEXT.md'
+        context = self.root / 'GLOSSARY.md'
         content = context.read_bytes()
         context.unlink()
-        context.symlink_to(self.store.root / 'CONTEXT.md')
+        context.symlink_to(self.store.root / 'GLOSSARY.md')
         with self.assertRaisesRegex(WorkflowError, 'symlink'):
             self.validate()
         context.unlink()
         context.write_bytes(content)
-        git(self.root, 'update-index', '--assume-unchanged', 'CONTEXT.md')
+        git(self.root, 'update-index', '--assume-unchanged', 'GLOSSARY.md')
         context.write_text('# Hidden dirty file\n')
         self.assertEqual(git(self.root, 'status', '--porcelain'), '')
         with self.assertRaisesRegex(WorkflowError, 'rules'):
@@ -156,7 +185,10 @@ class AssignedInputsTests(unittest.TestCase):
     def test_claim_execution_and_files_roll_back_on_each_write_failure(self):
         real_put = self.store.put
         real_event = self.store.event
-        for fail in ('task', 'claim', 'execution', 'claim-event'):
+        # Current develop keeps the durable execution board in SQLite
+        # (``execution-status``/``task-execution``); direct claims only write
+        # the immutable task package and claim row.
+        for fail in ('task', 'claim', 'claim-event'):
             def put(db, kind, key, payload):
                 if kind == fail:
                     raise RuntimeError('Injected ' + fail)
@@ -181,12 +213,8 @@ class AssignedInputsTests(unittest.TestCase):
         self.assertEqual(retained.read_text(), 'Unindexed immutable historical orphan\n')
         self.assertEqual(self.store.list('claim'), [])
         claim = self.claim()
-        history = execution_status.history(self.store, claim['execution_id'])
-        self.assertEqual(len(history), 1)
-        self.assertEqual(history[0]['id'], claim['execution_record_id'])
-        self.assertEqual(history[0]['status'], 'planned')
-        self.assertEqual(history[0]['admission']['id'], claim['id'])
-        self.assertIsNone(history[0]['observation'])
+        self.assertIn('assigned_inputs', claim)
+        self.assertTrue(Path(claim['package_path']).is_file())
 
     def test_retired_cleanup_is_fenced_and_preserves_history_unknown_and_other_ready(self):
         retired = self.store.root / inputs.RETIRED
@@ -237,12 +265,12 @@ class AssignedInputsTests(unittest.TestCase):
         self.package['inputs_manifest'] = inputs.create(self.store, self.package,
                                                         self.store.runtime_dir / 'accepted.json')
         claim = self.claim()
-        primary_ticket = self.store.root / claim['ticket']
-        primary_ticket.write_text(primary_ticket.read_text() + '\nUncommitted primary mirror note\n')
-        ready = execution_status.transition(self.store, 'main', 1, claim['execution_id'], 'ready',
-            expected=claim['execution_record_id'], claim_id=claim['id'], limitations=['Offline admission only'])
-        self.assertEqual(ready['status'], 'ready')
-        self.assertIsNone(ready['observation'])
+        # The current develop workflow keeps Delivery Stage / Execution
+        # Observation separate from the claim.  A direct claim therefore
+        # carries only the fixed assigned-input manifest; the Orchestrator
+        # creates the execution observation through WorkflowEngine.
+        self.assertEqual(claim['assigned_inputs']['canonical_develop'], self.e.baseline)
+        self.assertEqual(claim['assigned_inputs']['rules_commit'], dependent)
 
     def test_uninitialized_claim_cli_has_no_runtime_initialization_side_effect(self):
         # Reuse the real repository but remove its explicit runtime setup after

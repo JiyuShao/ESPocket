@@ -1,0 +1,48 @@
+{
+  "review_manifest_sha256": "7ab5d418f157150b02795abf17c61535b53a5dc37256ff227995c75e5fe06e8e",
+  "source_commit": "f0fcfc26a4c94b49f647953d646cd0e26a391c8e",
+  "sources": [
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/controls.py",
+      "bytes": 10945,
+      "sha256": "12fe95e2f4668eee073ce77834f1c68eb48a46ceeadc9b8e0814297b9dd57015",
+      "use": "controls.py retained, relative imports"
+    },
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/adapter.py",
+      "bytes": 18705,
+      "sha256": "a63b0683af8e7c48ade644c00f0deb47b6f4d3d6814197556b3dce8b1b52e609",
+      "use": "transport.py PortIO/RPC only; fixes and shared clock"
+    },
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/entry.py",
+      "bytes": 239,
+      "sha256": "ac483c823d9339a6246da3061835966b0d669f3c2132321c3d3ef8ed439c3420",
+      "use": "__main__.py replacement"
+    },
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/plans.py",
+      "bytes": 5948,
+      "sha256": "7f9a35999c39d822090105e63347bbc8d1876df861987624af8e0045c15dbe90",
+      "use": "plans.py relative imports and bundled stub"
+    },
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/verify.py",
+      "bytes": 3300,
+      "sha256": "a7f18bc238fedf5712eb7a29693f9f7dc879be44e4076aced792885c7e7e6ed1",
+      "use": "verify.py plus partition parsing"
+    },
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/managed_runner.py",
+      "bytes": 6725,
+      "sha256": "0490d44b66673aa1943ae88ef3d0de918ec7f0e14e9132626fe68d1f94e4dee3",
+      "use": "runner.py replacement shared core; candidate.py adds default-disabled real transport entry and fixed temporary-Store rehearsal"
+    },
+    {
+      "path": "/private/tmp/espocket-backup-go-review-20261110/modules/inventory.py",
+      "bytes": 5443,
+      "sha256": "bbed7f014d9b0883b97751dcbf2a2df409f8669a9cdd4876c15eee36862ed1fa",
+      "use": "resources.py replacement; no historical shared DB reads"
+    }
+  ]
+}

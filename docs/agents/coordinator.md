@@ -1,5 +1,9 @@
 # Orchestrator：执行协调协议
 
+当前输入与历史产品基线见[本轮 develop 收敛](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)为准：039 已退休，不按其历史 ready 状态重新派工；沿现有 Owner／generation 和原账本推进已授权任务图，Host 优先、设备后置。新机制归040/07–08。启动、领取和规则变更先按[固定输入准入](assigned-inputs.md)核对实际 assigned worktree；自动化配置、当前 Goal 状态及未来唤醒分别核实。
+
+记录或查询独立执行观察时，读取 [Execution Status 协议](execution-status.md)。`run.py execution-status` 与 `overview --executions` 复用现有 journal；观察状态、Matt triage、资源占用和发布验收分别由各自权威持有。
+
 ## 入口与责任
 
 每次启动和恢复同时遵循[回合执行流程](execution-cycle.md)。该流程把 `control plan` 返回的动作落实为实际工具调用，记录结果和后继，并在退出前执行 `control plan --finish`；它不建立新的队列、调度器或 Owner。
@@ -8,10 +12,10 @@
 
 Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回执)及[持久控制接口](control.md)核对交接编号、授权、Effort 范围、可选的特殊票集合和版本前提，返回收到、排队、已应用或拒绝的结果。本项目内，`ready-for-agent` 票自动进入执行 frontier；精确票集合用于特殊交接和跨会话去重，不是 ready 票的逐票许可名单。每次唤醒先 `control sync`，活动 worker 领取后保存原生快照并 `bind`，对上一已结束协调回合执行 `observe`，交付或退出前运行 `control plan --finish`。重复编号核对既有处理，避免重复派工；工具错误或未取得回执保持待确认。Tech Lead 可以创建新票并补齐索引；任务进入执行后，活动原票、共享 Spec／索引及运行状态由 Orchestrator 单写。用户确认的变化由 Tech Lead 保存到 records，再由 Orchestrator 应用；执行中需要产品／设计决定时沿该入口返回用户，其他已授权独立工作继续。
 
+
 ### 永久 Workflow Goal
 
 永久 Goal 归唯一 Orchestrator 原生聊天所有，内容是：持续运行纯工作流协调循环，发现可执行输入，核对依赖和资源，调度并收取结果，验证后推进后继；遇到阻塞记录等待条件；没有动作时进入 `WAITING_FOR_EVENT`，条件变化后恢复执行。Goal 只描述工作流生命周期，不绑定具体项目、Effort、票据、代码仓库、PR、设备、CI、分支、发布策略或其他业务对象；这些由当前项目 policy 和原票决定。Goal 不因一次回合结束而完成。Tech Lead 不复制 Goal、不直接写执行账本，只监督其真实回合并交接明确的恢复指令。
-
 当用户明确禁用 Codex GitHub 插件时，远端仓库、PR 与 CI 的本机 REST 操作统一使用 [`scripts/github_api.py`](../../scripts/github_api.py)，凭据只从 `GITHUB_TOKEN` 环境变量读取；其只读与受保护批次 PR 约定见[`本地 GitHub REST API`](../development/github-api.md)。不得把插件 404 或套餐限制改写成 API 能力结论，也不得绕过该入口执行未授权写入。
 
 对用户已授权的多项独立就绪工作，使用原生子 Agent 并行执行。单项简单工作由主 Agent 直接完成。研究、开发、测试、审查、集成和派生子任务共用 Agent 名额；角色按需创建。项目角色配置在 `.codex/agents/`，沿用父会话的模型、工具和权限。
@@ -19,6 +23,7 @@ Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回�
 所有子 Agent（含派生子任务）的推理强度统一遵循 `.codex/config.toml` 中的 `agents.default_subagent_reasoning_effort`。创建时显式传入该值；当前运行时若需独立上下文才能覆盖强度，使用独立上下文并传入完整任务包。用户调整该策略前，各角色均保持这一强度。配置读取时机与原生委派方式见 [OpenAI 官方文档](https://learn.chatgpt.com/docs/agent-configuration/subagents)。
 
 分支与持续调度目标已由 [ADR-0026](../adr/0026-development-integration-and-verified-release-promotion.md)及用户确认，实际迁移分别由 [039/07](../../.scratch/039-parallel-delivery/issues/07-development-release-promotion.md)、[039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)持有。票内证据未完成前，不能报告工具或远端已支持新流程。文档更新不自动扩大现有执行授权、接管在途工作或更改 heartbeat；当前协调者在安全衔接后执行迁移，离线通过不再作为直接进入 main 的依据。
+
 
 ### Delivery Stage / Execution Observation 与 Matt 的边界
 
@@ -63,14 +68,6 @@ Policy 的候选／设备门槛。重复事件和重复绑定保持幂等，`blo
 5. **串行集成与冻结**：在唯一集成写入线上组合已接收 commit，组合版本重新运行统一检查；冻结票集合、配置、profile、数据、前置条件及原票映射。本步结束时，候选输入固定，未通过门槛的项留在下一批。
 6. **设备与回填**：全新 production 构建通过后排入唯一设备预约；分别收集合成、物理、视觉、资源证据，核对恢复、清理和释放。只在原票全部条件成立后关闭。本步结束时，结果、限制和未验原因均能追溯。
 
-## 独立工作线与设备窗口
-
-功能修复、性能专项和固定发布共享现有容量；工作线不占永久 Agent 名额。每轮先收终态，再推进固定发布、选择一个可执行设备项并填充独立容量。准入依据实际 CPU／内存／磁盘／原生名额及写入范围；分别计入主机轻重任务与设备采集开销。下一重型准入前先核对已就绪设备窗口及实测余量，健康在途预约继续有效。
-
-设备仅由一个 Device Operator 串行执行，按“恢复／未知核对 → 已就绪候选验收 → 阻断体验诊断 → 性能基线／A-B”选择首个满足条件的任务。高优先项缺仪表、候选或对端时推进其主机前置，同时安排其他就绪设备项。每轮记录实际任务或具体缺项、准入拒绝及释放后的直接后继；released 仅表示预约终态。超过一个 Tech Lead heartbeat 无新证据时标记观测 stale，保留占用并核对恢复条件。
-
-性能先交付可复现基线、瓶颈证据，再实施一个可解释改动并作同条件比较；截图、模拟步数、flush 分块与光学帧率各自命名。采集包固定问题、用途、停止条件、测量开销和最坏恢复预算。长期规则读取、后端准入／finish 硬化、真实工作重叠／设备闭包分别验收；具体设计和原票映射见[独立性能与设备调度设计](../../.scratch/039-parallel-delivery/records/2026-11-04-independent-performance-and-device-scheduling-design.md)。
-
 ## 初始化与准入
 
 从任一同仓 worktree 运行都定位到主 checkout 的同一 `.agent-runtime/state.sqlite3`。首次初始化示例（运行时四名额含主 Agent；实际数值必须来自当前环境）：
@@ -96,12 +93,12 @@ python3 scripts/agents/run.py status
 
 ```json
 {
-  "ticket": ".scratch/039-parallel-delivery/issues/03-observable-overview.md",
-  "owner": "overview-worker", "kind": "developer",
+  "ticket": ".scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md",
+  "owner": "assigned-inputs-worker", "kind": "developer",
   "baseline": "填写完整 commit SHA",
   "worktree": "/absolute/path/to/isolated-worktree",
-  "branch": "feature/039-03-overview",
-  "scopes": ["scripts/agents/overview.py"],
+  "branch": "feature/040-08-assigned-inputs",
+  "scopes": ["scripts/agents/assigned_inputs.py"],
   "context": ["GLOSSARY.md", "docs/agents/executor.md"],
   "check_commands": [["python3", "-B", "-m", "unittest", "discover", "-s", "scripts/agents/tests"]],
   "environment": {"offline": "true"},
@@ -154,7 +151,7 @@ python3 scripts/agents/run.py claim --owner main --generation 1 --contract /tmp/
 
 release 从确定的 develop SHA 冻结源码、锁定依赖、补丁、配置、资源、测试版本、数据／迁移条件及 Product Candidate。验收 A 期间 develop 可推进到 B/C，当前批次只晋升 A；验收修复同步回 develop，新候选补齐受影响证据。release 名称或源码一致不能单独证明通过，验收按原票与 [ADR-0025](../adr/0025-layered-testing-and-evidence.md)六层策略执行，物理体验需要的首次人工结果仍须记录。
 
-`integration freeze` 还强制要求批次带有一个完整的 `closure` 声明：`kind=vertical-slice`、功能 `scope`、成功 `behavior`、`automated_acceptance`、`failure_paths`、`rollback` 和显式 `human_boundary`。这是发布候选的硬准入条件；孤立提交、只有定向绿灯的修复或没有失败／回退路径的半成品会在冻结入口被拒绝。闭环批次冻结后，开发线可继续推进下一候选，但发布线只读取该批次的固定 commit、输入和产物。
+`integration freeze` 在任何状态写入前验证并固定批次的 `closure`：`kind=vertical-slice`，非空文本列表 `scope`、`automated_acceptance`、`failure_paths`，非空文本 `behavior`、`rollback`，以及显式提供的文本列表 `human_boundary`。列表元素与文本均去除首尾空白；没有人工边界时也须显式写 `human_boundary: []`。缺项、错误类型或空白内容会被拒绝。设备 acceptance 领取与诊断 recovery 晋升复用同一校验；缺少声明的历史批次保持原样，需从当前组合重新检查、冻结后才能进入验收。诊断和现有恢复入口继续沿各自边界执行。实际激活须在组合版本执行该入口并保留加载模块、固定源码与检查证据；文件存在或单独源码检查不能替代组合检查、production 构建和设备验收。
 
 规定验收齐备后，自动为固定 release 创建／更新晋升 main 的 PR，交由用户合并；已通过的产品验收证据继续复用。优先复用已验候选；重新构建核对输入和产物身份。晋升前核对 main base、release head 和实际合并内容；任一变化须重新核验并补齐受影响检查、构建和验收，不能把 develop 后续内容带入已验批次。记录完整 base/head、实际 merge SHA 与候选身份映射。
 
@@ -201,3 +198,16 @@ python3 scripts/agents/run.py overview
 - 设备断连、异常退出、清理或身份失败进入待恢复；核对旧进程停止、release、hello、最终 snapshot、镜像／设置／数据后记录恢复。TTL 过期不触发自动重派。
 
 CLI 的停止确认记录操作事实，不能替代主 Agent 对原生执行者与 OS 进程的核查。需要实体操作或用户决定时，沿 Matt 原票说明具体待办。
+
+
+### 独立性能前沿与设备窗口
+
+功能修复、性能改进、发布验收分别保留原票和证据；仅在真实依赖或资源冲突处等待。设备为共享串行资源，每次准备启动下一个重任务前先评估已就绪的轻量设备窗口；安装态诊断不虚构新的 production 依赖，候选验收仍须满足原有冻结、构建、数据与恢复门槛。截图不能证明 FPS。`device_status` 仅投影已有 lease 与最后任务／结果，超过 30 分钟或时间缺失标记 stale，不能据此释放占用或声称物理空闲。
+
+现有 schema 1 `agent-control` 可选 `work_items`，不新增队列或服务。每项使用固定 `id`、原 `ticket`、`resource_class`（`host-light`、`host-heavy`、`device-installed`、`device-candidate`）及明确 `resources`。Host 描述对同一票必须一致，实际 claim 必须使用描述资源。设备项另写 `category`、`question`、`stop_condition`、有限 `window_seconds`／`recovery_seconds`、`request`／`capability` 的绝对路径与 SHA-256，以及可选精确 journal `prerequisites`（kind、id、status）。这些引用必须真实存在，不能用自报 ready 替代门槛。
+
+`control plan` 只提出 `start_device_work`，原生协调者仍负责真实派发唯一 Device Operator。实际 acquire 再验指令来源、原票授权／依赖／暂停、输入哈希、资源及既有设备 pipeline；现有 `device-acquired` 事件消费固定项。失败或 unknown 接续原 lease／attempt；重试须有新输入与新 ID，不能因设备 released 重放旧项。准备不足返回 `prepare_device_work`，资源不足返回 `reconcile_capacity`；记录解除条件后重算同一前沿，不驱逐健康或 unknown 占用。
+
+Production build 的 `--disk-mb` 与 `--extra-disk-mb` 沿用现有物理磁盘准入；1024MiB 只是兼容最小值。按实测源／SDK复制、补丁副本、对象与库、候选归档、下载缓存的额外峰值申报，保留测量来源、可用空间和 operation 的 storage admission。代码、夹具验证、实际加载版本与真实并行窗口分别报告；离线通过不能代替实际设备或重叠运行证据。
+
+`integration check` 与 `integration build` 使用 `--memory-mb` 申报同一 operation 的内存峰值，默认及最低为 512MiB；Python API 只接受非布尔整数。CPU、worker 和 build 槽位仍由同一次原子预约核验，不另开 worker 补内存；未知占用继续计入容量。构建可用 `--managed-components <独立 pristine 目录>` 显式传入既有 builder，原清单、来源和全新 workspace 校验继续执行。输入转发和资源准入不代表 target 编译、依赖预检、production 或产品验收通过；调用前仍须保存相应实际证据。

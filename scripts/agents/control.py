@@ -11,8 +11,10 @@ import argparse
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import sys
 
@@ -38,42 +40,152 @@ def instant(value):
     return result.astimezone(timezone.utc)
 
 
+def instruction_source(root, path, thread_id, tickets):
+    """Parse one original source with the same normalization used at receipt."""
+    raw = path.read_bytes()
+    blocks = BLOCK.findall(raw.decode("utf-8"))
+    if not blocks:
+        return None
+    if len(blocks) != 1:
+        raise WorkflowError("One agent-control block per record: " + str(path))
+    value = json.loads(blocks[0])
+    if not isinstance(value, dict):
+        raise WorkflowError("agent-control must contain an object")
+    if value.get("target_thread_id") != thread_id:
+        return None
+    if (type(value.get("schema_version")) is not int or value["schema_version"] != 1 or value.get("action") != "execute" or
+            value.get("host_id") != "local" or
+            not isinstance(value.get("id"), str) or
+            not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", value["id"]) or
+            not isinstance(value.get("authorization"), str) or not value["authorization"].strip() or
+            not isinstance(value.get("tickets"), list) or not value["tickets"] or
+            any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
+        raise WorkflowError("Invalid or missing instruction fields: " + str(path))
+    value["tickets"] = sorted(set(value["tickets"]))
+    return {"id": value["id"], "instruction": value,
+            "source": path.relative_to(root).as_posix(),
+            "source_sha256": hashlib.sha256(raw).hexdigest(),
+            "digest": hashlib.sha256(canonical_json(value).encode()).hexdigest()}
+
+
 def discover(root, thread_id):
-    """Markdown remains the durable source, including before first delivery."""
+    """Discover new admissions only; retired records remain historical evidence."""
     instructions = {}
     tickets = tracker.load(root)
     for path in sorted(root.glob(".scratch/*/records/*.md")):
         if retired(path.relative_to(root).as_posix()):
             continue
-        blocks = BLOCK.findall(path.read_text())
-        if not blocks:
+        source = instruction_source(root, path, thread_id, tickets)
+        if source is None or all(retired(ticket) for ticket in source["instruction"]["tickets"]):
             continue
-        if len(blocks) != 1:
-            raise WorkflowError("One agent-control block per record: " + str(path))
-        value = json.loads(blocks[0])
-        if not isinstance(value, dict):
-            raise WorkflowError("agent-control must contain an object")
-        if value.get("target_thread_id") != thread_id:
-            continue
-        if (type(value.get("schema_version")) is not int or value["schema_version"] != 1 or value.get("action") != "execute" or
-                value.get("host_id") != "local" or
-                not isinstance(value.get("id"), str) or
-                not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}", value["id"]) or
-                not isinstance(value.get("authorization"), str) or not value["authorization"].strip() or
-                not isinstance(value.get("tickets"), list) or not value["tickets"] or
-                any(not isinstance(ticket, str) or ticket not in tickets for ticket in value["tickets"])):
-            raise WorkflowError("Invalid or missing instruction fields: " + str(path))
-        if all(retired(ticket) for ticket in value["tickets"]):
-            continue
-        work_frontier.descriptions(value)
-        value["tickets"] = sorted(set(value["tickets"]))
-        digest = hashlib.sha256(canonical_json(value).encode()).hexdigest()
-        previous = instructions.get(value["id"])
-        if previous and previous["digest"] != digest:
-            raise WorkflowError("Instruction ID reused with different content: " + value["id"])
-        instructions[value["id"]] = {"id": value["id"], "instruction": value,
-                                      "source": path.relative_to(root).as_posix(), "digest": digest}
+        work_frontier.descriptions(source["instruction"])
+        previous = instructions.get(source["id"])
+        if previous and previous["digest"] != source["digest"]:
+            raise WorkflowError("Instruction ID reused with different content: " + source["id"])
+        instructions[source["id"]] = source
     return instructions
+
+
+def acknowledged_sources(root, receipts, discovered):
+    """Replay only acknowledged original paths, including retired source Efforts.
+
+    Discovery policy cannot invalidate prior receipt evidence, and an alternate
+    file with the same ID/digest cannot replace a missing acknowledged source.
+    Invalid originals stay absent so callers retain their existing drift fence.
+    """
+    sources = dict(discovered)
+    tickets = tracker.load(root)
+    for receipt in receipts:
+        identifier = receipt["id"]
+        discovered_source = sources.get(identifier)
+        if (discovered_source and discovered_source["source"] != receipt["source"]
+                and discovered_source["digest"] != receipt["digest"]):
+            raise WorkflowError("Instruction ID reused with different content: " + identifier)
+        sources.pop(identifier, None)
+        try:
+            relative = Path(receipt["source"])
+            if (relative.is_absolute() or len(relative.parts) != 4 or ".." in relative.parts
+                    or relative.parts[0] != ".scratch" or relative.parts[2] != "records"
+                    or relative.suffix != ".md"):
+                raise WorkflowError("Acknowledged source must be its original tracker record")
+            path = tracker.inside(root, relative)
+            original = Path(root) / relative
+            if any(part.is_symlink() for part in [original, *original.parents]
+                   if part.is_relative_to(root)):
+                raise WorkflowError("Acknowledged source cannot be replaced by a symlink")
+            source = instruction_source(root, path, receipt["instruction"]["target_thread_id"], tickets)
+            if source and source["id"] == identifier:
+                work_frontier.descriptions(source["instruction"])
+                sources[identifier] = source
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return sources
+
+
+
+def instruction_frontier(root, thread_id, receipts, locations=()):
+    """Isolate drift by stable ID; never replace an acknowledged receipt.
+
+    A relocated original may supply the same normalized bytes. Every source
+    with that ID must agree; old source/digest fields remain immutable.
+    """
+    all_receipts = {item["id"]: item for item in receipts}
+    receipts = {identifier: item for identifier, item in all_receipts.items()
+                if item["instruction"]["target_thread_id"] == thread_id
+                and any(not retired(ticket) for ticket in item["instruction"]["tickets"])}
+    originals = {item["source"]: identifier for identifier, item in receipts.items()}
+    for location in locations:
+        identifier = location.get("instruction_id")
+        receipt = receipts.get(identifier)
+        if receipt and location.get("digest") == receipt["digest"]:
+            originals[location["observed_source"]] = identifier
+    groups, conflicts = {}, {}
+    tickets = tracker.load(root)
+    for path in sorted(root.glob(".scratch/*/records/*.md")):
+        relative = path.relative_to(root).as_posix()
+        try:
+            source = instruction_source(root, path, thread_id, tickets)
+            if source is None:
+                continue
+            identifier = source["id"]
+            if all(retired(ticket) for ticket in source["instruction"]["tickets"]):
+                continue
+            if identifier in all_receipts:
+                receipts.setdefault(identifier, all_receipts[identifier])
+            elif retired(relative):
+                continue
+            if any(part.is_symlink() for part in [path, *path.parents] if part.is_relative_to(root)):
+                raise WorkflowError("Instruction source cannot be a symlink")
+            work_frontier.descriptions(source["instruction"])
+        except (OSError, ValueError, KeyError, TypeError):
+            if relative in originals:
+                identifier = originals[relative]
+                conflicts.setdefault(identifier, set()).update(receipts[identifier]["instruction"]["tickets"])
+                continue
+            if retired(relative):
+                continue
+            raise
+        groups.setdefault(identifier, []).append(source)
+    sources = {}
+    for identifier in sorted(set(groups) | set(receipts)):
+        candidates, receipt = groups.get(identifier, []), receipts.get(identifier)
+        expected = receipt["digest"] if receipt else (candidates[0]["digest"] if candidates else None)
+        if identifier in conflicts or not candidates or any(item["digest"] != expected for item in candidates):
+            affected = conflicts.setdefault(identifier, set())
+            if receipt:
+                affected.update(receipt["instruction"]["tickets"])
+            for item in candidates:
+                affected.update(item["instruction"]["tickets"])
+            continue
+        sources[identifier] = next((item for item in candidates if receipt and
+            item["source"] == receipt["source"]), candidates[0])
+    return sources, conflicts
+
+
+def active_receipts(store, db, thread_id):
+    return [item for item in store.rows(db, "instruction")
+            if item["instruction"]["target_thread_id"] == thread_id
+            and any(not retired(ticket) for ticket in item["instruction"]["tickets"])]
 
 
 def validate_thread_id(root, thread_id):
@@ -136,7 +248,6 @@ def snapshot(store, owner, generation, thread_id, *, limit=40):
 
 def sync(store, owner, generation, thread_id):
     validate_thread_id(store.root, thread_id)
-    sources = discover(store.root, thread_id)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
         if current.get("stopping"):
@@ -144,14 +255,23 @@ def sync(store, owner, generation, thread_id):
         managed = store.read(db, "control", "managed-efforts") or {"type": "policy", "efforts": []}
         managed["type"] = "policy"
         received = []
-        # Validate every replay before accepting any new instruction.
-        for identifier, source in sources.items():
-            previous = store.read(db, "instruction", identifier)
-            if previous and previous["digest"] != source["digest"]:
-                raise WorkflowError("Instruction ID reused with different content: " + identifier)
+        receipts = store.rows(db, "instruction")
+        sources, conflicts = instruction_frontier(store.root, thread_id, receipts,
+                                                  store.rows(db, "instruction-location"))
+        received.extend({"id": identifier, "receipt": "reconciliation-required"}
+                        for identifier in sorted(conflicts))
         for identifier, source in sources.items():
             previous = store.read(db, "instruction", identifier)
             if previous:
+                if source["source"] != previous["source"]:
+                    location = {"instruction_id": identifier, "digest": previous["digest"],
+                                "original_source": previous["source"], "observed_source": source["source"],
+                                "source_sha256": source["source_sha256"]}
+                    key = "instruction-location-" + hashlib.sha256(canonical_json(location).encode()).hexdigest()[:24]
+                    if not store.read(db, "instruction-location", key):
+                        store.save_record(db, "instruction-location", key,
+                            {"id": key, **location, "observed_at": now(),
+                             "coordinator_owner": owner, "coordinator_generation": generation})
                 received.append({"id": identifier, "receipt": "already-received"})
                 continue
             efforts = {str(Path(ticket).parents[1]) for ticket in source["instruction"]["tickets"] if not retired(ticket)}
@@ -186,13 +306,28 @@ def authorized_ticket(store, db, ticket):
     """Ready tickets are user-authorized; records add explicit handoff scope."""
     if retired(ticket):
         return False
-    # An acknowledged instruction cannot silently change or disappear. Fence
-    # its own tickets while reconciling it, without denying ready siblings.
-    for receipt in store.rows(db, "instruction"):
-        if ticket in receipt["instruction"]["tickets"]:
-            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
-            if receipt["id"] not in sources or sources[receipt["id"]]["digest"] != receipt["digest"]:
-                return False
+    # Drift fences only the union of the conflicting instruction's scopes.
+    receipts = store.rows(db, "instruction")
+    frontiers = {}
+    thread_ids = {item["instruction"]["target_thread_id"] for item in receipts}
+    # Fresh conflicting IDs also fence their scopes before any receipt exists.
+    for path in store.root.glob(".scratch/*/records/*.md"):
+        if retired(path.relative_to(store.root).as_posix()):
+            continue
+        for block in BLOCK.findall(path.read_text()):
+            try:
+                value = json.loads(block)
+                target = value.get("target_thread_id") if isinstance(value, dict) else None
+                if isinstance(target, str) and target:
+                    thread_ids.add(target)
+            except ValueError:
+                continue
+    for thread_id in thread_ids:
+        sources, conflicts = instruction_frontier(store.root, thread_id, receipts,
+                                                  store.rows(db, "instruction-location"))
+        if any(ticket in affected for affected in conflicts.values()):
+            return False
+        frontiers[thread_id] = sources
     tickets = tracker.load(store.root)
     if tickets.get(ticket, {}).get("status") == "ready-for-agent":
         return True
@@ -204,14 +339,15 @@ def authorized_ticket(store, db, ticket):
         return True  # Existing admission retains its original contract.
     for receipt in store.rows(db, "instruction"):
         if ticket in receipt["instruction"]["tickets"]:
-            sources = discover(store.root, receipt["instruction"]["target_thread_id"])
+            sources = frontiers[receipt["instruction"]["target_thread_id"]]
             if receipt["id"] in sources and sources[receipt["id"]]["digest"] == receipt["digest"]:
                 return True
     return False
 
 
 def observation(path, at=None):
-    evidence = json.loads(Path(path).read_text())
+    raw = Path(path).read_bytes()
+    evidence = json.loads(raw)
     at = instant(at or now())
     observed = instant(evidence["observed_at"])
     if not -5 <= (at - observed).total_seconds() <= MAX_OBSERVATION_AGE:
@@ -235,7 +371,7 @@ def observation(path, at=None):
     return {"thread": {key: thread.get(key) for key in ("id", "hostId", "cwd", "status")},
             "turn": turn, "finished_turn": completed, "command_worktrees": working_directories,
             "observed_at": evidence["observed_at"],
-            "evidence_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+            "evidence_sha256": hashlib.sha256(raw).hexdigest(),
             "evidence_path": str(Path(path).resolve())}
 
 
@@ -258,9 +394,78 @@ def completed_device_observer(path, report_sha256, thread_id, at=None):
     return native
 
 
+def _cleanup_binding_artifacts(created):
+    """Called only while the original rollback-capable journal lock is held."""
+    for path, identity in reversed(created):
+        # Never remove a preexisting artifact or a replacement after drift.
+        try:
+            current = path.lstat()
+            if (current.st_dev, current.st_ino) == identity:
+                path.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _sync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def _retain_native(store, evidence_path, native, created):
+    """Keep original bytes under their digest; existing evidence is never replaced."""
+    source = Path(evidence_path)
+    if source.is_symlink():
+        raise WorkflowError("Native evidence cannot be a symlink")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(source, flags), "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise WorkflowError("Native evidence must be a regular file")
+        raw = stream.read()
+    if hashlib.sha256(raw).hexdigest() != native["evidence_sha256"]:
+        raise WorkflowError("Native evidence changed during binding")
+    directory = store.runtime_dir / "records" / "native-evidence"
+    # Validate each runtime component before creating descendants. No symlink
+    # alias may redirect retained proof outside the original runtime.
+    for component in (store.runtime_dir, directory.parent, directory):
+        if component.is_symlink():
+            raise WorkflowError("Native evidence retention cannot use a symlink")
+        component.mkdir(exist_ok=True)
+        if not component.is_dir():
+            raise WorkflowError("Native evidence retention requires a directory")
+        # Persist the directory entry as well as its future contents. Sync even
+        # an existing entry: a prior parent-fsync failure may have left it behind.
+        _sync_directory(component.parent)
+    path = directory / (native["evidence_sha256"] + ".json")
+    try:
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    except FileExistsError:
+        if path.is_symlink():
+            raise WorkflowError("Retained native evidence cannot be a symlink")
+        with os.fdopen(os.open(path, flags), "rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode) or stream.read() != raw:
+                raise WorkflowError("Retained native evidence collision or drift")
+            # Reuse may adopt an exact-byte orphan from failed sync/cleanup.
+            os.fsync(stream.fileno())
+    else:
+        with os.fdopen(descriptor, "wb") as stream:
+            info = os.fstat(stream.fileno())
+            created.append((path, (info.st_dev, info.st_ino)))
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+    # Publish the entry before committing a path, including orphan adoption.
+    _sync_directory(directory)
+    return {**native, "evidence_path": str(path)}
+
+
 def bind(store, owner, generation, claim_id, evidence_path):
     native = observation(evidence_path)
+    created = []
     with store.transaction() as db:
+        db.on_rollback(lambda: _cleanup_binding_artifacts(created))
         store.check_coordinator(db, owner, generation)
         item = store.read(db, "claim", claim_id)
         if not item or item["status"] != "active" or item["coordinator_generation"] != generation:
@@ -279,6 +484,7 @@ def bind(store, owner, generation, claim_id, evidence_path):
                 raise WorkflowError("Native worker is already bound to another claim")
         if item.get("native_thread_id") not in {None, thread["id"]}:
             raise WorkflowError("Reconcile the old native worker before rebinding")
+        native = _retain_native(store, evidence_path, native, created)
         item.update(native_thread_id=thread["id"], native_evidence=native, updated_at=now())
         store.put(db, "claim", claim_id, item)
         store.event(db, "native-bound", {"claim": claim_id, "thread": thread["id"],
@@ -600,7 +806,6 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
 
 def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
-    sources = discover(store.root, thread_id)
     natives, native_history = {}, []
     for path in evidence_paths:
         item = observation(path, at)
@@ -610,24 +815,25 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     tickets = tracker.load(store.root)
     with store.transaction() as db:
         current = store.check_coordinator(db, owner, generation)
-        receipts = {item["id"]: item for item in store.rows(db, "instruction")
-                    if item["instruction"]["target_thread_id"] == thread_id
-                    and any(not retired(ticket) for ticket in item["instruction"]["tickets"])}
-        for identifier in sorted(set(sources) | set(receipts)):
+        receipts = {item["id"]: item for item in active_receipts(store, db, thread_id)}
+        sources, conflicts = instruction_frontier(store.root, thread_id, store.rows(db, "instruction"),
+                                                  store.rows(db, "instruction-location"))
+        for identifier in sorted(set(sources) | set(receipts) | set(conflicts)):
             source, receipt = sources.get(identifier), receipts.get(identifier)
-            if receipt is None:
+            if identifier in conflicts:
+                actions.append({"action": "reconcile_changed_instruction", "id": identifier})
+            elif receipt is None:
                 actions.append({"action": "receive_instruction", "id": identifier})
             elif source is None or receipt["digest"] != source["digest"]:
                 actions.append({"action": "reconcile_changed_instruction", "id": identifier})
-        # No stale instruction can quietly become an empty authorized frontier.
-        if actions:
-            actions, waiting, progress = progress_plan(store, db, generation, thread_id, actions, waiting, at)
-            return {"can_finish": not actions, "outcome": "action_required" if actions else "recovering",
-                    "actions": actions, "waiting": waiting, "progress": progress}
+        affected_tickets = {ticket for affected in conflicts.values() for ticket in affected}
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         requested = {ticket for item in receipts.values() for ticket in item["instruction"]["tickets"] if not retired(ticket)}
         ready_tickets = {ticket for ticket, item in tickets.items() if item["status"] == "ready-for-agent" and not retired(ticket)}
-        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets} - set(current["efforts"]))
+        pending_efforts = {str(Path(ticket).parents[1]) for identifier, source in sources.items()
+                           if identifier not in receipts for ticket in source["instruction"]["tickets"]}
+        missing_efforts = sorted({str(Path(ticket).parents[1]) for ticket in ready_tickets}
+                                 - set(current["efforts"]) - pending_efforts)
         if missing_efforts and not current.get("stopping"):
             actions.append({"action": "sync_ready_efforts", "efforts": missing_efforts})
         requested.update(ticket for ticket in ready_tickets
@@ -767,6 +973,8 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
 
         def waiting_reasons(ticket):
             reasons = tracker.reasons(store.root, ticket, tickets)
+            if ticket in affected_tickets:
+                reasons.append("Acknowledged instruction changed or conflicting; reconcile its original receipt")
             pause = store.read(db, "ticket-control", ticket)
             if pause and pause.get("state") == "paused":
                 reasons.append("Ticket paused: " + pause["reason"])
@@ -1014,6 +1222,8 @@ def main(argv=None):
     command.add_argument("--head", required=True)
     command.add_argument("--observation", type=Path, required=True)
     command.add_argument("--integration", action="append", default=[])
+    command.add_argument("--expected-base-ref", help="Explicitly register an authorized base ref; pair with --expected-head-ref")
+    command.add_argument("--expected-head-ref", help="Explicitly register an authorized head ref; pair with --expected-base-ref")
     command = commands.add_parser("pr-external-wait", help="Record immutable proven account CI startup wait")
     command.add_argument("--owner", required=True)
     command.add_argument("--generation", type=int, required=True)
@@ -1031,7 +1241,8 @@ def main(argv=None):
         elif args.command == "pr-record":
             validate_thread_id(store.root, args.thread_id)
             value = pr_delivery.record(store, args.owner, args.generation, args.thread_id,
-                args.repository, args.pr, args.head, args.observation, args.integration)
+                args.repository, args.pr, args.head, args.observation, args.integration,
+                expected_base_ref=args.expected_base_ref, expected_head_ref=args.expected_head_ref)
         elif args.command == "sync":
             value = sync(store, args.owner, args.generation, args.thread_id)
         elif args.command == "bind":

@@ -31,7 +31,7 @@ CONTROL_TYPES = {"coordinator", "policy", "budget"}
 def control_type(key):
     """Return the explicit type assigned to a known control record key."""
     return {"coordinator": "coordinator", "budget": "budget",
-            "managed-efforts": "policy"}.get(key)
+            "managed-efforts": "policy", "admission-inputs": "policy"}.get(key)
 
 
 def now():
@@ -53,6 +53,17 @@ def primary_root(root):
 
 def canonical_json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+class _TransactionConnection(sqlite3.Connection):
+    """Own rollback cleanup for all authorities sharing this journal lock."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.rollback_callbacks = []
+
+    def on_rollback(self, callback):
+        self.rollback_callbacks.append(callback)
 
 
 class Store:
@@ -84,7 +95,8 @@ class Store:
 
     @contextmanager
     def transaction(self):
-        db = sqlite3.connect(self.db_path, timeout=15, isolation_level=None)
+        db = sqlite3.connect(self.db_path, timeout=15, isolation_level=None,
+                             factory=_TransactionConnection)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=15000")
@@ -92,8 +104,23 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             yield db
             db.commit()
-        except BaseException:
-            db.rollback()
+        except BaseException as error:
+            # Cleanup must precede rollback: rollback releases the lock and a
+            # retry could then adopt the same content-addressed artifact.
+            # If SQLite has already committed/ended the transaction, preserve
+            # artifacts because the outcome is no longer rollback-capable.
+            if db.in_transaction:
+                for callback in reversed(db.rollback_callbacks):
+                    try:
+                        callback()
+                    except BaseException as cleanup_error:
+                        error.add_note("Rollback cleanup failed: " + repr(cleanup_error))
+            elif db.rollback_callbacks:
+                error.add_note("Transaction already ended; rollback artifacts retained")
+            try:
+                db.rollback()
+            except BaseException as rollback_error:
+                error.add_note("Journal rollback failed: " + repr(rollback_error))
             raise
         finally:
             db.close()

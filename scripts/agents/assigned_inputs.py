@@ -19,7 +19,7 @@ import subprocess
 
 from state import Store, WorkflowError, canonical_json, git, now, primary_root
 
-RULES = ('AGENTS.md', 'CONTEXT.md', 'docs/agents/team.md', 'docs/agents/coordinator.md',
+RULES = ('AGENTS.md', 'GLOSSARY.md', 'docs/agents/team.md', 'docs/agents/coordinator.md',
          'docs/agents/executor.md', 'docs/agents/control.md', 'docs/agents/execution-cycle.md',
          'docs/agents/execution-status.md', 'docs/agents/issue-tracker.md', '.codex/config.toml')
 RETIRED = '.scratch/039-parallel-delivery'

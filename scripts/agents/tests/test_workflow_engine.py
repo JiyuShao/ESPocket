@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import overview
 import run as coordinator
+import input_fixtures
 from state import Store, WorkflowError, git
 from workflow_engine import WorkflowEngine
 
@@ -32,12 +33,14 @@ class WorkflowEngineTests(unittest.TestCase):
         self.second = effort / "issues/02-second.md"
         for path in (self.first, self.second):
             path.write_text(f"# {path.stem}\n\n**Status:** ready-for-agent\n**Blocked by:** None.\n")
+        input_fixtures.rules(self.root)
         self.command("git", "-C", str(self.root), "add", ".")
         self.command("git", "-C", str(self.root), "commit", "-qm", "fixture")
         self.worker = Path(self.temporary.name) / "worker"
         self.command("git", "-C", str(self.root), "worktree", "add", "-qb", "feature/first", str(self.worker))
         self.store = Store(self.root)
         coordinator.initialize(self.store, "main", 4, efforts=[".scratch/001-demo"])
+        input_fixtures.policy(self.store, git(self.root, "rev-parse", "HEAD"))
         self.engine = WorkflowEngine(self.store, "main", 1)
         self.first_ticket = self.first.relative_to(self.root).as_posix()
         self.second_ticket = self.second.relative_to(self.root).as_posix()
@@ -124,6 +127,7 @@ class WorkflowEngineTests(unittest.TestCase):
             "next_step": "implement", "environment": {"offline": "true"},
             "limits": ["host only"],
         }
+        package = input_fixtures.package(self.store, package)
         item = self.engine.admit_task_execution(self.first_ticket, contract=package)
         self.assertIsNotNone(item["claim"])
         self.assertEqual(len(self.store.list("claim")), 1)
