@@ -46,6 +46,8 @@
 | 038 | [完整开发版迁移至私有远程](038-private-development-remote/spec.md) | 用户要求替换远程并提交当前完整开发版到 ESPocket-Private |
 | 039 | [并行开发、可观测集成与单真机统一验收](039-parallel-delivery/spec.md) | 用户取消／退休；原合同与验收历史保留，业务与设备责任回各原票 |
 | 040 | [分层测试体系与证据规范](040-testing-strategy/spec.md) | 用户确认按官方工具分层，覆盖全项目与分层发布门禁 |
+| 041 | [Native Weather](041-native-weather/spec.md) | Weather Native App 与后续验收 |
+| 042 | [轻量刷机路径](042-flash-path-simplification/spec.md) | 现行设备准入与轻量部署方案 |
 
 ## 当前工作入口
 

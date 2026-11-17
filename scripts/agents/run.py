@@ -448,9 +448,16 @@ def main(argv=None):
     # Keep the extension route independent of the position of the global
     # --root option.  Both ``run.py workflow-engine --root ...`` and
     # ``run.py --root ... workflow-engine`` are documented entry points.
-    extension_index = next((index for index, value in enumerate(argv)
-                            if value in extensions), None)
-    if extension_index is not None:
+    extension_index = 0
+    while extension_index < len(argv):
+        value = argv[extension_index]
+        if value == "--root":
+            extension_index += 2
+        elif value.startswith("--root="):
+            extension_index += 1
+        else:
+            break
+    if extension_index < len(argv) and argv[extension_index] in extensions:
         extension = argv[extension_index]
         extension_args = argv[:extension_index] + argv[extension_index + 1:]
         import importlib

@@ -560,6 +560,8 @@ class WorkflowEngine:
         with self.store.transaction() as db:
             self.store.check_coordinator(db, self.owner, self.generation)
             current = self.store.read(db, "control", "coordinator")
+            if current.get("stopping"):
+                return {"state": "WAITING_FOR_EVENT", "actions": [], "processed_events": 0}
             tickets = tracker.load(self.store.root)
             scope = tuple(current.get("efforts", ()))
             pending = [self.store.read(db, "event-receipt", row["id"])
@@ -691,6 +693,7 @@ def _parser():
     ingest.add_argument("--id", required=True); ingest.add_argument("--kind", required=True)
     ingest.add_argument("--thread-id", default="workflow-engine"); ingest.add_argument("--payload", required=True)
     sub.add_parser("reconcile")
+    sub.choices["reconcile"].add_argument("--thread-id", required=True)
     admit = sub.add_parser("admit")
     admit.add_argument("--ticket", required=True); admit.add_argument("--lane", choices=sorted(LANES), default="host")
     admit.add_argument("--dependency", action="append", default=[]); admit.add_argument("--resource", action="append", default=[])
@@ -709,7 +712,8 @@ def _parser():
 def main(argv=None):
     args = _parser().parse_args(sys.argv[1:] if argv is None else argv)
     try:
-        engine = WorkflowEngine(Store(args.root), args.owner, args.generation)
+        engine = WorkflowEngine(Store(args.root), args.owner, args.generation,
+                                getattr(args, "thread_id", "workflow-engine"))
         if args.command == "ingest":
             value = engine.ingest_event(args.id, args.kind, json.loads(args.payload), args.thread_id)
         elif args.command == "reconcile":

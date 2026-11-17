@@ -29,6 +29,10 @@ except ImportError:
     from state import Store, WorkflowError, new_id, now
 
 STAGES = ("preflight", "deploy", "monitor", "security-monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
+SECURITY_MONITOR_TASK = "stub-backup-once-20261107-f31185aa"
+SECURITY_MONITOR_DEVICE = "espocket-s3-a0f262e30b68"
+SECURITY_MONITOR_OPERATION = "operation-2b02d9a639d747568943dd1ca4b20b57"
+SECURITY_MONITOR_GENERATION = 12
 FINAL_CHECKS = ("input_cleared", "screenshot_released", "settings_restored", "serial_closed", "cleanup_verified")
 RESOURCES = dict(workers=1, cpu=1, memory_mb=256, disk_mb=256)
 _CONNECTIONS = {}
@@ -41,6 +45,38 @@ else: sys.exit(125)
 p.unlink()
 os.execvpe(sys.argv[2],sys.argv[2:],os.environ)
 """
+
+
+def validate_security_monitor_binding(binding):
+    """Validate the retained security-monitor fence without opening serial."""
+    if not isinstance(binding, dict) or binding.get("task_id") != SECURITY_MONITOR_TASK:
+        raise WorkflowError("Security monitor task binding mismatch")
+    if (binding.get("device_id") != SECURITY_MONITOR_DEVICE or
+            binding.get("device_generation") != SECURITY_MONITOR_GENERATION):
+        raise WorkflowError("Security monitor generation/device mismatch")
+    if (binding.get("device_operation") != SECURITY_MONITOR_OPERATION or
+            not binding.get("token_sha256")):
+        raise WorkflowError("Security monitor recovery lease/token missing")
+    if binding.get("device_go") is not False:
+        raise WorkflowError("Security monitor requires device_go=false")
+    return binding
+
+
+def security_monitor_descriptor(binding, runner):
+    """Admit only a declarative, no-follow-up runner contract."""
+    validate_security_monitor_binding(binding)
+    if not isinstance(runner, dict) or runner.get("kind") != "managed-security-monitor-v1":
+        raise WorkflowError("Managed security-monitor runner descriptor required")
+    if runner.get("query_count") != 1 or runner.get("close_count") != 1:
+        raise WorkflowError("Security monitor requires exactly one query and one close")
+    followups = ("spi_attach_count", "geometry_count", "rdid_count", "ram_load_count",
+                 "stub_load_count", "collector_count", "hello_count", "rtc_rts_count")
+    if any(runner.get(key) != 0 for key in followups):
+        raise WorkflowError("Security monitor descriptor permits no follow-up actions")
+    return {"status": "BLOCKED", "reason": "managed runner injection required; no device action",
+            "device_go": False, "restore_ok": False, "final_settings": "UNKNOWN",
+            "final_runtime_mode_after_close": "UNKNOWN", "postboot_data_equality": "UNKNOWN",
+            "monitor_only": True, "hold": True}
 
 
 def closure_id(device_id, generation):
@@ -814,6 +850,8 @@ class DeviceManager:
 
     @staticmethod
     def _report(lease, stage, report, *, recovery=False):
+        if isinstance(report, dict) and report.get("test_only"):
+            raise WorkflowError("Test-only reports cannot serve as device evidence")
         if not isinstance(report, dict) or report.get("status") not in ("PASS", "pass"):
             raise WorkflowError("A successful, explicit command report is required")
         if report.get("device_identity") != lease["identity"]:
@@ -870,6 +908,18 @@ class DeviceManager:
             if not report.get("hello_image"):
                 raise WorkflowError("Recovery diagnostics require observed hello identity")
             lease["observed_image"] = report["hello_image"]
+        elif recovery and stage == "security-monitor":
+            # Security-only ROM diagnostics deliberately do not claim a
+            # firmware hello or restore.  They record one 20-byte query and
+            # retain the lease's UNKNOWN/restore state.
+            if report.get("security_bytes") != 20:
+                raise WorkflowError("Security monitor requires one 20-byte response")
+            followups = ("spi_attach_count", "geometry_count", "rdid_count", "ram_load_count",
+                         "stub_load_count", "collector_count", "hello_count", "rtc_rts_count")
+            if any(report.get(key) != 0 for key in followups):
+                raise WorkflowError("Security monitor report contains a forbidden follow-up")
+            if report.get("restore_ok") is not False or report.get("final_settings") != "UNKNOWN":
+                raise WorkflowError("Security monitor cannot claim restore or final settings")
         elif report.get("hello_image") != lease["expected_image"]:
             raise WorkflowError("Command hello image mismatch")
 
@@ -1268,7 +1318,7 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
         manager = DeviceManager(store, lease["coordinator_owner"], lease["coordinator_generation"])
         command = lease.get("command") or {}
         recovery = command.get("recovery") is True
-        if recovery and (not recovery_allowed or command.get("stage") not in ("restore", "backup", "verify", "monitor")):
+        if recovery and (not recovery_allowed or command.get("stage") not in ("restore", "backup", "verify", "monitor", "security-monitor")):
             raise WorkflowError("This serial entry point is not explicitly allowed during recovery")
         manager._lease(db, inventory, token, generation, recovery=recovery)
         if manager._coordinator(db).get("stopping") and not recovery:

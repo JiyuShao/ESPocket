@@ -93,3 +93,5 @@ Blocked by: None.
 
 
 [P0–P3执行授权](records/2026-11-10-p0-p3-execution-authorization.md)与[原协调者收件](records/2026-11-10-p0-p3-execution-receipt.md)持有当前持续推进决定；10是独立门禁票，不重开暂缓01–06，不变更04009的NO_DEVICE_GO边界。
+
+仓库修复、历史来源与仍缺失证据见[2026-11-17 修复记录](records/2026-11-17-repository-repair.md)。

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/python3 scripts/agents/stop_hook.py --binding .codex/agent-team-stop.json",
+            "command": "/bin/sh -c 'task_root=$(git rev-parse --show-toplevel) || exit 0; exec python3 \"$task_root/scripts/agents/stop_hook.py\" --binding \"$task_root/.codex/agent-team-stop.json\"'",
             "timeout": 15,
             "async": false,
             "statusMessage": "核对 Orchestrator 未完成动作"

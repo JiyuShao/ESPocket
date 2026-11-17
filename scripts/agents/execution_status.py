@@ -435,6 +435,7 @@ def parser():
     create_p.add_argument("--resume-stage", choices=sorted(set(STATES) | set(STAGE_LABELS.values())))
     create_p.add_argument("--candidate"); create_p.add_argument("--device-task")
     create_p.add_argument("--reason", default=""); create_p.add_argument("--next-action", default="")
+    create_p.add_argument("--evidence", action="append", default=[])
     trans = sub.add_parser("transition")
     trans.add_argument("--owner", required=True); trans.add_argument("--generation", type=int, required=True)
     trans.add_argument("--id", required=True); trans.add_argument("--to", required=True,

@@ -62,6 +62,15 @@ class WorkflowEngineTests(unittest.TestCase):
         self.assertEqual(self.engine.reconcile()["state"], "READY")
         self.assertEqual(len([item for item in self.store.list("task-execution") if item["ticket"] == self.first_ticket]), 1)
 
+    def test_stopping_coordinator_keeps_pending_events_without_admitting_tasks(self):
+        self.engine.ingest_event("paused-event", "ticket-ready", {"ticket": self.first_ticket})
+        with self.store.transaction() as db:
+            owner = self.store.read(db, "control", "coordinator")
+            self.store.put(db, "control", "coordinator", {**owner, "stopping": True})
+        self.assertEqual(self.engine.reconcile()["actions"], [])
+        self.assertEqual(self.store.list("task-execution"), [])
+        self.assertEqual(self.store.get("event-receipt", "paused-event")["status"], "pending")
+
     def test_native_binding_and_success_release_named_resources(self):
         item = self.engine.admit_task_execution(self.first_ticket, resources=["serial-port:test"])
         self.assertEqual(item["execution_observation"], "ready")

@@ -53,6 +53,7 @@ ESPocket 需要让 AI access 成为产品与架构设计的一部分，同时不
 - [06 — 注册一个 Native App capability](issues/06-register-native-app-capability.md)
 - [07 — 注册一个 Runtime App capability](issues/07-register-runtime-app-capability.md)
 - [08 — 单列 Agent Manager 与 XiaoZhi 接入](issues/08-connect-a-voice-provider.md)
+- [09 — 接通已接受的系统能力](issues/09-connect-accepted-system-capabilities.md)
 
 ## Further Notes
 

@@ -25,7 +25,7 @@ class CoordinationTests(unittest.TestCase):
         self.command("git", "-C", str(self.root), "config", "user.name", "Workflow Test")
         self.command("git", "-C", str(self.root), "config", "user.email", "workflow@example.invalid")
         (self.root / ".gitignore").write_text(".agent-runtime/\n")
-        (self.root / "GLOSSARY.md").write_text("# Context\n")
+        (self.root / "GLOSSARY.md").write_text("# Glossary\n")
         self.effort = ".scratch/001-demo"
         directory = self.root / self.effort
         (directory / "issues").mkdir(parents=True)

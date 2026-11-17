@@ -16,7 +16,7 @@
 
 - [x] 新机制原票、Spec与当前执行记录回链，不再借035派发新机制工作。[当前 Spec](../spec.md) 与 [Workflow-02 收件回执](../records/2026-11-09-workflow-02-receipt.md) 已登记本票授权和执行边界。
 - [x] 042 SOURCE 与独立 review 结果保留，见 [040/07 observation-port attribution record](../records/2026-11-09-observation-port-attribution.md)；最终组合检查和真实 PR 仍另行取证。
-- [x] 新机制后继由 042/02 持有；[042/02 安全 CLI 接入票](../../042-execution-status/issues/02-safe-cli-overview.md) 已解决，产品、production 与设备边界保持。
+- [x] 新机制的历史后继由原 042/02 持有；[安全 CLI 接入历史票](../records/execution-status-history/issues/02-safe-cli-overview.md) 已归档，现行字段语义见 [ADR-0029](../../../docs/adr/0029-delivery-stage-and-execution-observation.md)。产品、production 与设备边界保持。
 
 当前执行边界：042 SOURCE、独立 review 与原 035 历史身份只作为不可变输入引用；本票不创建新的机制实现，也不借用 035/04 领取。最终组合检查、PR、production、设备和人工验收仍由后继票据分别取证。
 

@@ -10,7 +10,7 @@
 
 ## Authorization
 
-本票承接用户已确认的 P0–P3 持续目标及 TL-20261111-GATE-03，授权记录见[执行决定](../records/2026-11-10-p0-p3-execution-authorization.md)与[本次门禁变更收件](../records/2026-11-11-reduced-assurance-gate-receipt.md)。范围限于 workflow engine 的 review evidence 与 UNKNOWN 门禁契约，不扩大产品、设备、CI 或人工 merge 权限。
+本票承接用户已确认的 P0–P3 持续目标及 TL-20261111-GATE-03，授权记录见[执行决定](../records/2026-11-10-p0-p3-execution-authorization.md)。原引用的 `2026-11-11-reduced-assurance-gate-receipt.md` 未随交付保存；其收件证据仍缺失，不能据此宣称门禁已应用。保留本票 Comments 中的请求与边界，既有实际接续见[续办回执](../records/2026-11-11-p0-p3-continuation-and-cache-receipt.md)。范围限于 workflow engine 的 review evidence 与 UNKNOWN 门禁契约，不扩大产品、设备、CI 或人工 merge 权限。
 
 ## Scope
 

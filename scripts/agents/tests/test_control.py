@@ -840,7 +840,7 @@ class ControlTests(unittest.TestCase):
         self.git("config", "user.name", "Control Test")
         self.git("config", "user.email", "control@example.invalid")
         (self.root / ".gitignore").write_text(".agent-runtime/\n")
-        (self.root / "GLOSSARY.md").write_text("# Context\n")
+        (self.root / "GLOSSARY.md").write_text("# Glossary\n")
         self.old_effort, self.effort = ".scratch/001-existing", ".scratch/002-new"
         for effort in (self.old_effort, self.effort):
             directory = self.root / effort
@@ -941,6 +941,7 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.actions(), ["dispatch"])
         package = self.package()
         package["ticket"] = self.effort + "/issues/02-work.md"
+        package = input_fixtures.package(self.store, package, synchronize=False)
         with self.assertRaisesRegex(WorkflowError, "not listed"):
             coordinator.claim(self.store, "main", 1, package)
         self.claim()

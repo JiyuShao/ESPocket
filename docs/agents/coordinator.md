@@ -50,7 +50,7 @@ Tech Lead 只读投影并监督。Delivery Stage、Execution Observation、候�
 ```bash
 python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> ingest \
   --id <stable-event-id> --kind <event-kind> --payload '<json-object>'
-python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> reconcile
+python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> reconcile --thread-id <原 Orchestrator ID>
 ```
 
 `bind` 只有在真实 Worker 绑定后才能把任务标为 `running`。绑定证据必须指向同一仓库中独立的

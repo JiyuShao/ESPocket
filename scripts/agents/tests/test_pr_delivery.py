@@ -255,6 +255,22 @@ class PRMergeabilityGateTest(unittest.TestCase):
         self.assertTrue(result['can_finish'])
         self.assertFalse(next(w for w in result['waiting'] if w['reason'] == 'await_user_merge')['ci_passed'])
 
+    def test_actual_engine_cli_uses_explicit_coordinator_thread_for_pr_gate(self):
+        self.prepare()
+        pr = self.raw['pull_request']
+        pr.update(mergeable=False, mergeable_state='dirty')
+        self.ingest(pr)
+        import workflow_engine
+        args = [sys.executable, '-B', workflow_engine.__file__, '--root', str(self.root),
+                '--owner', 'main', '--generation', '1', 'reconcile', '--thread-id', 'coordinator']
+        result = subprocess.run(args, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads(result.stdout)
+        self.assertFalse(plan['can_finish'])
+        self.assertIn('resolve_pr_conflicts', [a['action'] for a in plan['actions']])
+        missing = subprocess.run(args[:-2], capture_output=True, text=True)
+        self.assertEqual(missing.returncode, 2)
+
     def test_failed_api_invalidates_green_and_unknown_retry_is_bounded_idempotent(self):
         from github_api import GitHubAPIError
         self.prepare()

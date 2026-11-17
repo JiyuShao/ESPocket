@@ -4,16 +4,17 @@
 
 ## Workflow Engine 现场入口
 
-`scripts/agents/workflow_engine.py` 将现有接口接成同一工作流：`sync` 沿原控制收件，`reconcile` 返回完整 `control plan`，`admit` 沿固定输入准入原子创建 claim 与初始 execution，`bind` 核对真实原生快照后追加 ready/running，`result` 仅接受原后端支持的不可变结果。任务、资源、恢复、PR 和设备权限继续由原权威校验；看板读取同一 journal 的 execution 记录。该入口不创建另一套可写状态，也不批量处理历史事件。
+`scripts/agents/workflow_engine.py` 提供 `ingest`、`reconcile`、`admit`、`bind`、`result` 和 `recover`；精确参数由 `--help` 给出。`reconcile --thread-id` 核对原聊天身份，运行 TaskExecution 迭代，并在有集成或 PR 记录时接入既有 `control plan` 的交付义务。原控制收件仍使用 `run.py control sync`。任务、资源、恢复、PR 和设备权限继续由原权威校验；看板读取同一 journal 的执行记录。
 
 每次恢复先运行 `get_goal` 并核对真实状态，再从实际执行 checkout 调用：
 
 ```sh
-python3 scripts/agents/workflow_engine.py --root "$REPO" \
-  --owner "$OWNER" --generation "$GENERATION" --thread-id "$THREAD_ID" identity
+git -C "$REPO" rev-parse --show-toplevel HEAD
+python3 "$REPO/scripts/agents/workflow_engine.py" --root "$REPO" \
+  --owner "$OWNER" --generation "$GENERATION" reconcile --thread-id "$THREAD_ID"
 ```
 
-回执的实际 checkout、完整 commit、模块 SHA256 和准入规则 policy 分别核对。journal 位于主仓不表示从主仓加载代码；规则仍按 assigned-worktree 与固定 policy 校验，发现漂移沿既有机制票收敛。模块尚未加载时使用原接口继续已授权的独立工作，保留加载待验，不能把文件存在当接入成功。CLI 参数沿模块 `--help` 发现。
+实际 checkout、完整 commit、加载模块 SHA256 和准入规则 policy 分别取证；当前入口没有 `identity` 子命令。journal 位于主仓不表示从主仓加载代码；规则仍按 assigned-worktree 与固定 policy 校验，发现漂移沿既有机制票收敛。模块尚未加载时使用原接口继续已授权的独立工作，保留加载待验，不能把文件存在当接入成功。
 
 原生 Goal 负责活动回合的连续工作；原看板和同一聊天的 15 分钟 heartbeat 负责回合后的恢复。用户暂停、停止和预算上限保留。Goal blocked 不表示交付完成；有新条件可以沿本流程继续，但只有真实 Goal 回执才能证明 active。工具不支持 resume 时记录实际状态与支持的人工入口，不修改应用数据库。Tech Lead 保持 30 分钟只读监督；配置保存、当前回合加载和之后的真实定时唤醒分别取证。
 

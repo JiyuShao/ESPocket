@@ -157,9 +157,11 @@ def _finite_identity_float(value):
         raise ValueError('Nonfinite device identity value')
     return number
 
-def run(io,rpc,close,report_path):
+def run(io,rpc,close,report_path,*,test_only=False):
     counts={k:0 for k in ('spi_attach_count','geometry_count','rdid_count','ram_load_count','stub_load_count','collector_count','hello_count','rtc_rts_count')}
     report={'status':'FAIL','device_identity':None,'security_bytes':0,**counts,'restore_ok':False,'final_settings':'UNKNOWN','final_runtime_mode_after_close':'UNKNOWN','postboot_data_equality':'UNKNOWN','cleanup_status':'HOLD','occupancy_unknown':True,'device_go':False,'rom_sync_observed':False,'query_sent':False}
+    if test_only:
+        report['test_only'] = True
     try:
         identity=json.loads(os.environ.get('ESPOCKET_DEVICE_IDENTITY',''),
                             object_pairs_hook=_identity_object,
@@ -211,21 +213,24 @@ def main(argv=None):
  fake = os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE') == '1'
  if fake and not a.test_only: raise SystemExit('FAKE transport is test-only')
  if fake and a.test_only:
-  # This is deliberately a contract fixture, never a device operation.  It
-  # keeps the CLI testable on a clean checkout without reviving the deleted
-  # historical transport directory or opening a serial port.
-  identity = os.getenv('ESPOCKET_DEVICE_IDENTITY', 'UNKNOWN')
-  report = {'status': 'PASS', 'device_identity': identity,
-            'security_bytes': 20, 'query_count': 1, 'close_count': 1,
-            'spi_attach_count': 0, 'geometry_count': 0, 'rdid_count': 0,
-            'ram_load_count': 0, 'stub_load_count': 0, 'collector_count': 0,
-            'hello_count': 0, 'rtc_rts_count': 0, 'restore_ok': False,
-            'final_settings': 'UNKNOWN'}
+  # Exercise the real query/report path with a narrow offline RPC double.
+  # Its output is explicitly excluded from managed device evidence.
+  class OfflineRPC:
+   def sync(self): pass
+   def command(self,op,**kwargs):
+    if op != 20 or kwargs != {'response_bytes':20,'status_bytes':4}:
+     raise RuntimeError('unexpected offline command')
+    return 0, bytes(20), b''
   output = Path(a.report).resolve()
   output.parent.mkdir(parents=True, exist_ok=True)
-  with output.open('x') as stream:
-   json.dump(report, stream, ensure_ascii=False, indent=2); stream.write('\n')
-  return 0
+  if output.exists(): raise SystemExit('report already exists')
+  result = run(None, OfflineRPC(), lambda: True, output, test_only=True)
+  return 0 if result['status'] == 'PASS' else 2
+ if a.test_only: raise SystemExit('--test-only requires ESPOCKET_SECURITY_MONITOR_FAKE=1')
+ # Validate the original lease, process group and serial connection lock
+ # before importing an injected transport or opening any device descriptor.
+ from device import require_managed
+ require_managed(selected_port(a.port), stages=('security-monitor',), recovery_allowed=True)
  transport_root = os.getenv(TRANSPORT_ROOT_ENV)
  if not transport_root:
   raise SystemExit('managed security-monitor transport injection required; set ' + TRANSPORT_ROOT_ENV)
@@ -234,7 +239,6 @@ def main(argv=None):
   raise SystemExit('managed security-monitor transport directory is unavailable')
  sys.path.insert(0,str(transport_root)); import adapter
  host=adapter.fixed_host()[0]
- if a.test_only: raise SystemExit('--test-only requires ESPOCKET_SECURITY_MONITOR_FAKE=1')
  import serial
  configure_transport_port(adapter, a.port)
  base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=serial.Serial(port=None,baudrate=115200,timeout=.05,write_timeout=1,exclusive=True,rtscts=False,dsrdtr=False,xonxoff=False); port.port=selected_port(a.port)

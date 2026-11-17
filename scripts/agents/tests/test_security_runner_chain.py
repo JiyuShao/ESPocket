@@ -1,4 +1,5 @@
 import unittest,tempfile,json,sys
+from unittest import mock
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent));import security_monitor_runner as r
 class RPC:
@@ -6,6 +7,9 @@ class RPC:
  def sync(self):self.syncs+=1
  def command(self,op,**kw):self.ops.append((op,kw));return 0,b'X'*20,b''
 class T(unittest.TestCase):
+ def setUp(self):
+  env=mock.patch.dict('os.environ',{'ESPOCKET_DEVICE_IDENTITY':json.dumps({'usb_serial':'offline-unit'})})
+  env.start();self.addCleanup(env.stop)
  def test_one_sync_one_query_and_close(self):
   q=RPC(); closes=[]
   with tempfile.NamedTemporaryFile() as f:
