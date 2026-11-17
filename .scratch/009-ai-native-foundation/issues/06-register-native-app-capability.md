@@ -2,7 +2,7 @@
 
 **What to build:** 一个真实 Native App capability，只在其 Running Instance 存在期间注册，并使用已验证的 authorization/result contract。
 
-**Blocked by:** 05 — 验证 cancellation 与 result 语义。
+**Blocked by:** [05 原前置票](05-verify-cancellation-and-result-semantics.md)。
 
 **Status:** needs-triage
 

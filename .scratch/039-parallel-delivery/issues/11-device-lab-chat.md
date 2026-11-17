@@ -1,6 +1,8 @@
 # 11 — Device Lab 长期聊天与设备验证接入
 
-**Status:** ready-for-agent
+**Status:** wontfix
+
+> 039 用户取消／退休后的范围收敛；原历史结果、未验条件和业务／设备责任保留。此状态不是验收通过，也不授权新增039实施。
 **Blocked by:** None.
 
 ## Scope

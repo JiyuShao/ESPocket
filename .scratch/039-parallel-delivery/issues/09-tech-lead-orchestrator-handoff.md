@@ -1,6 +1,8 @@
 # 09 — Tech Lead 入口与 Orchestrator 交接
 
-**Status:** ready-for-human
+**Status:** wontfix
+
+> 039 用户取消／退休后的范围收敛；原历史结果、未验条件和业务／设备责任保留。此状态不是验收通过，也不授权新增039实施。
 **Blocked by:** 主项目按票暂停／恢复的生产验收尚未完成；039/08 已实现并验证按票 pause/resume，后台 heartbeat 不属于当前手动模式门槛。
 
 ## Scope
