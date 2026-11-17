@@ -2,11 +2,30 @@
 Dynamic register values must come from fresh same-FD replies, not CLI arguments.
 All generated commands require a later independently reviewed transport adapter.
 """
-import base64,hashlib,json,struct
+import base64,hashlib,json,struct,importlib.util,os,sys
 from pathlib import Path
 from controls import Refused,STUB_SHA
 
-STUB_PATH=Path('/Users/jiyu/.espressif/python_env/idf6.0_py3.11_env/lib/python3.11/site-packages/esptool/targets/stub_flasher/2/esp32s3.json')
+def _stub_path():
+    """Resolve the pinned esptool stub from the active Python environment.
+
+    The previous absolute path only worked on one developer machine.  An
+    explicit override remains available for a reviewed offline fixture, while
+    normal execution follows the interpreter that launched this module.
+    """
+    override = os.getenv('ESPOCKET_ESPTOOL_STUB_PATH')
+    if override:
+        return Path(override).expanduser().resolve()
+    spec = importlib.util.find_spec('esptool')
+    if spec is not None and spec.origin:
+        package = Path(spec.origin).resolve().parent
+        candidate = package / 'targets' / 'stub_flasher' / '2' / 'esp32s3.json'
+        if candidate.is_file():
+            return candidate
+    version = f'python{sys.version_info.major}.{sys.version_info.minor}'
+    return Path(sys.prefix) / 'lib' / version / 'site-packages' / 'esptool' / 'targets' / 'stub_flasher' / '2' / 'esp32s3.json'
+
+STUB_PATH=_stub_path()
 TEXT_SHA='d0f85e42389e8f5fba03e47444d9fab43e59c2dcd6649059fb22ab69c54f5cdd'
 DATA_SHA='2e3e3dfd8d7e9f7f9571618b4a1b8b116652a75715f819f46d21d9f481daba28'
 

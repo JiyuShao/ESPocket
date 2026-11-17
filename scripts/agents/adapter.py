@@ -7,8 +7,7 @@ from pathlib import Path
 TASK='stub-backup-once-20261107-f31185aa'
 DEVICE='espocket-s3-a0f262e30b68'
 PORT='/dev/cu.usbmodem101'
-SOURCE=Path('/private/tmp/espocket-final-019023-gate-20261106')
-HOST=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/implementation-v2')
+HOST=Path(os.environ['ESPOCKET_SECURITY_MONITOR_HOST_ROOT']).expanduser().resolve() if os.environ.get('ESPOCKET_SECURITY_MONITOR_HOST_ROOT') else None
 HOST_SHA='013033459dc04fb0910a96fbedf53f4c53c43c3225bb73ada54faa043be7f5a7'
 IDENTITY={'pid':'4097','vid':'12346','usb_serial':'A0:F2:62:E3:0B:68'}
 LABEL='dfe600f18'
@@ -24,6 +23,8 @@ def sha(path):
 
 
 def fixed_host():
+    if HOST is None:
+        raise Refused('reviewed security-monitor host injection required; set ESPOCKET_SECURITY_MONITOR_HOST_ROOT')
     m=HOST/'manifest.json'
     if sha(m)!=HOST_SHA:raise Refused('host manifest drift')
     for row in json.loads(m.read_text())['files']:

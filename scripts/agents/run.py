@@ -444,12 +444,20 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    if argv and argv[0] in {"integration", "device", "control", "inputs", "execution-status", "workflow-engine"}:
+    extensions = {"integration", "device", "control", "inputs", "execution-status", "workflow-engine"}
+    # Keep the extension route independent of the position of the global
+    # --root option.  Both ``run.py workflow-engine --root ...`` and
+    # ``run.py --root ... workflow-engine`` are documented entry points.
+    extension_index = next((index for index, value in enumerate(argv)
+                            if value in extensions), None)
+    if extension_index is not None:
+        extension = argv[extension_index]
+        extension_args = argv[:extension_index] + argv[extension_index + 1:]
         import importlib
-        module = "execution_status" if argv[0] == "execution-status" else (
-            "workflow_engine" if argv[0] == "workflow-engine" else (
-                "assigned_inputs" if argv[0] == "inputs" else argv[0]))
-        return importlib.import_module(module).main(argv[1:])
+        module = "execution_status" if extension == "execution-status" else (
+            "workflow_engine" if extension == "workflow-engine" else (
+                "assigned_inputs" if extension == "inputs" else extension))
+        return importlib.import_module(module).main(extension_args)
     args = parser().parse_args(argv)
     try:
         if args.command == "claim":

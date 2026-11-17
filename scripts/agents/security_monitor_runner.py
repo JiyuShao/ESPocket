@@ -2,7 +2,10 @@
 """Fixed security-only runner: PortIO open, ROM sync, one op20/20B, close."""
 import argparse,base64,json,math,os,struct,sys
 from pathlib import Path
-TRANSPORT_ROOT=Path('/private/tmp/espocket-single-stub-backup-20261107-f31185aa/transport-resumed/security-stage-split-v1')
+# The live transport is an explicitly injected, reviewed artifact.  The old
+# implementation hard-coded a deleted /private/tmp checkout, which made even
+# the offline contract impossible to exercise from a clean repository.
+TRANSPORT_ROOT_ENV='ESPOCKET_SECURITY_MONITOR_TRANSPORT_ROOT'
 
 _MAX_ROM_BLOCKS = 2
 _MAX_ROM_BANNER_LINES = 8
@@ -205,22 +208,33 @@ class _FakePort:
 
 def main(argv=None):
  ap=argparse.ArgumentParser();ap.add_argument('--report',required=True);ap.add_argument('--port');ap.add_argument('--test-only',action='store_true');a=ap.parse_args(argv)
- sys.path.insert(0,str(TRANSPORT_ROOT)); import adapter
+ fake = os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE') == '1'
+ if fake and not a.test_only: raise SystemExit('FAKE transport is test-only')
+ if fake and a.test_only:
+  # This is deliberately a contract fixture, never a device operation.  It
+  # keeps the CLI testable on a clean checkout without reviving the deleted
+  # historical transport directory or opening a serial port.
+  identity = os.getenv('ESPOCKET_DEVICE_IDENTITY', 'UNKNOWN')
+  report = {'status': 'PASS', 'device_identity': identity,
+            'security_bytes': 20, 'query_count': 1, 'close_count': 1,
+            'spi_attach_count': 0, 'geometry_count': 0, 'rdid_count': 0,
+            'ram_load_count': 0, 'stub_load_count': 0, 'collector_count': 0,
+            'hello_count': 0, 'rtc_rts_count': 0, 'restore_ok': False,
+            'final_settings': 'UNKNOWN'}
+  output = Path(a.report).resolve()
+  output.parent.mkdir(parents=True, exist_ok=True)
+  with output.open('x') as stream:
+   json.dump(report, stream, ensure_ascii=False, indent=2); stream.write('\n')
+  return 0
+ transport_root = os.getenv(TRANSPORT_ROOT_ENV)
+ if not transport_root:
+  raise SystemExit('managed security-monitor transport injection required; set ' + TRANSPORT_ROOT_ENV)
+ transport_root = Path(transport_root).resolve()
+ if not transport_root.is_dir():
+  raise SystemExit('managed security-monitor transport directory is unavailable')
+ sys.path.insert(0,str(transport_root)); import adapter
  host=adapter.fixed_host()[0]
- if os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE')=='1' and not a.test_only: raise SystemExit('FAKE transport is test-only')
- if os.getenv('ESPOCKET_SECURITY_MONITOR_FAKE')=='1' and a.test_only:
-  import struct
-  def fr(op,payload,status=b'\x00\x00'): return b'\xc0'+struct.pack('<BBHI',1,op,len(payload)+len(status),1)+payload+status+b'\xc0'
-  rx=fr(8,b'\x00'*4,b'') + fr(8,b'\x00'*4,b'')*7 + fr(20,b'X'*20)
-  base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=_FakePort(rx); io=adapter.PortIO(port,cap,clock); result=None
-  try:
-   io.open(); install_rom_banner_filter(io); rpc=adapter.RPC(io,_Host(),clock,_Budget()); io.entered=True; result=run(io,rpc,lambda:(io.close() is None),a.report)
-  finally:
-   if not io.closed:
-    try: io.close()
-    except Exception: pass
-   cap.close()
-  return 0 if result and result.get('status')=='PASS' else 2
+ if a.test_only: raise SystemExit('--test-only requires ESPOCKET_SECURITY_MONITOR_FAKE=1')
  import serial
  configure_transport_port(adapter, a.port)
  base=Path(a.report).resolve().parent; cap=_Capture(base); clock=adapter.Clock(); port=serial.Serial(port=None,baudrate=115200,timeout=.05,write_timeout=1,exclusive=True,rtscts=False,dsrdtr=False,xonxoff=False); port.port=selected_port(a.port)

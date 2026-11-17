@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/usr/bin/python3 \"/Users/jiyu/.codex/worktrees/workflow-engine-develop-live/ESPocket/scripts/agents/stop_hook.py\" --binding \"/Users/jiyu/.codex/worktrees/workflow-engine-develop-live/ESPocket/.codex/agent-team-stop.json\"",
+            "command": "/usr/bin/python3 scripts/agents/stop_hook.py --binding .codex/agent-team-stop.json",
             "timeout": 15,
             "async": false,
             "statusMessage": "核对 Orchestrator 未完成动作"

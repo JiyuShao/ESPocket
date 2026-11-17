@@ -302,13 +302,20 @@ def _new_execution(store, db, owner, generation, execution_id, ticket, lane, res
 class WorkflowEngine:
     """Fenced workflow operations used by the single Scheduler Loop owner."""
 
-    def __init__(self, store: Store, owner: str, generation: int):
+    def __init__(self, store: Store, owner: str, generation: int,
+                 thread_id: str = "workflow-engine"):
         self.store = store
         self.owner = owner
         self.generation = generation
+        # The fourth argument was accepted by the original delivery adapter.
+        # Retain it as the event-thread fence while keeping the new three
+        # argument API valid for direct callers.
+        if not isinstance(thread_id, str) or not thread_id.strip():
+            raise WorkflowError("Workflow Engine thread_id must be a nonempty string")
+        self.thread_id = thread_id
 
-    def ingest_event(self, event_id, event_kind, payload, thread_id="workflow-engine"):
-        return events.emit(self.store, self.owner, self.generation, thread_id,
+    def ingest_event(self, event_id, event_kind, payload, thread_id=None):
+        return events.emit(self.store, self.owner, self.generation, thread_id or self.thread_id,
                            event_id, event_kind, payload)
 
     def admit_task_execution(self, ticket, lane="host", dependencies=(), resources=(),
@@ -548,8 +555,8 @@ class WorkflowEngine:
             self.store.event(db, "task-execution-recovered", {"id": execution_id, "reason": reason})
             return item
 
-    def reconcile(self):
-        """Run one idempotent scheduler pass and return actions, or wait."""
+    def _reconcile_scheduler(self):
+        """Run the TaskExecution scheduler pass and return its local actions."""
         with self.store.transaction() as db:
             self.store.check_coordinator(db, self.owner, self.generation)
             current = self.store.read(db, "control", "coordinator")
@@ -609,6 +616,41 @@ class WorkflowEngine:
             if not actions:
                 return {"state": "WAITING_FOR_EVENT", "actions": [], "processed_events": len(pending)}
             return {"state": "READY", "actions": actions, "processed_events": len(pending)}
+
+    def reconcile(self):
+        """Run one scheduler pass including the project delivery obligations.
+
+        TaskExecution is the engine's native projection, while PR publication
+        and mergeability remain owned by the existing control planner.  Keep
+        both projections in one result so callers cannot mistake a local task
+        pass for a deliverable finish.  The scheduler pass is run first; the
+        planner is read-only with respect to execution claims and contributes
+        the authoritative ``can_finish``/``waiting`` gate.
+        """
+        scheduler = self._reconcile_scheduler()
+        # The PR planner has obligations only after an integrated/publication
+        # record exists.  Avoid importing its broader ticket-dispatch
+        # projection for a bare TaskExecution fixture: callers of this API
+        # expect every native action to carry an execution id.  A live
+        # coordinator with integrated work (or an existing PR record) takes
+        # the full delivery gate below.
+        has_delivery = bool(self.store.list("pr-delivery"))
+        has_integration = bool(self.store.list("integration"))
+        if has_delivery or has_integration:
+            import control
+            project = control.plan(self.store, self.owner, self.generation, self.thread_id)
+        else:
+            project = {"can_finish": not scheduler["actions"], "actions": [], "waiting": []}
+        actions = list(scheduler.get("actions", [])) + list(project.get("actions", []))
+        waiting = list(project.get("waiting", []))
+        return {
+            **scheduler,
+            "state": "READY" if actions else scheduler["state"],
+            "actions": actions,
+            "waiting": waiting,
+            "can_finish": not actions and bool(project.get("can_finish", True)),
+            "outcome": project.get("outcome"),
+        }
 
     def _admit_without_contract(self, db, ticket, claim=None):
         execution_id = new_id("execution")

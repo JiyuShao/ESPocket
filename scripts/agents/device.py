@@ -28,7 +28,7 @@ try:
 except ImportError:
     from state import Store, WorkflowError, new_id, now
 
-STAGES = ("preflight", "deploy", "monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
+STAGES = ("preflight", "deploy", "monitor", "security-monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
 FINAL_CHECKS = ("input_cleared", "screenshot_released", "settings_restored", "serial_closed", "cleanup_verified")
 RESOURCES = dict(workers=1, cpu=1, memory_mb=256, disk_mb=256)
 _CONNECTIONS = {}
@@ -914,7 +914,7 @@ class DeviceManager:
         Recovery requires explicit old-executor reconciliation. A successful restore
         creates immutable evidence; recover() consumes that attempt before release.
         """
-        if recovery and stage not in ("restore", "monitor", "backup", "verify"):
+        if recovery and stage not in ("restore", "monitor", "security-monitor", "backup", "verify"):
             raise WorkflowError("Recovery commands only allow restore, backup, verify, or diagnostic monitor")
         if (confirmed_stopped or stop_old) and not recovery:
             raise WorkflowError("Old-executor reconciliation options require --recovery")
