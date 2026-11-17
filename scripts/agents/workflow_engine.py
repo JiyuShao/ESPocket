@@ -555,18 +555,26 @@ class WorkflowEngine:
             self.store.event(db, "task-execution-recovered", {"id": execution_id, "reason": reason})
             return item
 
-    def _reconcile_scheduler(self):
-        """Run the TaskExecution scheduler pass and return its local actions."""
+    def reconcile(self):
+        """Plan TaskExecutions and PR duties atomically through the existing gates."""
+        import control
+        control.validate_thread_id(self.store.root, self.thread_id)
         with self.store.transaction() as db:
             self.store.check_coordinator(db, self.owner, self.generation)
             current = self.store.read(db, "control", "coordinator")
             if current.get("stopping"):
-                return {"state": "WAITING_FOR_EVENT", "actions": [], "processed_events": 0}
+                return {"state": "WAITING_FOR_EVENT", "actions": [], "processed_events": 0,
+                        "can_finish": True, "waiting": [], "outcome": "stopping"}
+            recovery = control.coordinator_recovery(
+                self.store, db, self.owner, self.generation, self.thread_id)
+            if recovery:
+                return {**recovery, "state": "WAITING_FOR_EVENT" if recovery["can_finish"] else "READY",
+                        "processed_events": 0}
             tickets = tracker.load(self.store.root)
             scope = tuple(current.get("efforts", ()))
             pending = [self.store.read(db, "event-receipt", row["id"])
                        for row in self.store.rows(db, "event-receipt")
-                       if row.get("status") == "pending"]
+                       if row.get("status") == "pending" and row.get("thread_id") == self.thread_id]
             actions = []
             for key, ticket in sorted(tickets.items()):
                 if scope and not any(key.startswith(effort + "/issues/") for effort in scope):
@@ -609,50 +617,18 @@ class WorkflowEngine:
                 elif item.get("execution_observation") == "succeeded":
                     actions.append({"action": "follow_success", "execution_id": item["id"], "ticket": key,
                                     "next_step": item.get("next_action")})
+            publication_actions, waiting = control.delivery_obligations(
+                self.store, db, current, self.thread_id)
+            actions.extend(publication_actions)
             for receipt in pending:
                 receipt["status"] = "processed"
                 receipt["processed_at"] = now()
                 self.store.put(db, "event-receipt", receipt["id"], receipt)
                 self.store.event(db, "wake-event-processed", {"id": receipt["id"],
                                                                 "event_kind": receipt.get("event_kind")})
-            if not actions:
-                return {"state": "WAITING_FOR_EVENT", "actions": [], "processed_events": len(pending)}
-            return {"state": "READY", "actions": actions, "processed_events": len(pending)}
-
-    def reconcile(self):
-        """Run one scheduler pass including the project delivery obligations.
-
-        TaskExecution is the engine's native projection, while PR publication
-        and mergeability remain owned by the existing control planner.  Keep
-        both projections in one result so callers cannot mistake a local task
-        pass for a deliverable finish.  The scheduler pass is run first; the
-        planner is read-only with respect to execution claims and contributes
-        the authoritative ``can_finish``/``waiting`` gate.
-        """
-        scheduler = self._reconcile_scheduler()
-        # The PR planner has obligations only after an integrated/publication
-        # record exists.  Avoid importing its broader ticket-dispatch
-        # projection for a bare TaskExecution fixture: callers of this API
-        # expect every native action to carry an execution id.  A live
-        # coordinator with integrated work (or an existing PR record) takes
-        # the full delivery gate below.
-        has_delivery = bool(self.store.list("pr-delivery"))
-        has_integration = bool(self.store.list("integration"))
-        if has_delivery or has_integration:
-            import control
-            project = control.plan(self.store, self.owner, self.generation, self.thread_id)
-        else:
-            project = {"can_finish": not scheduler["actions"], "actions": [], "waiting": []}
-        actions = list(scheduler.get("actions", [])) + list(project.get("actions", []))
-        waiting = list(project.get("waiting", []))
-        return {
-            **scheduler,
-            "state": "READY" if actions else scheduler["state"],
-            "actions": actions,
-            "waiting": waiting,
-            "can_finish": not actions and bool(project.get("can_finish", True)),
-            "outcome": project.get("outcome"),
-        }
+            return {"state": "READY" if actions else "WAITING_FOR_EVENT", "actions": actions,
+                    "waiting": waiting, "can_finish": not actions, "processed_events": len(pending),
+                    "outcome": "action_required" if actions else "waiting" if waiting else "complete"}
 
     def _admit_without_contract(self, db, ticket, claim=None):
         execution_id = new_id("execution")

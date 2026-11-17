@@ -9,7 +9,9 @@ class I(unittest.TestCase):
   report={'status':'PASS','device_identity':'A0:F2:62:E3:0B:68','security_bytes':20,'spi_attach_count':0,'geometry_count':0,'rdid_count':0,'ram_load_count':0,'stub_load_count':0,'collector_count':0,'hello_count':0,'rtc_rts_count':0,'restore_ok':False,'final_settings':'UNKNOWN'}
   DeviceManager._report(lease,'security-monitor',report,recovery=True)
  def test_identity_mismatch_rejected(self):
-  with self.assertRaises(Exception): DeviceManager._report({'identity':'expected','restore_ok':False},{},recovery=True)
+  from scripts.agents.device import WorkflowError
+  with self.assertRaisesRegex(WorkflowError,'Hardware identity mismatch'):
+   DeviceManager._report({'identity':'expected','restore_ok':False},'security-monitor',{'status':'PASS','device_identity':'other'},recovery=True)
 class EnvPropagation(unittest.TestCase):
  def test_runner_uses_lease_identity_environment(self):
   import os,tempfile,subprocess,json
@@ -45,7 +47,7 @@ class StoreRecovery(unittest.TestCase):
     p=root/n;p.write_text('{}\n');return {'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
    req={'purpose':'diagnostic','diagnostic_reason':'security monitor test','device_id':'board-01','identity':{'usb_serial':'unit-a'},'port':'/dev/offline-a','holder':'h','batch':'b','expected_image':'image-a','candidate':ref('c'),'profile':ref('p'),'data_conditions':{'mode':'preserve','backup':'b','rollback':'r'},'recovery_conditions':{'final_image':'image-a'}}
    mgr=device.DeviceManager(store,'main',1);lease=mgr.acquire(req);rp=root/'report.json';report={'status':'PASS','device_identity':req['identity'],'security_bytes':20,'spi_attach_count':0,'geometry_count':0,'rdid_count':0,'ram_load_count':0,'stub_load_count':0,'collector_count':0,'hello_count':0,'rtc_rts_count':0,'restore_ok':False,'final_settings':'UNKNOWN'}
-   code="import os;open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write("+repr(json.dumps(report))+")"
+   code="import os,json; r="+repr(report)+"; r['device_identity']=json.loads(os.environ['ESPOCKET_DEVICE_IDENTITY']); assert os.environ['ESPOCKET_DEVICE_PORT']=="+repr(req['port'])+"; open(os.environ['ESPOCKET_DEVICE_REPORT'],'x').write(json.dumps(r))"
    from unittest import mock
    stamp=mock.patch.object(device,'_process_stamp',return_value='test-stamp');stamp.start();self.addCleanup(stamp.stop)
    group=mock.patch.object(device,'_group_alive',return_value=False);group.start();self.addCleanup(group.stop)

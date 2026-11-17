@@ -966,6 +966,8 @@ class DeviceManager:
         """
         if recovery and stage not in ("restore", "monitor", "security-monitor", "backup", "verify"):
             raise WorkflowError("Recovery commands only allow restore, backup, verify, or diagnostic monitor")
+        if stage == "security-monitor" and not recovery:
+            raise WorkflowError("Security monitor requires the existing recovery lease")
         if (confirmed_stopped or stop_old) and not recovery:
             raise WorkflowError("Old-executor reconciliation options require --recovery")
         if timeout is not None and timeout <= 0:
@@ -1020,6 +1022,8 @@ class DeviceManager:
                 env = {**os.environ, "ESPOCKET_DEVICE_ROOT": str(self.store.root),
                        "ESPOCKET_DEVICE_ID": device_id, "ESPOCKET_DEVICE_TOKEN": token,
                        "ESPOCKET_DEVICE_GENERATION": str(generation),
+                       "ESPOCKET_DEVICE_PORT": lease["port"],
+                       "ESPOCKET_DEVICE_IDENTITY": json.dumps(lease["identity"]),
                        "ESPOCKET_DEVICE_REPORT": str(report_path)}
                 process = subprocess.Popen([sys.executable, "-c", _GATE, str(gate), *command],
                                            env=env, start_new_session=True)

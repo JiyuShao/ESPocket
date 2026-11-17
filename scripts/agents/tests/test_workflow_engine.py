@@ -71,6 +71,32 @@ class WorkflowEngineTests(unittest.TestCase):
         self.assertEqual(self.store.list("task-execution"), [])
         self.assertEqual(self.store.get("event-receipt", "paused-event")["status"], "pending")
 
+    def test_pr_records_do_not_add_a_second_dispatch_for_the_same_ticket(self):
+        with self.store.transaction() as db:
+            self.store.put(db, "pr-delivery", "other-thread", {"thread_id": "other-thread"})
+        result = self.engine.reconcile()
+        self.assertEqual([a["action"] for a in result["actions"]], ["bind_executor", "bind_executor"])
+        self.assertEqual(len({a["ticket"] for a in result["actions"]}), 2)
+
+    def test_owner_cooldown_and_thread_validation_precede_admission(self):
+        from datetime import datetime, timedelta, timezone
+        self.engine.ingest_event("retained-event", "ticket-ready", {"ticket": self.first_ticket})
+        with self.store.transaction() as db:
+            self.store.put(db, "recovery", "workflow-engine:1", {
+                "failures": 1, "retry_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+                "last_turn_id": "failed-turn"})
+        plan = self.engine.reconcile()
+        self.assertEqual([a["action"] for a in plan["actions"]], ["wait_retry"])
+        self.assertEqual(self.store.list("task-execution"), [])
+        self.assertEqual(self.store.get("event-receipt", "retained-event")["status"], "pending")
+        binding = self.store.runtime_dir / "native-binding.json"
+        binding.write_text(json.dumps({"snapshot": {"thread": {
+            "id": "01a153ef-5bce-7053-bb82-44315bc10c87"}}}))
+        with self.assertRaisesRegex(WorkflowError, "bound native chat ID"):
+            self.engine.reconcile()
+        self.assertEqual(self.store.list("task-execution"), [])
+        self.assertEqual(self.store.get("event-receipt", "retained-event")["status"], "pending")
+
     def test_native_binding_and_success_release_named_resources(self):
         item = self.engine.admit_task_execution(self.first_ticket, resources=["serial-port:test"])
         self.assertEqual(item["execution_observation"], "ready")

@@ -4,7 +4,7 @@
 
 ## Workflow Engine 现场入口
 
-`scripts/agents/workflow_engine.py` 提供 `ingest`、`reconcile`、`admit`、`bind`、`result` 和 `recover`；精确参数由 `--help` 给出。`reconcile --thread-id` 核对原聊天身份，运行 TaskExecution 迭代，并在有集成或 PR 记录时接入既有 `control plan` 的交付义务。原控制收件仍使用 `run.py control sync`。任务、资源、恢复、PR 和设备权限继续由原权威校验；看板读取同一 journal 的执行记录。
+`scripts/agents/workflow_engine.py` 提供 `ingest`、`reconcile`、`admit`、`bind`、`result` 和 `recover`；精确参数由 `--help` 给出。`reconcile --thread-id` 核对原聊天身份，运行 TaskExecution 迭代，并在同一事务内复用既有 PR 交付义务；owner 退避与停止门禁先于新准入执行。原控制收件仍使用 `run.py control sync`。任务、资源、恢复、PR 和设备权限继续由原权威校验；看板读取同一 journal 的执行记录。
 
 每次恢复先运行 `get_goal` 并核对真实状态，再从实际执行 checkout 调用：
 

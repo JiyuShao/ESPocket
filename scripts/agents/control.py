@@ -804,6 +804,34 @@ def progress_plan(store, db, generation, thread_id, actions, waiting, at=None):
     return actions, waiting, state["classification"]
 
 
+def coordinator_recovery(store, db, owner, generation, thread_id, at=None, active_native=None):
+    """Return the shared owner cooldown gate before any new task admission."""
+    recovery = store.read(db, "recovery", f"{thread_id}:{generation}")
+    recovering_now = (active_native and active_native["turn"] and
+                      active_native["turn"].get("status") == "inProgress" and
+                      (not recovery or active_native["turn"]["id"] != recovery["last_turn_id"]))
+    stop_context = getattr(store, "_stop_turn_context", ())
+    recovering_now = recovering_now or (
+        len(stop_context) == 4 and stop_context[:3] == (owner, generation, thread_id) and
+        isinstance(stop_context[3], str) and bool(stop_context[3]) and
+        (not recovery or stop_context[3] not in
+         (recovery.get("last_turn_id"), recovery.get("last_failure_turn_id"))))
+    if recovery and recovery["failures"] and not recovering_now:
+        action = "wait_retry" if instant(at or now()) < instant(recovery["retry_at"]) else "resume_coordinator"
+        return {"can_finish": action == "wait_retry", "outcome": "recovering", "actions": [
+            {"action": action, "retry_at": recovery["retry_at"], "failures": recovery["failures"]}], "waiting": []}
+    return None
+
+
+def delivery_obligations(store, db, current, thread_id, at=None):
+    """Project PR duties without running a second task-dispatch planner."""
+    eligible = {item["id"] for item in store.rows(db, "delivery") if any(
+        item.get("ticket", "").startswith(effort + "/issues/") for effort in current.get("efforts", []))}
+    combinations = {item["id"]: item for key, rows in current_integrations(store, db).items()
+                    if key in eligible for item in rows}
+    return pr_delivery.obligations(store, db, thread_id, combinations.values(), at)
+
+
 def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
     validate_thread_id(store.root, thread_id)
     natives, native_history = {}, []
@@ -848,25 +876,9 @@ def _work_plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         selected = sorted(requested, key=order)
         all_claims = store.rows(db, "claim")
         claims = [item for item in all_claims if item["status"] != "released"]
-        recovery = store.read(db, "recovery", f"{thread_id}:{generation}")
-        active_native = natives.get(thread_id)
-        recovering_now = (active_native and active_native["turn"] and
-                          active_native["turn"].get("status") == "inProgress" and
-                          (not recovery or active_native["turn"]["id"] != recovery["last_turn_id"]))
-        # The read-only Stop projection can identify the host turn currently
-        # reaching its exit boundary without inventing a native observation.
-        # Ordinary Store/CLI has no such context. Keep all persisted recovery
-        # and completed-turn progress facts, and evaluate the full frontier.
-        stop_context = getattr(store, "_stop_turn_context", ())
-        recovering_now = recovering_now or (
-            len(stop_context) == 4 and stop_context[:3] == (owner, generation, thread_id) and
-            isinstance(stop_context[3], str) and bool(stop_context[3]) and
-            (not recovery or stop_context[3] not in
-             (recovery.get("last_turn_id"), recovery.get("last_failure_turn_id"))))
-        if recovery and recovery["failures"] and not recovering_now:
-            action = "wait_retry" if instant(at or now()) < instant(recovery["retry_at"]) else "resume_coordinator"
-            return {"can_finish": action == "wait_retry", "outcome": "recovering", "actions": [
-                {"action": action, "retry_at": recovery["retry_at"], "failures": recovery["failures"]}], "waiting": []}
+        recovery = coordinator_recovery(store, db, owner, generation, thread_id, at, natives.get(thread_id))
+        if recovery:
+            return recovery
         deliveries = store.rows(db, "delivery")
         reviewed = {item["delivery_id"] for item in store.rows(db, "review") if item.get("status") == "accepted"}
         integrated = {identifier for item in store.rows(db, "integration") if item.get("status") == "integrated"
@@ -1182,11 +1194,7 @@ def plan(store, owner, generation, thread_id, evidence_paths=(), at=None):
         result["device_status"] = work_frontier.device_summary(store, db, instant(at or now()))
         if current.get("stopping"):
             return result
-        eligible = {item["id"] for item in store.rows(db, "delivery") if any(
-            item.get("ticket", "").startswith(effort + "/issues/") for effort in current.get("efforts", []))}
-        combinations = {item["id"]: item for key, rows in current_integrations(store, db).items()
-                        if key in eligible for item in rows}
-        actions, waiting = pr_delivery.obligations(store, db, thread_id, combinations.values(), at)
+        actions, waiting = delivery_obligations(store, db, current, thread_id, at)
     if any(item.get("action") == "wait_retry" for item in result["actions"]):
         return {**result, "waiting": result["waiting"] + waiting + [
             {"reason": "pr_delivery_deferred_during_owner_cooldown", "pending_action": item}

@@ -33,6 +33,12 @@ class RecoveryAdmissionTests(unittest.TestCase):
             self.prepare(confirmed=False)
         self.assert_retained()
 
+    def test_security_monitor_cannot_run_as_a_new_nonrecovery_command(self):
+        with self.assertRaisesRegex(device.WorkflowError, "existing recovery lease"):
+            self.fixture.manager.run(self.lease["device_id"], self.lease["token"], self.lease["generation"],
+                                     ["must-not-run"], stage="security-monitor", report_path=self.fixture.root / "r.json")
+        self.assert_retained()
+
     def test_live_group_is_rejected_without_sending_signals(self):
         with mock.patch.object(device, "_group_alive", return_value=True), \
                 mock.patch.object(device, "_stop_group") as stop:
