@@ -4,7 +4,7 @@
 
 ## 既有架构边界
 
-- [CONTEXT.md](../../../CONTEXT.md) 是单一术语权威。Owner、Permission、User Intent、Scoped Grant、Exposure Decision、Running Instance 已有定义。
+- [GLOSSARY.md](../../../GLOSSARY.md) 是单一术语权威。Owner、Permission、User Intent、Scoped Grant、Exposure Decision、Running Instance 已有定义。
 - [ADR-0006](../../../docs/adr/0006-ai-semantic-access-stays-with-real-owners.md)：能力留在真实 Owner，无第二套全局 Manager、状态 registry 或 event bus。
 - [ADR-0007](../../../docs/adr/0007-ai-authority-comes-from-user-goals.md)：实际 caller、用户授权、风险、Owner 与 framework 准入求交，提交后结果不确定不盲目重试。
 - [ADR-0008](../../../docs/adr/0008-app-ai-capabilities-follow-the-running-instance.md)：App capability 随 Running Instance 失效。

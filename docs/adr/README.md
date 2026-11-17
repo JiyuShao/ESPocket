@@ -37,5 +37,11 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 | [0022](0022-assistant-activation-reserves-top-center-touch.md) | superseded by 0023 | 旧 Assistant 顶端按住入口及保留触区，已由运行时 AI 键替代。 |
 | [0023](0023-assistant-uses-dedicated-runtime-key.md) | accepted | 正常运行时 BOOT 复用为 AI 键，PWR 保留原职责；取消 Assistant 触摸保留区。 |
 | [0024](0024-fixed-ai-vocabulary.md) | accepted | Assistant 领域固定六个 System 核心概念和三个应用可见概念，其他术语降为契约属性或实现细节。 |
+
 | [0025](0025-layered-testing-and-evidence.md) | accepted | 采用六层测试模型、官方工具执行基础设施与 ESPocket 业务证据层，Product Candidate 和 Test Image 分离。 |
+
 | [0026](0026-development-integration-and-verified-release-promotion.md) | accepted | 开发集成与已验发布批次晋升分离，固定 release 独立验收。 |
+| [0027](0027-formal-vertical-slice-release-gates.md) | accepted | 闭环功能切片以形式化字段准入冻结候选，开发线与发布线并行。 |
+| [0028](0028-execution-status-separate-from-matt.md) | superseded by 0029 | 以独立执行记录表达实际工作流的早期方案。 |
+| [0029](0029-delivery-stage-and-execution-observation.md) | accepted | 用 `Delivery Stage` 表达用户主阶段，用 `Execution Observation` 记录后台事实，并由正式代码校验锁、依赖和证据。 |
+| [0030](0030-agent-workflow-engine.md) | accepted | 用 Agent Workflow Engine 统一事件入口、工作流看板、唯一 Scheduler Loop 和资源并行边界。 |

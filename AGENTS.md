@@ -14,7 +14,7 @@ Spec 与 ticket 以版本化 Markdown 保存在 `.scratch/`。规则见 [issue t
 
 ### Domain docs
 
-本仓库使用单一 context。修改某个领域前，先阅读 `CONTEXT.md` 和 `docs/adr/` 中的相关记录。读取顺序见 [domain docs](docs/agents/domain.md)。
+本仓库以 `GLOSSARY.md` 作为术语唯一权威；修改某个领域前，按 [domain docs](docs/agents/domain.md) 先读 GLOSSARY 和相关 ADR。
 
 ### 协调与并行执行
 

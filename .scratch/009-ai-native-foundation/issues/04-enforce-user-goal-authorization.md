@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 — 增加本地 Assistant 入口。
 
-**Status:** ready-for-agent
+**Status:** needs-triage
 
 - [ ] App 或 Agent 文本本身永远不能授权 Action。
 - [ ] Denied 与 high-impact path 明确。
@@ -18,4 +18,14 @@
 
 2026-10-18 分工提案：本票持有系统功能执行的参数化策略、亮度待决操作、确认绑定及单次消费；可信会话来源由 03/08 的 System 接入提供，关联存在不表示获准。见[调用契约](../../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)。边界接受后将整票依赖 03 细化为具体可信接入契约，使离线授权实现可独立推进；当前 blocker 未变。
 
-2026-10-19：已实现强类型参数、逐次产品准入、30 秒绑定真实 Dialog 的本机确认与 lease→Owner claim；所有远端写均需确认，不从模型文本或旧历史构造授权，不承诺网络重传去重。生产代码 host 已覆盖拒绝、过期和撤权竞争，真实联调仍待验收。 见[集成记录](../records/2026-10-19-system-capabilities-integration.md)；代码、host、构建和真机分别判定，本票不提前关闭。
+### 2026-11-02 用户暂缓决定
+
+用户明确暂缓该 Assistant 范围。该票移出当前派工，不代表已实现或已验收；未来重新启用时恢复具体 triage。
+
+### 2026-11-09 当前契约边界
+
+本票只处理查询亮度与设置绝对亮度：整数百分比，越界拒绝；查询失败返回 `Unavailable` 且不读缓存；设置后必须读回 `requested`、`effective`、`observed`，无法确认返回 `Uncertain`。Display Service 是唯一亮度 Owner，不新增 Assistant state 或 HAL 直连。06/07 仍暂停。
+
+### 2026-11-10 统一 Owner 语义决定
+
+按[统一 Owner 语义决定](../records/2026-11-10-unified-owner-semantics-decision.md)，本票固定 System 准入、可信请求关联和调用方边界；不保存亮度状态、不直接写硬件、不建立全局 Invocation Manager。待 03 的 trusted-entry contract 形成后再转 `ready-for-agent`，当前 `needs-triage` 保持。
