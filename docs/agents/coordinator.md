@@ -1,5 +1,9 @@
 # Orchestrator：执行协调协议
 
+当前执行范围以[本轮 develop 收敛](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)为准：039 已退休，不按其历史 ready 状态重新派工；继续现有 Owner／generation 和原账本，Host 优先，设备后置。历史 heartbeat／loop 的通用描述不表示当前已启用，实际配置与原生 goal 状态分别核实。
+
+记录或查询独立执行观察时，读取 [Execution Status 协议](execution-status.md)。`run.py execution-status` 与 `overview --executions` 复用现有 journal；观察状态、Matt triage、资源占用和发布验收分别由各自权威持有。
+
 ## 入口与责任
 
 每次启动和恢复同时遵循[回合执行流程](execution-cycle.md)。该流程把 `control plan` 返回的动作落实为实际工具调用，记录结果和后继，并在退出前执行 `control plan --finish`；它不建立新的队列、调度器或 Owner。

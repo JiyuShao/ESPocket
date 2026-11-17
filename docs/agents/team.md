@@ -2,7 +2,7 @@
 
 `setup-agent-team` 首次配置、`start-agent-team` 日常启动与恢复均以本文件为项目入口。Tech Lead 与 Orchestrator 是两个核心长期普通项目聊天。Device Lab 长期普通聊天已按用户决定退役；真机验证改由按需派发的 Device Operator 原生子 Agent 承接，用户设备反馈经 Tech Lead。其他专业执行职能按需使用原生子 Agent。
 
-当前使用 Tech Lead 与 Orchestrator 的原生自动唤醒模式。用户主要在 Tech Lead 确认任务与优先级；具备实际工具和用户授权时，Tech Lead 复用 Orchestrator 并转交启动／恢复指令，无需用户分别操作两个入口。活动回合内由 Orchestrator 使用 CLI 准入检查与原生 Agent 持续推进已授权工作；CLI 没有常驻 daemon 或独立 dispatch 进程。回合结束后的后台 heartbeat/loop 由既有 `espocket-loop` 负责再次唤醒，启用状态与实际定时触发证据分开验收。
+当前由既有 Orchestrator 沿明确授权持续推进 Host 任务图，用户在 Tech Lead 确认目标与重大取舍；本轮交接以当前 develop 为准。原 `espocket-orchestrator` heartbeat 保持暂停，历史 `espocket-loop` 不作为当前业务唤醒入口；本次不启用或创建自动化。CLI 没有常驻 daemon 或独立 dispatch 进程。原生 goal 的实际状态须查询当前工具回执，不能从配置文字推断 active；当前人工触发回合继续执行已授权工作，与后台持续触发分别验收。当前范围和已核实证据见[收敛记录](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)。
 
 手动启动指本次回合由用户触发，不表示逐票手动派工。启动不要求填写票号或历史交接编号：从根入口发现本配置，核对既有授权、暂停状态及交付，持续调度已授权且就绪的工作；在本项目内，`ready-for-agent` 就是用户授权执行信号，依赖、资源、暂停和唯一 Owner 仍是派工门槛。每次交付后重算可执行集合。无可执行工作时报告具体阻塞。任务调度循环与回合结束后的后台唤醒分别处理。
 
@@ -29,6 +29,8 @@
 | 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
 | 回合内调度、持久控制与后台唤醒 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)：回合内调度已接入，按“计划动作→实际工具→结果→后继→退出”推进，后台唤醒按 `espocket-loop` 配置恢复 |
 
+使用 execution-status 路由、只读 `overview --executions`、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)。原有 CLI 后端与概览仍按下述责任运行。
+
 ## 后端与写入责任
 
 保留仓库 `scripts/agents/run.py` 及主 checkout 的 `.agent-runtime/state.sqlite3`，同仓 linked worktree 共用这一后端；`.gitignore` 已忽略其运行数据。启动时读取实际 owner、generation、授权 Effort、预约和交付，按协调协议核对原生活动。这里的容量含义沿用项目 CLI；不要套用通用技能 helper 的容量字段。
@@ -37,7 +39,7 @@ ESPocket 使用既有后端，不初始化通用技能附带的 `.agent-team/`�
 
 Tech Lead 记录用户决定、查询证据和交接明确指令；Orchestrator 单写活动原票、共享 Spec／索引与执行状态。新聊天接入先核对既有授权及旧交接编号；缺回执保持待确认。共享写入、模型／推理、Agent 名额、worktree、集成、构建和设备规则均从上述协议及实际配置读取。
 
-Device Lab 长期聊天已退役。Device Operator 原生子 Agent 按 [Device Lab 协议](device-lab.md)中保留的设备契约接收同一 Orchestrator 的设备任务与预算；受管命令产生的 attempt 和预约状态仍进入同一账本。Orchestrator 汇总证据、回填活动原票并安排修复。继续复用 `espocket-loop` 调度 Device Operator，不另设设备调度器或定时器。
+Device Lab 长期聊天已退役。Device Operator 原生子 Agent 按 [Device Lab 协议](device-lab.md)中保留的设备契约接收同一 Orchestrator 的设备任务与预算；受管命令产生的 attempt 和预约状态仍进入同一账本。Orchestrator 汇总证据、回填活动原票并安排修复。设备调度由同一 Orchestrator 按明确准入执行，不恢复历史 loop 或另设设备调度器；本轮设备后置。
 
 ## 两端读取与能力核对
 
