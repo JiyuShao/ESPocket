@@ -95,7 +95,7 @@ firmware/
 - 本次不引入全量格式化；格式规范与存量格式清理另立 Effort。
 - 迁移按测试入口、GUI 资源、Shell、System、构建元数据、CI 六个可独立验证阶段拆分 tickets 与 commits。
 - 普通资源移动和文件拆分通过 host checks 与固件 build；PWR Owner、ShellHost 和导航路径完成后集中执行一次真机 smoke。
-- 稳定目录规则写入 `firmware/README.md`，最终 Owner/Interface 写入架构文档，Reference App 写入 `CONTEXT.md`；本次不为可逆目录决定新增 ADR。
+- 稳定目录规则写入 `firmware/README.md`，最终 Owner/Interface 写入架构文档，Reference App 写入 `GLOSSARY.md`；本次不为可逆目录决定新增 ADR。
 - ESPocket 自有普通、System 与 Reference Native App 位于 `firmware/native_apps/<app>/`，由 `EXTRA_COMPONENT_DIRS` 发现；Circular Shell 留在 `components/shell_circular`，上游 Settings 与 Store 留在 `managed_components`。
 - 对称 Reference App 路径为 `native_apps/hello/` 与 `runtime_apps/hello/`；结构迁移保持现有 manifest ID 不变。
 - 每个 Native App 自有 `CMakeLists.txt` 并显式声明 component 依赖；上游包版本暂由项目现有 `main/idf_component.yml` 统一解析，独立发布时再增加 App 自有 manifest。
@@ -130,14 +130,14 @@ firmware/
 
 ## Further Notes
 
-- [统一语言](../../CONTEXT.md)
+- [统一语言](../../GLOSSARY.md)
 - [核心 Module 协作](../../docs/design/architecture/03-core-modules.md)
 - [启动与生命周期](../../docs/design/architecture/04-boot-lifecycle.md)
 - [导航与应用运行](../../docs/design/architecture/05-navigation-runtime.md)
 - [ADR-0003：Native 与 Runtime 共享 System Core contract](../../docs/adr/0003-native-and-runtime-share-the-system-core-contract.md)
 - [ADR-0009：AI Native 是基础设计维度](../../docs/adr/0009-ai-native-is-a-foundational-design-dimension.md)
 
-`Reference App` 已同步到 `CONTEXT.md`；Native/Runtime 源码和当前 Owner 目录规则见 `firmware/README.md`。
+`Reference App` 已同步到 `GLOSSARY.md`；Native/Runtime 源码和当前 Owner 目录规则见 `firmware/README.md`。
 
 ## Execution Notes
 

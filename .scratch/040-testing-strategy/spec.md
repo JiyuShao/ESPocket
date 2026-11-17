@@ -60,14 +60,10 @@ Blocked by: None.
 - [05 — 风险门禁与不可变证据](issues/05-risk-gates-and-evidence.md)
 - [06 — 端到端试运行](issues/06-e2e-pilot.md)
 
-## Workflow-02：当前执行证据准入修复
+- [09 — 设备备份受管入口与证据链离线修复](issues/09-offline-device-backup-repair.md)
 
-用户交接tech-lead-20261109-workflow-02在本Effort下增加两个独立机制票，取代新机制借035产品票的做法。只修现有协调后端的输入/证据准入，不创建第二调度器；永久Workflow Goal仍由唯一Orchestrator执行，PR merge保留人工，设备/生产/UNKNOWN与云CI边界保持。
-
-- [07 — 042独立机制归属](issues/07-observation-port-attribution.md)
-- [08 — 固定输入与原子准入](issues/08-assigned-worktree-admission.md)
-
-[固定输入收件](records/2026-11-09-workflow-02-receipt.md)持有来源、规则快照与七项当前进度。
+- [10 — PR 可合并性接入工作流门禁](issues/10-pr-mergeability-gate.md)
+- [11 — Review 终态证据与来源闭包](issues/11-review-terminal-evidence-and-provenance.md)
 
 ## Further Notes
 
@@ -77,4 +73,23 @@ Blocked by: None.
 - [Firmware README](../../firmware/README.md)
 - [012 测试自动化契约](../012-test-automation-contract/spec.md)
 
-[Goal 与 heartbeat 收件](records/2026-11-09-workflow-goal-heartbeat-receipt.md)分别记录配置、实际加载及未来唤醒；[当前组合 Host 失败与恢复](records/2026-11-09-current-combination-host-failure.md)保留原失败和新门禁后继。
+### 2026-11-02 用户暂缓决定
+
+记录：[用户决定](records/2026-11-02-user-defer-decision.md)。
+
+
+## Workflow-02 独立机制后继
+
+用户明确授权新增[07 — 042移植归属](issues/07-observation-port-attribution.md)及[08 — assigned输入/原子准入](issues/08-assigned-worktree-admission.md)，实际实施协议读取固定develop+assigned worktree；[收件记录](records/2026-11-09-workflow-02-receipt.md)。当前不创建第二调度器，设备/CI/人工merge边界保持。
+
+[永久Goal与heartbeat恢复收件](records/2026-11-09-workflow-goal-heartbeat-receipt.md)分别记录配置、运行时与未来唤醒，不将blocked原生Goal改报active。
+
+[当前组合 Host 失败与环境恢复](records/2026-11-09-current-combination-host-failure.md)保留失败回执与明确后继门禁。
+
+[固定准入实际加载](records/2026-11-09-assigned-admission-runtime-receipt.md)记录正式SOURCE接受、真实原子claim与集成，以及当前完整检查的在途边界。
+
+
+2026-11-10：新增09承接独立预审失败后的设备备份机制离线候选、真实CLI与证据链修复；允许候选实现和独立审查，不授予实际设备GO，不变更现有UNKNOWN租约。使用现代固定规则基线和旧实现逐文件来源，不整体合入旧provenance分支，不混入PR24。
+
+
+[P0–P3执行授权](records/2026-11-10-p0-p3-execution-authorization.md)与[原协调者收件](records/2026-11-10-p0-p3-execution-receipt.md)持有当前持续推进决定；10是独立门禁票，不重开暂缓01–06，不变更04009的NO_DEVICE_GO边界。

@@ -1,11 +1,18 @@
 # 并行开发、可观测集成与单真机统一验收
 
-> 当前范围：039 已由用户于 2026-11-07 取消／退休；以下原合同、票据与日期进展完整保留为历史；历史 ready 状态不构成新增039实施授权。2026-11-09 本次 develop 收敛仅服务明确授权的 Host 文档／PR 与042只追加执行观测接入，设备／物理验收未因此通过。
+> **当前状态：用户取消／退休（2026-11-07）**。用户表示039无法闭环，终止本轮体系建设，后续自行搭建。未完成票均wontfix；既有resolved历史不变，未通过验收不补勾。以下范围、计划和进展仅作历史，不再授权039新增开发、演练或修复。业务019／023／028／035／041继续，实际设备安全与候选门槛转回原业务票。[整体取消与收尾记录](records/2026-11-07-user-cancelled-effort.md)。
+
+**当前发布单位（2026-11-04 用户纠偏）**：累计 f3ce08 只作基线；BLE 连接后输入／停止／返回、Mario Loading 终态／动画、页面切换／Water 性能分别闭环发布。一个切片完成源码、独立 review、完整检查、真实关键目标编译／依赖／磁盘峰值门禁、production／manifest／closure 后，即独立进入短真机验证并恢复释放，不等其余切片。当前BLE工具941及其完整check4ffd、独立复验和同firmware tree的production905已通过并交付PR15可审阅；Mario11bd自身六命令完整检查d26f已通过，Water6cc诊断production构建d17b已实际成功，完整候选身份不同作者复验通过，PR16已可审阅。设备gen10备份超出资源后，已按独立复验包真实无刷写恢复并合法释放；有界读回修复仍待，三切片设备／物理验收保持。
 
 Sequence: 039
 
 Status: resolved
-Blocked by: None. 用户取消／退休，非机制或业务验收通过；原设备、候选和业务责任保持各自原票。
+
+The 2026-11-09 PR registration attempt and DNS failure evidence are recorded in
+[the PR registration record](records/2026-11-09-pr-registration-dns-failure.md). Retry evidence: [2026-11-09 PR registration DNS retry](records/2026-11-09-pr-registration-dns-retry.md). The 2026-11-10 delivery retry blocker is recorded in [the PR delivery DNS blocker record](records/2026-11-10-pr-delivery-dns-blocker.md). Device observation: [2026-11-09 device observation stale](records/2026-11-09-device-observation-stale.md). PR 20 audit: [2026-11-09 PR20 conflict audit](records/2026-11-09-pr20-conflict-audit.md). Safe rebuild audit: [2026-11-09 PR20 safe rebuild audit](records/2026-11-09-pr20-safe-rebuild-audit.md).
+
+2026-11-05 当前执行：PR14 已由用户合并至 develop bd285d3。PR15当前941经过完整七命令check4ffd、来源独立审查和同firmware tree全新production905/manifest核验，已真实转为可审阅并fresh pr-record，等待用户merge。Mario三行scheduler测试提取修复独立接受后串行至11bd，PR17 draft已同步，当前六命令checkd26f全部raw0（Host369/0skip），自身production字段窄修49e9独立通过且batch64e7已冻结；首次target configure因sandbox sysctl拒绝，fresh2受控权限准备中。Water6cc完整九命令d5efe通过，闭环diagnostic输入batchcbeaa已冻结，production d17b原始0／manifest396b711d及不同作者完整身份复验592976已通过，PR16真实ready但diagnostic／设备与物理门槛保持。设备gen9已无刷写恢复并合法released；新gen10 health通过，但备份读回因RSS超512MiB受控停止，失败203fa保留、无完整备份／verify／刷写；gen10独立noflash恢复870cd及recover874967实际原始0并合法released，当前512MiB内有界读回修复在途。原UNKNOWN、缺失例外、当前数据与持续正常Pet进度批准保持；收费云CI保持user_disabled／ci_passed=false。设备业务、实际BLEpeer、Loading终态/时钟、Water/页面真实帧率和物理门槛分别保留，详见[当前日期记录](records/2026-11-05-orchestrator-cycle.md)。
+Blocked by: None. 用户取消／退休，非机制验收通过。
 
 ## Problem Statement
 
@@ -312,9 +319,9 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 
 039/11 离线协议复现报告：[2026-10-24 Device Lab offline protocol report](records/2026-10-24-device-039-11-offline-protocol-report.md)。
 
-039/12 已获用户授权实施独立 Tech Lead 监督。`espocket-loop` 显示名为 `Orchestrator`、周期 10 分钟；Tech Lead 独立 heartbeat 显示名为 `Tech Lead`、周期 30 分钟，均复用现有两个聊天和唯一控制账本。首次 after-turn 自动触发证据仍待验，ACTIVE 配置不替代真实跨回合验收。
+039/12 的历史首次配置为 Orchestrator 十分钟、Tech Lead 三十分钟，复用现有两个聊天和唯一控制账本。2026-11-02 已独立核验原六项条件并结案，含真实 after-turn 触发与读取 Orchestrator 的原始证据；当前 Tech Lead 本地 ACTIVE 配置周期为180分钟，未擅改。ACTIVE 配置、原生触发和故障实际接续分别取证，详见[原票](issues/12-independent-tech-lead-supervision.md)和[当前记录](records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
 
-用户随后明确授权 Tech Lead 在发现机制问题时直接修复 `start-agent-team`（必要时 `setup-agent-team`）等通用机制；Tech Lead 仍不承担业务派工、执行账本或设备写入。Orchestrator 负责本项目控制代码、测试、项目协议、Spec 索引和 PR 描述；监督依据实际进展核查长任务与未知占用，不按 heartbeat 周期判死或重派。通用安装技能的实际修改由 Tech Lead 独占，项目 worker 不并发编辑该安装路径。
+用户随后明确授权 Tech Lead 在发现机制问题时直接修复 `agent-team-start`（必要时 `agent-team-setup`）等通用机制；Tech Lead 仍不承担业务派工、执行账本或设备写入。Orchestrator 负责本项目控制代码、测试、项目协议、Spec 索引和 PR 描述；监督依据实际进展核查长任务与未知占用，不按 heartbeat 周期判死或重派。通用安装技能的实际修改由 Tech Lead 独占，项目 worker 不并发编辑该安装路径。
 
 039/11 刷机验证候选核验：[2026-10-24 production candidate record](records/2026-10-24-device-flash-validation-candidate.md)。
 
@@ -325,6 +332,13 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 
 ## Recent execution records
 
+- [14 关闭收费云 PR checks](issues/14-disable-paid-cloud-pr-checks.md)持有用户决定的应用，云 CI 保持用户禁用而非通过。
+
+- [2026-11-01 current baseline and managed bootloader/App validation](records/2026-11-01-fresh-baseline-managed-validation.md)：用户授权接受当前基线；受管 backup/verify、promote、独立 payload 复核与 preflight 已通过。bootloader/App 写入和分段校验成功、写后保护区未变。单 handle 等到约 20.8 秒的双就绪标记后，真实 hello dfe600f18 通过；重开口确认 preflight 又遇 ROM banner 而 FAIL，受管 recovery 后 command=null。同 handle 45 秒观察未见重启标记；含 reset/ready 的受管 preflight 与部署确认已通过，candidate_verified=true。Navigation 通过；Cards 在预期样例卡片与实际 shell.battery 不符处失败，cleanup/recovery 通过，其余 suite 的独立前置正在核查。物理与最终恢复／合法释放未验，历史 UNKNOWN 保留。
+- 当前收费云 PR checks 为用户禁用，`ci_passed=false`，不等待付款额度；本机检查、独立 review、完整组合、production、设备／物理与用户最终 merge 保持。决定见[禁用记录](records/2026-10-29-disable-paid-pr-checks.md)。PR 1–9 已只读确认合并；2026-11-02 [PR #10](https://github.com/JiyuShao/ESPocket-Private/pull/10) 远端headf106自身完整组合check27d977已通过780发现／777执行／3既有skip，受保护正文及新鲜身份登记完成；production证据准确绑定产品前置5704。[PR #11](https://github.com/JiyuShao/ESPocket-Private/pull/11) 的发布门禁及HTTP生命周期修复head7b6自身组合和新production通过。两PR均open／非draft，等待用户合并。Chat异步累计ad270独立原生／元数据复核已通过，最终源full在途，后续串行、组合full、新production及同PR10发布未完成；Settings真实handler／save／poll链为独立后继，设备历史UNKNOWN仍held且受控释放方案等待用户决定。
+
+- [2026-11-01 device hello diagnostic and recovery](records/2026-11-01-device-hello-diagnostic.md): the fixed candidate app read back exactly, but the final bounded hello returned no RX; recovery monitor passed identity with zero writes/erases. Automatic, physical, and final restore/release gates remain open; historical UNKNOWN operation is retained.
+
 - [2026-10-25 039/07 fixed preparation retry](records/2026-10-25-03907-fixedprep-retry.md)
 - [2026-10-25 039/07 fixed delivery check](records/2026-10-25-03907-fixed-delivery-check.md)
 - [2026-10-25 device recovery reconcile](records/2026-10-25-device-recovery-reconcile.md)
@@ -332,3 +346,246 @@ Matt 继续贯穿用户提出需求／设计、澄清、分诊、Spec／ticket�
 - [2026-10-25 Orchestrator cycle and remaining blockers](records/2026-10-25-03908-orchestrator-cycle.md)
 - [2026-10-25 Orchestrator cycle 03909](records/2026-10-25-03909-orchestrator-cycle.md)
 - [2026-10-25 Orchestrator cycle 03910](records/2026-10-25-03910-orchestrator-cycle.md)
+
+
+2026-11-02：[执行前沿与设备诊断接续](records/2026-11-02-execution-frontier-and-device-diagnostics.md)。校准 Surfaces 22/22 与 Navigation／Runtime-confirm／Resources 合成测试已通过；Cards／Apps 原 FAIL 和全局设置／物理／最终恢复门槛保留。019/13 工具评估已完成状态对账；005/10 独立失效矩阵正在复验。收费云 CI 继续用户禁用、ci_passed=false，PR1–9 已由用户合并，不把历史 billing 当当前阻塞。
+
+
+2026-11-02 后继：完整 Apps 在同一固定候选和预约完成60/60合成断言，保留原失败和原期限；Navigation、Runtime Confirm、Resources及校准Surfaces22/22已通过。Cards原FAIL经33份固定源码与原数据核对为夹具前置不匹配，仍未通过完整Cards；合法配置／恢复通道的实际可用性未证。最终物理／250ms、pet_v1用户决定、settings_restored=false及UNKNOWN预约保持开放。005/10首个test-only增量已在独立复验与当前组合check后发布PR10；第二个真实队列／Runtime资源增量已固定328a、独立静态review无findings，正式快照全量check在途。039/07实际release证据门禁仍在授权开发，不能用监督票结案或云CI停用替代。所有证据与准确后继见[当日记录](records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
+
+
+2026-11-02 当前接续：005/10 两个测试增量已合入固定6b2cfdbb，独立当前组合完整gate通过755发现／752执行／3既有skip，同一PR10已更新并实际回读，等待用户merge。039/07发布门禁独立review发现完整policy校验与历史设备闭包复用两项P2，正在新隔离目录修复，保留原交付与失败，不宣称release→main完成。005/10正向RSA生产mbedTLS／PSA输入制备与真实Core验证proof已按资源准入独立原生worker；设备等待不阻塞该离线前沿。039/11配置交付条件已按真实PR链与Markdown勾选，最终恢复／合法释放仍具体阻塞，详情见[当日执行记录](records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
+
+
+2026-11-02 用户决定accept-pet-progress-retention-20261102-01已接收并应用：接受已观察的宠物选择133→7和id133互动日1→15，继续其余恢复验证。原全数据精确恢复条件只对这两处形成明确例外；16项设置及其余live NVS、完整原始历史、当前最终Home／display／input／screenshot清理、镜像dfe600f18和合法预约状态仍分别验收，不构造NVS writer、不放行旧150d9b5fa、不自动release UNKNOWN。由039/05及039/11接续最终恢复，所有业务物理／250ms／Cards未验继续保留。
+
+
+2026-11-02 恢复条件接续：用户宠物两字段例外已由actual reader81验证，最终managed B attempt9bf291实际0；父独立31refs及账本／报告／NVS重算／native完成／OS闭包核验通过。设备已亮屏表盘、输入和截图释放、串口关闭，settings_restored=true、restore_ok=true；history82／held-null。历史UNKNOWN仍使原预约不能合法release，039/11第四项保留；不升级完整NVS相等、Cards、物理或250ms。详细hash及原ENOSPC、原始失败和后继见[当日执行记录](records/2026-11-02-execution-frontier-and-device-diagnostics.md)。
+
+
+2026-11-02 用户明确批准accept-restored-device-unknown-release-20261102-01：保留历史UNKNOWN和所有旧失败，以已验证的最终恢复加新鲜当前设备／占用核对作为受限释放依据。只授权在同一后端实现、独立复验和合法执行，不把历史闭包改报已证，不刷写或擦除，不提前释放／关闭039/11或物理业务验收。受限入口在独立工作区实现，原预约仍占用；具体双答复去重与门槛见[受控释放用户决定](records/2026-11-02-device-release-user-decision.md)。
+
+
+2026-11-02 最新远端核实：PR10／11均已由用户合并，develop=f39f907bd91e6c2833800386212921b5ce7c4052；合并SHA、未发布固定后继及生产／设备边界见[合并与后继记录](records/2026-11-02-pr10-pr11-merged-successors.md)。本轮最新指令明确保持UNKNOWN设备占用，现场释放暂停；受限入口实现和独立复验继续，原业务验收不提前关闭。收费云CI保持用户禁用／ci_passed=false。
+
+
+2026-11-02 新用户决定：Cards按过期测试fixture／映射修复，不改产品契约；人工现已可用，待新production／manifest与自动测试达到边界后准备屏幕、触摸、音频、蓝牙、250ms及实际Cards验收。原票039/05恢复ready-for-agent，设备UNKNOWN与预约继续保留、实际release暂停；详见[决定](records/2026-11-02-cards-fixture-and-physical-readiness-decision.md)。
+
+2026-11-02 离线前沿：Cards固定02930a83已独立审查、正式源check-b821和接受；受限释放固定c61190fa已通过30+2+4+359作者检查，四项R2反例闭合，待累计独立重审。原失败与UNKNOWN保持，不升级物理或现场释放。无损压缩保留60896文件的原路径／内容／权限并回收4.18GB，启动诊断完整四命令已真实重试；当前develop串行合并与已接受目标编译修复同步推进。两条健康执行正在本回合跟进，不以派发作为出口；证据与限制见[审查后继](records/2026-11-02-device-release-r1-review.md)。
+
+
+2026-11-02 累计功能独立审查37项及正式30＋359全0／0skip，已接受受限设备释放完整三路径c611；原R1／R2失败保留。启动诊断原四命令正式check519e原始0，308host含2项LittleFS条件skip明确保留。两交付经唯一writer串行合入真实develop后继，最终cb33aa3ff422550b857defa31164a182f6dccc06工作区clean、必需祖先及不可变日志已核验；当前组合自身full使用独立littlefs-python0.19.0环境实际启动，后继为新production／manifest与新PR。现场UNKNOWN释放HOLD、人工物理／250ms及新候选自动验收均未升级。精确接受／集成／限制见[累计审查及正式检查记录](records/2026-11-02-device-release-r1-review.md#累计独立审查与正式后端检查通过)。
+
+
+2026-11-02 最新用户已明确放行全部待办，继续原验收及受限设备收尾；此前现场 UNKNOWN 释放 HOLD 不再作为暂停依据，合法条件未齐仍不释放。原始 UNKNOWN 保留。最终 0f0f 组合 Host306通过，但后端359中1项 prepare 拒绝，完整 gate失败，修复／独立复验／新组合及新 production、manifest、PR仍待。授权来源与失败后继见[最新继续执行记录](records/2026-11-02-all-frontiers-resume-authorization.md)。云CI用户停用，ci_passed=false。
+
+
+2026-11-02 用户范围收拢记录：[范围收拢与 Cards 决定](records/2026-11-02-scope-retirement-and-cards-decision.md)。
+
+
+2026-11-02 执行侧已收取较晚范围收拢指令，取消项停止新派工、历史与设备责任保留，见[范围收拢执行回执](records/2026-11-02-scope-retirement-execution-receipt.md)。最终候选gate修复、新production／PR与有效039/05、039/07继续，未执行验收不改通过。
+
+### 2026-11-02 当前发布收尾决定
+
+记录：[当前发布收尾决定](records/2026-11-02-current-release-decision.md)。
+
+2026-11-03 当前执行：PR12的2f0组合及production已交付，最新远端回读仍未合并；六项既有祖先的显式发布索引已补齐。Product594正式SOURCE17a因真实RSS823.594MiB超过本次768MiB失败，父核验资源闭包后仅释放预约；原UNKNOWN与失败保持。新1536MiB配置在原全局预算内独立84项通过，新SOURCE b04／session2346已实际运行，尚未接受／集成，见[容量后继](records/2026-11-03-source17a-rss-capacity-recovery.md)。023/04 Runtime诊断与临时中断实验已收件，共享启动总时限的行为变化另待用户决定；独立Native／GUI正确seam诊断继续。28项验收映射、补充观察基线及具体未完成条件见[前沿核对记录](records/2026-11-03-acceptance-frontier-and-observed-baseline.md)。原设备UNKNOWN、单missing待决、物理、完整接管及正式release不提升为通过；收费CI保持用户禁用／ci_passed=false。
+
+
+2026-11-03 用户授权完成人工验收之外全部有效范围，PR12已实际合并至develop cc7bb145dc92c309f98627b9c6806415711a004c。单missing例外、Runtime共享D和Settings准备态分别已批准，旧等待已解除；GUI本次监控失败进入真实修复后继，代码／组合／production／设备自动与恢复收尾继续，人工与后续用户merge单独保留。见[执行回执](records/2026-11-03-complete-nonhuman-execution-receipt.md)。
+
+
+本次 `complete-nonhuman-acceptance-20261103-01` 的唯一权威agent-control指令与精确原票集合见[全部非人工工作授权](records/2026-11-03-complete-nonhuman-acceptance.md)，运行接收、远端回读和实际后继另见[执行回执](records/2026-11-03-complete-nonhuman-execution-receipt.md)。
+
+
+2026-11-03 当前受控设备释放已实际完成：固定312afa自身checkadee五命令原始0、fresh唯一Operator被动核查、受控accepted-release和exact replay原始0；原lease/op released，历史UNKNOWN／精确missing与批准宠物进度保留，physical=false、acceptance_eligible=false。PR13已open非draft并附加／登记，basecc7／head312afa、云CI用户禁用false，等待用户merge。Runtime新P2实际红灯修复与GUI正式SOURCE、Settings／019和最终产品候选验收继续，见[执行回执](records/2026-11-03-complete-nonhuman-execution-receipt.md)。
+
+
+2026-11-04 当前执行恢复点：固定18项清理已按用户授权完成，归档逐文件复验通过；新的完整组合96e1因真实磁盘不足中止，PR15仍draft，完整组合、production／manifest／closure和设备业务／物理门槛保持。新增46项可恢复归档删除为不同固定范围，待用户决定或足够外部空间；无重复删除、收费CI恢复或自动merge。当前证据与具体后继见[本轮记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 Tech Lead 恢复的有界离线设备预检已交付并复核36项固定引用：旧 dfe 镜像关闭 RenderProbe，USB 截图强制刷新，不能证明 Water FPS／页面帧间隔。性能后继需存储恢复、当前96完整检查和带固定 manifest 的受控仪表候选；未触串口或重试低信息量启动，原失败／物理门槛保留。证据与实际 operation 释放见[当日执行记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 用户已明确授权自主清理 Agent 自己产生的临时占用，独立46项范围不再待决定；正在先归档逐文件校验、确认空闲后删除原副本。源码、日志、最终程序、设备备份与不可变证据保留，实际空间足够后续接当前96完整检查。原始授权见[清理决定](records/2026-11-04-agent-temporary-storage-cleanup-decision.md)。
+
+
+2026-11-04 `team-storage-lifecycle-gap-20261104-01` 已收件并实际准入独立 developer（claim-eabfca，基线96e1，shared generation2）。现有后端真实余量、下次峰值准入与终态可重建缓存回收为限定修复范围；必须独立复验、保留原全部机制回归、记录实际执行工作区版本后才能宣称生效。当前旧运行时尚未加载新机制，清理不等于修复通过。当前闭环源码的完整检查/production/物理及用户merge独立保留。
+
+本次存储修复指令、准入身份与未验边界见[存储生命周期缺口交接](records/2026-11-04-storage-lifecycle-gap-instruction.md)。
+
+
+2026-11-04 当前恢复点：96e1 fullgate90c已完整收齐真实失败（358／1F38E／5skip），由原票接出Runtime复制丢执行位和Product未提供Ninja前置两条后继，未盲重跑或提前freeze。原46项清理批准已执行并验证，后续Agent自有临时文件按既有自主清理授权处理。a899存储修复已独立review并正式复验中；代码测试、正式接受/集成、实际运行加载和完整产品验收分开。PR15仍draft，收费云CI保持user_disabled/ci_passed=false，原设备失败与物理门槛保留，详见[实际循环记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 当前实绩：存储a899独立formal405/15及Runtime执行权限f30独立真实红绿与formal83f5均已接受，串行进入实际cleanca05444ecfb5a81a044891791f42b39a29f8688f；closed_slice/storage/Runtime修复加载路径及hash已核对。新增213＋147个已停止测试重复依赖/中间目录按现有自主授权逐文件归档复验后清理，源码、证据、最终产物和备份保留。真实>=12GiB准入后当前自身完整check452b/session72197已启动，SDK准备通过、原完整检查在途，显式固定Ninja纠正旧环境前置；不借源检查作为组合通过。PR15仍draft旧96head，当前增量尚未发布；production/manifest/闭环候选、设备/物理及用户merge保持。云CIuser_disabled/ci_passed=false。详见[当日执行记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 恢复核对：46项自主清理已完成，新鲜核验全部归档／manifest摘要一致且原目录均不存在，不再待用户决定。实际49f53自身完整check976／session61877持续运行并进入真实Host链，原预约保留；PR15仍draft旧96e1，当前增量、production／manifest／closure及设备／物理门槛未完成，云CI保持user_disabled／ci_passed=false。下一步先收完整结果再推进同PR后继，见[本轮接续证据](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04当前执行增量：V6组合check976真实失败为共享Host staging漏System启动文档；两文件a58d经独立原5／11场景回放和窄源check接受后，唯一串行组合固定1c7d5a3。新组合完整检查、production／closure与同PR15仍为后继，CI保持用户停用且未标通过；详见[staging证据](../019-system-shell-remediation/records/2026-11-04-product-system-resource-staging.md)。
+
+
+2026-11-04 用户持续保留正常宠物进度的批准已实际实施，独立60项控制与成功受管恢复e9d1后，generation5于08:46:25Z标准recover合法释放；旧FAIL／UNKNOWN和物理未验保留。规则持续有效，正常既有宠物进度不再重复请求批准；具体上限、下限与其他数据严格校验见[已批准规则](records/2026-11-04-pet-progress-retention-continuation-proposal.md)。产品a9c9自身完整V8仍健康在途；Mario目标配置／原子ABI修复b30ae44已登记固定交付并绑定不同身份独立复验，尚未接受且不进入产品批次。当前PR15身份已重新取证、登记；云CI保持user_disabled／ci_passed=false。见[当日执行记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 最新执行：a9c9 自身完整 V8 check-c14c4f52606343cab015997c19558892 已收 raw0（Host363／既有1skip，原完整套件及三日志复哈希），19项已审查输入冻结为 batch-35f57154fd3d4b0fbfcefb8f3760c198。production build789 首轮因 IDF psutil/sysctl 沙箱 EPERM 失败且 cleanup_unknown=false；原失败保留，同冻结输入经受支持审批进入全新 workspace 的独立 attempt，不修改 SDK 或伪造 PID。设备 generation6 已准入，父独立复验 52＋50＋43 控制通过后已给唯一 Operator 单次 Water GO；在途与实测结果分开。独立性能源码报告已交并确认进程结束、释放 operation159；Water21文件与a9c9/bd一致，尚无实测瓶颈，不称FPS或优化通过。新设计已映射039/08、039/10和协议；后端硬化、实际commit加载、真实重叠及设备闭包待分别回执。云CI user_disabled／ci_passed=false，PR15 draft、production／manifest／设备／物理与用户merge保持。见[当日执行记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 12:58 UTC：production58bc因主机ENOSPC终态raw1，旧日志保留。已按持续自主清理授权逐文件校验清理808份相同停止SDK副本、保留canonical及manifest，回收8.38GB。Water实际执行与production重叠但raw120缺最终证据；沿既有_prepare_recovery保存8fd3 missingevidence FAIL后，新restorecf333 raw0及父独立ps/lsof／设置／数据／亮屏Home五checks通过，generation6已标准recover released，最新freshNVS adfecf为后续下限。当前productionae834在全新fresh3目录、同固定batch35f5继续，另预约8GiB磁盘及1.5GiB RSS、单编译并发；不是无变化重跑。Mario源码正式checkb9aa与独立reviewd94b accepted仅诊断准备，原失败及实际故障捕获未验保持。039/10新硬化已实际claim453e/nativebind后写隔离worktree；原票hash固定不在执行中改动。028/11仅新性能切片按新授权重开，旧退休范围保持。PR15草稿已更新真实V8／freeze／production在途证据、远端回执raw0，仍待manifest与适用设备/物理。见[当日记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 固定调度交付的真实不同作者复验由 [15 — 独立原生复验接续](issues/15-independent-native-delivery-check.md) 单独领取，以保留同票唯一 Owner，同时推进 039/10 管理入口修复。原产品、发布与设备验收仍由原票持有。
+
+
+2026-11-04 15:18 UTC：d399正式417与Markdown611、1bb98独立425、Weather新原生作者e47 Host2/Weather5均实际通过、独立接受，唯一串行接入clean9b34eb，完整组合/production/manifest/PR仍待。039/15固定原生复验任务已按自身范围关闭，不替代产品或设备验收。旧040原review为CHANGES_REQUESTED，不追认；修正累计后继已在accepted1bb基线真实领取并绑定。gen7恢复包固定1bb经父45+52控制与55引用复验，已给唯一Operator同预约一次restore GO，实际结果/合法释放待收。记录和精确边界见[当日执行记录](records/2026-11-04-orchestrator-cycle.md)。
+
+
+2026-11-04 15:44 UTC 用户纠偏已应用：当前累计 f3ce08 仅基线；后续按 BLE 连接后返回 Launcher、Mario Loading 终态／动画、页面切换／Water 性能三个独立闭环切片推进。单切片源码、独立 review、完整检查、production 与 closure 齐备即可设备验证，不等待其余切片。production 前实际运行当前 commit 关键源码编译／静态、依赖准备、峰值磁盘门禁；失败先修，不以设计文字替代运行。设备无候选只做有信息增益离线夹具／协议，候选到达后短窗口并立即恢复释放。旧大累计批次、前置编译遗漏、设备保守等待是此次纠偏断点。云 CI user_disabled／ci_passed=false，人工和用户 merge 保留。
+
+
+2026-11-05 接续：当前a8a自身完整check6649已通过，PR15 draft已更新a8a；production第二次build-a7fb在最终链接树RSS2,245,232KiB超2GiB后受控停止，CLIraw1／builderraw-15，未生成ELF或candidate。父15引用与811PID／370PGID复核后确认失败operation已释放，旧失败保留。后继为已授权容量恢复后独立准入新fresh build及适当预算／逐PID采样，设备与物理验收继续未通过。见[本次执行记录](records/2026-11-05-orchestrator-cycle.md)。
+
+
+2026-11-05 当前执行接续：a8a自身完整check6649与全新production build905651已通过，173产物manifest b134fc99、expected hello6cad7e632及不同作者独立候选身份核验已收件；APP-ONLY布局／当前镜像与数据仍须新鲜设备检查。冻结固件输入不变，设备工具promoted runtime条件缺陷修复ff9已登记deliveryb325，作者与不同作者各60device／457Agent零skip通过，正式源快照检查在途；后继为正式accept、唯一串行组合、组合自身完整gate及实际加载，再进行唯一Device Operator健康／读回／备份与短BLE链。Water6cc与Mario0c0的外部完整检查准备各已不同作者复验通过，仍欠各自完整check／production／设备及物理，不能借BLE结果。两轮限定生成物清理后实际余量约10.7GB，当前源码、候选、最终程序、全部证据和设备数据保留；每次准入继续实查资源。云CIuser_disabled／ci_passed=false，用户merge与物理边界不变。最新证据及未发布ff9义务见[本次执行记录](records/2026-11-05-orchestrator-cycle.md)。
+
+
+2026-11-05 最新接续：ff9已正式独立接受并真实串行合入392，原固件树与a8a候选不变。392外部薄准备经不同作者复验e403ef／21负例及真实clean launcher探针后，当前自身完整六命令checkbc0e0已实际运行，仍需终态和精确工具加载；不可把准备通过当作完整门禁。planner混合后继修复de883作者及独立99／461零skip通过，正式sourcecheck按当前磁盘预约接续。新BLE受限读回／备份／APP-ONLY及恢复wrappers正在独立离线准备，未开串口或预约设备；Water／Mario自己的完整门禁仍排队。云CI用户停用及最终用户merge／物理条件保持。见[本次执行记录](records/2026-11-05-orchestrator-cycle.md)。
+
+
+2026-11-05 08:48更新：392自身完整门禁已真实终态raw1，具体为Host SDK转发环境漏项，专项60／Agent457通过不能抵消该失败。新环境窄诊断、planner de883正式源码检查及设备包装不同作者独立审查均已真实准入执行，仍无设备工具加载或新串口操作。后继以真实串行组合补齐受控SDK环境和完整检查，原失败与365中2skip保持，PR15后端增量尚未发布。见[当前执行证据](records/2026-11-05-orchestrator-cycle.md)。
+
+09:01 当前后继：SDK单变量修正已真实红绿，待不同作者复验后绑定新的实际组合；保留普通Python及littlefs检查。de883正式源检查因原6GiB物理空间fixture失败，原99／461覆盖不变，先清理已停止生成中间件再新attempt。包装独立审查发现P2证据列表缺口，另在新薄包修复，原封存包与失败gate保持；此时无设备加载或串口操作，完整门禁／PR／设备与用户merge仍待验。
+
+09:23：SDK环境增量和包装P2已各自不同作者窄复验通过，原failed bc0e及Product NOT_RUN保持；不能据此签设备ready。首批3215生成对象实际清理且保护项／候选均不变，另3296旧v8/v9对象已固定，待受限精确GO清理以恢复原源码检查与组合门禁的物理空间。Water／Mario并行准备各自SDK环境薄继任件；未执行各自完整门禁。实际de883合入、组合完整检查、工具加载、PR后端更新与设备／物理／用户merge保持未完成。
+
+
+09:55 当前事实：第二批3296已实际清理，原FAIL保留且只读精确对账后父核释放；de883正式check99739的99control／461Agent／diff原命令raw0、零skip，并已接受。唯一串行integration0f8ae固定9417669e（parents392＋de883，仅两control文件、firmware树39fea83不变），父固定hash／原生终态／fresh15身份闭包后合法释放writer。941中的修复planner已真实执行plan，属于控制加载证据，尚非完整组合门禁。当前新七命令准备已绑定实际941；same-object与BLE两Product前置正按原真实测试回溯，旧same-object binary与当前Settings／Weather两个已编译TU不等价，需新实际编译／运行，不能用旧绿灯或两skip抵消。Water／MarioSDK薄继任准备独立复验通过，完整各自门禁／构建／设备仍未执行。PR15／16／17 fresh身份及pr-record已收，后端同PR15更新、组合完整gate、设备与物理未完成；云CI user_disabled／ci_passed=false。详见本次日期record。
+
+
+2026-11-05 10:32：当前941两项完整Product前置均已有真实新构建／原执行及不同作者独立复验；BLE新五case原断言全过。真实薄binding与原integration.execute双解释器环境、clone env-only正向接通，两原Product模块skip=false且gate case未消费。原SDK漏转发及旧两skip不算当前通过；完整七命令尚待9216MiB磁盘准入，已推进终态生成物清理前置。保持当前组合完整检查、同PR15增量交付及设备／物理门槛；云CIuser_disabled／ci_passed=false。详见本日执行记录10:32。
+
+
+### 2026-11-05 11:48 当前产品短闭环优先级回执
+
+已应用 `TL-20261105-1144-product-progress`，沿同owner／generation2，不中断健康check985。当前941七命令中的统一Host检查已记录BLE Product前置ERROR，尚未终态；只读诊断确认绑定的 `ESPOCKET_BLE_PRODUCT_CRYPTO` 错指attempt/crypto（该目录本身是库根，其下mbedtls不存在），官方950项实际0项，错误摘要只展示前三条。既有完整provider及当前快照官方准备目录均950项逐hash一致；修复一个外部绑定路径即可，未改冻结固件候选。原sameobject实际新case已passed／raw0／waited，新报告1af416e9c214efaa98e16352ee2808388cfed862a0bf96312fffafabc3a78cbc；不以其替代整个gate。
+
+优先接BLE a8a候选的设备短闭环：production905与173产物manifest已独立核验；当前941机制完整gate、包装当前delta独立review及实际backend加载／cleanup回执仍缺。随后唯一Device Operator执行fresh身份／空闲核对、health／镜像读回／备份、15资源差异兼容、preflight／hello、真实peer连接／输入／返回、人工物理边界及最终恢复／合法释放。Water FPS、Mario Loading与无关250ms全矩阵不作为该BLE短闭环前提。用户保留当前数据／正常宠物进度及旧缺失报告例外继续有效，不重复询问。
+
+Water／Mario各自缺当前源码sameobject构建与新case（与941各8TU不一致），原9／6完整gate保持。已完成审计不重跑；64MiB新准备／独立review准入因实际free低于现有check9216MiB＋next而raw2拒绝，check终态释放后直接补位。规则实际读取路径／版本、错误与后继、准入余量及候选未变回执在 `/private/tmp/espocket-orchestrator-cycle-20261105/TL-20261105-1144-product-progress-receipt.json`。云CI user_disabled／ci_passed=false。
+
+
+### 2026-11-05 12:04 当前组合失败终态与即时修复
+
+check985于04:00:42Z真实终态failed，driver raw1、cleanup_unknown=false；七原日志父逐hash／bytes核验，原4身份／组fresh空。Host365／3155.084s只有1error／0skip，精确为BLE完整Product在crypto inventory预检即失败：误指attempt/crypto后再查其mbedtls，950项实际0；原摘要只显示前三条。正确旧完整provider与当前snapshot官方目录均950项hash完全一致，未修改候选。sameobject实际方法report1af416e9c214efaa98e16352ee2808388cfed862a0bf96312fffafabc3a78cbc通过；原case lease已FAILED消费，journal／failed record d6fed2dbb4b8b2a46286d1796f4584d7b1ece0785404df4e44016b1a846fdf2f不回写。
+
+终态释放后立即真实准入并派发三个后继：3c919准备修正provider、真实950官方预检和新freshcase的薄7命令包；58250独立Standards／Spec复验当前941 wrapper；8d3ac固定旧终态生成物清单、父GO后自主清理。各512MiB／128MiB／CPU1／worker1，非计划空转，无新协调者／账本／设备预约。清理恢复9GiB门禁空间后，直接新attempt，不复用本次case或把专项绿灯当完整通过。BLE a8a短闭环优先，Water／Mario性能不串作前提；完整机制成功检查、包装独立review／实际加载及设备前置仍如实待验。详见TL-20261105-1144-product-progress-terminal-receipt.json。
+
+
+2026-11-05 12:22：错误crypto provider薄继任经不同作者独立接受，官方950项及真实binding／clone环境探针raw0；新case222项未消费，原check985失败保留。固定终态生成物清理已实际执行，实测空间通过后立即新七命令完整gate。Water／Mario新Product命令包已收并独立review在途，未build／test；BLE短闭环优先。设备wrapper仍指failed旧gate、尚不可执行；云CIuser_disabled／ci_passed=false。详见039日期执行记录12:22。
+
+
+2026-11-05 12:29：精确终态生成物清理与父闭包已完成释放；当前941正确crypto binding的全新七命令check4ffd／session97968已真实准入运行，旧985失败保留。独立Water／Mario runner清理缺陷已实证退修，新包装gate ID薄绑定并行准备；两者不冒称完整验收。当前941同PR15增量、成功组合结果及唯一设备短闭环仍待，云CIuser_disabled／ci_passed=false。详见039日期执行记录12:29。
+
+2026-11-05 12:57：当前941 check4ffd健康进入Host；99／60／两次461已过，最终统一检查仍待。Water／Mario runner已独立9控制接受；实际Water因容量raw2未执行，已接旧bc0e精确重复文件清理operationd1e一次执行，终态父闭包后即时重新准入。check4ffd wrapper薄绑定已独立离线接受，actual backend加载、READY及唯一设备BLE短闭环仍待；当前941同PR15增量尚未发布，云CI保持user_disabled／ci_passed=false。证据见039日期执行记录12:57。
+
+2026-11-05 13:16：当前941 actual device.py导入／真实CLI help／清理回执d79aee94通过；check4ffd仍原生健康等待，新独立最终review在途，未提前READY或开串口。bc0e209483精确清理已父收释放；Water重准入仍容量raw2，旧check8e933三fixture的69091精确前置清理已父GO一次执行，不扩大范围。PR15当前941与BLE设备短闭环仍待，云CIuser_disabled／ci_passed=false。详见039日期记录13:16。
+
+
+2026-11-05 14:12：941自身七命令check4ffd已真实passed（Host365／0skip，原组件适用性skip保留），独立最终wrapper READY与实际backend导入／help均已通过；392→941显式后继已登记。PR15普通FF与REST更新至941完成，三项PR均open draft／用户最终merge；云CIuser_disabled／ci_passed=false。新增精确清理122346文件已原0并父闭包释放，36916保护与173候选产物保持，实测free8.787GB。唯一Device Operator已从完成的被动准备接出实际设备新鲜前置与BLE短闭环，尚未报设备通过；Water真实configure失败的managedPGID／HOME窄修13控制通过、不同作者独立复验在途。详见[日期证据](records/2026-11-05-orchestrator-cycle.md)，代码测试／控制加载／派发与完整验收分别记录。
+2026-11-05 14:43：下一完整门禁的184624个固定终态可再生文件已一次清理并父收释放operation0496，33346保护项及173候选保持，实测余量约13.19GB。未止于清理：operationfff963已真实接出gen8无刷写恢复包的不同作者复验；原失败／recovery占用保留，须独立READY和fresh审计后受管恢复、既有recover才释放。Water／Mario预算扫描／管道背压窄修仍在原生执行，独立接受后再准入真实新build／case与原完整门禁。PR15／16／17 fresh身份已登记，云CIuser_disabled／ci_passed=false；设备／物理／用户merge未通过。详见本日执行记录14:43。
+
+2026-11-05 15:18：Water6cc实际新861TU／894配置／同对象3+3与8样本已原生通过并父收释放，独立新case复验和原9命令薄环境绑定已真实补位；完整gate／production／FPS／设备未通过。gen8无刷写restore36d34真实失败：hello早于started，原同步器误拒；16设置／ROM／分区读回通过、无flash/erase/NVS写，serial与进程关闭，但最终恢复未通过。lease／两失败／旧UNKNOWN保留，已接真实两trace的有界时序窄修、不同作者复验与父新GO后继，不盲重试。云CI保持user_disabled／ci_passed=false，详见本日执行记录15:18。
+
+
+2026-11-05 15:40：Water6cc实际Product独立READY78c402和原9gate薄绑定独立READY97c5e5均已父收闭包，真实父acceptance5c78f859随后生成；完整9gate尚未执行。Mario0c0 actual attempt3新861TU／894配置与原3+3／8samples原生通过并收件释放，独立新case复验已实际补位。gen8两失败前缀时序窄修双包固定并不同作者实际复验在途，尚无新GO／serial／恢复通过。原云CI user_disabled／ci_passed=false与设备、物理、用户merge条件保持，见本日执行记录15:40。
+
+2026-11-05 15:53：Water原9gate实际checkd5efe／operation28bfe／native23310在途，未终态不重派。Mario新Product独立0200d3已父收，原6gate薄绑定准备中。设备双包独立13be0727因两个真实rst漏拒绝反例BLOCKED，原作者新root仅窄修且需重新独立READY；无第三次deviceattempt或新GO，stale gen8占用及旧失败保持。云CIuser_disabled／ci_passed=false。详见本日记录15:53。
+
+2026-11-05 当前开发交付：PR15实际941/basebd285已转可审阅并fresh pr-record，等待用户merge；云CIuser_disabled/ci_passed=false。设备gen10备份资源失败后已按独立包noflash恢复并合法released，完整备份仍待有界修复，不等于产品/物理或main通过；Water6cc仅冻结诊断构建输入批次、production仍待，Mario11bd自身完整检查在途。具体证据与失败后继沿[当日协调记录](records/2026-11-05-orchestrator-cycle.md)，后续进展见[11月6日协调记录](records/2026-11-06-orchestrator-cycle.md)。
+
+2026-11-06：Water PR16的当前6cc完整九命令、全新production d17b及不同作者候选审均已通过，实际ready交付等用户merge；诊断镜像不等于FPS／物理验收。Mario当前11bd六命令已通过、fresh2目标production349f原生健康在途，仍未宣称镜像完成。设备gen10保持合法released；新的有界读回／恢复包路径缺陷正在修复，四份缺输入中三份已精确恢复并durable保留，原32MiB a5dd baseline尚缺使当前设备前置BLOCKED。新只读切片来源诊断不扩大验收，旧失败／UNKNOWN和已确认数据保留规则不变。见[当日协调记录](records/2026-11-06-orchestrator-cycle.md)。
+
+2026-11-06 fresh2：Mario 11bd45e5 目标 production build 已 raw0 完成（build-349f00cb89f04a00b09ccb8bda74a1d3，record f920b25a，candidate manifest 617d1547），不同作者候选复验在途；PR17仍保持draft，待复验后再转ready。
+
+2026-11-06 merged状态：PR15/16/17已实际合并到develop（当前ead388c7），main仍为旧6937a6a；现有Mario候选仍来自11bd45e5/tree13ae，和merged develop tree3af66b不一致，禁止刷写。设备前置继续受whole baseline缺失及目录修复独立审查阻塞。
+
+
+2026-11-06 当前最终组合接续：离线准备 claim3fd 已收取并以 delivered 合法释放；固定最终源码 `0f66580049ed3b3214310742dc0c7a16cbb975bc`／tree `3af66b6f110d29a4816027c24eade75798209e7e`，实际 linked worktree `/private/tmp/espocket-final-019023-gate-20261106`。旧941 Product证明有三项已编译TU不匹配且旧case已消费，保留历史、不借用。新 build claim `claim-d0e0bb0a82cb4638bf19415c392f34f6` 已在同一 owner／generation2 准入并绑定真实原生作者01a1abe0；CPU1／RAM1536MiB／disk8192MiB／build1，锁定依赖全清单复核及APFS恢复原始0。全新原完整BLE Product已在独立受管session／group95540实际启动，输出 `/private/tmp/espocket-final-current-product-execution-20261106`；原768MiB／3GiB及-j1限制保留，未借此宣称终态。不同作者01a1959d沿已准入只读operation `operation-a6f086d22bab4e67a2f1d992818a9780` 并行准备当前同对象receipt与七命令完整gate薄绑定；同票reader claim及019/02物理blocker拒绝均保留，未擦除blocker。新Product原始终态、当前同对象真实执行与独立接受、全新未消费gate case、当前自身完整gate、正常production／manifest／closure和同PR后继继续待验。gen11设备operation5de789保持held／stale与未知占用，不释放、不串口；云CI保持user_disabled／ci_passed=false。
+
+状态补记纠正：本段最初追加活动039/07后触发整票fingerprint不一致，claimd0e0已自动suspended，原事件保留；仅撤销协调者自己的新增段并恢复原票exact618fbbd2，将状态移至此Spec。已启动的95540继续受原预算跟进到终态，预约保留；其结束前不启动same-object新步骤，合法释放后用新claim接续，不直接改claim状态。
+
+
+2026-11-06 当前0f实际Product结果：原BLE执行95540安全终态 raw0／467.777s／1test0skip，12内部命令raw0且waited；outer688672KiB、inner584816KiB、attempt780384KiB，原guard未触发。handoff `/private/tmp/espocket-final-current-product-execution-20261106/handoff.json` SHA `d3a45b6bff4f7eeccaa0e16baf455f2f44de92e729fcf9ec7d4a7b126d56d9dc`；report SHA `4578aa535961b74de372575050058c47e495ae9df42f99141f82c0c6d2daf6bb`。三个变更TU均实际编译current0f，binary SHA `a908f6c5b4822ef446c123cb57dae5dabe0f5972703357014850ed7933a6919a`；新鲜ps对已知677PID／原PGID／attempt及supervisor路径零匹配，未知脱组后代的全局证明不作承诺。收到GOAL-RECONCILE-SUSPENDED-BUILD与GOAL-AFTER-PRODUCT-RAW0后沿此安全终态释放claimd0e0，保留suspended事件，没有重复BLE。不同作者独立review已PASS：`/private/tmp/espocket-0f-ble-product-independent-review-20261106/review.json` SHA `12c56a8b2d31dc42b7c5ce0c99a1bfb8d7ffadfd139efd34c22aae63e15b1047`，2666静态断言0fail，精确补丁／输入／898编译条目／865实际objects和907产物检查，只有BLE Host前置接受。
+
+实际后继：新claim因后端把released build-only delivered误判为缺代码diff而拒绝，原raw2保留；源码无diff，不伪造代码delivery或改旧claim。采用现有 `reserve-operation` 对纯产物工作重新准入，`operation-8b7fb612878847cdb3373e37f124f0f6` CPU1／RAM1536MiB／disk8192MiB／build1，真实原生作者01a1abe0已核对exact0f／tree3af66／clean，在 `/private/tmp/espocket-final-current-sameobject-execution-20261106` 独立session／PGID3982实际配置raw0后开始全新same-object构建；原512MiB／120s／16MiB运行门槛、-j1与build768MiB／3GiB均保留。不同作者01a1959d沿 `operation-f0973c240ede4c8c8469cee02024ce40` 并行准备当前七命令薄绑定，仅准备、NOT_READY。后端build-kind缺diff恢复缺口保持可见，不能直接改旧账本或放宽代码交付。same-object真实终态／独立接受、新未消费case、当前自身完整七命令gate、正常production／manifest／closure及PR仍分别待验；设备gen11未知占用和禁用云CI保持。
+
+2026-11-06 当前0f后继收取：same-object原测试实际1项／0skip／raw0，三次stop/start、三次deinit/init、8次同一System采样；新binary `48787f73162429b8bcbdf86565cbf11fb6ba0e60f275a4d477ec2a3952b4e062`。原receipt collector对33个不可达optional目标的raw1保留，新collector以实际native_proof DAG要求全部862实际链接objects／21archives，required缺失负控仍拒绝，未重编译或改Product断言。不同作者独立review `/private/tmp/espocket-0f-sameobject-independent-review-20261106/review.json` SHA `f0b3effb887e0077dae0b93244daa6f2179a8d4b15562dc508f69b5193d9e6d7`：5557检查0fail，748外部／生成TU来源核实；operation8b7与0d5d实际结束。新final薄绑定 `/private/tmp/espocket-current0f-final-thin-fullgate-20261106/manifest.json` SHA `4d1744e9274525c56c6ccf613cef822644aebe4c99bab51b62209c9085fc73ee`，parent静态复核PASS；原完整clean-env／SDK／严格guard逻辑保持，未消费gate case，仍NOT_READY。已对原生01a1abc2下达实际strictguard／SDK／双解释器环境probe，沿真实CPU1／2048MiB／9216MiB／build1预约2730执行，禁止Product／fullgate直跑。Tech Lead `GOAL-FULLGATE-REBUILD-CLARIFICATION`明确允许原七命令内部必要BLE重建，仅禁止前置单独额外重复；无需再次询问。后续先收安全preflight终态并释放2730，再新正式integration.check准入；实际CHECK_RESOURCES不含build槽，需额外受支持预约保持single-build，不能绕过。设备gen11未知占用保留；CI继续user_disabled／ci_passed=false。
+
+2026-11-06 current0f第一次正式七命令真实attempt：strictguard与原SDK／双解释器cleanenv预检已raw0且独立核验，2730安全释放；新single-build companion `operation-aeaef7f484f7478499d8c2a3fe6c5835` 只占build1与后端强制worker1，CPU／RAM／disk均0；正式 `check-f1a449b2b7fe44d2828ca2484ca0cd44` 自身operation494b准入CPU1／2048MiB／9216MiB／worker1。command1原helper第48行 `target must not exist` 已真实raw1：final materializer把registry-cache提前mkdir，违反原clone前置，尚未进入任何clone loop；后续原command2继续，已见依赖准备／npm ci真实活动，保留本次占用与副作用，不按观察超时重启。独立诊断 `/private/tmp/current0f-registry-target-layout-diagnosis-20261106.json` SHA `3c7fed9bdf88ac2ecbfb63eba13b0cdbad6d18296f52428be46b7ab72ea743d7` 已定位materializer29与helper48／54的直接冲突。已收Tech Lead `GOAL-0F-FULLGATE-INPUT-CONFLICT-20261106`，复用同一局部恢复：收齐原attempt安全终态，保留旧封包／目标／失败，新的successor只修正eager mkdir与clone leaf衔接；原断言、skip与完整门禁保持，不重复成功的Product前置，原gate内必要BLE重建继续授权。实际case是否消费与新case准备按终态核验，不依据旧假设放行。
+
+2026-11-06 新授权与交付对账：已收 `GOAL-0F-PREPARATION-REGRESSION-20261106`，下次长gate前须以真实当前helper执行隔离的目录冲突拒绝负控和完整复制正控；AST/hash/import/SDK probe不能代替动作验证，不扩建调度机制、不降低原断言与验收。用户也直接确认保留原完整gate、允许其内部必要BLE重建，禁止前置额外重跑。既有f1a449继续健康收敛，内部BLE Product已passed，尚不能覆盖command1失败或宣称整gate通过。
+
+已沿 `GOAL-PR-MERGES-RECONCILE-20261106` 独立使用既有只读REST观察并pr-record：PR15／16／17均真实merged、closed、draft=false（分别2026-11-05T19:18:23Z／19:19:36Z／19:20:39Z）。原账本本已有merged，本次刷新证据而非制造新待合并／重复PR。新鲜develop `ead388c7d355b630f2c80c2a69d907344d5c9e69` 固定对象已只读获取，完整tree与执行0f均 `3af66b6f110d29a4816027c24eade75798209e7e`，firmware tree均 `31226966b007fab0ba0760179399423c375fb308`；显式等价报告 `/private/tmp/current0f-merged-develop-tree-equivalence-20261106.json` 保留两个实际commit区别，不重标源码／产物身份，不因commit不同而重启当前gate或重复相同产物。仍须修正本次输入冲突并取得新有效完整gate，再推进统一normal production／候选。后续新增用户可见PR写入时标题／说明使用中文，以行为和待验为主；不为已合并PR17的旧英文标题打断长任务。云CI继续user_disabled／ci_passed=false，设备未知占用继续保留。
+
+2026-11-06 设备对账补充：gen11 `operation-5de789ebd4444feca0175f29a0de5db4` 仍 held／stale，command=null、attempts=[]、preflight_ok=false、restore_ok=false、candidate_verified=false；`lsof` 对 `/dev/cu.usbmodem101` 与 `/dev/tty.usbmodem101` 均 raw1 无持有者，但 OS ps/filter probe 受 sandbox Operation not permitted，子进程闭合保持 UNKNOWN。未发现绑定该 operation 的当前 Device Agent/recovery 回执，因此保留预约，不开串口、不读设备、不刷写、不释放。只读对账证据 `/private/tmp/gen11-device-reconcile-20261106.json` SHA `a241c78e124dca2af8671081b4b4bca38389a0998f3887f03d7cd05423356cd9`。
+2026-11-06 fullgate 终态补充：官方 `check-f1a449b2b7fe44d2828ca2484ca0cd44` 的 operation 已确认无残留子进程并安全终止；immutable failed record 与 command-1 materializer target-layout diagnosis 保留。build-slot companion `operation-aeaef7f484f7478499d8c2a3fe6c5835` 已确认停止并释放。后继必须从未消费的 immutable staging 重新建立 fresh case/inventory/binding，再做 preparation regression；已消费 case 的 inventory drift 不能当作 target negative control，也不能放宽校验。
+
+2026-11-07 恢复编号 `orchestrator-provider-repair-20261107-01` 已查重并接续同一 owner `codex-01a153ef`／generation2；原生旧回归 worker 本轮清单无活动，实际升级只读 ps 核查未见旧回归／esptool／串口监控。第一实际动作保存现场并预约 `operation-dcddb6118f824a0fbaaf0077f2422a11`，派发新回归执行者从真实原 staging 重新建立未消费 case 和0700空证据根。旧 `/private/tmp/build_regression_binding.py` 所产包因复制已消费case、替换旧stage回执路径并复用旧review，保持未接受诊断材料；需新staging原始回执与独立case/root核验后再执行目标目录正负控。设备gen11原预约保留，另行只读核对受支持恢复入口。云CI保持user_disabled／ci_passed=false。
+
+2026-11-07 实际加载核对：固定门禁worktree仍clean，HEAD `0f66580049ed3b3214310742dc0c7a16cbb975bc`／tree `3af66b6f110d29a4816027c24eade75798209e7e`；实际 `scripts/agents/integration.py` SHA `014dabd556ce2afd4e9ff87c40d41c0dfba4cd5c343c9517493c783e18d5b718`。默认035 worktree17ff不作交付源，primary规则不静默复制进入冻结0f。新case/root独立核验两份PASS位于 `/private/tmp/espocket-preparation-recovery-v2-20261107/{regression,final}/independent-review.json`，各自真实原stage raw0/waited、完整222项、0700空roots；真实helper目录负控／正控仍在后继执行中。设备只读恢复入口报告 `/private/tmp/device-recovery-entry-1107/report.json` SHA `e4a1064c2d537643cc67f277d831a73c3618d0596057f00461de3142edcce590` 保留gen11历史闭合UNKNOWN；只读子任务结束并释放自身operation，原设备预约未释放。
+
+2026-11-07 preparation regression实际闭合：同一新binding `77763e89db0587e8871033df9bd432d3b3ba25a18988fbe849ccf48cfd3c41f0` 下，负控真实触达原helper48行target不存在断言raw1，正控raw0实际APFS克隆，29583与29503项源／目标完整清单逐项一致，进程组皆空。parent独立复核 `/private/tmp/espocket-preparation-recovery-v2-20261107/regression/parent-regression-review.json` SHA `32f1f6c0a6c2e9e196d43cc6ebae53b7a3d00613aaf07024a78578214242fb2b`；源码before/after仍clean0f。此前1443缺失legacy引用从同hash/mode来源exclusive-create恢复，parent复核SHA `813a351f91abc717e2be16dfe3db535c751ee6d27d7e9fefb44d879a1095249b`，旧proof／descriptor未改。最终case仍未消费；binding-only预检新失败定位清理遗失的临时解释器pyvenv.cfg，保存raw1，沿精确身份恢复后继，尚未启动新长gate。
+
+2026-11-07 已实际启动修正后的原完整七命令：准备线终态PASS并安全释放operationdcddb，最终binding `d2f94effd9b41f99cbdd488c0cad5012e41d44e60ccc373e3c286d2f0dfee376`／manifest `f759b1d54cc9f48cae9380cc0ebc13bb7d6ab71745abe1ca13fc10d0c8ab8ec7`。临时解释器cfg已先匹配原SHA `16c00d5d9c3de6a02827ad5a6affeb2d5685097f9fe92b0bf6bfe7df6a4fee82`／343bytes／0644后exclusive-create恢复；原SDK／双解释器clean-env预检raw0且parent独立复核SHA `7f75bc878ad417f41e36bf4110bd96f24ebd7f17a75d2248312e73294a2e7995`。新正式 `check-d7b1cc4f35294b8782f52e891b95c1ec`／operation `operation-59c7d694524f4b828a9ecf7f7f7e5376` 准入CPU1／2048MiB／9216MiB；single-build companion `operation-0c27c020b62b465ca0b1922c6a95b3a3` 保持build1。实际原launcher执行在固定clean0f worktree，session10331，原七命令及严格guard保持，内部必要BLE重建已获授权。结果仍在途，不把准备／预检PASS提升为完整gate或候选通过。
+
+2026-11-07 gen11已推进真实恢复monitor：原acquire明示serial_commands=NOT_RUN、commandnull／attempts空与新鲜OS/lsof证据核对后，按受审wrapper进入同预约受管monitor；首次实际attempt `device-attempt-1455e16b0022497791e973cde9ed30fb` 因ROM标记严格失败，关闭串口且cleanup_ok。改变假设后第二受限分帧attempt `device-attempt-48199e1b4f8d4192a89eb3a90dec062a`，实际25.049s／31008bytes／382lines，ROM1、USB_UART_CHIP_RESET1、SPI_FAST_FLASH_BOOT、startup0，未发hello；设备从Flash加载应用并报告32MB，不能称download mode或当前image已确认。两次失败皆保留，转入诊断、不再同因重试。原预约保持recovery／占用；未flash／erase／readback／release。wrapper无持久写入命令，但固件启动日志自发保存WiFi数据，不能宣称设备数据完全未变。Host d7b1仍健康在途，独立Agent461tests已通过、最后统一Host检查执行中。
+
+2026-11-07 gen11短ROM校准与正常退出恢复：校准attempt `device-attempt-77b37f267fdb42d897646e3ef988334a` 保留FAIL，首64KiB／1024ROMREAD实际0.850293709s、JEDEC0x1940c8／MAC匹配、无stub；childRSS37847040B，observedchild+manager66600960B。第二close/reopen no-reset连接无数据，未第二读，normal_exit未建立，故未启动完整32MiB读取。随后独立正常退出monitor `device-attempt-883aa90c9b7e436fb317d62d18a77eed` 真实RECORDED/PASS，report SHA `466c8c818075ba8a0b7bde8cc706e0ce5d90f02fa5a5ab8b728ae7e3fa5461c0`：保留pre-reset2577B，显式HardReset后60.013s／36568B、ROM1／USBreset1／startup1，实际freshhello镜像身份 `dfe600f18`。串口关闭／cleanup通过；这仅monitor，不满足restore五项／数据验收／recover释放，原gen11占用继续。完整备份须先解除sameROM关闭重连失败并完成最新数据下限溯源；不得将短校准吞吐直接提升为全读通过。
+
+2026-11-07 GOAL-BASELINE-INDEPENDENCE-CONTRACT-20261107已有实际承接闭合：既有Device Operator `/root/gen11_safe_recovery_1107` 沿原gen11预算完成19条精确条款离线审计，报告 `/private/tmp/gen11-backup-verify-contract-audit-1107/contract-audit.json` SHA `7ea6c6f4180e8528ff37c7e9f62d9f2301d2fc528c568afc4907a0150f273e15`。关闭重开非已发现用户硬条件，但固定0f要求独立backup／verify attempt与不同文件。候选同FD同ROM两次真实全覆盖采集＋不同作者独立受管取证verify，不增调度机制，却改变verify阶段含义，不能因后端未强制采集时点就静默采纳。已按既有跨会话授权向Tech Lead同编号提交精确条款／候选／取舍，等待契约等价判断；未完整读回、未改验收或造账本。设备已通过b130正常启动恢复，最后hello dfe600f18／cleanup闭合，原占用仍在。
+
+2026-11-07 d7b1正式终态已收齐：failed／cleanup_unknown=false，原commands1–6 raw0、command7 raw1，370Host仅两ERROR，分别builtin app update与LittleFS migration的 `from littlefs import LittleFS` ImportErrorunknownlocation。实际combinedvenv littlefs仅剩.so／pycache，0.19.0 dist-info也缺RECORD/METADATA；原纯Python输入被清理，暂未判产品根因。真实OS核查无旧gate／后代，正式operation自动终止，singlebuild0c27安全释放。新operation85b3由littlefs_input_repair_1107修复包／原两项复验；operation719aac由既有preparation_recovery_1107并行准备新未消费case与严格薄绑定，原七命令保持、加强LittleFS文件metadata锁定。旧case已消费不能复用，所有失败原回执／日志保留；修复与独立复核后才新准入完整门禁，不能以窄测试代替整gate。设备同FD候选仍待用户契约取舍，正常hello闭包／gen11recovery占用保留。
+
+2026-11-07 LittleFS后继实际收取：官方0.19.0 cp314/macarm wheel SHA `d054ac280541afdae5722fb8d7ebc0e121d822c33d95d57889fd8fab2a211486`，其中.so与现存 `b61986383ac030c54b21b53f75bdf32122f5dc45e34899ae7b5ac4052c5fe135`／497560B／0755完全相同；仅exclusive-create13缺失文件，14项RECORD全部核验。原两项测试worker与parent独立复验各2test／0skip／raw0，parentreview `/private/tmp/espocket-littlefs-parent-review-1107/review.json` SHA `88ad8349a388c6cdd4797c651f069a9e9bd2476e9c1612aea643952f9e6a8a95`。新封包 `/private/tmp/espocket-current0f-littlefs-successor-20261107` manifest `75362e7988caaeccfea4da0dd461189925edf77d972cd7215d259a77e57742bd`；新case222、空roots及全部LittleFS文件／来源锁定经parent复核 `a260615f276643a1071979914fe3bad42924129c9cba1dbe8811d2a395702d8a`，原helper／runner／SDKguard逻辑和七命令保持。准备operation85b3／719aac安全释放，新singlebuild30d7与正式 `check-33b89c1a6b42459f935d3c983893060d`／operation8a4d69实际准入，session40376。此刻仍在途，不能把两项窄测试通过替代整gate或候选。另已只读核对34accepted ancestors／所有正常生产冻结输入存在；后续固件独立LittleFS0.15.0依赖不能混用Host0.19.0修复。
+
+2026-11-07 已收并应用用户明确决定 `GOAL-GEN11-TWO-READS-USER-APPROVED-20261107`：“采用推荐方式，保持连接读两遍”。只解除原同ROM关闭重连／分进程采集的条件，保留双次真实32MiB、独立全范围计数／摘要／不同文件、不同作者核验、资源与正常启动恢复及数据／回退门槛。当前契约和活动039/05已同步；账本仍沿原gen11 operation5de789，不创建新lease、不改旧immutable。现转为同连接双采集短校准／保留下限与预算的具体准备及独立复核；实际backup／verify待受审新包准入。Host33b89健康继续，新的E待终态定位。
+
+2026-11-07 同连接双采集的用户明确答复已由Tech Lead归档为[用户决定记录](records/2026-11-07-gen11-two-read-user-decision.md)，活动039/05已回链。当前不再等待这一选择；仍需真实短校准、双32MiB采集与不同作者核验及恢复／数据门槛，不以决定或准备代替通过。
+
+2026-11-07 当前新基线边界已实际接续：[GOAL-GEN11-CURRENT-BASELINE-BOUNDARY-20261107](records/2026-11-07-current-device-baseline-boundary.md) 复用用户“旧32MiB找不到则当前设备重建”授权，旧a5dd缺失仅限制历史证明、不阻断当前只读A/B新基线。Parent额外精确SHA只读账本查询27份相关attempt，3个原A/B路径均missing；不重复全盘搜索，不重建伪基线。固定短校准包40f403c5／13文件／18离线controls已收取，原作者completed/idle，不同作者 `samefd_calibration_review_1107` 已沿原gen11预算实际开始独立复核；审查通过后才技术准入短校准及完整双读。用户授权已明确，技术准入待完成，二者不混淆；Host33b89原进程继续。
+
+2026-11-07 同连接短校准实际闭合：`device-attempt-020dba6e9b0a4279b13632035582bb83` 在同一FD／open1下两遍各真实65536B、1024条READ／响应，A0.863228750s、B0.856020125s，独立文件摘要均 `06c1ca684213ebd78bd7e48cf68c98c2f1b051f6e524edbb03b84bb725c819e2`；真实正常boot与hello `dfe600f18`、串口／进程清理通过，原gen11预约仍recovery、不释放。固定handoff `/private/tmp/gen11-samefd-calibration-execution-1107/handoff-manifest.json` SHA `f9664dfbfc05aee90076bc79039858c2c03c0a15d86bebd50a18aca26f6b204c`；不同作者实际离线重建A/B各1024请求与响应／全64KiB／32覆盖记录，复验PASS，清单 `/private/tmp/gen11-samefd-actual-independent-review-1107/review-manifest.json` SHA `ad692cef790406b1c7f3df237af24e64dc1feadb9e67c623fcb9145d0453cf07`。已派原Device作者仅准备双32MiB受限新包，仍需独立review与技术准入；短校准不提升为完整备份或历史数据保持证明。Host33b89仍原command7，实际Settings编译有新进展，E等待完整终态traceback。
+
+2026-11-07 Host33b89真实终态：`check-33b89c1a6b42459f935d3c983893060d` failed／cleanup_unknown=false，原命令1–6 raw0，command7 raw1／370tests／4030.194s／1ERROR；实际 `CoreGuiCleanupResultTest.test_rejected_cleanup_cannot_report_stopped` 的未补丁负控binary在10秒内未退出，`TimeoutExpired`，非原LittleFS两项。原完整日志SHA `6782481c806f07d456d7f782b7454c85f4b5bb19e0adc8bcaae438ed375862f1` 保留；session40376已raw1，实际升级ps未见旧runner／test／build后代，正式operation已终止、singlebuild30d7安全释放。已收Tech Lead `GOAL-33B89-TERMINAL-CORE-GUI-20261107`，operation1fbcd6准入原精确测试局部复现／线程与环境诊断；不提升10秒、不删断言、不以窄绿替代整gate，不额外重复成功Product前置。设备全量包准备与该Host失败隔离继续。
+
+2026-11-07 原Core GUI超时有界诊断已收：原快照／combinedvenv／原10秒门槛下10次局部复验均raw0，9次观察负控SIGABRT约0.19–0.27s、patched0，原因仍UNKNOWN；报告SHA `cecea5e4f48bc36794a08edefd660f077601b37658ad10998f55612093c1e9e3`，父独立复核99文件并原测试1项／0skip／raw0，不作代码修复或整gatePASS声明。新fresh case222与0700空roots独立review `65b17c3fcf7a309398659a4c8567e9daeefeb1ec669ef7144e5f2312a89147d3`，新封包manifest `e45c30808ec12d82d39cde17c2a7dcd6e40aef07c27ba28a82fe5916c9fbe57a`、binding `cc295a8e8d74694c012d5017f2743333c0f1adaa405b029e7c1303ef401d4c3f`；父逐项204文件／原SDK与guard／runner AST／七命令复核PASS，实际0f integration闭环硬门禁模块SHA仍014dabd5。准备operation1fb安全释放后，新singlebuild047cd2与正式 `check-591be4c5218b40edad294087efc68869`／operation7a39d0已实际准入原完整gate，session39120。另父只读外部观察session9690仅对同launcher后代、确切core-gui-result路径持续4秒者有界线程sample；原10秒／断言／七命令／env均不改，不采样设备，不发gate信号。
+
+2026-11-07 设备全量准备审查发现P1：旧固定83341fd6包的原48controls实际均过，但新增无结束SLIP帧可在返回前累积2047B，后验76B拒绝不足以证明内存／绝对期限有界。不同作者CHANGES REQUIRED清单 `/private/tmp/gen11-full-independent-review-1107/review-manifest.json` SHA `19379a88328f97860e3099736c58a5225baa4f5be11015d39b47a27f2e695d43`；已收Tech Lead `GOAL-GEN11-FULLREAD-STREAM-BOUNDARY-P1-20261107`，原作者在全新v2先真实复现再修复incremental边界／absolute deadline，旧包／失败不改，不扩大256MiB，不弱化异常用例。全量技术GO未发，尚无全32MiB读取；Host新gate独立继续。
+
+2026-11-07 设备v2原P1不同作者独立复验PASS：原48＋新34＋额外4控制通过，原失败同输入红绿／实际短wire回放通过，清单c7cc8e53，父逐项46文件／95pins核验及allretained Other10,907,648B＋1MiB预留符合12MiB后已发真实FULL GO。原Device Operator在实际执行前返回宿主 `workspace is out of credits`；账本仍原7attempts、commandnull，实际OS无fullcollector，原gen11recovery预约保留，未新读32MiB／未flash／未释放。此为额度外部等待，补充后复用已审v2与原作者，重新freshps/lsof／runtime预算后接续实际采集，不重复封包或许可。精确恢复点 `/private/tmp/espocket-orchestrator-credit-resume-1107/checkpoint.json`。Host591be4前六命令raw0、command7健康实际Product内部构建akx5wwe8，session39120／外部只读observer9690继续，不按时长重启。
+
+2026-11-07 Settings skip覆盖已核对：本轮7tests／skip1仅NativeEntry实际CMake staging方法，因原env未启用CORE_CMAKE；仍关联035/04 Native Settings生产入口／资源stage验收，不能忽略。既有独立accepted check77e430首命令真实7／0skip／raw0及原loghash已核验；该test、Native CMake、upstream及全部package在876221→0f未变，旧Core与当前已受审0f输入4项CMake helpers逐字节相同，精确等价报告 `/private/tmp/current0f-settings-skip-coverage-1107/report.json`。不伪称当前0f执行7／0skip，未额外重复前置；本次完整gate／正常production manifest和真机条件仍待。另73原票criterion映射仅形成未审草稿，全部NOT_RUN，尚未freeze或candidate。
+
+2026-11-07 额度故障后真实接续：goal恢复核对原gate session39120与外部observer9690均live，设备仍原7attempts／commandnull／无collector后，仅恢复原Device作者一次。外层预检误用系统Python缺serial在managed前拒绝，无attempt／串口；改回原锁定IDF解释器后正式 `device-attempt-ee13176052dd45eab61475bcbe8d3c8e` 已在原gen11受管backup启动，PGID31324／manager31316／作者session95499。两遍真实32MiB固定v2与review／原token／原预算保持；第一遍已有2MiB实际进展，observedmanager+child约55MiB、allocated约17.3MiB，运行时成功预算仍通过。原credits阻碍已由实际可执行证据解除，尚未完整backup／verify／数据保持通过，未flash／写NVS／release。Host591be4同时内部BLE Product实际编译继续。
+
+2026-11-07 双全读attempt ee131760终态FAIL保留：A第一遍恰好完成0..0x200000共2MiB／32768真实READ响应／512coverage，下一0x0e／addr0x200000／64B响应76B、status0109，B未开始／full_backup=false。不同作者实际流式核验清单 `/private/tmp/gen11-full-v2-failure-independent-review-1107/review-manifest.json` SHA `92434d0c88840cd59508f71022002902fc088a0bdc987b2ce6644b478ae40d8e`；partialimage SHA `2552208102b51b35254c1c78b630b114f37776b4da2a3d79a84967eaf0264a54`。实际normalHardReset／strict60s boot／hello dfe600f18及serial／OS进程关闭成立；lease.state=recovery、失败command元数据仍保留，未自行清除或释放。局部NVS时基未持久化，NOT_PERSISTED／retention=false，不事后补造。
+
+同次独立诊断证实原wrapper漏过SDK read_flash的RAM SPI_SET_PARAMS前置，但不能据此宣称根因或ROM32MiB能力。已派原作者仅准备<=2KiB边界校准及固定32MiB六字段／身份后一次性0x0b严格负控，新独立审查及短技术GO后才实测；不直接全盘重试／不改SDK／不flash、NVS或stub写。ROM>16MiB官方SDK警告与高地址别名均待验证。失败payload保留后原资源分类实际拒绝，重分配提案RX148／TX22／images66／coverage2／Other13MiB仍success251／failure256、所有旧字节计入；方案须不同作者审查，不增256预算。Host591be4仍健康原门禁，未以任何局部结果提升候选。
+
+2026-11-07 已应用Tech Lead转交用户明确优先级：性能问题最后集中解决，不阻塞已授权功能开发。已实际将041/04、05、06、09的Blocked by从03整票改为None，仅解除03未关闭设备／性能条件对代码阶段的等待；03已接受源码及当前固定0f继续作为实现基线，全部原验收、许可限制和功能正确性保留。019/04、023/04与019／023／035／041 Spec已取消性能作为独立功能全局前置，Loading终态／崩溃／死锁／数据等基本正确性不降级；041/07先功能迁移再集中性能。共享Weather源码04→05→06串行，独立09资源可补位。当前原完整gate/check591be4及buildcompanion、原设备gen11仍占现有三个worker预约，不抢占健康gate或释放设备；按安全终态释放Host占用后，生产固定0f与新Weather功能分线并行准入。
+
+## 用户终止与业务接续（2026-11-07）
+
+039已按用户取消关闭，Status resolved仅表示Effort退出活动队列，不表示机制验收通过。新关闭05／07／10，既有08／09／11的wontfix保持；01／02／03／04／06／12／14／15原resolved结果保留。业务不再以039/05、07、08、09、10、11的机制演练或整体验收为前置。当前功能Host gate属于019／023／035／041固定0f业务验证，保持原运行；设备gen11仅作035/02必要的数据／恢复安全收尾，不再延伸039工具体系。
+
+The [2026-11-09 Host check sysmon failure](records/2026-11-09-host-check-sysmon-failure.md) records the incomplete current-check attempt and its recovery condition.
+
+The [2026-11-09 Host agent test failure](records/2026-11-09-host-agent-tests-process-inspection-failure.md) records the current process-inspection boundary and recovery condition.
+
+The [2026-11-09 Host contract suite pass](records/2026-11-09-host-contract-suite-pass.md) confirms the non-device coordination and delivery gates independently of the unavailable process-inspection capability.
+
+The [2026-11-09 PR20 exception merge attempt](records/2026-11-09-pr20-exception-merge-attempt.md) records the explicit historical-snapshot exception and its failed protected remote attempt.
+
+The [2026-11-09 Firmware Host suite pass](records/2026-11-09-firmware-host-suite-pass.md) records the 235-test offline firmware evidence; production and device gates remain separate.

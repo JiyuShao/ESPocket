@@ -12,7 +12,7 @@
 - Q4 接受固定产品策略，首版无用户自定义免确认。
 - Q5 接受主题、语言、表盘、Card 个性化范围，固定精灵和喂养延后。
 
-已同步 [产品要求](../../../docs/design/product/02-ai-native.md)、[架构视图](../../../docs/design/architecture/07-ai-native.md)、[CONTEXT.md](../../../CONTEXT.md) 与 [ADR-0021](../../../docs/adr/0021-assistant-session-survives-page-navigation.md)。实施仍由 009 对应 ticket 持有，本轮没有 firmware 改动。
+已同步 [产品要求](../../../docs/design/product/02-ai-native.md)、[架构视图](../../../docs/design/architecture/07-ai-native.md)、[GLOSSARY.md](../../../GLOSSARY.md) 与 [ADR-0021](../../../docs/adr/0021-assistant-session-survives-page-navigation.md)。实施仍由 009 对应 ticket 持有，本轮没有 firmware 改动。
 
 ## 会话基础与缺口
 

@@ -18,4 +18,14 @@
 
 2026-10-18 分工提案：本票持有功能执行的提交排序、取消边界及结果不变量；与 08 共享最终亮度联调验收。离线 Brightness 验证与真实 Provider 结果保真分别记录，互不替代；见[调用契约](../../../docs/development/ai-capability-contract.md#首轮实现分工边界提案)。
 
-2026-10-19：已实现 End/Provider retirement 取消未提交、排队与真实 Owner claim 排序；已提交结果继续发布且不进入新 Session。生产 Runtime/Brightness/Display/Watch Face/Card 的 host 覆盖对应竞态，未替代真实 Provider 与设备结果。 见[集成记录](../records/2026-10-19-system-capabilities-integration.md)；代码、host、构建和真机分别判定，本票不提前关闭。
+### 2026-11-02 用户暂缓决定
+
+用户明确暂缓该 Assistant 范围。该票移出当前派工，不代表已实现或已验收；未来重新启用时恢复具体 triage。
+
+### 2026-11-09 当前契约边界
+
+本票只处理查询亮度与设置绝对亮度：整数百分比，越界拒绝；查询失败返回 `Unavailable` 且不读缓存；设置后必须读回 `requested`、`effective`、`observed`，无法确认返回 `Uncertain`。Display Service 是唯一亮度 Owner，不新增 Assistant state 或 HAL 直连。06/07 仍暂停。
+
+### 2026-11-10 统一 Owner 语义决定
+
+按[统一 Owner 语义决定](../records/2026-11-10-unified-owner-semantics-decision.md)，同一资源的读写必须经过 Owner 执行序列；未提交旧 Invocation 可被新请求 supersede，终态为 `Cancelled`/`superseded_by_newer_invocation`，已提交操作不回滚，读回失败为 `Uncertain` 且不自动重试。Host fixture、独立复验和集成证据仍缺，当前 `needs-triage` 保持。

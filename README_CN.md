@@ -203,7 +203,7 @@ python3 scripts/firmware/prepare_local_runtime_apps.py
 | [架构决策](docs/adr/README.md) | 长期决定与取舍 |
 | [开发契约](docs/development/README.md) | 应用 API 与设备测试协议 |
 | [Firmware 指南](firmware/README.md) | 环境、构建、升级与测试 |
-| [项目词汇](CONTEXT.md) | 统一术语 |
+| [项目词汇](GLOSSARY.md) | 统一术语 |
 | [本地工作索引](.scratch/README.md) | Spec、ticket、依赖与验收证据 |
 | [仓库脚本](scripts/README.md) | 检查、诊断与维护工具 |
 
