@@ -14,7 +14,7 @@ JSON 必须包含 `schema_version`（当前 1）、稳定 `id`、`action`（当�
 
 Orchestrator 读取 `status` 与原生活动，核对当前 owner、generation、绑定聊天，再运行 `control sync`。它在同一事务中校验编号、接收指令和准入所需 Effort；重复同号同内容返回 `already-received`，同号不同内容拒绝，事务回滚。收件只报告 `received`，不宣称已经派工或实施完成。
 
-`control sync` 自动登记本项目 ready 票所属 Effort，所有 `ready-for-agent` 票都获得执行准入；结构化指令用于额外交接，`claim` 不要求 ready 票逐票列举。指令仍可精确列出需要特殊交接的票，包含非 ready 状态时仍受原票责任和 blocker 约束。有效指令的执行结果由真实领取、交付、检查和原票状态推导，不能用手填 applied 替代证据。
+`control sync` 自动登记本项目非退休 ready 票所属 Effort；`ready-for-agent` 提供执行授权，实际 claim 仍需通过[固定输入准入](assigned-inputs.md)、依赖、暂停和资源门槛；结构化指令用于额外交接，`claim` 不要求 ready 票逐票列举。指令仍可精确列出需要特殊交接的票，包含非 ready 状态时仍受原票责任和 blocker 约束。有效指令的执行结果由真实领取、交付、检查和原票状态推导，不能用手填 applied 替代证据。
 
 ## 3. 领取后核对原生执行
 

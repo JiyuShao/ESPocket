@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import run as coordinator
 from state import Store, WorkflowError, git
 import tracker
+import input_fixtures
 
 
 class CoordinationTests(unittest.TestCase):
@@ -31,6 +32,7 @@ class CoordinationTests(unittest.TestCase):
         (directory / "spec.md").write_text("# Demo\nStatus: active\n")
         for number in range(1, 5):
             self.ticket(number).write_text(f"# {number} — Task\n\n**Status:** ready-for-agent\n**Blocked by:** None.\n\n## Acceptance Criteria\n- [ ] Evidence\n")
+        input_fixtures.rules(self.root)
         self.command("git", "-C", str(self.root), "add", ".")
         self.command("git", "-C", str(self.root), "commit", "-qm", "fixture")
         self.baseline = git(self.root, "rev-parse", "HEAD")
@@ -41,6 +43,7 @@ class CoordinationTests(unittest.TestCase):
             self.worktrees.append(path)
         self.store = Store(self.root)
         coordinator.initialize(self.store, "main", 4, efforts=[self.effort])
+        input_fixtures.policy(self.store, self.baseline)
 
     @staticmethod
     def command(*args):
@@ -50,12 +53,16 @@ class CoordinationTests(unittest.TestCase):
         return self.root / self.effort / "issues" / f"{number:02d}-task.md"
 
     def package(self, number=1, **changes):
-        return {"ticket": str(self.ticket(number).relative_to(self.root)), "owner": f"worker-{number}",
+        value = {"ticket": str(self.ticket(number).relative_to(self.root)), "owner": f"worker-{number}",
                 "kind": "developer", "baseline": self.baseline, "worktree": str(self.worktrees[number - 1]),
                 "branch": f"feature/task-{number}", "scopes": [f"firmware/app-{number}"],
                 "context": ["GLOSSARY.md"], "check_commands": [["python3", "-c", "print('checked')"]],
                 "environment": {"offline": "true"}, "limits": ["No hardware acceptance"],
-                "next_step": "Implement and test", **changes}
+                "next_step": "Implement and test"}
+        if "ticket" in changes:
+            value["ticket"] = changes["ticket"]
+        value = input_fixtures.package(self.store, value)
+        return {**value, **changes}
 
     def claim(self, number=1, **changes):
         return coordinator.claim(self.store, "main", 1, self.package(number, **changes))
@@ -139,6 +146,9 @@ class CoordinationTests(unittest.TestCase):
             coordinator.claim(self.store, "main", 1, self.package(2))
         self.assertEqual(self.store.get("claim", item["id"])["status"], "suspended")
         coordinator.release(self.store, "replacement", 2, item["id"], item["token"], "cancelled", "verified stopped", True)
+        import assigned_inputs
+        assigned_inputs.configure(self.store, "replacement", 2, self.baseline, self.baseline,
+                                  "Reconfirm fixed inputs after fenced takeover")
         coordinator.claim(self.store, "replacement", 2, self.package())
 
     def test_design_change_and_stop_require_safe_handoff(self):
@@ -182,7 +192,8 @@ class CoordinationTests(unittest.TestCase):
             with self.assertRaises(WorkflowError):
                 coordinator.authorize_efforts(self.store, owner, generation, efforts, reason)
         coordinator.authorize_efforts(self.store, "main", 1, [str(directory)], "User requested the followup in Matt")
-        self.claim(2, ticket=relative)
+        package = input_fixtures.package(self.store, self.package(2, ticket=relative))
+        coordinator.claim(self.store, "main", 1, package)
         self.assertEqual(self.store.get("claim", item["id"])["status"], "active")
         self.assertEqual(len(self.store.list("claim")), 2)
 

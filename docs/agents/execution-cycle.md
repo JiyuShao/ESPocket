@@ -6,6 +6,8 @@
 
 读取项目启动配置、原票和现有账本，核对本机 Orchestrator、owner／generation、原生 worker、进程和设备占用。先确认待执行 ticket／Spec 已在权威引用中提交；`assigned` 是准入状态，不是 Git 分支，未跟踪或仅暂存文件不得派工。通过既有 `status`、`control sync` 收取交接及 ready 授权；同步后通过真实原生快照核对领取和已结束回合，需要时沿 `control observe` 登记。命令参数从 `python3 scripts/agents/run.py --help`、`control --help` 及子命令帮助发现，不复制旧代次。
 
+新 claim 前按[固定输入准入](assigned-inputs.md)固定 canonical/rules policy 和 assigned manifest，完成同对象校验及原子 planned 登记后再派发。039 只作为历史读取；新机制工作由当前机制票持有。
+
 票被内部依赖挡住时，沿原票依赖回溯尚未完成的前置，继续执行其中已授权且就绪的工作。下游领取被拒不等于全图阻塞；不跳过原依赖、不静默扩大范围。缺验收的前置按实际证据收尾，未实施的前置按原票推进。
 
 按[工作区生命周期](workspace-lifecycle.md)只读盘点已登记终态与未登记历史目录；恢复时核对后继引用后，通过同一 Owner 的有界 retry 入口接续此前保留项，不直接删临时目录。

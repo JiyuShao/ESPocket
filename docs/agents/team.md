@@ -2,7 +2,9 @@
 
 `setup-agent-team` 首次配置、`start-agent-team` 日常启动与恢复均以本文件为项目入口。Tech Lead 与 Orchestrator 是两个核心长期普通项目聊天。Device Lab 长期普通聊天已按用户决定退役；真机验证改由按需派发的 Device Operator 原生子 Agent 承接，用户设备反馈经 Tech Lead。其他专业执行职能按需使用原生子 Agent。
 
-当前由既有 Orchestrator 沿明确授权持续推进 Host 任务图，用户在 Tech Lead 确认目标与重大取舍；本轮交接以当前 develop 为准。原 `espocket-orchestrator` heartbeat 保持暂停，历史 `espocket-loop` 不作为当前业务唤醒入口；本次不启用或创建自动化。CLI 没有常驻 daemon 或独立 dispatch 进程。原生 goal 的实际状态须查询当前工具回执，不能从配置文字推断 active；当前人工触发回合继续执行已授权工作，与后台持续触发分别验收。当前范围和已核实证据见[收敛记录](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)。
+既有 Orchestrator 沿当前授权持续推进 ready、在途、交付、独立 review、唯一串行 integration、检查和 PR 的完整任务图；Tech Lead 持有用户目标、优先级和重大取舍，用户负责 PR merge。当前输入基线与历史收敛见[收敛记录](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)，后续机制由040/07–08持有；新任务按[固定输入准入](assigned-inputs.md)验证 assigned 目录与固定规则。
+
+自动模式复用原 espocket-orchestrator（15分钟）和 tech-lead（30分钟）heartbeat，历史 espocket-loop 保持停用。实际配置、原生 Goal 状态、当前加载与 after-turn 唤醒分别取证；当前已授权回合继续执行，配置不等于未来唤醒成功。当前能力与恢复证据见[Goal 与 heartbeat 收件](../../.scratch/040-testing-strategy/records/2026-11-09-workflow-goal-heartbeat-receipt.md)。CLI 沿原账本运行，不另建 daemon 或协调者。
 
 手动启动指本次回合由用户触发，不表示逐票手动派工。启动不要求填写票号或历史交接编号：从根入口发现本配置，核对既有授权、暂停状态及交付，持续调度已授权且就绪的工作；在本项目内，`ready-for-agent` 就是用户授权执行信号，依赖、资源、暂停和唯一 Owner 仍是派工门槛。每次交付后重算可执行集合。无可执行工作时报告具体阻塞。任务调度循环与回合结束后的后台唤醒分别处理。
 
@@ -27,7 +29,7 @@
 | 专业子 Agent 任务包与交付 | [执行者协议](executor.md) |
 | 真机验证、设备任务与反馈 | 按需派发 Device Operator 原生子 Agent；历史配置与首次接入由 [039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)持有 |
 | 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
-| 回合内调度、持久控制与后台唤醒 | [039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)：回合内调度已接入，按“计划动作→实际工具→结果→后继→退出”推进，后台唤醒按 `espocket-loop` 配置恢复 |
+| 当前机制、持久控制与后台唤醒 | [040/07](../../.scratch/040-testing-strategy/issues/07-observation-port-attribution.md)、[040/08](../../.scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)；后台唤醒沿本页指定的原生 heartbeat 核对 |
 
 使用 execution-status 路由、只读 `overview --executions`、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)。原有 CLI 后端与概览仍按下述责任运行。
 
