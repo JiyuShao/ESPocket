@@ -1,372 +1,485 @@
-"""Append-only observations of admitted work; never an executor or scheduler."""
+"""Formal delivery-stage and execution-observation state machine.
+
+Matt owns the Markdown ``Status`` field.  This module owns the runtime
+``Delivery Stage`` projection and its ``Execution Observation`` details.  It
+does not edit ticket files, create candidates, or dispatch native workers.
+
+The stage is the single user-facing progress axis.  Observation, waiting-for,
+evidence validity, and blocker details explain the current execution without
+creating a second competing lifecycle.
+"""
+
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import re
-import uuid
+import sys
 
-try:
-    from .state import Store, WorkflowError, new_id, now
-except ImportError:
-    from state import Store, WorkflowError, new_id, now
+from state import Store, WorkflowError, new_id, now
+import tracker
 
-KIND = "execution"
-ACTIVITIES = ("host", "integration", "device", "human")
+
+DELIVERY_STAGES = (
+    "todo",
+    "in_progress",
+    "awaiting_merge",
+    "awaiting_candidate",
+    "awaiting_acceptance",
+    "acceptance_in_progress",
+    "completed",
+    "paused",
+    "cancelled",
+)
+STATES = DELIVERY_STAGES
+ACTIVE_STATES = {"in_progress", "awaiting_merge", "awaiting_candidate", "acceptance_in_progress"}
+TERMINAL_STATES = {"completed", "cancelled"}
+LANES = {"host", "integration", "device", "human"}
+
+STAGE_LABELS = {
+    "todo": "待开发",
+    "in_progress": "执行中",
+    "awaiting_merge": "待合并",
+    "awaiting_candidate": "待生成候选",
+    "awaiting_acceptance": "待验收",
+    "acceptance_in_progress": "验收中",
+    "completed": "完成",
+    "paused": "已暂停",
+    "cancelled": "已取消",
+}
+STAGE_ALIASES = {**{stage: stage for stage in DELIVERY_STAGES},
+                 **{label: stage for stage, label in STAGE_LABELS.items()},
+                 "complete": "completed", "canceled": "cancelled"}
+
+OBSERVATIONS = ("planned", "ready", "running", "blocked", "stale", "succeeded", "failed", "cancelled")
+WAITING_FOR = {"none", "dependency", "user", "resource", "external", "worker", "review", "device"}
+EVIDENCE_VALIDITY = {"unverified", "valid", "invalid", "expired"}
+
+# The graph is intentionally small.  Blocked/stale/failed are observations,
+# not additional delivery stages.  A paused item resumes at the stage it held
+# before the user or process explicitly paused it.
 TRANSITIONS = {
-    None: {"planned"},
-    "planned": {"ready", "blocked", "stale"},
-    "ready": {"running", "blocked", "stale"},
-    "running": {"succeeded", "failed", "blocked", "stale"},
-    "blocked": {"ready", "stale"},
-    "stale": {"ready", "blocked"},
-    "succeeded": set(), "failed": set(),
+    "todo": {"in_progress"},
+    "in_progress": {"awaiting_merge"},
+    "awaiting_merge": {"awaiting_candidate"},
+    "awaiting_candidate": {"awaiting_acceptance"},
+    "awaiting_acceptance": {"acceptance_in_progress"},
+    "acceptance_in_progress": {"completed"},
+    "paused": set(),  # resumed through the saved resume_stage
+    "completed": set(),
+    "cancelled": set(),
 }
 
 
-def _text(value, name):
-    if not isinstance(value, str) or not value.strip():
-        raise WorkflowError(name + " must be nonempty text")
+def _stage(value):
+    try:
+        return STAGE_ALIASES[value]
+    except (KeyError, TypeError):
+        raise WorkflowError("Unknown Delivery Stage: " + str(value))
+
+
+def _label(value):
+    return STAGE_LABELS[_stage(value)]
+
+
+def _observation(value):
+    if value not in OBSERVATIONS:
+        raise WorkflowError("Unknown Execution Observation: " + str(value))
     return value
 
 
-def _identifier(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}", value):
-        raise WorkflowError("Invalid execution identifier")
+def _waiting_for(value):
+    value = value or "none"
+    if value not in WAITING_FOR:
+        raise WorkflowError("Unknown waiting_for value: " + str(value))
     return value
 
 
-def _timestamp(value):
-    try:
-        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
-        if stamp.tzinfo is None:
-            raise ValueError("timezone required")
-        return stamp
-    except (AttributeError, TypeError, ValueError) as error:
-        raise WorkflowError("Expected timestamp with timezone") from error
+def _evidence_validity(value):
+    value = value or "unverified"
+    if value not in EVIDENCE_VALIDITY:
+        raise WorkflowError("Unknown evidence_validity value: " + str(value))
+    return value
 
 
-def _file(path, digest):
-    if not isinstance(path, str) or not Path(path).is_absolute():
-        raise WorkflowError("Evidence needs an absolute path")
-    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise WorkflowError("Evidence needs a SHA256")
-    try:
-        content = Path(path).read_bytes()
-    except OSError as error:
-        raise WorkflowError("Evidence file unavailable") from error
-    if hashlib.sha256(content).hexdigest() != digest:
-        raise WorkflowError("Evidence SHA256 mismatch")
-    return content
+def _ticket(store: Store, ticket: str):
+    path = tracker.inside(store.root, ticket)
+    if path.parent.name != "issues" or not path.is_file():
+        raise WorkflowError("Execution Status must reference a Matt issue ticket")
+    key = path.relative_to(store.root).as_posix()
+    value = tracker.load(store.root).get(key)
+    if not value:
+        raise WorkflowError("Unknown Matt ticket: " + ticket)
+    if value["status"] in tracker.TERMINAL:
+        raise WorkflowError("Cannot create execution work for a terminal Matt ticket")
+    return key, value
 
 
-def _immutable(store, db, kind, identifier):
-    """Resolve through the journal, never accept a caller's arbitrary record path."""
-    _identifier(identifier)
-    row = store.read(db, kind, identifier)
-    if not row:
-        raise WorkflowError("Missing immutable " + kind + " record")
-    expected = store.runtime_dir / "records" / kind / (identifier + ".json")
-    if row.get("record_path") != str(expected):
-        raise WorkflowError("Immutable record path differs from journal location")
-    try:
-        payload = json.loads(_file(row["record_path"], row.get("record_sha256")))
-    except (TypeError, ValueError) as error:
-        raise WorkflowError("Invalid immutable record JSON") from error
-    if not isinstance(payload, dict) or row != {
-        **payload, "record_path": str(expected), "record_sha256": row["record_sha256"]
-    } or payload.get("id") != identifier:
-        raise WorkflowError("Immutable record differs from indexed payload")
-    return row
+def _validate_resources(resources):
+    if resources is None:
+        return []
+    if not isinstance(resources, list) or any(not isinstance(item, str) or not item.strip() for item in resources):
+        raise WorkflowError("Execution resources must be nonempty strings")
+    result = sorted(set(item.strip() for item in resources))
+    if any(item.startswith("serial-port:") and item == "serial-port:" for item in result):
+        raise WorkflowError("Serial resource must include a port")
+    return result
 
 
-def records(store, db):
-    """Bind every actual SQL execution key to its complete canonical record."""
-    verified = []
-    for indexed in db.execute("SELECT kind,id,payload FROM objects WHERE kind=? ORDER BY id", (KIND,)):
-        try:
-            payload = json.loads(indexed["payload"])
-        except (TypeError, ValueError) as error:
-            raise WorkflowError("Invalid execution index JSON") from error
-        if (not isinstance(payload, dict) or indexed["kind"] != KIND
-                or indexed["id"] != payload.get("id")):
-            raise WorkflowError("Execution index key differs from payload identity")
-        canonical = _immutable(store, db, KIND, indexed["id"])
-        if canonical != payload:
-            raise WorkflowError("Execution index differs from canonical record")
-        if (not isinstance(payload.get("execution_id"), str)
-                or type(payload.get("revision")) is not int or payload["revision"] < 1):
-            raise WorkflowError("Invalid execution index history fields")
-        verified.append(canonical)
-    return verified
+def _lock_id(resource: str) -> str:
+    return hashlib.sha256(resource.encode()).hexdigest()
 
 
-def _history(store, db, execution_id):
-    rows = [row for row in records(store, db) if row.get("execution_id") == execution_id]
-    rows.sort(key=lambda row: row["revision"])
-    previous = None
-    for revision, row in enumerate(rows, 1):
-        if row["revision"] != revision or row.get("previous") != previous:
-            raise WorkflowError("Execution history is forked or incomplete")
-        previous = row["id"]
-    return rows
+def _active_lock(store: Store, db, resource: str):
+    return store.read(db, "execution-lock", _lock_id(resource))
 
 
-def _ticket(store, ticket, assigned_root=None):
-    if not isinstance(ticket, str):
-        raise WorkflowError("Original ticket required")
-    relative = Path(ticket)
-    root = Path(assigned_root).resolve() if assigned_root else store.root
-    path = root / relative
-    if (relative.is_absolute() or ".." in relative.parts or len(relative.parts) != 4
-            or relative.parts[0] != ".scratch" or relative.parts[2] != "issues"
-            or relative.suffix != ".md" or not path.resolve().is_relative_to(root)):
-        raise WorkflowError("Ticket must be a repository .scratch effort issue")
-    if assigned_root:
-        try:
-            from .assigned_inputs import file
-        except ImportError:
-            from assigned_inputs import file
-        path = file(root, ticket)
-    try:
-        return hashlib.sha256(path.read_bytes()).hexdigest()
-    except OSError as error:
-        raise WorkflowError("Original ticket is unavailable") from error
+def _acquire(store: Store, db, item):
+    if item["delivery_stage"] not in ACTIVE_STATES:
+        return
+    for resource in item["resources"]:
+        lock = _active_lock(store, db, resource)
+        if lock and lock.get("status") == "active" and lock.get("execution_id") != item["id"]:
+            raise WorkflowError("Execution resource is busy: " + resource)
+    for resource in item["resources"]:
+        store.put(db, "execution-lock", _lock_id(resource), {
+            "id": _lock_id(resource), "resource": resource, "execution_id": item["id"],
+            "status": "active", "updated_at": now(),
+        })
 
 
-def _admission(store, db, identifier, ticket, ticket_sha, generation):
-    claim = store.read(db, "claim", identifier)
-    if (not claim or claim.get("status") != "active" or claim.get("ticket") != ticket
-            or claim.get("ticket_sha256") != ticket_sha
-            or type(claim.get("generation")) is not int or claim["generation"] < 1
-            or claim.get("coordinator_generation") != generation):
-        raise WorkflowError("Active matching claim admission required")
-    if claim.get("id") != identifier or type(claim.get("coordinator_generation")) is not int:
-        raise WorkflowError("Invalid claim identity/generation")
-    _text(claim.get("owner"), "Admitted owner")
-    return claim
+def _release(store: Store, db, item):
+    for resource in item.get("resources", []):
+        lock = _active_lock(store, db, resource)
+        if lock and lock.get("execution_id") == item["id"]:
+            lock.update(status="released", released_at=now(), updated_at=now())
+            store.put(db, "execution-lock", _lock_id(resource), lock)
 
 
-def _running(claim):
-    bound = claim.get("native_evidence") or {}
-    try:
-        uuid.UUID(claim.get("native_thread_id", ""))
-        raw = json.loads(_file(bound.get("evidence_path"), bound.get("evidence_sha256")))
-        stamp = _timestamp(raw["observed_at"])
-        age = (datetime.now(timezone.utc) - stamp).total_seconds()
-        snapshot = raw["snapshot"]
-        thread = snapshot["thread"]
-        turn = snapshot["turns"][0]
-        worktree = str(Path(claim["worktree"]).resolve())
-        worktrees = [thread.get("cwd")] + [
-            item.get("cwd") for item in turn.get("items", []) if item.get("type") == "commandExecution"]
-        if (not -30 <= age <= 300 or bound.get("observed_at") != raw["observed_at"]
-                or snapshot.get("schemaVersion") != 1
-                or thread.get("id") != claim["native_thread_id"]
-                or thread.get("id") != bound.get("thread", {}).get("id")
-                or thread.get("status", {}).get("type") != "active"
-                or turn.get("status") != "inProgress" or turn.get("completedAt") is not None
-                or turn.get("error") is not None or not turn.get("id")
-                or turn.get("id") != bound.get("turn", {}).get("id")
-                or worktree not in [str(Path(p).resolve()) for p in worktrees if isinstance(p, str)]):
-            raise WorkflowError("Fresh bound active Agent turn observation required")
-    except (AttributeError, KeyError, IndexError, TypeError, ValueError) as error:
-        raise WorkflowError("Invalid bound native observation") from error
-    return {"path": bound["evidence_path"], "sha256": bound["evidence_sha256"],
-            "observed_at": raw["observed_at"], "thread_id": thread["id"], "turn_id": turn["id"]}
+def _release_for_acceptance(store: Store, db, item):
+    """Release preparation locks while a candidate waits for acceptance.
+
+    A device reservation may deliberately retain its serial port between
+    candidate creation and the start of physical acceptance. Host,
+    integration, and other preparation resources are released so independent
+    work can continue. ``blocked`` never calls this helper, so unknown or
+    failed work keeps its existing occupancy.
+    """
+    for resource in item.get("resources", []):
+        if resource.startswith("serial-port:"):
+            continue
+        lock = _active_lock(store, db, resource)
+        if lock and lock.get("execution_id") == item["id"]:
+            lock.update(status="released", released_at=now(), updated_at=now())
+            store.put(db, "execution-lock", _lock_id(resource), lock)
 
 
-def _terminal(store, db, reference, admission, target):
-    if not isinstance(reference, dict) or reference.get("kind") not in {"check", "integration"}:
-        raise WorkflowError("Supported immutable check/integration evidence required")
-    claim = store.read(db, "claim", admission["id"])
-    if (not claim or type(claim.get("generation")) is not int
-            or type(claim.get("coordinator_generation")) is not int
-            or claim.get("generation") != admission["generation"]
-            or claim.get("owner") != admission["owner"]
-            or claim.get("coordinator_generation") != admission["coordinator_generation"]):
-        raise WorkflowError("Admitted claim generation/owner changed")
-    if (not isinstance(claim.get("baseline"), str)
-            or not re.fullmatch(r"[0-9a-f]{40}", claim["baseline"])):
-        raise WorkflowError("Admitted baseline must be a full commit SHA")
-    kind = reference["kind"]
-    identifier = _identifier(reference.get("id"))
-    row = _immutable(store, db, kind, identifier)
-    claim_id = row.get("claim_id")
-    if kind == "check":
-        provenance = row.get("checker_provenance") or {}
-        if not isinstance(provenance, dict):
-            raise WorkflowError("Invalid checker provenance")
-        claim_id = provenance.get("claim_id")
-        if claim_id != admission["id"] and row.get("delivery_id"):
-            delivery = _immutable(store, db, "delivery", _identifier(row["delivery_id"]))
-            if (not isinstance(row.get("commit"), str)
-                    or not re.fullmatch(r"[0-9a-f]{40}", row["commit"])
-                    or delivery.get("commit") != row["commit"]
-                    or delivery.get("claim_generation") != admission["generation"]):
-                raise WorkflowError("Check commit differs from admitted delivery")
-            claim_id = delivery.get("claim_id")
-        elif claim_id == admission["id"] and row.get("commit") != claim.get("baseline"):
-            raise WorkflowError("Direct checker receipt differs from admitted baseline")
-    if claim_id != admission["id"]:
-        raise WorkflowError("Terminal evidence does not belong to admitted claim")
-    if kind == "integration" and (row.get("initial_commit") != claim.get("baseline")
-            or row.get("worktree") != claim.get("worktree")
-            or row.get("coordinator_generation") != claim.get("coordinator_generation")):
-        raise WorkflowError("Integration receipt differs from admitted inputs")
-    results = row.get("results")
-    if not isinstance(results, list) or not results:
-        raise WorkflowError("Terminal evidence needs actual command results")
-    exits = []
-    for result in results:
-        if not isinstance(result, dict):
-            raise WorkflowError("Command result must be an object")
-        argv = result.get("argv")
-        if (not isinstance(argv, list) or not argv
-                or any(not isinstance(arg, str) or not arg for arg in argv)
-                or type(result.get("exit_code")) is not int):
-            raise WorkflowError("Actual argv and exit code required")
-        if _timestamp(result.get("ended_at")) < _timestamp(result.get("started_at")):
-            raise WorkflowError("Invalid command execution interval")
-        _file(result.get("log_path"), result.get("log_sha256"))
-        exits.append(result["exit_code"])
-    success = "passed" if kind == "check" else "integrated"
-    failure = "failed" if kind == "check" else "needs-owner-resolution"
-    if target == "succeeded":
-        flags = ("error", "timed_out", "interrupted", "cleanup_error", "cleanup_unknown")
-        valid = (row.get("status") == success and all(code == 0 for code in exits)
-                 and not any(item.get(flag) for item in [row, *results] for flag in flags))
-    else:
-        valid = row.get("status") == failure and any(code != 0 for code in exits)
-    if not valid or any(item.get("cleanup_unknown") for item in [row, *results]):
-        raise WorkflowError("Terminal status and actual command results disagree")
-    return {"kind": kind, "id": identifier, "record_sha256": row["record_sha256"],
-            "outcome": row["status"], "meaning": "Recorded action only; no product/physical acceptance"}
+def _acquire_acceptance_serial(store: Store, db, item):
+    """Reserve only the serial resource while acceptance is queued."""
+    serials = [resource for resource in item.get("resources", [])
+               if resource.startswith("serial-port:")]
+    for resource in serials:
+        lock = _active_lock(store, db, resource)
+        if lock and lock.get("status") == "active" and lock.get("execution_id") != item["id"]:
+            raise WorkflowError("Execution resource is busy: " + resource)
+    for resource in serials:
+        store.put(db, "execution-lock", _lock_id(resource), {
+            "id": _lock_id(resource), "resource": resource, "execution_id": item["id"],
+            "status": "active", "updated_at": now(),
+        })
 
 
-def initial_claim(store, db, owner, generation, claim):
-    """Initial observation in the caller's admission transaction, with no launch claim."""
-    record = {"id": claim["execution_record_id"], "execution_id": claim["execution_id"],
-              "revision": 1, "previous": None, "status": "planned", "ticket": claim["ticket"],
-              "ticket_sha256": claim["ticket_sha256"], "observed_ticket_sha256": claim["ticket_sha256"],
-              "activity": "integration" if claim["kind"] == "integration" else "host",
-              "coordinator_owner": owner, "coordinator_generation": generation, "created_at": now(),
-              "admission": {"id": claim["id"], "generation": claim["generation"],
-                            "owner": claim["owner"], "coordinator_generation": generation},
-              "observation": None, "evidence": None, "reason": None, "responsible": None,
-              "next_action": claim["next_step"], "recovery_conditions": None,
-              "limitations": ["Admission recorded only; native execution and acceptance not observed"]}
-    return store.save_record(db, KIND, record["id"], record)
+def _require_device_package(item):
+    if not item.get("candidate_id"):
+        raise WorkflowError("Acceptance requires candidate_id")
+    if not item.get("device_task_id"):
+        raise WorkflowError("Acceptance requires device_task_id")
 
 
-def transition(store, owner, generation, execution_id, target, *, expected, ticket=None,
-               activity=None, claim_id=None, evidence=None, reason=None, responsible=None,
-               next_action=None, recovery_conditions=None, limitations=None):
-    _identifier(execution_id)
-    if type(generation) is not int or generation < 1:
-        raise WorkflowError("Positive coordinator generation required")
-    if (not isinstance(limitations, list) or not limitations
-            or any(not isinstance(x, str) or not x.strip() for x in limitations)):
-        raise WorkflowError("Explicit observation limitations required")
+def _decorate(item):
+    item = dict(item)
+    stage = item["delivery_stage"]
+    item["delivery_stage_label"] = STAGE_LABELS.get(stage, stage)
+    item.setdefault("execution_observation", "planned")
+    item.setdefault("waiting_for", "none")
+    item.setdefault("evidence_validity", "unverified")
+    item.setdefault("resume_stage", None)
+    return item
+
+
+def create(store: Store, owner: str, generation: int, execution_id: str | None,
+           ticket: str, lane: str, resources=(), delivery_stage="todo", candidate_id=None,
+           device_task_id=None, reason="", next_action="", *, observation=None, waiting_for="none", evidence_validity="unverified",
+           resume_stage=None, evidence=()):
+    if lane not in LANES:
+        raise WorkflowError("Unknown execution lane: " + lane)
+    stage = _stage(delivery_stage)
+    observation = _observation(observation or "planned")
+    waiting_for = _waiting_for(waiting_for)
+    evidence_validity = _evidence_validity(evidence_validity)
+    key, matt = _ticket(store, ticket)
+    if lane in {"host", "integration"} and matt["status"] != "ready-for-agent":
+        raise WorkflowError("Host execution requires Matt Status ready-for-agent")
+    if lane in {"device", "human"} and matt["status"] not in {"ready-for-agent", "ready-for-human"}:
+        raise WorkflowError("Device/human execution requires Matt Status ready-for-agent or ready-for-human")
+    resources = _validate_resources(list(resources))
+    if observation == "blocked":
+        if not reason.strip() or not next_action.strip():
+            raise WorkflowError("Blocked observation requires reason and next_action")
+        waiting_for = waiting_for if waiting_for != "none" else "external"
+    if stage in {"awaiting_acceptance", "acceptance_in_progress"}:
+        _require_device_package({"lane": lane, "candidate_id": candidate_id,
+                                 "device_task_id": device_task_id})
+    if stage == "completed":
+        raise WorkflowError("Create work first, then complete it with evidence")
+    if stage == "paused" and (not reason.strip() or not next_action.strip()):
+        raise WorkflowError("Paused stage requires reason and next_action")
+    if stage == "cancelled" and not reason.strip():
+        raise WorkflowError("Cancelled stage requires reason")
+    execution_id = execution_id or new_id("execution")
     with store.transaction() as db:
-        coordinator = store.check_coordinator(db, owner, generation)
-        if type(coordinator.get("generation")) is not int:
-            raise WorkflowError("Invalid coordinator generation")
-        history = _history(store, db, execution_id)
-        previous = history[-1] if history else None
-        if expected != (previous["id"] if previous else None):
-            raise WorkflowError("Execution predecessor CAS conflict")
-        if target not in TRANSITIONS.get(previous["status"] if previous else None, set()):
-            raise WorkflowError("Illegal execution lifecycle transition")
-        if (previous and previous["coordinator_generation"] != generation
-                and target not in {"blocked", "stale"}):
-            raise WorkflowError("Prior coordinator generation requires explicit stale/blocked reconciliation")
-        if previous:
-            if ticket is not None or activity is not None:
-                raise WorkflowError("Ticket/activity are immutable; create a new execution")
-            ticket, activity = previous["ticket"], previous["activity"]
-        elif activity not in ACTIVITIES:
-            raise WorkflowError("Explicit supported activity required")
-        admitted = store.read(db, "claim", (previous.get("admission") or {}).get("id", "")) if previous else None
-        assigned_root = admitted["worktree"] if admitted and admitted.get("assigned_inputs") else None
-        current_sha = _ticket(store, ticket, assigned_root)
-        ticket_sha = previous["ticket_sha256"] if previous else current_sha
-        admission = previous.get("admission") if previous else None
-        observation = terminal = None
-        if target in {"ready", "running"}:
-            if coordinator.get("stopping") or current_sha != ticket_sha:
-                raise WorkflowError("Coordinator stopping or ticket changed; reconcile admission")
-            claim = _admission(store, db, claim_id, ticket, ticket_sha, generation)
-            admission = {"id": claim["id"], "generation": claim["generation"], "owner": claim["owner"],
-                         "coordinator_generation": generation}
-            if target == "running":
-                if admission != previous.get("admission"):
-                    raise WorkflowError("Running must use the ready admission")
-                observation = _running(claim)
-        elif target in {"succeeded", "failed"}:
-            if not admission or current_sha != ticket_sha:
-                raise WorkflowError("Terminal transition needs unchanged admitted ticket")
-            terminal = _terminal(store, db, evidence, admission, target)
-        elif target in {"blocked", "stale"}:
-            for value, label in [(reason, "Reason"), (responsible, "Responsible owner"),
-                                 (next_action, "Next action"), (recovery_conditions, "Recovery conditions")]:
-                _text(value, label)
-        record = {"id": new_id("execution"), "execution_id": execution_id,
-                  "revision": len(history) + 1, "previous": expected, "status": target,
-                  "ticket": ticket, "ticket_sha256": ticket_sha, "observed_ticket_sha256": current_sha,
-                  "activity": activity, "coordinator_owner": owner, "coordinator_generation": generation,
-                  "created_at": now(), "admission": admission, "observation": observation,
-                  "evidence": terminal, "reason": reason, "responsible": responsible,
-                  "next_action": next_action, "recovery_conditions": recovery_conditions,
-                  "limitations": limitations}
-        # All validation precedes the only write. No resource methods or old rows are touched.
-        return store.save_record(db, KIND, record["id"], record)
+        store.check_coordinator(db, owner, generation)
+        if store.read(db, "execution-status", execution_id):
+            raise WorkflowError("Execution ID already exists: " + execution_id)
+        resume_stage = _stage(resume_stage or "todo")
+        item = {
+            "id": execution_id, "ticket": key, "lane": lane,
+            "delivery_stage": stage, "delivery_stage_label": STAGE_LABELS[stage],
+            "execution_observation": observation,
+            "waiting_for": waiting_for,
+            "evidence_validity": evidence_validity,
+            "matt_status": matt["status"],
+            "resources": resources, "candidate_id": candidate_id,
+            "device_task_id": device_task_id, "owner": owner,
+            "coordinator_generation": generation, "created_at": now(), "updated_at": now(),
+            "evidence": sorted(set(item for item in evidence if item)),
+            "blocker": ({"reason": reason, "next_action": next_action, "updated_at": now()}
+                        if observation == "blocked" or stage == "paused" else None),
+            "resume_stage": resume_stage if stage == "paused" else None,
+        }
+        _acquire(store, db, item)
+        if stage == "awaiting_acceptance":
+            _acquire_acceptance_serial(store, db, item)
+        store.put(db, "execution-status", execution_id, item)
+        store.event(db, "execution-status-created", {"id": execution_id, "ticket": key,
+                                                       "delivery_stage": stage,
+                                                       "execution_observation": observation})
+        return _decorate(item)
 
 
-def history(store, execution_id):
+def transition(store: Store, owner: str, generation: int, execution_id: str, target: str,
+               reason="", next_action="", evidence=(), candidate_id=None, device_task_id=None,
+               *, observation=None, waiting_for=None, evidence_validity=None):
+    target_stage = _stage(target)
+    evidence = [item for item in evidence if item]
     with store.transaction() as db:
-        return _history(store, db, _identifier(execution_id))
+        store.check_coordinator(db, owner, generation)
+        item = store.read(db, "execution-status", execution_id)
+        if not item:
+            raise WorkflowError("Unknown Execution ID: " + execution_id)
+        item = _decorate(item)
+        current = item["delivery_stage"]
+        if (item.get("execution_observation") in {"blocked", "stale", "failed"}
+                and current != "paused"
+                and target_stage not in {"paused", "cancelled"}
+                ):
+            raise WorkflowError("Resolve the current Execution Observation before advancing")
+        if current in TERMINAL_STATES:
+            raise WorkflowError("Terminal execution is immutable")
+        elif current == "paused" and target_stage != "cancelled":
+            if target_stage != item.get("resume_stage"):
+                raise WorkflowError("Paused execution must resume at " + str(item.get("resume_stage")))
+            if not reason.strip():
+                raise WorkflowError("Resuming a paused execution requires a reason")
+            item["resume_stage"] = None
+            item["blocker"] = None
+            item["execution_observation"] = "ready"
+            item["waiting_for"] = "none"
+        elif target_stage not in {"paused", "cancelled"} and target_stage not in TRANSITIONS[current]:
+            raise WorkflowError(f"Invalid Delivery Stage transition: {current} -> {target_stage}")
+        if candidate_id:
+            item["candidate_id"] = candidate_id
+        if device_task_id:
+            item["device_task_id"] = device_task_id
+        if target_stage in {"awaiting_acceptance", "acceptance_in_progress"}:
+            _require_device_package(item)
+        if target_stage == "completed":
+            if not item.get("candidate_id"):
+                raise WorkflowError("Completed Delivery Stage requires candidate_id")
+            if not (evidence or item.get("evidence")):
+                raise WorkflowError("Completed Delivery Stage requires evidence")
+            validity = evidence_validity or item.get("evidence_validity", "unverified")
+            if validity != "valid":
+                raise WorkflowError("Completed Delivery Stage requires evidence_validity=valid")
+            if item.get("blocker") or item.get("waiting_for") not in {None, "none"}:
+                raise WorkflowError("Completed Delivery Stage requires all blockers cleared")
+            if item.get("execution_observation") != "succeeded":
+                raise WorkflowError("Completed Delivery Stage requires succeeded observation")
+        if evidence:
+            item["evidence"] = sorted(set(item.get("evidence", []) + evidence))
+        if evidence_validity is not None:
+            item["evidence_validity"] = _evidence_validity(evidence_validity)
+        if observation is not None:
+            item["execution_observation"] = _observation(observation)
+        if waiting_for is not None:
+            item["waiting_for"] = _waiting_for(waiting_for)
+        if target_stage == "paused":
+            if not reason.strip() or not next_action.strip():
+                raise WorkflowError("Paused stage requires reason and next_action")
+            item["resume_stage"] = current
+            item["blocker"] = {"reason": reason, "next_action": next_action, "updated_at": now()}
+            item["execution_observation"] = "blocked"
+            item["waiting_for"] = "user"
+        if target_stage == "cancelled":
+            if not reason.strip():
+                raise WorkflowError("Cancelled stage requires reason")
+            item["execution_observation"] = "cancelled"
+            item["waiting_for"] = "none"
+            item["blocker"] = {"reason": reason, "next_action": "永久终止，不自动恢复", "updated_at": now()}
+        elif target_stage in ACTIVE_STATES and observation is None:
+            item["execution_observation"] = "running"
+            item["waiting_for"] = "none"
+        elif target_stage not in {"paused", "cancelled", "completed"} and observation is None:
+            item["execution_observation"] = "ready"
+            item["waiting_for"] = "none"
+        if target_stage == "completed":
+            item["execution_observation"] = "succeeded"
+            item["waiting_for"] = "none"
+        item["delivery_stage"] = target_stage
+        item["delivery_stage_label"] = STAGE_LABELS[target_stage]
+        item["updated_at"] = now()
+        if target_stage in {"completed", "cancelled", "paused"}:
+            _release(store, db, item)
+        elif target_stage == "awaiting_acceptance":
+            if current in ACTIVE_STATES:
+                _release_for_acceptance(store, db, item)
+            _acquire_acceptance_serial(store, db, item)
+        else:
+            _acquire(store, db, item)
+        store.put(db, "execution-status", execution_id, item)
+        store.event(db, "execution-status-transition", {
+            "id": execution_id, "from": current, "to": target_stage,
+            "reason": reason, "evidence": evidence,
+        })
+        return _decorate(item)
+
+
+def observe(store: Store, owner: str, generation: int, execution_id: str,
+            observation, *, reason="", next_action="", waiting_for=None,
+            evidence=(), evidence_validity=None):
+    """Record an execution fact without changing the delivery stage."""
+    observation = _observation(observation)
+    evidence = sorted(set(item for item in evidence if item))
+    if observation in {"blocked", "stale", "failed"} and (not reason.strip() or not next_action.strip()):
+        raise WorkflowError("This observation requires reason and next_action")
+    if observation == "succeeded" and evidence_validity not in {None, "valid"}:
+        raise WorkflowError("Succeeded observation requires valid evidence")
+    with store.transaction() as db:
+        store.check_coordinator(db, owner, generation)
+        item = store.read(db, "execution-status", execution_id)
+        if not item:
+            raise WorkflowError("Unknown Execution ID: " + execution_id)
+        item = _decorate(item)
+        if item.get("delivery_stage") in TERMINAL_STATES:
+            raise WorkflowError("Terminal execution is immutable")
+        if evidence:
+            item["evidence"] = sorted(set(item.get("evidence", []) + evidence))
+        if evidence_validity is not None:
+            item["evidence_validity"] = _evidence_validity(evidence_validity)
+        if waiting_for is not None:
+            item["waiting_for"] = _waiting_for(waiting_for)
+        elif observation in {"blocked", "stale", "failed"} and item.get("waiting_for") == "none":
+            item["waiting_for"] = "external"
+        elif observation in {"planned", "ready", "running", "succeeded", "cancelled"}:
+            item["waiting_for"] = "none"
+        item["execution_observation"] = observation
+        item["blocker"] = ({"reason": reason, "next_action": next_action, "updated_at": now()}
+                           if observation in {"blocked", "stale", "failed"} else item.get("blocker"))
+        if observation in {"planned", "ready", "running", "succeeded", "cancelled"}:
+            item["blocker"] = None
+        item["last_observed_at"] = now()
+        item["updated_at"] = item["last_observed_at"]
+        store.put(db, "execution-status", execution_id, item)
+        store.event(db, "execution-observation", {"id": execution_id, "observation": observation,
+                                                    "reason": reason, "next_action": next_action,
+                                                    "evidence": evidence})
+        return _decorate(item)
+
+
+def list_status(store: Store, ticket=None):
+    rows = store.list("execution-status")
+    tickets = tracker.load(store.root)
+    result = []
+    for item in rows:
+        if ticket and item["ticket"] != ticket:
+            continue
+        item = _decorate(item)
+        item["matt_status"] = tickets.get(item["ticket"], {}).get("status", "UNKNOWN")
+        result.append(item)
+    return sorted(result, key=lambda item: (item["ticket"], item["id"]))
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
+    sub = p.add_subparsers(dest="command", required=True)
+    create_p = sub.add_parser("create")
+    create_p.add_argument("--owner", required=True); create_p.add_argument("--generation", type=int, required=True)
+    create_p.add_argument("--id"); create_p.add_argument("--ticket", required=True); create_p.add_argument("--lane", required=True, choices=sorted(LANES))
+    create_p.add_argument("--resource", action="append", default=[])
+    create_p.add_argument("--stage", "--delivery-stage", dest="delivery_stage", choices=sorted(set(STATES) | set(STAGE_LABELS.values())))
+    create_p.add_argument("--observation", "--execution-observation", dest="observation", choices=OBSERVATIONS)
+    create_p.add_argument("--waiting-for", choices=sorted(WAITING_FOR), default="none")
+    create_p.add_argument("--evidence-validity", choices=sorted(EVIDENCE_VALIDITY), default="unverified")
+    create_p.add_argument("--resume-stage", choices=sorted(set(STATES) | set(STAGE_LABELS.values())))
+    create_p.add_argument("--candidate"); create_p.add_argument("--device-task")
+    create_p.add_argument("--reason", default=""); create_p.add_argument("--next-action", default="")
+    trans = sub.add_parser("transition")
+    trans.add_argument("--owner", required=True); trans.add_argument("--generation", type=int, required=True)
+    trans.add_argument("--id", required=True); trans.add_argument("--to", required=True,
+                        choices=sorted(set(STATES) | set(STAGE_LABELS.values())))
+    trans.add_argument("--reason", default=""); trans.add_argument("--next-action", default="")
+    trans.add_argument("--evidence", action="append", default=[]); trans.add_argument("--candidate"); trans.add_argument("--device-task")
+    trans.add_argument("--observation", "--execution-observation", dest="observation", choices=OBSERVATIONS)
+    trans.add_argument("--waiting-for", choices=sorted(WAITING_FOR))
+    trans.add_argument("--evidence-validity", choices=sorted(EVIDENCE_VALIDITY))
+    observe_p = sub.add_parser("observe")
+    observe_p.add_argument("--owner", required=True); observe_p.add_argument("--generation", type=int, required=True)
+    observe_p.add_argument("--id", required=True); observe_p.add_argument("--observation", "--execution-observation", dest="observation", required=True, choices=OBSERVATIONS)
+    observe_p.add_argument("--reason", default=""); observe_p.add_argument("--next-action", default="")
+    observe_p.add_argument("--evidence", action="append", default=[]); observe_p.add_argument("--waiting-for", choices=sorted(WAITING_FOR))
+    observe_p.add_argument("--evidence-validity", choices=sorted(EVIDENCE_VALIDITY))
+    show = sub.add_parser("list"); show.add_argument("--ticket")
+    return p
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", required=True)
-    sub = parser.add_subparsers(dest="command", required=True)
-    read = sub.add_parser("history")
-    read.add_argument("--execution", required=True)
-    write = sub.add_parser("transition")
-    write.add_argument("--owner", required=True)
-    write.add_argument("--generation", required=True, type=int)
-    write.add_argument("--execution", required=True)
-    write.add_argument("--to", required=True, choices=[s for s in TRANSITIONS if s])
-    write.add_argument("--expected", required=True, help="Previous record ID, or NONE for creation")
-    write.add_argument("--ticket")
-    write.add_argument("--activity", choices=ACTIVITIES)
-    write.add_argument("--claim", dest="claim_id")
-    write.add_argument("--evidence-kind", choices=("check", "integration"))
-    write.add_argument("--evidence-id")
-    for name in ("reason", "responsible", "next-action", "recovery-conditions"):
-        write.add_argument("--" + name)
-    write.add_argument("--limitation", action="append", required=True)
-    args = parser.parse_args(argv)
+    args = parser().parse_args(list(sys.argv[1:] if argv is None else argv))
     try:
         store = Store(args.root)
-        if args.command == "history":
-            value = history(store, args.execution)
+        if args.command == "create":
+            value = create(store, args.owner, args.generation, args.id, args.ticket, args.lane,
+                           args.resource, args.delivery_stage or "todo", args.candidate, args.device_task,
+                           args.reason, args.next_action,
+                           observation=args.observation, waiting_for=args.waiting_for,
+                           evidence_validity=args.evidence_validity, resume_stage=args.resume_stage,
+                           evidence=args.evidence)
+        elif args.command == "transition":
+            value = transition(store, args.owner, args.generation, args.id, args.to, args.reason,
+                                args.next_action, args.evidence, args.candidate, args.device_task,
+                                observation=args.observation, waiting_for=args.waiting_for,
+                                evidence_validity=args.evidence_validity)
+        elif args.command == "observe":
+            value = observe(store, args.owner, args.generation, args.id, args.observation,
+                            reason=args.reason, next_action=args.next_action, evidence=args.evidence,
+                            waiting_for=args.waiting_for, evidence_validity=args.evidence_validity)
         else:
-            value = transition(store, args.owner, args.generation, args.execution, args.to,
-                expected=None if args.expected == "NONE" else args.expected,
-                ticket=args.ticket, activity=args.activity, claim_id=args.claim_id,
-                evidence={"kind": args.evidence_kind, "id": args.evidence_id},
-                reason=args.reason, responsible=args.responsible, next_action=args.next_action,
-                recovery_conditions=args.recovery_conditions, limitations=args.limitation)
+            value = list_status(store, args.ticket)
         print(json.dumps(value, ensure_ascii=False, indent=2))
         return 0
-    except (WorkflowError, OSError) as error:
-        print(json.dumps({"error": str(error)}, ensure_ascii=False))
+    except (WorkflowError, OSError, KeyError, TypeError, json.JSONDecodeError) as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
         return 2
 
 

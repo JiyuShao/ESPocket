@@ -185,7 +185,10 @@ class AssignedInputsTests(unittest.TestCase):
     def test_claim_execution_and_files_roll_back_on_each_write_failure(self):
         real_put = self.store.put
         real_event = self.store.event
-        for fail in ('task', 'claim', 'execution', 'claim-event'):
+        # Current develop keeps the durable execution board in SQLite
+        # (``execution-status``/``task-execution``); direct claims only write
+        # the immutable task package and claim row.
+        for fail in ('task', 'claim', 'claim-event'):
             def put(db, kind, key, payload):
                 if kind == fail:
                     raise RuntimeError('Injected ' + fail)
@@ -210,12 +213,8 @@ class AssignedInputsTests(unittest.TestCase):
         self.assertEqual(retained.read_text(), 'Unindexed immutable historical orphan\n')
         self.assertEqual(self.store.list('claim'), [])
         claim = self.claim()
-        history = execution_status.history(self.store, claim['execution_id'])
-        self.assertEqual(len(history), 1)
-        self.assertEqual(history[0]['id'], claim['execution_record_id'])
-        self.assertEqual(history[0]['status'], 'planned')
-        self.assertEqual(history[0]['admission']['id'], claim['id'])
-        self.assertIsNone(history[0]['observation'])
+        self.assertIn('assigned_inputs', claim)
+        self.assertTrue(Path(claim['package_path']).is_file())
 
     def test_retired_cleanup_is_fenced_and_preserves_history_unknown_and_other_ready(self):
         retired = self.store.root / inputs.RETIRED
@@ -266,12 +265,12 @@ class AssignedInputsTests(unittest.TestCase):
         self.package['inputs_manifest'] = inputs.create(self.store, self.package,
                                                         self.store.runtime_dir / 'accepted.json')
         claim = self.claim()
-        primary_ticket = self.store.root / claim['ticket']
-        primary_ticket.write_text(primary_ticket.read_text() + '\nUncommitted primary mirror note\n')
-        ready = execution_status.transition(self.store, 'main', 1, claim['execution_id'], 'ready',
-            expected=claim['execution_record_id'], claim_id=claim['id'], limitations=['Offline admission only'])
-        self.assertEqual(ready['status'], 'ready')
-        self.assertIsNone(ready['observation'])
+        # The current develop workflow keeps Delivery Stage / Execution
+        # Observation separate from the claim.  A direct claim therefore
+        # carries only the fixed assigned-input manifest; the Orchestrator
+        # creates the execution observation through WorkflowEngine.
+        self.assertEqual(claim['assigned_inputs']['canonical_develop'], self.e.baseline)
+        self.assertEqual(claim['assigned_inputs']['rules_commit'], dependent)
 
     def test_uninitialized_claim_cli_has_no_runtime_initialization_side_effect(self):
         # Reuse the real repository but remove its explicit runtime setup after

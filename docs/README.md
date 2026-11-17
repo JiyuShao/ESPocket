@@ -4,7 +4,7 @@
 
 | 想知道什么 | 权威位置 |
 |---|---|
-| 项目术语是什么 | [GLOSSARY.md](../GLOSSARY.md)；[工作流术语](../GLOSSARY.md) |
+| 项目与工作流术语是什么 | [GLOSSARY.md](../GLOSSARY.md) |
 | 为什么作出难以逆转的选择 | [ADR](adr/README.md) |
 | 产品必须怎样表现 | [产品设计](design/product/README.md) |
 | 当前或目标结构怎样组织 | [架构视图](design/architecture/README.md) |

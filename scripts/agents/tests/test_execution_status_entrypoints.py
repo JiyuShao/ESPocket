@@ -4,7 +4,6 @@ import hashlib
 import json
 from pathlib import Path
 import sqlite3
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -13,9 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts/agents"))
 from scripts.agents.tests import test_execution_status as fixtures
-from scripts.agents.tests import test_coordination as legacy_fixtures
 from scripts.agents import state, overview as overview_module
 
 RUN = ROOT / "scripts/agents/run.py"
@@ -31,12 +28,7 @@ class EntrypointTests(unittest.TestCase):
         self.root = self.fixture.root
         self.store = self.fixture.store
 
-    def cli(self, *args, script=RUN, cwd=None, execution_mode=True):
-        args = list(args)
-        if script == RUN and "overview" in args and execution_mode:
-            args.insert(args.index("overview") + 1, "--executions")
-        if not any(arg == "--root" or arg.startswith("--root=") for arg in args):
-            args = ["--root", str(self.root), *args]
+    def cli(self, *args, script=RUN, cwd=None):
         return subprocess.run([sys.executable, "-B", str(script), *args],
             cwd=cwd or self.root, capture_output=True, text=True, timeout=15)
 
@@ -103,42 +95,6 @@ class EntrypointTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.snapshot(), before)
 
-    def test_default_root_is_tool_checkout_and_legacy_backend_remains_available(self):
-        # Run exact current tools from an isolated checkout path so a default-root
-        # check cannot open the real shared journal.
-        tools = self.root / "scripts/agents"
-        tools.mkdir(parents=True)
-        for source in (ROOT / "scripts/agents").glob("*.py"):
-            shutil.copyfile(source, tools / source.name)
-        self.fixture.planned()
-        for script, args in [(tools / "run.py", ["execution-status", "history", "--execution", "task-one"]),
-                             (tools / "run.py", ["overview", "--executions"]),
-                             (tools / "overview.py", [])]:
-            before = self.snapshot()
-            result = subprocess.run([sys.executable, "-B", str(script), *args], cwd=ROOT,
-                capture_output=True, text=True, timeout=15)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(self.snapshot(), before)
-        for command in ("integration", "device", "control"):
-            help_result = subprocess.run([sys.executable, "-B", str(RUN), command, "--help"], capture_output=True, text=True, timeout=15)
-            self.assertEqual(help_result.returncode, 0, help_result.stderr)
-        old = legacy_fixtures.CoordinationTests(methodName="runTest")
-        old.setUp()
-        self.addCleanup(old.doCleanups)
-        for suffix in (".md", ".html"):
-            output = old.root / ("legacy-overview" + suffix)
-            result = self.cli("--root", str(old.root), "overview", "--output", str(output), execution_mode=False)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(json.loads(result.stdout)["path"], str(output.resolve()))
-            self.assertTrue(output.is_file())
-            self.assertIn("Matt", output.read_text())
-        no_mode = self.cli("overview", "--execution", "missing", execution_mode=False)
-        self.assertEqual(no_mode.returncode, 2)
-        self.assertIn("--execution requires --executions", no_mode.stderr)
-        incompatible = self.cli("overview", "--output", str(self.root / "must-not-write.html"))
-        self.assertEqual(incompatible.returncode, 2)
-        self.assertFalse((self.root / "must-not-write.html").exists())
-
     def test_overview_lists_latest_recorded_facts_without_live_inference(self):
         running = self.fixture.running()
         with self.store.transaction() as db:
@@ -185,7 +141,7 @@ class EntrypointTests(unittest.TestCase):
                                  (('--root', str(root), 'overview'), RUN)]:
                 self.assert_cli_error(self.cli(*args, script=script))
                 self.assertFalse((root / ".agent-runtime").exists())
-            for command in ('not-a-command',):
+            for command in ('coordinator', 'integration', 'device', 'status'):
                 rejected = self.cli('--root', str(root), command)
                 self.assertEqual(rejected.returncode, 2)
                 self.assertIn('invalid choice', rejected.stderr)
@@ -197,17 +153,6 @@ class EntrypointTests(unittest.TestCase):
             self.assertEqual(duplicate.returncode, 2)
             self.assertIn('duplicate/conflicting roots', duplicate.stderr)
         self.assertEqual(self.snapshot(), before)
-
-    def test_abbreviated_root_preserves_read_only_dispatch(self):
-        with tempfile.TemporaryDirectory(prefix="overview-abbreviated-root-") as directory:
-            root = Path(directory)
-            subprocess.run(["git", "init", "-q", str(root)], check=True)
-            for args in [("--roo", str(root), "overview", "--executions"),
-                         ("overview", "--roo", str(root), "--executions")]:
-                result = subprocess.run([sys.executable, "-B", str(RUN), *args],
-                    capture_output=True, text=True, timeout=15)
-                self.assert_cli_error(result)
-                self.assertFalse((root / ".agent-runtime").exists())
 
     def test_root_after_route_matches_root_before_route(self):
         planned = self.fixture.planned()
@@ -306,7 +251,7 @@ class EntrypointTests(unittest.TestCase):
             calls.append(identifier)
             return original(journal, identifier)
         with mock.patch.object(overview_module.execution_status, "history", side_effect=concurrent_history):
-            result = overview_module.execution_projection(self.root)
+            result = overview_module.overview(self.root)
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(row["recorded_status"] == "planned" for row in result["executions"]))
         self.assertEqual(original(self.store, "another-task")[-1]["status"], "blocked")

@@ -19,3 +19,5 @@
   ]
 }
 ```
+
+续办事实见 [2026-11-11 续办与缓存回执](2026-11-11-p0-p3-continuation-and-cache-receipt.md)。

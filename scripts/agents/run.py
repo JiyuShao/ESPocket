@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
@@ -22,7 +21,7 @@ DEFAULT_RESOURCES = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256}
 
 
 def initialize(store, owner, runtime_limit, workers=2, cpu=2, memory_mb=4096, disk_mb=10240, efforts=()):
-    budget = dict(runtime_limit=runtime_limit, workers=workers, cpu=cpu,
+    budget = dict(type="budget", runtime_limit=runtime_limit, workers=workers, cpu=cpu,
                   memory_mb=memory_mb, disk_mb=disk_mb, builds=1, integration=1)
     validate_budget(budget)
     if not owner or not efforts:
@@ -31,7 +30,7 @@ def initialize(store, owner, runtime_limit, workers=2, cpu=2, memory_mb=4096, di
     with store.transaction() as db:
         if store.read(db, "control", "coordinator"):
             raise WorkflowError("Coordinator already exists; use takeover after reconciling old execution")
-        current = {"owner": owner, "generation": 1, "efforts": normalized,
+        current = {"type": "coordinator", "owner": owner, "generation": 1, "efforts": normalized,
                    "created_at": now(), "updated_at": now(), "stopping": False}
         store.put(db, "control", "coordinator", current)
         store.put(db, "control", "budget", budget)
@@ -70,7 +69,10 @@ def authorize_efforts(store, owner, generation, efforts, reason):
 
 
 def validate_budget(budget):
-    if any(type(value) is not int or value < 1 for value in budget.values()):
+    numeric = {key: value for key, value in budget.items() if key != "type"}
+    if budget.get("type", "budget") != "budget":
+        raise WorkflowError("Budget control record must have type=budget")
+    if any(type(value) is not int or value < 1 for value in numeric.values()):
         raise WorkflowError("Budget values must be positive integers")
     if budget["workers"] >= budget["runtime_limit"]:
         raise WorkflowError("Runtime limit includes the coordinator; reserve its slot")
@@ -87,6 +89,7 @@ def configure_budget(store, owner, generation, changes, reason):
         if set(changes) - set(previous):
             raise WorkflowError("Unknown budget field")
         budget = {**previous, **changes}
+        budget["type"] = "budget"
         validate_budget(budget)
         store.put(db, "control", "budget", budget)
         store.event(db, "budget", {"previous": previous, "current": budget, "reason": reason})
@@ -105,7 +108,8 @@ def validate_contract(store, contract):
     if contract["kind"] not in KINDS or not contract["owner"] or not contract["next_step"]:
         raise WorkflowError("Task kind, executor and next step are required")
     worktree = Path(contract["worktree"])
-    if not worktree.is_absolute() or worktree.is_symlink() or not worktree.is_dir() or worktree.resolve() == store.root:
+    if (not worktree.is_absolute() or worktree.is_symlink() or not worktree.is_dir()
+            or worktree.resolve() == store.root):
         raise WorkflowError("Executor needs an existing independent absolute worktree")
     if Path(git(worktree, "rev-parse", "--show-toplevel")).resolve() != worktree.resolve():
         raise WorkflowError("Executor directory must be the root of an independent Git worktree")
@@ -149,76 +153,73 @@ def validate_contract(store, contract):
             "scopes": scopes, "resources": resources, "acceptance_ref": contract["ticket"] + "#acceptance-criteria"}
 
 
-@contextmanager
-def admission_records(store):
-    """Remove only newly allocated admission files when its SQL transaction fails."""
-    created = []
-    try:
-        yield created
-    except BaseException:
-        for path in created:
-            path.unlink(missing_ok=True)
-        raise
+def claim_in_transaction(store, db, owner, generation, contract, execution_id=None):
+    """Create a fenced claim inside a caller-owned transaction.
+
+    Workflow admission uses this primitive so a claim and its TaskExecution
+    are committed together.  The public ``claim`` command keeps the original
+    API and simply wraps this helper in one transaction.
+    """
+    coordinator = store.check_coordinator(db, owner, generation)
+    package = validate_contract(store, contract)
+    package["assigned_inputs"] = assigned_inputs.validate(store, db, package)
+    import work_frontier
+    work_frontier.validate_host_launch(store, db, package)
+    if coordinator["stopping"]:
+        raise WorkflowError("New admission stopped")
+    if not any(package["ticket"].startswith(effort + "/issues/") for effort in coordinator["efforts"]):
+        raise WorkflowError("Ticket is outside the user-authorized effort scope")
+    from control import authorized_ticket
+    if not authorized_ticket(store, db, package["ticket"]):
+        raise WorkflowError("Ticket is not listed in a received control instruction")
+    registered = {item["claim_id"] for item in store.rows(db, "delivery")}
+    integration_claims = {item["id"] for item in store.rows(db, "claim") if item["kind"] == "integration"}
+    registered.update(item["claim_id"] for item in store.rows(db, "integration")
+                      if item.get("status") == "integrated" and item.get("claim_id") in integration_claims)
+    if any(item["ticket"] == package["ticket"] and item["status"] == "released" and
+           item["kind"] not in {"review", "test"} and
+           item.get("result") == "delivered" and item["id"] not in registered
+           for item in store.rows(db, "claim")):
+        raise WorkflowError("Reconcile the delivered claim's missing delivery before claiming again")
+    tickets = tracker.load(store.root)
+    waiting = tracker.reasons(store.root, package["ticket"], tickets)
+    control = store.read(db, "ticket-control", package["ticket"])
+    if control and control.get("state") == "paused":
+        waiting.append("Ticket paused: " + control.get("reason", "pause requested"))
+    if waiting:
+        raise WorkflowError("; ".join(waiting))
+    for other in active(store, db):
+        if other["ticket"] == package["ticket"]:
+            raise WorkflowError("Ticket already claimed by " + other["owner"])
+        if other["worktree"] == package["worktree"]:
+            raise WorkflowError("Worktree already occupied")
+        for left in package["scopes"]:
+            for right in other["scopes"]:
+                if tracker.overlaps(left, right):
+                    raise WorkflowError(f"Write conflict: {left} / {right}, owner {other['owner']}")
+    store.check_capacity(db, package["resources"])
+    item = {**package, "id": new_id("claim"), "generation": 1, "token": new_id("lease"),
+            "coordinator_generation": generation, "status": "active", "created_at": now(), "updated_at": now(),
+            "ticket_sha256": tickets[package["ticket"]]["ticket_sha256"],
+            "state_path": str(store.db_path), "primary_root": str(store.root)}
+    if execution_id:
+        item["execution_id"] = execution_id
+    record_path = store.runtime_dir / "records" / "task" / (item["id"] + ".json")
+    if record_path.exists() or record_path.is_symlink():
+        raise WorkflowError("Admission immutable record path already exists")
+    if hasattr(db, "on_rollback"):
+        db.on_rollback(lambda path=record_path: path.unlink(missing_ok=True))
+    reference = store.save_record(db, "task", item["id"], item)
+    item["package_path"] = reference["record_path"]
+    store.put(db, "claim", item["id"], item)
+    store.event(db, "claim", {"id": item["id"], "ticket": item["ticket"], "owner": item["owner"],
+                               "execution_id": execution_id})
+    return item
 
 
 def claim(store, owner, generation, contract):
-    with admission_records(store) as created, store.transaction() as db:
-        coordinator = store.check_coordinator(db, owner, generation)
-        package = validate_contract(store, contract)
-        if coordinator["stopping"]:
-            raise WorkflowError("New admission stopped")
-        if not any(package["ticket"].startswith(effort + "/issues/") for effort in coordinator["efforts"]):
-            raise WorkflowError("Ticket is outside the user-authorized effort scope")
-        from control import authorized_ticket
-        if not authorized_ticket(store, db, package["ticket"]):
-            raise WorkflowError("Ticket is not listed in a received control instruction")
-        package["assigned_inputs"] = assigned_inputs.validate(store, db, package)
-        import work_frontier
-        work_frontier.validate_host_launch(store, db, package)
-        registered = {item["claim_id"] for item in store.rows(db, "delivery")}
-        integration_claims = {item["id"] for item in store.rows(db, "claim") if item["kind"] == "integration"}
-        registered.update(item["claim_id"] for item in store.rows(db, "integration")
-                          if item.get("status") == "integrated" and item.get("claim_id") in integration_claims)
-        if any(item["ticket"] == package["ticket"] and item["status"] == "released" and
-               item["kind"] not in {"review", "test"} and
-               item.get("result") == "delivered" and item["id"] not in registered
-               for item in store.rows(db, "claim")):
-            raise WorkflowError("Reconcile the delivered claim's missing delivery before claiming again")
-        tickets = tracker.load(Path(package["worktree"]))
-        waiting = tracker.reasons(Path(package["worktree"]), package["ticket"], tickets)
-        control = store.read(db, "ticket-control", package["ticket"])
-        if control and control.get("state") == "paused":
-            waiting.append("Ticket paused: " + control.get("reason", "pause requested"))
-        if waiting:
-            raise WorkflowError("; ".join(waiting))
-        for other in active(store, db):
-            if other["ticket"] == package["ticket"]:
-                raise WorkflowError("Ticket already claimed by " + other["owner"])
-            if other["worktree"] == package["worktree"]:
-                raise WorkflowError("Worktree already occupied")
-            for left in package["scopes"]:
-                for right in other["scopes"]:
-                    if tracker.overlaps(left, right):
-                        raise WorkflowError(f"Write conflict: {left} / {right}, owner {other['owner']}")
-        store.check_capacity(db, package["resources"])
-        item = {**package, "id": new_id("claim"), "generation": 1, "token": new_id("lease"),
-                "coordinator_generation": generation, "status": "active", "created_at": now(), "updated_at": now(),
-                "ticket_sha256": tickets[package["ticket"]]["ticket_sha256"],
-                "state_path": str(store.db_path), "primary_root": str(store.root)}
-        item["execution_id"] = item["id"]
-        item["execution_record_id"] = new_id("execution")
-        paths = [store.runtime_dir / "records/task" / (item["id"] + ".json"),
-                 store.runtime_dir / "records/execution" / (item["execution_record_id"] + ".json")]
-        if any(path.exists() or path.is_symlink() for path in paths):
-            raise WorkflowError("Admission immutable record path already exists")
-        created.extend(paths)
-        reference = store.save_record(db, "task", item["id"], item)
-        item["package_path"] = reference["record_path"]
-        store.put(db, "claim", item["id"], item)
-        import execution_status
-        execution_status.initial_claim(store, db, owner, generation, item)
-        store.event(db, "claim", {"id": item["id"], "ticket": item["ticket"], "owner": item["owner"]})
-        return item
+    with store.transaction() as db:
+        return claim_in_transaction(store, db, owner, generation, contract)
 
 
 def set_ticket_state(store, owner, generation, ticket, state, reason):
@@ -273,8 +274,9 @@ def release(store, owner, generation, claim_id, token, result, reason, confirmed
             raise WorkflowError("Confirm executor and descendants stopped; record the handoff/cleanup reason")
         if item["token"] != token:
             raise WorkflowError("Wrong task lease token")
-        controlled = any(item["ticket"] in receipt["instruction"]["tickets"]
-                         for receipt in store.rows(db, "instruction"))
+        controlled = (bool(store.read(db, "ready-authorization", item["ticket"])) or
+                      any(item["ticket"] in receipt["instruction"]["tickets"]
+                          for receipt in store.rows(db, "instruction")))
         managed = store.read(db, "control", "managed-efforts") or {"efforts": []}
         controlled = controlled or str(Path(item["ticket"]).parents[1]) in managed["efforts"]
         if (result == "delivered" and item["kind"] in {"developer", "research"} and controlled and
@@ -299,11 +301,25 @@ def takeover(store, owner, previous_generation, reason, confirmed_stopped=False)
             raise WorkflowError("Reconcile active operations before takeover")
         current = {**previous, "owner": owner, "generation": previous_generation + 1,
                    "updated_at": now(), "stopping": False}
+        current["type"] = "coordinator"
         for item in active(store, db):
             item.update(status="suspended", next_step="Previous generation stopped; explicit release required")
             store.put(db, "claim", item["id"], item)
         store.put(db, "control", "coordinator", current)
         store.event(db, "takeover", {"previous": previous, "current": current, "reason": reason})
+        return current
+
+
+def resume_coordinator(store, owner, generation, reason):
+    if not reason.strip():
+        raise WorkflowError("Coordinator resume requires a reason")
+    with store.transaction() as db:
+        current = store.check_coordinator(db, owner, generation)
+        if not current.get("stopping"):
+            raise WorkflowError("Coordinator is already running")
+        current.update(stopping=False, updated_at=now())
+        store.put(db, "control", "coordinator", current)
+        store.event(db, "resume-coordinator", {"reason": reason})
         return current
 
 
@@ -315,8 +331,6 @@ def ready(store):
     with store.transaction() as db:
         queue = {item["ticket"]: item for item in store.rows(db, "queue")}
         for key, ticket in tickets.items():
-            if assigned_inputs.retired(key):
-                continue
             current_priority = ticket.get("priority", 1000)
             if key not in queue:
                 queue[key] = {"ticket": key, "waiting_since": now(),
@@ -328,9 +342,9 @@ def ready(store):
                 store.put(db, "queue", key, queue[key])
         controls = {item["ticket"]: item for item in store.rows(db, "ticket-control")}
     for key, ticket in tickets.items():
-        if current and not any(key.startswith(effort + "/issues/") for effort in current["efforts"]):
-            continue
         if assigned_inputs.retired(key):
+            continue
+        if current and not any(key.startswith(effort + "/issues/") for effort in current["efforts"]):
             continue
         if ticket["status"] in tracker.TERMINAL:
             continue
@@ -357,7 +371,7 @@ def ready(store):
                        "waiting_since": item["waiting_since"],
                        "selection_reason": ("; ".join(waiting) if waiting else
                                             f"priority={item['priority']}; waiting_since={item['waiting_since']}; sequence={item['sequence']}")})
-    return sorted(output, key=lambda item: (item.get("priority", 99), item.get("waiting_since", ""), item.get("sequence", 0), item["ticket"]))
+    return sorted(output, key=lambda item: (item["priority"], item["waiting_since"], item["sequence"], item["ticket"]))
 
 
 def finish_generic_operation(store, db, operation_id, reason):
@@ -379,10 +393,15 @@ def parser():
         init.add_argument("--" + name, type=int, default=default)
     commands.add_parser("ready")
     commands.add_parser("status")
+    event = commands.add_parser("event", help="Record an idempotent planner wake event")
+    event.add_argument("--owner", required=True)
+    event.add_argument("--generation", type=int, required=True)
+    event.add_argument("--thread-id", required=True)
+    event.add_argument("--id", required=True)
+    event.add_argument("--kind", required=True)
+    event.add_argument("--payload", required=True, help="JSON object")
     overview = commands.add_parser("overview")
     overview.add_argument("--output", type=Path)
-    overview.add_argument("--executions", action="store_true", help="Read-only execution JSON; excludes --output")
-    overview.add_argument("--execution", help="Select an execution in --executions mode")
     for command in ("claim", "release", "budget", "stop", "pause", "resume", "reserve-operation", "finish-operation", "authorize-effort"):
         child = commands.add_parser(command)
         child.add_argument("--owner", required=True)
@@ -415,54 +434,28 @@ def parser():
     take.add_argument("--previous-generation", type=int, required=True)
     take.add_argument("--reason", required=True)
     take.add_argument("--confirmed-stopped", action="store_true")
+    resume_coordinator_command = commands.add_parser("resume-coordinator")
+    resume_coordinator_command.add_argument("--owner", required=True)
+    resume_coordinator_command.add_argument("--generation", type=int, required=True)
+    resume_coordinator_command.add_argument("--reason", required=True)
     return result
-
-
-def observation_route(argv):
-    """Return a selected observation exit code, or None for the unchanged legacy CLI."""
-    prefix = argparse.ArgumentParser(add_help=False)
-    prefix.add_argument("--root", action="append", default=[])
-    prefix.add_argument("command", nargs="?")
-    prefix.add_argument("arguments", nargs=argparse.REMAINDER)
-    selected, _ = prefix.parse_known_args(argv)
-    execution = selected.command == "execution-status"
-    projection = selected.command == "overview" and "--executions" in selected.arguments
-    if not execution and not projection:
-        return None
-    options = argparse.ArgumentParser(add_help=False)
-    options.add_argument("--root", action="append", default=[])
-    roots, remaining = options.parse_known_args(selected.arguments)
-    roots = selected.root + roots.root
-    if len(roots) > 1:
-        prefix.error("Provide --root exactly once; duplicate/conflicting roots are not supported")
-    root = roots[0] if roots else str(ROOT)
-    if execution:
-        import execution_status
-        return execution_status.main(["--root", root, *remaining])
-    read = argparse.ArgumentParser(description="Read-only recorded execution observations")
-    read.add_argument("--executions", action="store_true", required=True)
-    read.add_argument("--execution")
-    args = read.parse_args(remaining)
-    from overview import main as execution_overview
-    tail = ["--execution", args.execution] if args.execution is not None else []
-    return execution_overview(["--root", root, *tail])
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    observed = observation_route(argv)
-    if observed is not None:
-        return observed
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    if argv and argv[0] in {"integration", "device", "control", "inputs"}:
+    if argv and argv[0] in {"integration", "device", "control", "inputs", "execution-status", "workflow-engine"}:
         import importlib
-        return importlib.import_module("assigned_inputs" if argv[0] == "inputs" else argv[0]).main(argv[1:])
+        module = "execution_status" if argv[0] == "execution-status" else (
+            "workflow_engine" if argv[0] == "workflow-engine" else (
+                "assigned_inputs" if argv[0] == "inputs" else argv[0]))
+        return importlib.import_module(module).main(argv[1:])
     args = parser().parse_args(argv)
-    if args.command == "overview" and args.execution is not None:
-        parser().error("--execution requires --executions")
     try:
-        if args.command == "claim" and not (primary_root(args.root) / ".agent-runtime/state.sqlite3").is_file():
-            raise WorkflowError("New claims require an initialized fenced coordinator and input policy")
+        if args.command == "claim":
+            runtime_db = primary_root(args.root) / ".agent-runtime/state.sqlite3"
+            if not runtime_db.is_file():
+                raise WorkflowError("New claims require an initialized fenced coordinator and input policy")
         store = Store(args.root)
         if args.command == "init":
             value = initialize(store, args.owner, args.runtime_limit, args.workers, args.cpu,
@@ -476,6 +469,8 @@ def main(argv=None):
                             args.result, args.reason, args.confirmed_stopped)
         elif args.command == "takeover":
             value = takeover(store, args.owner, args.previous_generation, args.reason, args.confirmed_stopped)
+        elif args.command == "resume-coordinator":
+            value = resume_coordinator(store, args.owner, args.generation, args.reason)
         elif args.command in {"pause", "resume"}:
             value = set_ticket_state(store, args.owner, args.generation, args.ticket,
                                      "paused" if args.command == "pause" else "resumed", args.reason)
@@ -490,8 +485,13 @@ def main(argv=None):
             value = generate(store, args.output)
         elif args.command == "status":
             from device import device_status
-            value = {kind: store.list(kind) for kind in ("control", "claim", "operation", "batch", "build")}
+            value = {kind: store.list(kind) for kind in
+                     ("control", "claim", "operation", "batch", "build", "execution-status", "task-execution", "execution-lock")}
             value["device"] = device_status(store)
+        elif args.command == "event":
+            from events import emit
+            value = emit(store, args.owner, args.generation, args.thread_id, args.id,
+                         args.kind, json.loads(args.payload))
         else:
             with store.transaction() as db:
                 current = store.check_coordinator(db, args.owner, args.generation)

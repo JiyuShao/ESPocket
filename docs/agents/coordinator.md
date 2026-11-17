@@ -12,6 +12,10 @@
 
 Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回执)及[持久控制接口](control.md)核对交接编号、授权、Effort 范围、可选的特殊票集合和版本前提，返回收到、排队、已应用或拒绝的结果。本项目内，`ready-for-agent` 票自动进入执行 frontier；精确票集合用于特殊交接和跨会话去重，不是 ready 票的逐票许可名单。每次唤醒先 `control sync`，活动 worker 领取后保存原生快照并 `bind`，对上一已结束协调回合执行 `observe`，交付或退出前运行 `control plan --finish`。重复编号核对既有处理，避免重复派工；工具错误或未取得回执保持待确认。Tech Lead 可以创建新票并补齐索引；任务进入执行后，活动原票、共享 Spec／索引及运行状态由 Orchestrator 单写。用户确认的变化由 Tech Lead 保存到 records，再由 Orchestrator 应用；执行中需要产品／设计决定时沿该入口返回用户，其他已授权独立工作继续。
 
+
+### 永久 Workflow Goal
+
+永久 Goal 归唯一 Orchestrator 原生聊天所有，内容是：持续运行纯工作流协调循环，发现可执行输入，核对依赖和资源，调度并收取结果，验证后推进后继；遇到阻塞记录等待条件；没有动作时进入 `WAITING_FOR_EVENT`，条件变化后恢复执行。Goal 只描述工作流生命周期，不绑定具体项目、Effort、票据、代码仓库、PR、设备、CI、分支、发布策略或其他业务对象；这些由当前项目 policy 和原票决定。Goal 不因一次回合结束而完成。Tech Lead 不复制 Goal、不直接写执行账本，只监督其真实回合并交接明确的恢复指令。
 当用户明确禁用 Codex GitHub 插件时，远端仓库、PR 与 CI 的本机 REST 操作统一使用 [`scripts/github_api.py`](../../scripts/github_api.py)，凭据只从 `GITHUB_TOKEN` 环境变量读取；其只读与受保护批次 PR 约定见[`本地 GitHub REST API`](../development/github-api.md)。不得把插件 404 或套餐限制改写成 API 能力结论，也不得绕过该入口执行未授权写入。
 
 对用户已授权的多项独立就绪工作，使用原生子 Agent 并行执行。单项简单工作由主 Agent 直接完成。研究、开发、测试、审查、集成和派生子任务共用 Agent 名额；角色按需创建。项目角色配置在 `.codex/agents/`，沿用父会话的模型、工具和权限。
@@ -19,6 +23,41 @@ Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回�
 所有子 Agent（含派生子任务）的推理强度统一遵循 `.codex/config.toml` 中的 `agents.default_subagent_reasoning_effort`。创建时显式传入该值；当前运行时若需独立上下文才能覆盖强度，使用独立上下文并传入完整任务包。用户调整该策略前，各角色均保持这一强度。配置读取时机与原生委派方式见 [OpenAI 官方文档](https://learn.chatgpt.com/docs/agent-configuration/subagents)。
 
 分支与持续调度目标已由 [ADR-0026](../adr/0026-development-integration-and-verified-release-promotion.md)及用户确认，实际迁移分别由 [039/07](../../.scratch/039-parallel-delivery/issues/07-development-release-promotion.md)、[039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)持有。票内证据未完成前，不能报告工具或远端已支持新流程。文档更新不自动扩大现有执行授权、接管在途工作或更改 heartbeat；当前协调者在安全衔接后执行迁移，离线通过不再作为直接进入 main 的依据。
+
+
+### Delivery Stage / Execution Observation 与 Matt 的边界
+
+执行任务使用独立的 [Delivery Stage / Execution Observation](execution-status.md)，不修改 Matt 原票的
+`Status:`。Orchestrator 为每个实际 Host／集成／设备／人工任务创建并推进该状态，
+Tech Lead 只读投影并监督。Delivery Stage、Execution Observation、候选与设备任务字段及资源锁由现有后端的
+`python3 scripts/agents/run.py execution-status` 统一校验；`integration-lock` 与
+`serial-port:<path>` 各自单写，其他隔离 Host 任务可以并行。PR 合并后才从精确
+合并版本生成正式 candidate；candidate 和 device task 都存在后，设备任务才进入
+`待验收`／`验收中`。
+
+进入 `待验收` 只表示固定 candidate 和 device task 已就绪、等待
+验收窗口；Host／集成准备锁会释放以便继续并行，设备预约可保留其
+`serial-port:<path>` 锁。Execution Observation 为 `blocked`、`stale` 或 `failed` 时会保留已持有资源，
+直到同一协调者按恢复状态接续或完成受控释放；`已暂停`／`已取消`在安全点释放。
+
+### Agent Workflow Engine 入口
+
+`scripts/agents/workflow_engine.py` 是现有 Orchestrator 使用的本机工作流接口，提供一次
+有界 Scheduler Loop，不启动常驻 daemon，也不创建第二个调度 Owner。它复用同一
+`.agent-runtime/state.sqlite3`：`ingest` 写入幂等唤醒事件，`admit` 创建带显式依赖和资源需求的
+`TaskExecution`，`reconcile` 返回当前可执行动作；没有动作时返回 `WAITING_FOR_EVENT`。
+
+```bash
+python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> ingest \
+  --id <stable-event-id> --kind <event-kind> --payload '<json-object>'
+python3 scripts/agents/run.py workflow-engine --owner <owner> --generation <generation> reconcile
+```
+
+`bind` 只有在真实 Worker 绑定后才能把任务标为 `running`。绑定证据必须指向同一仓库中独立的
+Git worktree，并与分配的 branch 和 commit 完全一致；主 checkout、错误分支或错误提交会被拒绝。
+`result`、`recover` 只更新执行事实和后继动作，不替代 Matt 的 `Status:`、人工 merge 或项目
+Policy 的候选／设备门槛。重复事件和重复绑定保持幂等，`blocked`／`stale`／`failed` 不会因重试
+自动释放资源。
 
 ## 每轮步骤与完成条件
 
