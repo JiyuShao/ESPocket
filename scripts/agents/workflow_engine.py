@@ -14,6 +14,11 @@ from pathlib import Path
 import subprocess
 import sys
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - supported runtimes use Python 3.11+
+    tomllib = None
+
 import events
 import execution_status
 import run as coordinator
@@ -25,6 +30,20 @@ ACTIVE_STAGES = execution_status.ACTIVE_STATES
 LANES = execution_status.LANES
 NUMERIC_RESOURCES = {"workers", "cpu", "memory_mb", "disk_mb", "builds", "integration"}
 DEFAULT_REQUIREMENTS = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256}
+
+
+def workflow_engine_enabled(root: Path) -> bool:
+    """Read the project switch and fail closed when it is absent or invalid."""
+    if tomllib is None:
+        return False
+    path = Path(root) / ".codex" / "config.toml"
+    try:
+        with path.open("rb") as handle:
+            config = tomllib.load(handle)
+    except (OSError, tomllib.TOMLDecodeError):
+        return False
+    section = config.get("workflow_engine", {})
+    return section.get("enabled") is True
 
 
 def _ticket(store, ticket):
@@ -303,10 +322,15 @@ class WorkflowEngine:
     """Fenced workflow operations used by the single Scheduler Loop owner."""
 
     def __init__(self, store: Store, owner: str, generation: int,
-                 thread_id: str = "workflow-engine"):
+                 thread_id: str = "workflow-engine", *, enabled=None):
         self.store = store
         self.owner = owner
         self.generation = generation
+        self.enabled = workflow_engine_enabled(store.root) if enabled is None else bool(enabled)
+        if not self.enabled:
+            raise WorkflowError(
+                "Workflow Engine is disabled; use the manual Matt/GitHub flow"
+            )
         # The fourth argument was accepted by the original delivery adapter.
         # Retain it as the event-thread fence while keeping the new three
         # argument API valid for direct callers.
@@ -724,6 +748,14 @@ def _parser():
 
 def main(argv=None):
     args = _parser().parse_args(sys.argv[1:] if argv is None else argv)
+    if not workflow_engine_enabled(args.root):
+        print(json.dumps({
+            "state": "DISABLED",
+            "mode": "manual-matt-github",
+            "actions": [],
+            "message": "Workflow Engine is disabled; no events, claims, dispatch, or bindings were changed",
+        }, ensure_ascii=False, indent=2))
+        return 0
     try:
         engine = WorkflowEngine(Store(args.root), args.owner, args.generation,
                                 getattr(args, "thread_id", "workflow-engine"))

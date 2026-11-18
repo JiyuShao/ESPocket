@@ -41,7 +41,7 @@ class WorkflowEngineTests(unittest.TestCase):
         self.store = Store(self.root)
         coordinator.initialize(self.store, "main", 4, efforts=[".scratch/001-demo"])
         input_fixtures.policy(self.store, git(self.root, "rev-parse", "HEAD"))
-        self.engine = WorkflowEngine(self.store, "main", 1)
+        self.engine = WorkflowEngine(self.store, "main", 1, enabled=True)
         self.first_ticket = self.first.relative_to(self.root).as_posix()
         self.second_ticket = self.second.relative_to(self.root).as_posix()
 
@@ -61,6 +61,19 @@ class WorkflowEngineTests(unittest.TestCase):
         self.assertEqual(self.store.get("event-receipt", "ready-01")["status"], "processed")
         self.assertEqual(self.engine.reconcile()["state"], "READY")
         self.assertEqual(len([item for item in self.store.list("task-execution") if item["ticket"] == self.first_ticket]), 1)
+
+    def test_engine_is_disabled_without_explicit_test_enablement(self):
+        with self.assertRaisesRegex(WorkflowError, "disabled"):
+            WorkflowEngine(self.store, "main", 1)
+
+    def test_disabled_cli_is_read_only(self):
+        command = [sys.executable, str(Path(__file__).parents[1] / "workflow_engine.py"),
+                   "--root", str(self.root), "--owner", "main", "--generation", "1",
+                   "reconcile", "--thread-id", "coordinator"]
+        result = subprocess.run(command, check=True, text=True, capture_output=True)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["state"], "DISABLED")
+        self.assertEqual(self.store.list("task-execution"), [])
 
     def test_stopping_coordinator_keeps_pending_events_without_admitting_tasks(self):
         self.engine.ingest_event("paused-event", "ticket-ready", {"ticket": self.first_ticket})

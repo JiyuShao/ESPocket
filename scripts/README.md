@@ -7,7 +7,7 @@
 | 目录 | 责任 | 主要入口 |
 |---|---|---|
 | `docs/` | 文档结构、架构图生成与布局验证 | `python3 scripts/docs/check.py` |
-| `agents/` | Orchestrator 账本、事件入口、任务领取、Agent Workflow Engine 与只读概览 | `python3 scripts/agents/run.py --help`、`workflow-engine --help` |
+| `agents/` | Matt/GitHub 手动流程、Orchestrator 账本、只读概览；Workflow Engine 当前停用 | `python3 scripts/agents/run.py --help` |
 | `tracker/` | 本地 Markdown tracker 的 Sequence 分配与脚手架 | `python3 scripts/tracker/new-effort.py` |
 | `licenses/` | 收集已物化第三方依赖的许可原文、来源与哈希 | `python3 scripts/licenses/collect.py --check` |
 | `firmware/` | firmware 日志验证与目标板诊断 | `verify_m2_lifecycle.py`、`diagnose_syscore_boot.py`、`run_device_tests.py` |

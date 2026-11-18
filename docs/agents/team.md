@@ -4,7 +4,7 @@
 
 既有 Orchestrator 沿当前授权持续推进 ready、在途、交付、独立 review、唯一串行 integration、检查和 PR 的完整任务图；Tech Lead 持有用户目标、优先级和重大取舍，用户负责 PR merge。当前输入基线与历史收敛见[收敛记录](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)，后续机制由040/07–08持有；新任务按[固定输入准入](assigned-inputs.md)验证 assigned 目录与固定规则。
 
-自动模式复用原 espocket-orchestrator（15分钟）和 tech-lead（30分钟）heartbeat，历史 espocket-loop 保持停用。实际配置、原生 Goal 状态、当前加载与 after-turn 唤醒分别取证；当前已授权回合继续执行，配置不等于未来唤醒成功。当前能力与恢复证据见[Goal 与 heartbeat 收件](../../.scratch/040-testing-strategy/records/2026-11-09-workflow-goal-heartbeat-receipt.md)。CLI 沿原账本运行，不另建 daemon 或协调者。
+当前恢复模式为手动 Matt/GitHub 流程；项目配置已停用本地 Workflow Engine、scheduler loop 和其事件派工入口。`workflow-engine` CLI 仅返回 `DISABLED`，不消费事件、不创建 TaskExecution、不 claim、不 bind。历史 heartbeat 配置不等于 Workflow Engine 已启用；如需恢复自动调度，必须先重新做配置变更、测试和独立验收。CLI 沿原账本运行，不另建 daemon 或协调者。
 
 手动启动指本次回合由用户触发，不表示逐票手动派工。启动不要求填写票号或历史交接编号：从根入口发现本配置，核对既有授权、暂停状态及交付，持续调度已授权且就绪的工作；在本项目内，`ready-for-agent` 就是用户授权执行信号，依赖、资源、暂停和唯一 Owner 仍是派工门槛。每次交付后重算可执行集合。无可执行工作时报告具体阻塞。任务调度循环与回合结束后的后台唤醒分别处理。
 

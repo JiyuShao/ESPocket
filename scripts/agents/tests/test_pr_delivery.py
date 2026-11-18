@@ -200,6 +200,9 @@ class PRMergeabilityGateTest(unittest.TestCase):
                        'decision_id': 'offline-fixture-user-decision', 'reason': 'User disabled paid CI'}
         self.policy_path = self.root / 'scripts/agents/pr-check-policy.json'
         self.policy_path.write_text(json.dumps(self.policy))
+        config = self.root / '.codex/config.toml'
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('[workflow_engine]\nenabled = true\n')
         return pr_checks
 
     def ingest(self, pr=None, error=None):
@@ -234,7 +237,7 @@ class PRMergeabilityGateTest(unittest.TestCase):
 
     def engine(self):
         import workflow_engine
-        return workflow_engine.WorkflowEngine(self.store, 'main', 1, 'coordinator').reconcile()
+        return workflow_engine.WorkflowEngine(self.store, 'main', 1, 'coordinator', enabled=True).reconcile()
 
     def test_clean_dirty_unknown_and_draft_conversion_reach_original_engine(self):
         self.prepare()
