@@ -8,7 +8,9 @@ import subprocess
 import sys
 import time
 
-from process_control import cmake_group_options, live_identities, process_table, spawn_command, stop_command, verify_ninja_console_jobs
+from process_control import (cmake_generator, cmake_group_options, live_identities,
+                              process_table, spawn_command, stop_command,
+                              verify_ninja_console_jobs)
 
 
 def wait_file(path):
@@ -33,14 +35,14 @@ def compiler_tree(child):
         if any(Path(row['executable']).name.startswith('clang') for row in tree.values()):
             return tree
         if time.monotonic() >= deadline or child.poll() is not None:
-            raise RuntimeError('Real Ninja compiler did not reach the blocking header')
+            raise RuntimeError('Real CMake compiler did not reach the blocking header')
         time.sleep(.02)
 
 
 def worker(directory, compiler, native, legacy, ninja_build):
     directory = Path(directory)
-    # CMake itself inherits in BOTH cases. The negative case demonstrates
-    # Ninja's default compiler-job group, not an artificial detached Popen.
+    # CMake itself inherits in both cases. The negative case demonstrates the
+    # generator's default job handling when Ninja is available.
     options = {}
     children = []
     for argv, stdin in (([native, str(directory/'native-ready')], None),
@@ -86,9 +88,10 @@ def run_controls(directory, compiler, environment, *, group_diagnostic=False, le
     save()
     if code:
         raise RuntimeError('Interruption native compilation failed')
-    # A real CMake/Ninja job blocks in a FIFO header, keeping the compiler live
+    # A real CMake job blocks in a FIFO header, keeping the compiler live
     # at the cancellation boundary without replacing the compiler or its argv.
-    project = directory/'ninja-project'; project.mkdir()
+    generator = cmake_generator()
+    project = directory/'cmake-project'; project.mkdir()
     gate = directory/'compile-gate.hpp'; os.mkfifo(gate)
     (project/'main.cpp').write_text('int main() { return 0; }\n')
     (project/'CMakeLists.txt').write_text(
@@ -97,8 +100,8 @@ def run_controls(directory, compiler, environment, *, group_diagnostic=False, le
         'target_compile_options(blocked_compile PRIVATE -include "'+str(gate)+'")\n')
     builds = {}
     for legacy in ((True, False) if group_diagnostic and legacy_negative else (False,)):
-        build = directory/('ninja-default-build' if legacy else 'ninja-console-build')
-        argv = ['cmake', '-S', str(project), '-B', str(build), '-G', 'Ninja',
+        build = directory/('default-build' if legacy else 'console-build')
+        argv = ['cmake', '-S', str(project), '-B', str(build), '-G', generator,
                 '-DCMAKE_CXX_COMPILER='+compiler, *([] if legacy else cmake_group_options())]
         with (directory/('configure-default.log' if legacy else 'configure-console.log')).open('xb') as log:
             child = spawn_command(argv, env=environment, stdout=log, stderr=subprocess.STDOUT)
@@ -107,12 +110,13 @@ def run_controls(directory, compiler, environment, *, group_diagnostic=False, le
             finally:
                 if child.poll() is None:
                     stop_command(child)
-        report.setdefault('ninja_configures', []).append({'argv': argv, 'pid': child.pid,
-            'exit_code': code, 'waited': True, 'build_ninja_sha256': hashlib.sha256((build/'build.ninja').read_bytes()).hexdigest()})
+        generator_file = build / ('build.ninja' if generator == 'Ninja' else 'Makefile')
+        report.setdefault('cmake_configures', []).append({'generator': generator, 'argv': argv, 'pid': child.pid,
+            'exit_code': code, 'waited': True, 'generator_file_sha256': hashlib.sha256(generator_file.read_bytes()).hexdigest()})
         save()
         if code:
-            raise RuntimeError('Real Ninja control configure failed')
-        if not legacy:
+            raise RuntimeError('Real CMake control configure failed')
+        if not legacy and generator == 'Ninja':
             report['verified_ninja_jobs'] = verify_ninja_console_jobs(build); save()
         builds[legacy] = build
     # Both outer-group SIGKILL experiments require an isolated experimental

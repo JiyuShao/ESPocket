@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import shutil
 import time
 
 
@@ -26,8 +27,18 @@ def process_table():
 def cmake_group_options():
     # Ninja's default jobs create their own groups even when Ninja inherits.
     # Console jobs inherit the managed group; -j1 still bounds concurrency.
+    if cmake_generator() != 'Ninja':
+        return []
     return ['-DCMAKE_JOB_POOL_COMPILE=console', '-DCMAKE_JOB_POOL_LINK=console',
             '-DCMAKE_TRY_COMPILE_PLATFORM_VARIABLES=CMAKE_JOB_POOL_COMPILE;CMAKE_JOB_POOL_LINK']
+
+
+def cmake_generator():
+    """Return a locally available generator for host-only evidence."""
+    configured = os.environ.get('ESPOCKET_CMAKE_GENERATOR')
+    if configured:
+        return configured
+    return 'Ninja' if shutil.which('ninja') else 'Unix Makefiles'
 
 
 def verify_ninja_console_jobs(build, target='all'):

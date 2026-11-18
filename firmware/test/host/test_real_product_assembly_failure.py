@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
 REFERENCE = ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle'
 sys.path.insert(0, str(FIXTURE))
-from process_control import cmake_group_options, process_table, spawn_command, stop_command, verify_ninja_console_jobs
+from process_control import (cmake_generator, cmake_group_options, process_table,
+                             spawn_command, stop_command, verify_ninja_console_jobs)
 from interruption_control import run_controls
 
 sys.path.insert(0, str(REFERENCE))
@@ -302,17 +303,26 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
         report.update(raw_input_inventory=raw_identity, frozen_input_inventory=frozen,
                       compiler_environment={k:environment[k] for k in ('PATH','CC','CXX','LC_ALL','CMAKE_BUILD_PARALLEL_LEVEL','PYTHONDONTWRITEBYTECODE') if k in environment})
         save()
-        run(['cmake', '--debug-trycompile', '-S', fixture, '-B', attempt/'build', '-G', 'Ninja',
+        generator = cmake_generator()
+        run(['cmake', '--debug-trycompile', '-S', fixture, '-B', attempt/'build', '-G', generator,
              f'-DREFERENCE_FIXTURE={reference}', f'-DPRODUCT_ROOT={product}',
              f'-DINPUT_ROOT={inputs}', f'-DCRYPTO_ROOT={crypto}', '-DCMAKE_BUILD_TYPE=Debug',
              '-DCMAKE_CXX_FLAGS_DEBUG=-O0 -g0', '-DCMAKE_C_FLAGS_DEBUG=-O0 -g0',
              f'-DCMAKE_C_FLAGS=-I{overlay.parent}', *cmake_group_options()], 120)
-        report['ninja_managed_jobs'] = verify_ninja_console_jobs(attempt/'build', 'native_proof')
-        report['try_compile_ninja_jobs'] = {str(path.parent): verify_ninja_console_jobs(path.parent)
-            for path in (attempt/'build/CMakeFiles/CMakeScratch').glob('TryCompile-*/build.ninja')}
+        report['cmake_generator'] = generator
+        if generator == 'Ninja':
+            report['ninja_managed_jobs'] = verify_ninja_console_jobs(attempt/'build', 'native_proof')
+            report['try_compile_ninja_jobs'] = {str(path.parent): verify_ninja_console_jobs(path.parent)
+                for path in (attempt/'build/CMakeFiles/CMakeScratch').glob('TryCompile-*/build.ninja')}
+        else:
+            # Unix Makefiles is the portable fallback when Ninja is absent;
+            # CMake still retains the compile database and scratch probes.
+            self.assertTrue((attempt/'build/compile_commands.json').is_file())
+            self.assertTrue((attempt/'build/CMakeFiles/CMakeScratch').is_dir())
         report['generator_processes'] = {name: json.loads((attempt/'build/generated'/(name+'-process.json')).read_text())
             for name in ('resource', 'texture')}
-        self.assertTrue(report['try_compile_ninja_jobs'], 'Real compiler probes must be retained and audited')
+        if generator == 'Ninja':
+            self.assertTrue(report['try_compile_ninja_jobs'], 'Real compiler probes must be retained and audited')
         for process in report['generator_processes'].values():
             self.assertEqual(process['pgid'], os.getpgrp())
             self.assertEqual(process['exit_code'], 0)
