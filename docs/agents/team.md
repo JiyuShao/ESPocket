@@ -26,7 +26,7 @@
 
 ## 后端与写入责任
 
-保留仓库 `scripts/agents/run.py` 及共享 `develop` checkout 的 `.agent-runtime/state.sqlite3`，子任务 worktree 共用这一后端；`.gitignore` 已忽略其运行数据。启动时读取实际 owner、generation、授权 Effort、预约和交付，按协调协议核对原生活动。这里的容量含义沿用项目 CLI；不要套用通用技能 helper 的容量字段。
+保留仓库 `scripts/agents/run.py` 及项目主 checkout 的 `.agent-runtime/state.sqlite3`；共享 `develop` checkout 和子任务 worktree 通过 Git common directory 共用这一后端，`.gitignore` 已忽略其运行数据。启动时读取实际 owner、generation、授权 Effort、预约和交付，按协调协议核对原生活动。这里的容量含义沿用项目 CLI；不要套用通用技能 helper 的容量字段。
 
 ESPocket 使用既有后端，不初始化通用技能附带的 `.agent-team/`。聊天绑定与编号回执沿 Tech Lead 协议及 039/09 的 records 交接；持久控制的收件、原生绑定、失败观察和退出 gate 见 [control.md](control.md)，其运行验收仍需真实 worker 证据。
 
