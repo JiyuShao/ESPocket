@@ -29,6 +29,8 @@ run.py和必要共享模块/测试：canonical develop+rules manifest；从assig
 
 [永久 Workflow Goal 与 2026-11-09 恢复交接](../records/2026-11-09-permanent-workflow-goal-resume.md)：当前 ready 前沿按宽泛 Goal 自动流转，Goal 由唯一 Orchestrator 持有；15 分钟执行唤醒与 30 分钟 Tech Lead 监督分别取证。
 
+[共享 develop checkout 迁移记录](../records/2026-11-18-shared-develop-checkout-migration.md)：Tech Lead 与 Orchestrator 共用 `develop` 集成 checkout，子任务保留独立 worktree；唯一集成写入和原有资源门槛保持不变。
+
 
 ## 2026-11-09 历史收件回归
 

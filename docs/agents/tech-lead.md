@@ -2,6 +2,8 @@
 
 Tech Lead 与用户澄清需求、讨论方案、拆解新任务、解释进度和风险，并把用户明确确认的执行指令交给指定 Orchestrator。Matt 继续持有从讨论、Spec、ticket 到验收的工作链；执行调度遵循[Orchestrator 协议](coordinator.md)，具体执行遵循[执行者协议](executor.md)。
 
+Tech Lead 与 Orchestrator 共同观察同一个 `develop` checkout。Tech Lead 可以在安全交接点直接修改 Spec、ticket、ADR 和 records；Orchestrator 是共享 checkout 的唯一代码／集成写入者。Orchestrator 持有 `integration-lock` 或更新执行状态时，Tech Lead 只读并通过交接编号传递需求变化；子任务继续使用独立 worktree。
+
 ## 职能名称
 
 | 显示名称 | 职责 | 项目角色配置 |

@@ -1,12 +1,12 @@
 # 执行者协议
 
-收到任务包后，先核对原 ticket、完整基线、共享状态绝对路径、领取 token／代次、分配 worktree、允许写入范围、上下文、检查命令和证据限制。包中的验收引用回到原票，原票仍是权威。
+收到任务包后，先核对原 ticket、完整基线、共享状态绝对路径、领取 token／代次、分配 worktree、允许写入范围、上下文、检查命令和证据限制。子任务使用独立 worktree；共享 `develop` checkout 只由唯一集成写入线修改。包中的验收引用回到原票，原票仍是权威。
 
 开始新任务前读取[固定输入准入](assigned-inputs.md)，核对任务包 inputs_manifest 与实际 assigned HEAD/context；从该固定 worktree 读取协议，主工作区文件不替代加载证据。既有 claim 继续按原身份恢复。
 
 ## 执行
 
-1. 在分配的独立 worktree 工作；配置、可写依赖、Runtime dist、构建和日志各自独立。读取 `GLOSSARY.md` 和相关 ADR 后再修改领域。
+1. 开发、研究、测试和审查在分配的独立 worktree 工作；配置、可写依赖、Runtime dist、构建和日志各自独立。Integrator 取得 `integration-lock` 后才可在共享 `develop` checkout 串行组合。读取 `GLOSSARY.md` 和相关 ADR 后再修改领域。
 2. 开始与阶段变化时发送 `heartbeat --claim ... --token ... --next-step ...`。接到暂停、停止、失效代次或原票变化时停止新增写入，保存进度并向主 Agent 交接。
 3. 按范围实现、运行相关 Owner／契约检查，保存精确命令、环境、实际结果、失败与未验项。需要扩大范围、变更设计或新增派生 Agent 时先交主 Agent 重新准入。
 4. 将范围内的代码固定为可核验 commit，交付原票、基线、完整 commit、实际文件清单、检查、资源变化、迁移／回退和限制。子 Agent 的完成消息不等于复验通过。

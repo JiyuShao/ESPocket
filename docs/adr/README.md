@@ -45,3 +45,4 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 | [0028](0028-execution-status-separate-from-matt.md) | superseded by 0029 | 以独立执行记录表达实际工作流的早期方案。 |
 | [0029](0029-delivery-stage-and-execution-observation.md) | accepted | 用 `Delivery Stage` 表达用户主阶段，用 `Execution Observation` 记录后台事实，并由正式代码校验锁、依赖和证据。 |
 | [0030](0030-agent-workflow-engine.md) | accepted | 用 Agent Workflow Engine 统一事件入口、工作流看板、唯一 Scheduler Loop 和资源并行边界。 |
+| [0031](0031-shared-develop-checkout-and-child-worktrees.md) | accepted | Tech Lead 与 Orchestrator 共用 `develop` 集成 checkout；只有子任务使用独立 worktree。 |

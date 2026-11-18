@@ -136,14 +136,14 @@ python3 scripts/agents/run.py claim --owner main --generation 1 --contract /tmp/
 
 每项任务从明确的完整 commit 创建 `feature/<effort>-<ticket>-<slug>` 分支和独立 worktree。任务包、真实分支与基线须一致；新领取由准入入口校验 `feature/` 前缀。
 
-组合交付使用专门的 `feature/integration-<batch>` 分支和独立 worktree，保持唯一集成写入者。`develop` 接收离线验证过的交付；`release/<batch>` 从固定 develop 版本冻结发布验收批次；`main` 接收完成规定验收的固定内容。新任务以核对后的 develop 完整 SHA 为通常基线，尚未集成的依赖须明确记录。迁移期间先由 039/07 核对现有基线，不改写既有任务包。
+组合交付使用共享的 `develop` checkout，保持唯一集成写入者；不再创建独立的 integration 分支或 integration worktree。子任务仍使用 `feature/<effort>-<ticket>-<slug>` 分支和独立 worktree，交付经审查后在 `integration-lock` 内串行合入共享 `develop`。`release/<batch>` 从固定 develop 版本冻结发布验收批次；`main` 接收完成规定验收的固定内容。新任务以核对后的 develop 完整 SHA 为通常基线，尚未集成的依赖须明确记录。迁移期间先由 039/07 核对现有基线，不改写既有任务包。
 
 用户已授权的交付经 GitHub PR 进入 develop，满足以下离线条件后推送批次分支并提交 PR：
 
 1. 固定交付通过独立复验，实际 diff 与授权范围一致；组合版本通过统一 `scripts/check.py` 和本批适用检查。失败、跳过及缺失证据逐项判定，必需检查缺证据时保留候选。
 2. Firmware 源码、资源、配置或依赖变化完成全新 production 候选构建，核对候选输入、配置、资源预算与精确版本；纯文档等无需固件构建的批次记录不适用理由。
 3. 原票与批次记录明确真机待验项、限制及回退方式。develop 集成不提升为设备或发布通过；原票明确要求集成前硬件证据的项仍按原条件处理，变更验收条件回到 Matt 决定。
-4. 在唯一集成写入占用内读取最新 `origin/develop`，保护现有未提交工作。PR 的 base 为 develop，head 为已验证批次分支；复用同一批次现有 PR，保存 base／head 完整 SHA、检查与候选引用。base 或 head 变化时重新组合、复验并运行适用检查／构建，证据绑定实际组合。
+4. 在共享 `develop` checkout 取得唯一集成写入占用，先核对 clean 状态和最新 `origin/develop`，再保护现有未提交工作。PR 的 base 为 develop，head 为已验证批次分支；复用同一批次现有 PR，保存 base／head 完整 SHA、检查与候选引用。base 或 head 变化时重新组合、复验并运行适用检查／构建，证据绑定实际组合。
 
 已获执行授权的交付包括向项目 origin 推送本批分支并自动创建／更新 PR，无需用户另行要求。develop 和 main 的远端更新均经 PR；默认由用户在 PR 中合并。PR 描述包含问题与行为、原票、范围、复验与检查证据、production 候选、真机待验、限制和回退方式；创建成功后附加到当前聊天，向 Tech Lead 回执真实 URL、base／head 完整 SHA 和 CI 状态，后续跟进同一 PR。本地在远端合并后安全同步。
 
@@ -173,7 +173,7 @@ python3 scripts/agents/run.py overview
 
 独立检查必须实际运行命令，版本和原始输出绑定不可变 attempt；集成检查必须包含统一 `scripts/check.py`，分支绿灯不能相加。最终构建使用不存在的新 workspace 和 production 补丁集，输出复用已有 Build Candidate manifest。部署回执与候选分开保存。失败重试生成新记录；skip、缺报告和物理待办不提升为 PASS。
 
-跨 worktree 旧组合接续按 [显式后继登记](control.md#4-处理动作检查退出)核验并写入不可变关系；普通 CI 模式的账户启动阻塞按 [原始外部等待证据](pr-checks.md#账户-ci-启动阻塞)登记。两者都由当前协调者执行，保留原失败、并行前沿与独立验收门槛。
+跨子任务 worktree 的旧组合接续按 [显式后继登记](control.md#4-处理动作检查退出)核验并写入不可变关系；普通 CI 模式的账户启动阻塞按 [原始外部等待证据](pr-checks.md#账户-ci-启动阻塞)登记。共享 `develop` checkout 的组合写入始终由当前协调者在 `integration-lock` 内执行，保留原失败、并行前沿与独立验收门槛。
 
 设备以稳定清单 ID 领取，端口只是连接参数。刷写、监控、测试、截图、人工与恢复都在同一预约内串行运行。受管命令经 `device run`，受管脚本入口拒绝缺 lease 的串口访问；外部程序仍可能绕过本机协作约束，遇占用时报告阻塞。完整硬件验收及用户数据迁移沿用原业务票、[测试策略](../development/testing-strategy.md)与 [Firmware README](../../firmware/README.md)。
 

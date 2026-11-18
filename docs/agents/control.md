@@ -105,7 +105,7 @@ completed、exitCode 0 的 commandExecution 输出必须有独立行
 
 当前 PR 按[PR 检查协议](pr-checks.md#用户停用云检查)读取项目 policy：用户停用云检查时保留新鲜 PR 身份、发布和本机验收义务，`ci_passed=false`，旧账户 receipt 保留但不再产生付款恢复动作。普通 CI 模式的账户启动阻塞可按 [PR 检查协议](pr-checks.md#账户-ci-启动阻塞)登记不可变外部等待；它只收敛该 PR 的重复诊断，其他离线动作继续执行。
 
-集成 claim 已记录 `integrated` 且其 writer／descendants 经实际进程与锁审计确认停止时，planner 先返回明确的 `release_integration_claim` handoff，使用同一 token 经 `run.py release --result delivered --confirmed-stopped` 释放集成名额，再创建当前组合检查。组合检查的 commands 文件必须先用固定 ESP-IDF SDK Python 运行 `scripts/firmware/prepare_host_dependencies.py`，再运行完整的 `python3 scripts/check.py`；准备步骤和检查必须在同一个 clean snapshot 中执行，不能用主 checkout 的 ignored 依赖或旧绿色 attempt 替代。
+集成 claim 已记录 `integrated` 且其 writer／descendants 经实际进程与锁审计确认停止时，planner 先返回明确的 `release_integration_claim` handoff，使用同一 token 经 `run.py release --result delivered --confirmed-stopped` 释放集成名额，再创建当前组合检查。组合检查的 commands 文件必须先用固定 ESP-IDF SDK Python 运行 `scripts/firmware/prepare_host_dependencies.py`，再运行完整的 `python3 scripts/check.py`；准备步骤和检查必须在同一个 clean snapshot 中执行，不能用共享 `develop` checkout 的 ignored 依赖或旧绿色 attempt 替代。
 
 独立快照包含版本化文件，ignored 依赖须在该快照准备。按 [Firmware 环境说明](../../firmware/README.md#ci-与独立环境准备)，把需要的依赖准备命令放入同一 `--commands` 文件并保留原必需检查，记录实际准备输出与锁定输入。仅在原 worktree 安装依赖不会物化新快照；准备失败或测试超时按实际原因处理，不免除原门槛。
 

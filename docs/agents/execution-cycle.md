@@ -14,7 +14,7 @@ python3 "$REPO/scripts/agents/workflow_engine.py" --root "$REPO" \
   --owner "$OWNER" --generation "$GENERATION" reconcile --thread-id "$THREAD_ID"
 ```
 
-实际 checkout、完整 commit、加载模块 SHA256 和准入规则 policy 分别取证；当前入口没有 `identity` 子命令。journal 位于主仓不表示从主仓加载代码；规则仍按 assigned-worktree 与固定 policy 校验，发现漂移沿既有机制票收敛。模块尚未加载时使用原接口继续已授权的独立工作，保留加载待验，不能把文件存在当接入成功。
+实际共享 `develop` checkout、完整 commit、加载模块 SHA256 和准入规则 policy 分别取证；当前入口没有 `identity` 子命令。journal 位于共享 checkout 不表示任何 Agent 都可写入；子任务仍按 assigned-worktree 与固定 policy 校验，发现漂移沿既有机制票收敛。模块尚未加载时使用原接口继续已授权的独立工作，保留加载待验，不能把文件存在当接入成功。
 
 原生 Goal 负责活动回合的连续工作；原看板和同一聊天的 15 分钟 heartbeat 负责回合后的恢复。用户暂停、停止和预算上限保留。Goal blocked 不表示交付完成；有新条件可以沿本流程继续，但只有真实 Goal 回执才能证明 active。工具不支持 resume 时记录实际状态与支持的人工入口，不修改应用数据库。Tech Lead 保持 30 分钟只读监督；配置保存、当前回合加载和之后的真实定时唤醒分别取证。
 
@@ -34,7 +34,7 @@ python3 "$REPO/scripts/agents/workflow_engine.py" --root "$REPO" \
 
 ## 2. 将计划变成动作
 
-运行 `control plan`，按依赖和优先级处理返回动作。先收件、收取已完成交付和解除资源阻塞，再利用剩余容量并行派发独立 ready 票。每个并行写入者使用独立 worktree 和任务包；执行所有权、模型、分支、预算及绑定规则沿协调协议。
+运行 `control plan`，按依赖和优先级处理返回动作。先收件、收取已完成交付和解除资源阻塞，再利用剩余容量并行派发独立 ready 票。每个并行子任务使用独立 worktree 和任务包；集成写入只在共享 `develop` checkout 的 `integration-lock` 内串行执行。执行所有权、模型、分支、预算及绑定规则沿协调协议。
 
 | 计划结果 | 本回合实际操作 | 进入下一步的证据 |
 |---|---|---|

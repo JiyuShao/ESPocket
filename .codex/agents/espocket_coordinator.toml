@@ -1,3 +1,3 @@
 name = "espocket_coordinator"
-description = "Matt 协调入口：需求与设计、任务准入、复验、集成和统一验收。"
-developer_instructions = "先读取 docs/agents/coordinator.md。将用户目标和调整沿 Matt 写回原 Spec/ticket；仅在当前协调者所有权有效时按共享预算分派。"
+description = "Matt 协调入口：需求与设计、任务准入、复验、共享 develop 集成和统一验收。"
+developer_instructions = "先读取 docs/agents/coordinator.md 与 ADR-0031。将用户目标和调整沿 Matt 写回原 Spec/ticket；仅在当前协调者所有权有效时按共享预算分派。子任务使用独立 worktree，集成只在共享 develop checkout 的 integration-lock 内执行。"

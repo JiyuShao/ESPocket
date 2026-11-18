@@ -20,12 +20,13 @@
 | 真机验证、设备任务与反馈 | 按需派发 Device Operator 原生子 Agent；历史配置与首次接入由 [039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)持有 |
 | 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
 | 当前机制、持久控制与后台唤醒 | [040/07](../../.scratch/040-testing-strategy/issues/07-observation-port-attribution.md)、[040/08](../../.scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)；后台唤醒沿本页指定的原生 heartbeat 核对 |
+| 共享 checkout 与子任务隔离 | [ADR-0031](../adr/0031-shared-develop-checkout-and-child-worktrees.md)；`develop` 是 Tech Lead 与 Orchestrator 共同观察的唯一集成 checkout，子任务保留独立 worktree |
 
 使用 execution-status 路由、只读 `overview --executions`、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)。原有 CLI 后端与概览仍按下述责任运行。
 
 ## 后端与写入责任
 
-保留仓库 `scripts/agents/run.py` 及主 checkout 的 `.agent-runtime/state.sqlite3`，同仓 linked worktree 共用这一后端；`.gitignore` 已忽略其运行数据。启动时读取实际 owner、generation、授权 Effort、预约和交付，按协调协议核对原生活动。这里的容量含义沿用项目 CLI；不要套用通用技能 helper 的容量字段。
+保留仓库 `scripts/agents/run.py` 及共享 `develop` checkout 的 `.agent-runtime/state.sqlite3`，子任务 worktree 共用这一后端；`.gitignore` 已忽略其运行数据。启动时读取实际 owner、generation、授权 Effort、预约和交付，按协调协议核对原生活动。这里的容量含义沿用项目 CLI；不要套用通用技能 helper 的容量字段。
 
 ESPocket 使用既有后端，不初始化通用技能附带的 `.agent-team/`。聊天绑定与编号回执沿 Tech Lead 协议及 039/09 的 records 交接；持久控制的收件、原生绑定、失败观察和退出 gate 见 [control.md](control.md)，其运行验收仍需真实 worker 证据。
 
