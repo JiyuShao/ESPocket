@@ -28,4 +28,4 @@ python3 scripts/matt_github.py \
 
 ## 迁移门槛
 
-在 GitHub 能完整重建本地任务图前，不删除 `.scratch`、`scripts/tracker` 或历史 records。切换权威需要先解决所有缺失映射、重复映射、状态冲突和未表达的依赖。切换后，Issue 保存需求、依赖、验收和公开状态，代码仓库保存源码、测试和文档，构建与设备原始日志保存为 artifact 或明确链接。
+迁移完成后不再使用 `.scratch`、`scripts/tracker` 或本地 records 作为任务来源。切换权威前必须解决所有缺失映射、重复映射、状态冲突和未表达的依赖。切换后，Issue 保存需求、依赖、验收和公开状态，代码仓库保存源码、测试和文档，构建与设备原始日志保存为 artifact 或明确链接。
