@@ -40,3 +40,6 @@ repositories on plans that do not provide those features; that is recorded as
 a package limitation and must not be worked around by changing visibility or
 repository settings. Listing and check-run reads fail closed if pagination
 cannot be completed.
+
+
+Issue 任务映射和迁移门槛见[GitHub Issue 迁移观察器](github-issue-migration.md)。

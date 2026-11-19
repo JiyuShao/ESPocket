@@ -154,6 +154,40 @@ class GitHubAPI:
     def repository(self) -> Mapping[str, Any]:
         return self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}")
 
+    def issues(self, *, state: str = "open", labels: Sequence[str] | None = None) -> list[Mapping[str, Any]]:
+        """Read repository issues, excluding pull requests at the adapter boundary.
+
+        GitHub exposes pull requests through the issues endpoint. Callers that
+        consume Matt issues must not accidentally treat a PR as a task, so the
+        filter is applied here while preserving the raw issue payload.
+        """
+        items: list[Mapping[str, Any]] = []
+        query = f"state={quote(state)}&per_page=100"
+        if labels:
+            query += f"&labels={quote(','.join(labels))}"
+        for page in range(1, 101):
+            result = self._request(
+                "GET",
+                f"repos/{quote(self.owner)}/{quote(self.repo)}/issues?{query}&page={page}",
+            )
+            if not isinstance(result, list):
+                raise GitHubAPIError("protocol", "GitHub issue response was not a list")
+            items.extend(
+                item for item in result
+                if isinstance(item, Mapping) and not isinstance(item.get("pull_request"), Mapping)
+            )
+            if len(result) < 100:
+                return items
+        raise GitHubAPIError("protocol", "issue listing exceeded pagination safety limit")
+
+    def issue(self, number: int) -> Mapping[str, Any]:
+        if type(number) is not int or number < 1:
+            raise ValueError("positive issue number required")
+        result = self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/issues/{number}")
+        if not isinstance(result, Mapping) or isinstance(result.get("pull_request"), Mapping):
+            raise GitHubAPIError("protocol", "GitHub issue response was not an issue")
+        return result
+
     def pull_requests(self, *, state: str = "open", head: str | None = None) -> list[Mapping[str, Any]]:
         items: list[Mapping[str, Any]] = []
         for page in range(1, 101):
@@ -343,6 +377,11 @@ def _parser() -> argparse.ArgumentParser:
     prs = sub.add_parser("prs")
     prs.add_argument("--state", default="open")
     prs.add_argument("--head")
+    issues = sub.add_parser("issues")
+    issues.add_argument("--state", default="open")
+    issues.add_argument("--label", action="append", default=[])
+    issue = sub.add_parser("issue")
+    issue.add_argument("number", type=int)
     ref = sub.add_parser("ref")
     ref.add_argument("name")
     checks = sub.add_parser("checks")
@@ -365,6 +404,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = api.repository()
         elif args.command == "prs":
             result = api.pull_requests(state=args.state, head=args.head)
+        elif args.command == "issues":
+            result = api.issues(state=args.state, labels=args.label)
+        elif args.command == "issue":
+            result = api.issue(args.number)
         elif args.command == "ref":
             result = api.ref(args.name)
         elif args.command == "checks":

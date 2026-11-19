@@ -87,6 +87,23 @@ class GitHubAPITests(unittest.TestCase):
                 self.assertEqual(ctx.exception.category, category)
                 self.assertNotIn("detail", str(ctx.exception))
 
+    def test_issues_excludes_pull_requests_and_supports_labels(self):
+        opener = FakeOpener([[
+            {"number": 1, "title": "issue", "state": "open"},
+            {"number": 2, "title": "pr", "state": "open", "pull_request": {"url": "x"}},
+        ]])
+        api = GitHubAPI("o", "r", token="x", opener=opener)
+        issues = api.issues(state="all", labels=("ready-for-agent", "priority:0"))
+        self.assertEqual([item["number"] for item in issues], [1])
+        self.assertIn("/issues?state=all&per_page=100&labels=ready-for-agent%2Cpriority%3A0&page=1", opener.requests[0].full_url)
+
+    def test_issue_rejects_pull_request_payload(self):
+        opener = FakeOpener([{"number": 2, "pull_request": {"url": "x"}}])
+        api = GitHubAPI("o", "r", token="x", opener=opener)
+        with self.assertRaises(GitHubAPIError) as ctx:
+            api.issue(2)
+        self.assertEqual(ctx.exception.category, "protocol")
+
     def test_check_runs_and_ref_parsing(self):
         opener = FakeOpener([
             {"object": {"sha": "a" * 40}},
