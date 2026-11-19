@@ -75,6 +75,8 @@ def project_issue(issue: Mapping[str, Any]) -> IssueProjection:
 
 def _local_status(item: Mapping[str, Any]) -> str:
     value = str(item.get("status") or "")
+    if value == "retrospective-resolved":
+        return "resolved"
     return value if value in MATT_STATUSES else "unknown"
 
 

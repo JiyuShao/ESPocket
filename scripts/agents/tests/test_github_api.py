@@ -87,6 +87,22 @@ class GitHubAPITests(unittest.TestCase):
                 self.assertEqual(ctx.exception.category, category)
                 self.assertNotIn("detail", str(ctx.exception))
 
+    def test_label_and_issue_writes_are_explicit(self):
+        opener = FakeOpener([
+            [],
+            {"name": "ready-for-agent"},
+            {"number": 9, "title": "Task", "state": "open"},
+        ])
+        api = GitHubAPI("o", "r", token="x", opener=opener)
+        self.assertEqual(api.create_label("ready-for-agent", color="1d76db", description="work"),
+                         {"planned": "create-label", "name": "ready-for-agent", "color": "1d76db", "description": "work"})
+        self.assertEqual(api.create_issue(title="Task", body="body", labels=("ready-for-agent",)),
+                         {"planned": "create-issue", "title": "Task", "labels": ["ready-for-agent"]})
+        self.assertEqual(api.update_issue(9, state="closed"),
+                         {"planned": "update-issue", "number": 9, "state": "closed"})
+        self.assertEqual(len(opener.requests), 2)
+        self.assertTrue(all(request.method == "GET" for request in opener.requests))
+
     def test_issues_excludes_pull_requests_and_supports_labels(self):
         opener = FakeOpener([[
             {"number": 1, "title": "issue", "state": "open"},

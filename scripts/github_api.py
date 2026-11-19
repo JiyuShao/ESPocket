@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import errno
 import json
 import os
+import re
 import socket
 import sys
 from typing import Any, Callable, Mapping, Sequence
@@ -186,6 +187,80 @@ class GitHubAPI:
         result = self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/issues/{number}")
         if not isinstance(result, Mapping) or isinstance(result.get("pull_request"), Mapping):
             raise GitHubAPIError("protocol", "GitHub issue response was not an issue")
+        return result
+
+    def labels(self) -> list[Mapping[str, Any]]:
+        items: list[Mapping[str, Any]] = []
+        for page in range(1, 101):
+            result = self._request(
+                "GET",
+                f"repos/{quote(self.owner)}/{quote(self.repo)}/labels?per_page=100&page={page}",
+            )
+            if not isinstance(result, list):
+                raise GitHubAPIError("protocol", "GitHub label response was not a list")
+            items.extend(item for item in result if isinstance(item, Mapping))
+            if len(result) < 100:
+                return items
+        raise GitHubAPIError("protocol", "label listing exceeded pagination safety limit")
+
+    def create_label(self, name: str, *, color: str, description: str, write: bool = False) -> Mapping[str, Any]:
+        if not name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,49}", name):
+            raise ValueError("label name must be 1-50 safe characters")
+        if not re.fullmatch(r"[0-9a-fA-F]{6}", color):
+            raise ValueError("label color must be a six-digit hex value")
+        existing = [item for item in self.labels() if item.get("name") == name]
+        if len(existing) > 1:
+            raise GitHubAPIError("conflict", f"multiple GitHub labels named {name!r}")
+        if existing:
+            return existing[0]
+        planned = {"planned": "create-label", "name": name, "color": color, "description": description}
+        if not write:
+            return planned
+        result = self._request(
+            "POST",
+            f"repos/{quote(self.owner)}/{quote(self.repo)}/labels",
+            {"name": name, "color": color, "description": description},
+        )
+        if not isinstance(result, Mapping) or result.get("name") != name:
+            raise GitHubAPIError("protocol", "created GitHub label did not confirm its name")
+        return result
+
+    def create_issue(
+        self, *, title: str, body: str, labels: Sequence[str], write: bool = False
+    ) -> Mapping[str, Any]:
+        if not title.strip() or len(title) > 256:
+            raise ValueError("issue title must be 1-256 characters")
+        if not body.strip():
+            raise ValueError("issue body must not be empty")
+        if any(not isinstance(label, str) or not label for label in labels):
+            raise ValueError("issue labels must be non-empty strings")
+        planned = {"planned": "create-issue", "title": title, "labels": list(labels)}
+        if not write:
+            return planned
+        result = self._request(
+            "POST",
+            f"repos/{quote(self.owner)}/{quote(self.repo)}/issues",
+            {"title": title, "body": body, "labels": list(labels)},
+        )
+        if not isinstance(result, Mapping) or not isinstance(result.get("number"), int):
+            raise GitHubAPIError("protocol", "created GitHub issue did not confirm its number")
+        return result
+
+    def update_issue(self, number: int, *, state: str | None = None, labels: Sequence[str] | None = None, write: bool = False) -> Mapping[str, Any]:
+        issue = self.issue(number)
+        payload: dict[str, Any] = {}
+        if state is not None:
+            if state not in {"open", "closed"}:
+                raise ValueError("issue state must be open or closed")
+            payload["state"] = state
+        if labels is not None:
+            payload["labels"] = list(labels)
+        planned = {"planned": "update-issue", "number": number, **payload}
+        if not write:
+            return planned
+        result = self._request("PATCH", f"repos/{quote(self.owner)}/{quote(self.repo)}/issues/{number}", payload)
+        if not isinstance(result, Mapping) or result.get("number") != number:
+            raise GitHubAPIError("protocol", "updated GitHub issue did not confirm its number")
         return result
 
     def pull_requests(self, *, state: str = "open", head: str | None = None) -> list[Mapping[str, Any]]:
