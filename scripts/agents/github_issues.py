@@ -73,6 +73,32 @@ def project_issue(issue: Mapping[str, Any]) -> IssueProjection:
     )
 
 
+def _load_local_source(root: Path) -> dict[str, dict[str, Any]]:
+    """Load the active local tracker or its immutable post-cutover manifest."""
+    scratch = root / ".scratch"
+    if scratch.is_dir():
+        return load_scratch(root)
+    manifest_path = root / "docs/migrations/scratch-github-issue-map.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    rows = manifest.get("mappings")
+    if not isinstance(rows, list):
+        return {}
+    result: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, Mapping) or not isinstance(row.get("ticket"), str):
+            continue
+        result[row["ticket"]] = {
+            "ticket": row["ticket"],
+            "title": str(row.get("title") or ""),
+            "status": str(row.get("source_status") or row.get("status") or ""),
+            "ticket_sha256": str(row.get("source_sha256") or ""),
+        }
+    return result
+
+
 def _local_status(item: Mapping[str, Any]) -> str:
     value = str(item.get("status") or "")
     if value == "retrospective-resolved":
@@ -94,7 +120,7 @@ def _remote_status(issue: IssueProjection) -> str:
 def consistency_report(root: str | Path, issues: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     """Compare local tickets to mapped GitHub issues without mutating either side."""
     root_path = Path(root).resolve()
-    local = load_scratch(root_path)
+    local = _load_local_source(root_path)
     remote = [project_issue(issue) for issue in issues]
     by_ticket: dict[str, list[IssueProjection]] = defaultdict(list)
     unmarked: list[int] = []

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from github_issues import consistency_report, issue_ticket, project_issue, ticket_marker
+from github_issues import _load_local_source, consistency_report, issue_ticket, project_issue, ticket_marker
 
 
 class GitHubIssueProjectionTests(unittest.TestCase):
@@ -29,6 +29,20 @@ class GitHubIssueProjectionTests(unittest.TestCase):
         self.assertEqual(issue.ticket, ".scratch/001-demo/issues/01-task.md")
         self.assertEqual(issue.labels, ("extra", "ready-for-agent"))
         self.assertIsNone(issue_ticket({"number": 8, "body": "no marker"}))
+
+    def test_cutover_reads_migration_manifest_when_scratch_is_absent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "docs/migrations/scratch-github-issue-map.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({"mappings": [{
+                "ticket": ".scratch/001-demo/issues/01-task.md",
+                "title": "Task", "source_status": "resolved",
+                "source_sha256": "a" * 64,
+            }]}))
+            local = _load_local_source(root)
+            self.assertEqual(local[".scratch/001-demo/issues/01-task.md"]["title"], "Task")
+            self.assertEqual(local[".scratch/001-demo/issues/01-task.md"]["status"], "resolved")
 
     def test_report_identifies_missing_duplicate_and_field_differences(self):
         with tempfile.TemporaryDirectory() as directory:
