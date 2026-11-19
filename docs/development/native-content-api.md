@@ -1,6 +1,6 @@
 # Native App 自绘与多点输入
 
-此接口用于需要 LVGL 自绘的可信 Native App；普通文字、按钮和 Runtime App 继续使用既有 JSON/binding。App 保留自己的 App Root、Screen Flow 和 Page，不接管全局 screen、顶层 layer 或显示来源。实现和验收归 [028/10](../../.scratch/028-badge-native-app-migration/issues/10-native-content-and-pointer-seam.md)。
+此接口用于需要 LVGL 自绘的可信 Native App；普通文字、按钮和 Runtime App 继续使用既有 JSON/binding。App 保留自己的 App Root、Screen Flow 和 Page，不接管全局 screen、顶层 layer 或显示来源。实现和验收归 [028/10](https://github.com/JiyuShao/ESPocket-Private/issues/154)。
 
 ## 所有权与接口
 
@@ -21,7 +21,7 @@ GUI Runtime 验证当前 document、节点与 Runtime 身份，LVGL backend 持�
 
 attach、invoke、detach 不得重入 document、节点或挂载的结构生命周期操作。detach 必须同步、幂等且不抛异常，能处理部分 attach；App 在此断开自己的事件、取消 timer，停止使用 root 的工作。需要 GUI 锁的 worker 应在 App 生命周期中先停止，不能在持有 GUI 锁的 detach 中等待它获取同一把锁。资源无法安全停止时，App 必须报告生命周期失败，不能先释放 worker 仍在使用的缓冲。
 
-App 负责在已有 on_pause/on_resume 中暂停和恢复动画、物理工作及输入。自绘挂载不自动冻结线程；Quick Settings/息屏的生命周期与活动接口见 [App 暂停与活动](app-suspension-and-activity.md)；实现票为 [028/03](../../.scratch/028-badge-native-app-migration/issues/03-system-lifecycle-and-activity.md)。
+App 负责在已有 on_pause/on_resume 中暂停和恢复动画、物理工作及输入。自绘挂载不自动冻结线程；Quick Settings/息屏的生命周期与活动接口见 [App 暂停与活动](app-suspension-and-activity.md)；实现票为 [028/03](https://github.com/JiyuShao/ESPocket-Private/issues/147)。
 
 ## 输入语义
 
@@ -35,4 +35,4 @@ Core 仅允许 Running 的当前前台 Native App 申请输入；产品的 Shell
 
 ## 验证边界
 
-Host 测试执行生产 Runtime/Core/backend 方法和输入过滤，替换 LVGL 分配、节点及调度边界；它不证明真实 LVGL 绘制、线程并发、触摸手感或 HID 行为。完整构建和真机验收分别记录，设备门槛归 [028/09](../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。
+Host 测试执行生产 Runtime/Core/backend 方法和输入过滤，替换 LVGL 分配、节点及调度边界；它不证明真实 LVGL 绘制、线程并发、触摸手感或 HID 行为。完整构建和真机验收分别记录，设备门槛归 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)。

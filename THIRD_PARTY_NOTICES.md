@@ -97,4 +97,4 @@ At the pinned sprite revision, the [sprite license](https://github.com/PokeAPI/s
 
 Before publishing a source bundle or firmware containing these materials, obtain appropriate permission or replace/remove both the original and derived media from the distribution. Disabling the watch face alone does not remove assets already present in a repository or firmware image. Renaming it or resampling the audio does not resolve the underlying rights issue.
 
-See the [Pokémon IP review](.scratch/031-chronos-dials-research/records/2026-10-18-pokemon-ip-review.md) for official sources, scenario-specific risks, and practical options. This notice records the boundary; it does not grant a license or establish that distribution is lawful.
+See the [Pokémon IP review](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F031-chronos-dials-research%2F%22) for official sources, scenario-specific risks, and practical options. This notice records the boundary; it does not grant a license or establish that distribution is lawful.

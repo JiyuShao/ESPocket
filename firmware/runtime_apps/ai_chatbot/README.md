@@ -20,7 +20,7 @@ python3 scripts/firmware/prepare_local_runtime_apps.py --app ai_chatbot
 - 用户配置放在 AppData，音频资源放在 AppFiles；更新时保留用户数据。
 - 来源版本和原包摘要见 `upstream.json`。原包未附带许可证，本次为本地适配，尚未核实再发行条款，不上传 Catalog。
 
-迁移状态、设备替换和证据由 [020](../../../.scratch/020-local-runtime-apps/spec.md) 持有。
+迁移状态、设备替换和证据由 [020](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F020-local-runtime-apps%2F%22) 持有。
 
 ## 主题与电源声明
 

@@ -15,7 +15,7 @@
 
 ## 历史索引
 
-- 首次接入与聊天配置：[039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)、[配置记录](../../.scratch/039-parallel-delivery/records/2026-10-24-device-lab-setup.md)。
+- 首次接入与聊天配置：[039/11](https://github.com/JiyuShao/ESPocket-Private/issues/204)、[配置记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。
 - 退役交接证据：`.agent-runtime/device-lab/retire-20261024-01/`。
-- 本次部署启动失败：[2026-10-24-device-deploy-startup-failure.md](../../.scratch/039-parallel-delivery/records/2026-10-24-device-deploy-startup-failure.md)。
+- 本次部署启动失败：[2026-10-24-device-deploy-startup-failure.md](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。
 - 设备预约、备份和恢复沿用同一账本；`espocket-loop` 是唯一后台唤醒入口。

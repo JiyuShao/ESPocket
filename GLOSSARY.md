@@ -48,7 +48,7 @@ _Avoid_: 第二个 Orchestrator、设备调度者、执行账本作者
 **Orchestrator**：当前项目的唯一 Scheduler Loop Owner，负责准入、调度、收取、验证、集成、候选准备、设备交接和恢复。
 _Avoid_: 仅发送 heartbeat 的观察者、与 Autoloop 并行的调度器
 
-永久 Workflow Goal 的原始授权交接保存在 [.scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-original-01.md](.scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-original-01.md)；它是历史证据，不改变本词汇表的术语定义。
+永久 Workflow Goal 的原始授权交接保存在 [.scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-original-01.md](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F040-testing-strategy%2F%22)；它是历史证据，不改变本词汇表的术语定义。
 
 ## ESPocket product vocabulary
 

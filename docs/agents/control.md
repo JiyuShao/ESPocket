@@ -6,7 +6,7 @@
 
 Tech Lead 在 `.scratch/<effort>/records/*.md` 的决定记录中保存一个 `agent-control` JSON fenced block，然后使用已授权消息接口通知既有 Orchestrator。该记录早于发送存在，消息失败后仍能被后续唤醒发现。`python3 scripts/agents/run.py control --help` 及各子命令 `--help` 是参数权威。
 
-JSON 必须包含 `schema_version`（当前 1）、稳定 `id`、`action`（当前 `execute`）、`host_id`（当前 `local`）、已核实的 `target_thread_id`、可追溯 `authorization` 和已有原票的精确 `tickets` 集合。实际示例见[空转修复记录](../../.scratch/039-parallel-delivery/records/2026-10-22-idle-loop-repair.md)。纯讨论不生成实施指令。当前接口只收取实施指令，暂停／恢复继续使用已有 CLI；不伪造它已支持所有控制动作。
+JSON 必须包含 `schema_version`（当前 1）、稳定 `id`、`action`（当前 `execute`）、`host_id`（当前 `local`）、已核实的 `target_thread_id`、可追溯 `authorization` 和已有原票的精确 `tickets` 集合。实际示例见[空转修复记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。纯讨论不生成实施指令。当前接口只收取实施指令，暂停／恢复继续使用已有 CLI；不伪造它已支持所有控制动作。
 
 同号重发保持同一语义 JSON；改变内容使用新编号并保留旧记录。JSON 外补充日期说明不改变指令身份。该格式记录用户决定，不能代替核对授权来源，也不构成身份认证或签名系统。
 
@@ -133,4 +133,4 @@ completed、exitCode 0 的 commandExecution 输出必须有独立行
 
 自动模式完成验收要求真实需求经历：持久记录 → 程序收件 → 领取 → 原生绑定 → 固定交付与复验 → 后继动作或明确等待。隔离测试、CLI 接通、原生唤醒和完整运行分别记录；不能用其中一个代替其他三个。
 
-已释放交付缺少合法恢复入口的实际诊断与回归见[交付恢复诊断](../../.scratch/039-parallel-delivery/records/2026-10-22-delivery-recovery-diagnosis.md)。
+已释放交付缺少合法恢复入口的实际诊断与回归见[交付恢复诊断](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。

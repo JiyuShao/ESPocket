@@ -155,4 +155,4 @@ PR 关联时返回 `register_pr_delivery`，避免忘记登记后成为空前沿
 调用方必须将 PR 义务组合到原有 plan/finish、Stop 只读预览和监督，业务票没有动作时
 也不能漏掉。独立 CLI 通过不证明该接入已经部署；真实接入及远端恢复验收由日期记录持有。
 
-本次固定输入、通用技能补丁与尚未完成接入见[日期证据](../../.scratch/039-parallel-delivery/records/2026-10-25-pr-ci-delivery-mechanism.md)。
+本次固定输入、通用技能补丁与尚未完成接入见[日期证据](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。

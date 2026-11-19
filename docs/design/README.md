@@ -1,6 +1,6 @@
 # 设计文档
 
-本目录保存长期产品契约和架构视图。选择理由见 [ADR](../adr/README.md)，实施任务、状态和验收结果见 [Local work index](../../.scratch/README.md)。
+本目录保存长期产品契约和架构视图。选择理由见 [ADR](../adr/README.md)，实施任务、状态和验收结果见 [Local work index](https://github.com/JiyuShao/ESPocket-Private/issues)。
 
 ## 产品
 

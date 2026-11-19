@@ -18,4 +18,4 @@
 
 `python3 -B -m unittest discover -s firmware/native_apps/solar_system/test` 执行生产 App 方法、PageNavigator、输入、运动、渲染、内容和真实 host 工作线程。覆盖锁定源逐像素及运动对照、四材质/极点/侧倾、惯性停止、取消、暂停/恢复、图像寿命、分配失败、GUI 派发失败重试和旧实例 timer。
 
-Host 替换 Core/GUI/ESP 边界，不证明真实 LVGL 显示、PSRAM 余量、帧率、功耗或触摸手感。完整构建与设备条件分别见 [本批记录](../../../.scratch/028-badge-native-app-migration/records/2026-10-14-orbit-native.md)及 [028/09](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。
+Host 替换 Core/GUI/ESP 边界，不证明真实 LVGL 显示、PSRAM 余量、帧率、功耗或触摸手感。完整构建与设备条件分别见 [本批记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F028-badge-native-app-migration%2F%22)及 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)。

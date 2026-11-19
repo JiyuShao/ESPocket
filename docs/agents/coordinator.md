@@ -1,6 +1,6 @@
 # Orchestrator：执行协调协议
 
-当前输入与历史产品基线见[本轮 develop 收敛](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)为准：039 已退休，不按其历史 ready 状态重新派工；沿现有 Owner／generation 和原账本推进已授权任务图，Host 优先、设备后置。新机制归040/07–08。启动、领取和规则变更先按[固定输入准入](assigned-inputs.md)核对实际 assigned worktree；自动化配置、当前 Goal 状态及未来唤醒分别核实。
+当前输入与历史产品基线见[本轮 develop 收敛](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F035-035-product-settings-app%2F%22)为准：039 已退休，不按其历史 ready 状态重新派工；沿现有 Owner／generation 和原账本推进已授权任务图，Host 优先、设备后置。新机制归040/07–08。启动、领取和规则变更先按[固定输入准入](assigned-inputs.md)核对实际 assigned worktree；自动化配置、当前 Goal 状态及未来唤醒分别核实。
 
 记录或查询独立执行观察时，读取 [Execution Status 协议](execution-status.md)。`run.py execution-status` 与 `overview --executions` 复用现有 journal；观察状态、Matt triage、资源占用和发布验收分别由各自权威持有。
 
@@ -8,7 +8,7 @@
 
 每次启动和恢复同时遵循[回合执行流程](execution-cycle.md)。该流程把 `control plan` 返回的动作落实为实际工具调用，记录结果和后继，并在退出前执行 `control plan --finish`；它不建立新的队列、调度器或 Owner。
 
-用户通过 [Tech Lead](tech-lead.md) 沿 Matt 讨论需求、技术方案和调整。Orchestrator 接收明确授权与指令，作为唯一执行协调者负责准入、调度、交付复验、集成及执行回执。本协议中的“主 Agent／协调者”指 Orchestrator；在途主会话在安全点完成接入，实际状态由 [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md)持有。Spec、ticket 和 records 分别持有范围／状态、执行／验收条件、有日期的证据；`.agent-runtime/` 只记录本机执行事实。
+用户通过 [Tech Lead](tech-lead.md) 沿 Matt 讨论需求、技术方案和调整。Orchestrator 接收明确授权与指令，作为唯一执行协调者负责准入、调度、交付复验、集成及执行回执。本协议中的“主 Agent／协调者”指 Orchestrator；在途主会话在安全点完成接入，实际状态由 [039/09](https://github.com/JiyuShao/ESPocket-Private/issues/202)持有。Spec、ticket 和 records 分别持有范围／状态、执行／验收条件、有日期的证据；`.agent-runtime/` 只记录本机执行事实。
 
 Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回执)及[持久控制接口](control.md)核对交接编号、授权、Effort 范围、可选的特殊票集合和版本前提，返回收到、排队、已应用或拒绝的结果。本项目内，`ready-for-agent` 票自动进入执行 frontier；精确票集合用于特殊交接和跨会话去重，不是 ready 票的逐票许可名单。每次唤醒先 `control sync`，活动 worker 领取后保存原生快照并 `bind`，对上一已结束协调回合执行 `observe`，交付或退出前运行 `control plan --finish`。重复编号核对既有处理，避免重复派工；工具错误或未取得回执保持待确认。Tech Lead 可以创建新票并补齐索引；任务进入执行后，活动原票、共享 Spec／索引及运行状态由 Orchestrator 单写。用户确认的变化由 Tech Lead 保存到 records，再由 Orchestrator 应用；执行中需要产品／设计决定时沿该入口返回用户，其他已授权独立工作继续。
 
@@ -22,7 +22,7 @@ Orchestrator 按 [Tech Lead 协议的指令与回执](tech-lead.md#指令与回�
 
 所有子 Agent（含派生子任务）的推理强度统一遵循 `.codex/config.toml` 中的 `agents.default_subagent_reasoning_effort`。创建时显式传入该值；当前运行时若需独立上下文才能覆盖强度，使用独立上下文并传入完整任务包。用户调整该策略前，各角色均保持这一强度。配置读取时机与原生委派方式见 [OpenAI 官方文档](https://learn.chatgpt.com/docs/agent-configuration/subagents)。
 
-分支与持续调度目标已由 [ADR-0026](../adr/0026-development-integration-and-verified-release-promotion.md)及用户确认，实际迁移分别由 [039/07](../../.scratch/039-parallel-delivery/issues/07-development-release-promotion.md)、[039/08](../../.scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md)持有。票内证据未完成前，不能报告工具或远端已支持新流程。文档更新不自动扩大现有执行授权、接管在途工作或更改 heartbeat；当前协调者在安全衔接后执行迁移，离线通过不再作为直接进入 main 的依据。
+分支与持续调度目标已由 [ADR-0026](../adr/0026-development-integration-and-verified-release-promotion.md)及用户确认，实际迁移分别由 [039/07](https://github.com/JiyuShao/ESPocket-Private/issues/200)、[039/08](https://github.com/JiyuShao/ESPocket-Private/issues/201)持有。票内证据未完成前，不能报告工具或远端已支持新流程。文档更新不自动扩大现有执行授权、接管在途工作或更改 heartbeat；当前协调者在安全衔接后执行迁移，离线通过不再作为直接进入 main 的依据。
 
 
 ### Delivery Stage / Execution Observation 与 Matt 的边界
@@ -147,7 +147,7 @@ python3 scripts/agents/run.py claim --owner main --generation 1 --contract /tmp/
 
 已获执行授权的交付包括向项目 origin 推送本批分支并自动创建／更新 PR，无需用户另行要求。develop 和 main 的远端更新均经 PR；默认由用户在 PR 中合并。PR 描述包含问题与行为、原票、范围、复验与检查证据、production 候选、真机待验、限制和回退方式；创建成功后附加到当前聊天，向 Tech Lead 回执真实 URL、base／head 完整 SHA 和 CI 状态，后续跟进同一 PR。本地在远端合并后安全同步。
 
-批次交付的完成条件包含实际 PR URL。本地 commit、检查通过或冻结完成后，尚无 PR 的批次仍是待交付，包含此前完成但未发布的授权批次。每次恢复及 `control plan --finish` 前核对待发布批次，在既有控制计划与持久记录保存推送／提 PR 动作、版本、失败原因和下一步，自动接续。API／网络／权限／合法 base 缺失按具体阻塞处理，恢复后重试；复用同批 PR，避免重复创建。合并保护或套餐能力的缺失单独记录，不阻止其他条件齐备的审阅 PR 创建。CI 运行或失败按实际状态反馈，PR 已创建不等于检查通过、已合并或原票验收完成。等待用户合并只阻塞依赖该合并的工作，其他 ready 票继续调度。当前决定及交接见[自动 PR 交付记录](../../.scratch/039-parallel-delivery/records/2026-10-24-automatic-pr-delivery.md)。
+批次交付的完成条件包含实际 PR URL。本地 commit、检查通过或冻结完成后，尚无 PR 的批次仍是待交付，包含此前完成但未发布的授权批次。每次恢复及 `control plan --finish` 前核对待发布批次，在既有控制计划与持久记录保存推送／提 PR 动作、版本、失败原因和下一步，自动接续。API／网络／权限／合法 base 缺失按具体阻塞处理，恢复后重试；复用同批 PR，避免重复创建。合并保护或套餐能力的缺失单独记录，不阻止其他条件齐备的审阅 PR 创建。CI 运行或失败按实际状态反馈，PR 已创建不等于检查通过、已合并或原票验收完成。等待用户合并只阻塞依赖该合并的工作，其他 ready 票继续调度。当前决定及交接见[自动 PR 交付记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。
 
 release 从确定的 develop SHA 冻结源码、锁定依赖、补丁、配置、资源、测试版本、数据／迁移条件及 Product Candidate。验收 A 期间 develop 可推进到 B/C，当前批次只晋升 A；验收修复同步回 develop，新候选补齐受影响证据。release 名称或源码一致不能单独证明通过，验收按原票与 [ADR-0025](../adr/0025-layered-testing-and-evidence.md)六层策略执行，物理体验需要的首次人工结果仍须记录。
 

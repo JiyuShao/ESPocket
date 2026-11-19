@@ -14,4 +14,4 @@
 
 ## 验证
 
-`python3 -m unittest discover -s firmware/native_apps/brick_breaker/test` 执行生产 model、App 生命周期与自绘方法，覆盖五关布局、碰撞方向/推出、耐久砖、生命/通关、计时、触点取消、暂停/恢复、旧 timer、启动失败和局部绘制。LVGL/Audio/Timer 边界替身不能证明真机手感、声音或调度时延；物理验收仍归 [028/09](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。
+`python3 -m unittest discover -s firmware/native_apps/brick_breaker/test` 执行生产 model、App 生命周期与自绘方法，覆盖五关布局、碰撞方向/推出、耐久砖、生命/通关、计时、触点取消、暂停/恢复、旧 timer、启动失败和局部绘制。LVGL/Audio/Timer 边界替身不能证明真机手感、声音或调度时延；物理验收仍归 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)。

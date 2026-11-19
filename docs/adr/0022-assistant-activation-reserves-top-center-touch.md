@@ -24,7 +24,7 @@
 - 达标提示不开始收音；Release 后依真实 Service/音频状态呈现准备与聆听。已有会话只聚焦，不重复启动。
 - 面板收起、息屏会话策略和音频冲突仍由后续产品选择定义，本决定不提前接受它们。
 
-参见 [系统交互模型 INT-023、035–038](../design/product/03-interaction-model.md)及 [036 方案](../../.scratch/036-assistant-system-capabilities/spec.md)。
+参见 [系统交互模型 INT-023、035–038](../design/product/03-interaction-model.md)及 [036 方案](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F036-assistant-system-capabilities%2F%22)。
 
 ## Subsequent decision
 

@@ -1,6 +1,6 @@
 # App 暂停与用户活动
 
-普通前台 Native/Runtime App 共用真实 Core AppRecord 的状态与暂停原因。ESPocket System 提交 Quick Settings 覆盖与屏幕电源事实；Core 决定首次暂停、末次恢复及失败结果。Shell、Card 和持续 Service 沿各自生命周期执行。实现验收归 [028/03](../../.scratch/028-badge-native-app-migration/issues/03-system-lifecycle-and-activity.md)。
+普通前台 Native/Runtime App 共用真实 Core AppRecord 的状态与暂停原因。ESPocket System 提交 Quick Settings 覆盖与屏幕电源事实；Core 决定首次暂停、末次恢复及失败结果。Shell、Card 和持续 Service 沿各自生命周期执行。实现验收归 [028/03](https://github.com/JiyuShao/ESPocket-Private/issues/147)。
 
 ## App 接口
 
@@ -52,4 +52,4 @@ Native 输入准入时捕获 `instance` 与当时非空的 `activity_epoch`。�
 
 ## 证据边界
 
-Host 执行实际 Core 生命周期、System 事实接入、timer 分发及 App 代码；GUI、设备和 Audio 边界使用替身。隔离候选与源码/hash 记录在 [028 工作记录](../../.scratch/028-badge-native-app-migration/spec.md)。真实无线、息屏/唤醒时序、触摸与声音仍由 [028/09](../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)验收。
+Host 执行实际 Core 生命周期、System 事实接入、timer 分发及 App 代码；GUI、设备和 Audio 边界使用替身。隔离候选与源码/hash 记录在 [028 工作记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F028-badge-native-app-migration%2F%22)。真实无线、息屏/唤醒时序、触摸与声音仍由 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)验收。

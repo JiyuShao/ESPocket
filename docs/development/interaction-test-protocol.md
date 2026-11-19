@@ -1,6 +1,6 @@
 # 交互自动化测试协议（目标 v1）
 
-本文定义主机 Test Driver 与 ESPocket Test Adapter 的开发协议语义。实施见[交互自动化工作项](../../.scratch/012-test-automation-contract/spec.md)，Owner 见[交互自动化架构](../design/architecture/08-interaction-test-seam.md)。当前源码已接入 USB 准入、`hello`、只读 `snapshot`、`stimulus.powerShort`、`stimulus.touch` 、`release`、`screenshot` 与 `screenshot.read`；设备支持能力仍以其 `hello` 为准，源码构建不等于已刷写或真机通过。
+本文定义主机 Test Driver 与 ESPocket Test Adapter 的开发协议语义。实施见[交互自动化工作项](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F012-test-automation-contract%2F%22)，Owner 见[交互自动化架构](../design/architecture/08-interaction-test-seam.md)。当前源码已接入 USB 准入、`hello`、只读 `snapshot`、`stimulus.powerShort`、`stimulus.touch` 、`release`、`screenshot` 与 `screenshot.read`；设备支持能力仍以其 `hello` 为准，源码构建不等于已刷写或真机通过。
 
 ## 当前 USB 帧格式
 
@@ -124,7 +124,7 @@ python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
 
 刺激响应不判 PASS：Driver 等待至少两个新序号、匹配预期且 inputBusy=false 的快照；Root 无 Back 还逐样本检查一个有限观察窗口。错误响应、序号倒退/停滞、panic、输入 tick/清理错误都使 attempt 失败。成功或失败均先 release，再取最终快照，并收集短窗口尾部日志；不能把 final snapshot 忙碌或清理失败记成 PASS。观察窗口与轮询间隔用于采样，不以固定 sleep 代替 Owner 断言。
 
-主机测试使用可控协议响应验证 Driver 行为，不把假 transport 的输出保存为设备 PASS。源码、主机和设备条件见 [012/03](../../.scratch/012-test-automation-contract/issues/03-host-driver-evidence.md)。
+主机测试使用可控协议响应验证 Driver 行为，不把假 transport 的输出保存为设备 PASS。源码、主机和设备条件见 [012/03](https://github.com/JiyuShao/ESPocket-Private/issues/93)。
 
 ## 验收边界
 
@@ -134,7 +134,7 @@ python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
 | `physical-input` | 真机触摸与 PWR 硬件链路 | 视觉提示是否足够清晰 |
 | `visual` | 屏幕上的箭头、拉伸、Back 控件与状态信息 | 输入电气链路和内部状态转移 |
 
-任务验收按 [.scratch](../../.scratch/README.md) 中对应 ticket 的证据条件判定；三类证据不能互相冒充。测试协议不注册为 Assistant 可调用能力，Assistant 的 Home、Back 和 App Action 仍使用正式语义接口。
+任务验收按 [.scratch](https://github.com/JiyuShao/ESPocket-Private/issues) 中对应 ticket 的证据条件判定；三类证据不能互相冒充。测试协议不注册为 Assistant 可调用能力，Assistant 的 Home、Back 和 App Action 仍使用正式语义接口。
 
 ### App Card 样例套件
 
@@ -142,4 +142,4 @@ python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
 
 Card ID 不新增到协议快照；第二张 Card 通过打开目标 Detail 的实际 Page 结果证明，而非仅凭相同 Surface。报告增加 testSuite 字段，全部结果仍为 synthetic-input，不满足视觉/触摸/GPIO 门槛。Card 按钮坐标来自样例 GUI，须保留首次实际 attempt 的校准结果。
 
-`--suite runtime-confirm` 保留 Runtime 异步确认的最小设备回归。故障及实际触发步骤见[上游跟踪](../../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md)；它不替代 apps 完整套件。
+`--suite runtime-confirm` 保留 Runtime 异步确认的最小设备回归。故障及实际触发步骤见[上游跟踪](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F008-m8-app-contract%2F%22)；它不替代 apps 完整套件。

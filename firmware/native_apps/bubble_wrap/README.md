@@ -15,4 +15,4 @@
 
 ## 验证
 
-`python3 -m unittest discover -s firmware/native_apps/bubble_wrap/test` 执行实际生产 model/App 方法，验证多点按下、输入取消、补充计时、暂停与重新开始、停止后旧 timer 和启动失败清理。Host 的 GUI、timer、audio 边界替身不能证明实机绘制、手感、声音或线程时延；真机门槛归 [028/09](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)，其他五个游戏仍归 [028/06](../../../.scratch/028-badge-native-app-migration/issues/06-native-games-and-toys.md)。
+`python3 -m unittest discover -s firmware/native_apps/bubble_wrap/test` 执行实际生产 model/App 方法，验证多点按下、输入取消、补充计时、暂停与重新开始、停止后旧 timer 和启动失败清理。Host 的 GUI、timer、audio 边界替身不能证明实机绘制、手感、声音或线程时延；真机门槛归 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)，其他五个游戏仍归 [028/06](https://github.com/JiyuShao/ESPocket-Private/issues/150)。

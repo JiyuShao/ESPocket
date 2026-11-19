@@ -5,3 +5,5 @@
 当前仓库已经完成 201 个 ticket 到 201 个 GitHub Issue 的唯一映射。这个清单是迁移证据，不承担任务状态，不替代 GitHub Issue，也不重新启用本地 Workflow Engine。
 
 `.scratch` 在完成文档链接迁移和删除本地缓存后的恢复演练前继续保留。完成演练后，历史内容通过 Git 历史和该映射清单保持可追溯。
+
+迁移期间的历史 records 索引见 [legacy-record-index.md](legacy-record-index.md)。

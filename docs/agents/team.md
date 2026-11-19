@@ -18,9 +18,9 @@
 | 用户讨论、授权与指令交接 | [Tech Lead 协议](tech-lead.md) |
 | 唯一执行调度、资源与恢复 | [Orchestrator 协议](coordinator.md) |
 | 专业子 Agent 任务包与交付 | [执行者协议](executor.md) |
-| 真机验证、设备任务与反馈 | 按需派发 Device Operator 原生子 Agent；历史配置与首次接入由 [039/11](../../.scratch/039-parallel-delivery/issues/11-device-lab-chat.md)持有 |
-| 接入回执与演练验收 | [039/09](../../.scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md) |
-| 当前机制、持久控制与后台唤醒 | [040/07](../../.scratch/040-testing-strategy/issues/07-observation-port-attribution.md)、[040/08](../../.scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)；后台唤醒沿本页指定的原生 heartbeat 核对 |
+| 真机验证、设备任务与反馈 | 按需派发 Device Operator 原生子 Agent；历史配置与首次接入由 [039/11](https://github.com/JiyuShao/ESPocket-Private/issues/204)持有 |
+| 接入回执与演练验收 | [039/09](https://github.com/JiyuShao/ESPocket-Private/issues/202) |
+| 当前机制、持久控制与后台唤醒 | [040/07](https://github.com/JiyuShao/ESPocket-Private/issues/214)、[040/08](https://github.com/JiyuShao/ESPocket-Private/issues/215)、[持久控制接口](control.md) 与 [回合执行流程](execution-cycle.md)；后台唤醒沿本页指定的原生 heartbeat 核对 |
 | 共享 checkout 与子任务隔离 | [ADR-0031](../adr/0031-shared-develop-checkout-and-child-worktrees.md)；`develop` 是 Tech Lead 与 Orchestrator 共同观察的唯一集成 checkout，子任务保留独立 worktree |
 
 使用 execution-status 路由、只读 `overview --executions`、恢复 stale／blocked 或核对终态证据时，读取 [Execution Status 协议](execution-status.md)。原有 CLI 后端与概览仍按下述责任运行。
@@ -41,9 +41,9 @@ Device Lab 长期聊天已退役。Device Operator 原生子 Agent 按 [Device L
 
 普通项目聊天可以由原生工具建立，不要求用户亲手创建。Tech Lead 优先复用当前已确认的本机 Orchestrator `01a153ef-5bce-7053-bb82-44315bc10c87`；只有不存在可复用入口、用户明确授权创建且宿主工具允许时，才创建新的普通项目聊天。绑定仍须核对实际项目、宿主、职责与执行权；新建聊天不自动接管现有 owner。发送启动／恢复指令沿用明确用户授权并核对目标回执；能力缺失时才提供人工步骤。
 
-历史 Device Lab 聊天 `01a16d72-faa2-7741-9d03-6ad6282a0d12` 已进入退役安全点；不再派发新任务或创建替代长期聊天。设备预约、备份、恢复与历史证据继续复用同一账本，由按需 Device Operator 接管。配置与首检事实见 [Device Lab 配置记录](../../.scratch/039-parallel-delivery/records/2026-10-24-device-lab-setup.md)。
+历史 Device Lab 聊天 `01a16d72-faa2-7741-9d03-6ad6282a0d12` 已进入退役安全点；不再派发新任务或创建替代长期聊天。设备预约、备份、恢复与历史证据继续复用同一账本，由按需 Device Operator 接管。配置与首检事实见 [Device Lab 配置记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。
 
-每次启动核对当前项目、宿主、普通聊天身份、现有 owner／generation 和资源，复用已验证绑定。日期证据及本机候选会话引用见[本次配置记录](../../.scratch/039-parallel-delivery/records/2026-10-21-agent-team-project-setup.md)；复制仓库不复制有效绑定。单一工作授权在同一时刻只有一个执行权威，跨工具或换机先安全收敛旧执行，再按协调协议交接。
+每次启动核对当前项目、宿主、普通聊天身份、现有 owner／generation 和资源，复用已验证绑定。日期证据及本机候选会话引用见[本次配置记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)；复制仓库不复制有效绑定。单一工作授权在同一时刻只有一个执行权威，跨工具或换机先安全收敛旧执行，再按协调协议交接。
 
 活动回合按已授权 frontier 继续推进，回合结束时保存现场和下一步。跨会话消息不可用或没有回执时，Tech Lead 给出待转交原文，用户在既有 Orchestrator 聊天粘贴，沿用原编号。
 
@@ -65,4 +65,4 @@ Device Lab 长期聊天已退役。Device Operator 原生子 Agent 按 [Device L
 
 设备反馈由用户提交 Tech Lead；Orchestrator 按需派发 Device Operator 原生子 Agent，沿历史 [Device Lab 协议](device-lab.md)中的设备契约执行。
 
-首次接入尚未收件时，从[配置记录](../../.scratch/039-parallel-delivery/records/2026-10-21-agent-team-project-setup.md#首次接入与手动恢复)发现待交接内容，沿用原编号；仅在消息工具不可用而需要人工转交时，给出该记录中的接入提示词，不把它作为日常启动参数。切换宿主或恢复不扩大原授权，具体接入与自动化状态以原票及新证据为准。
+首次接入尚未收件时，从[配置记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)发现待交接内容，沿用原编号；仅在消息工具不可用而需要人工转交时，给出该记录中的接入提示词，不把它作为日常启动参数。切换宿主或恢复不扩大原授权，具体接入与自动化状态以原票及新证据为准。

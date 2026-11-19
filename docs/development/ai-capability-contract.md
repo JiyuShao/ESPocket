@@ -1,6 +1,6 @@
 # 系统能力调用契约
 
-本文定义基于既有 `espocket_semantics` 的系统能力契约。产品范围见 [AI Native](../design/product/02-ai-native.md)，所有权见 [AI Native 架构](../design/architecture/07-ai-native.md)。本契约面向系统装配、能力 Owner 与 Provider Adapter，独立于模型供应商及 MCP 等传输协议。目标规则与当前锁定接入的具体限制分别说明；实现、构建和验收状态由 [009](../../.scratch/009-ai-native-foundation/spec.md) 的票与记录持有。
+本文定义基于既有 `espocket_semantics` 的系统能力契约。产品范围见 [AI Native](../design/product/02-ai-native.md)，所有权见 [AI Native 架构](../design/architecture/07-ai-native.md)。本契约面向系统装配、能力 Owner 与 Provider Adapter，独立于模型供应商及 MCP 等传输协议。目标规则与当前锁定接入的具体限制分别说明；实现、构建和验收状态由 [009](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F009-ai-native-foundation%2F%22) 的票与记录持有。
 
 ## 当前锁定接入
 

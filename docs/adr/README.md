@@ -2,7 +2,7 @@
 
 ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决策。产品行为以 `docs/design/product/` 为权威，当前与目标结构以 `docs/design/architecture/` 为权威。
 
-`Recorded` 表示 ADR 被正式补录和接受的日期，不代表决策最早出现的时间。无法从历史证据确认首次决策日期时，`Origin` 明确写为未知；迁移来源见[文档拆分记录](../../.scratch/010-docs-reorganization/issues/03-split-design-work-and-history.md)。
+`Recorded` 表示 ADR 被正式补录和接受的日期，不代表决策最早出现的时间。无法从历史证据确认首次决策日期时，`Origin` 明确写为未知；迁移来源见[文档拆分记录](https://github.com/JiyuShao/ESPocket-Private/issues/84)。
 
 | ADR | Status | Decision |
 |---|---|---|
