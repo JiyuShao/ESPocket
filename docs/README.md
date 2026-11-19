@@ -23,10 +23,10 @@
 - 工作范围、整体状态和结果摘要进入 GitHub Issue body。
 - 可执行工作、具体依赖、验收条件、步骤和完成结果进入 GitHub Issue。
 - 日期、镜像 identity、测量值、失败、豁免与未验证项进入 GitHub Issue comments、Pull Request 或 artifact。
-- 有日期的上游版本/源码核查、故障分析、最小复现与上游提交草稿进入 `.scratch/<effort>/records/`，由具体 ticket 引用；依赖与解决状态由该 ticket 持有。长期开发契约或架构决定仍分别进入 development 与 ADR，不复制日期核查记录。
+- 有日期的上游版本/源码核查、故障分析、最小复现与上游提交草稿进入 GitHub Issue comments、Pull Request 或 artifact；长期开发契约或架构决定仍分别进入 development 与 ADR。
 - 与 firmware 直接相关的长期操作说明进入 `firmware/README.md`。
 
-Spec/ticket 是工作状态的权威；records 保存有日期的历史事实。代码完成、构建通过与真机通过分别记录。设计文档可以描述目标，但只有对应证据成立后才能写成已实现。
+GitHub Issue 是工作状态的权威；comments、Pull Request 和 artifact 保存有日期的事实。代码完成、构建通过与真机通过分别记录。设计文档可以描述目标，但只有对应证据成立后才能写成已实现。
 
 产品契约与架构视图的职责边界见[设计文档索引](design/README.md)。
 

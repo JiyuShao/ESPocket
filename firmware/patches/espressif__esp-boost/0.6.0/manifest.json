@@ -10656,10 +10656,10 @@
       "sha256": "5722519a89ad11af47528644000ae6c2b59fa1d556143b71466a6b706225ee74"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
-  "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-timer-latency.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/56",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "ESP Asio timed waits use the condition clock and pass actual timed-wait, wakeup, scheduler fairness and original-package device startup/timer/watchdog regressions. ESP interrupters must also wake real blocked select waits and pass timer/stop/network/device regressions.",
-  "interrupter_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+  "interrupter_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/156",
   "interrupter_reason": "ESP virtual pipe descriptors start at 10000 and cannot enter Asio fd_set; use IDF selectable eventfd with cached registration failures and no virtual-pipe fallback."
 }

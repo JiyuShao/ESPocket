@@ -52,7 +52,7 @@
       "sha256": "4c90a8e1aff7a6902b4aaba5497e297940c1b3629bc3f831e5b76415adb1631c"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/61",
   "reason": "Use the matching ESP-IDF deletion API for capped dynamic task stacks on normal and invalid-input exits; preserve static task deletion.",
   "upstream_issue": null,
   "remove_when": "Upstream releases dynamic capped stacks on all audio input exits and passes the same lifecycle regression."

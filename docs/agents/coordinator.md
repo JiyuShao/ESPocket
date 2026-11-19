@@ -68,9 +68,9 @@ Policy 的候选／设备门槛。重复事件和重复绑定保持幂等，`blo
 5. **串行集成与冻结**：在唯一集成写入线上组合已接收 commit，组合版本重新运行统一检查；冻结票集合、配置、profile、数据、前置条件及原票映射。本步结束时，候选输入固定，未通过门槛的项留在下一批。
 6. **设备与回填**：全新 production 构建通过后排入唯一设备预约；分别收集合成、物理、视觉、资源证据，核对恢复、清理和释放。只在原票全部条件成立后关闭。本步结束时，结果、限制和未验原因均能追溯。
 
-## 初始化与准入
+## 历史执行后端
 
-从任一同仓 worktree 运行都定位到主 checkout 的同一 `.agent-runtime/state.sqlite3`。首次初始化示例（运行时四名额含主 Agent；实际数值必须来自当前环境）：
+本地执行后端和旧任务包接口保留用于历史复验，当前 Workflow Engine 已停用，不从它读取或创建业务任务。新的任务必须从 GitHub Issue 进入 Matt 流程。
 
 ```bash
 python3 scripts/agents/run.py init --owner main --runtime-limit 4 \
@@ -83,7 +83,7 @@ python3 scripts/agents/run.py status
 
 定时续跑提示词保存目标、授权票、并发／推理约束和停止条件；当前协调者、代次、领取及交付从每轮 `status` 与实际活动读取。仅在所有权确需转移时执行接管，已完成的启动／分支迁移事实写入 records。账本由仓库 CLI 定位和访问，原生子 Agent 工具负责创建、消息与等待，App heartbeat 负责再次唤醒。
 
-本项目 `ready-for-agent` 即表示用户已授权执行。`control sync` 自动登记 ready 票所属 Effort，协调者按依赖、优先级和资源自动派工，无需额外的 Effort 授权或精确票名单。显式 `authorize-effort` 仍可记录其他范围交接；非 ready 状态继续按责任和 blocker 等待。
+GitHub Issue 的 `ready-for-agent` label 表示用户已授权执行。当前不由 `control sync` 或 scheduler loop 自动派工，执行需要用户明确触发的人工协调流程。
 
 `workers` 是可配置 N，默认 2；运行时总上限包含主 Agent。主机预算分别记录 CPU 槽位、内存 MB、磁盘 MB；构建槽位和集成写入均为 1。预算是保守准入估计，主 Agent 根据实际峰值、磁盘余量和运行时活动及时调整，不将声明预算误认为操作系统隔离。所有派生执行也要先领取或登记 `reserve-operation`；原生工具的更低硬上限始终优先。
 
@@ -93,7 +93,7 @@ python3 scripts/agents/run.py status
 
 ```json
 {
-  "ticket": ".scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md",
+  "ticket": "https://github.com/JiyuShao/ESPocket-Private/issues/215",
   "owner": "assigned-inputs-worker", "kind": "developer",
   "baseline": "填写完整 commit SHA",
   "worktree": "/absolute/path/to/isolated-worktree",

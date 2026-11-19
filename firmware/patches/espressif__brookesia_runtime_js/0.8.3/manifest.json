@@ -51,13 +51,13 @@
       "sha256": "0933f2d3c0bb7c103016f4a1b2e63378cd7b2ce4633530c8c36ff529e880f0ef"
     }
   ],
-  "issue": "../../../../.scratch/008-m8-app-contract/issues/04-resolve-runtime-async-stack-overflow.md",
-  "upstream_report": "../../../../.scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md",
+  "issue": "../../../../https://github.com/JiyuShao/ESPocket-Private/issues/72",
+  "upstream_report": "../../../../https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F008-m8-app-contract%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Upstream provides equivalent async stack/cache-safe loading and a per-instance shared absolute startup deadline, trusted timeout cause and stale async epoch rejection; remove after owner lifecycle, startup deadline, loader cleanup and resource regressions pass. Genuine standard lifecycle absence must be reported from engine type evidence, with user exceptions preserved as failures by Core.",
   "related_issues": [
-    ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md",
-    ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md"
+    "https://github.com/JiyuShao/ESPocket-Private/issues/57",
+    "https://github.com/JiyuShao/ESPocket-Private/issues/138"
   ],
   "patched_files": {
     ".component_hash": "73b6b272fa375751858675a40e841a677f56245008c676144abfe4bfbe891c80",

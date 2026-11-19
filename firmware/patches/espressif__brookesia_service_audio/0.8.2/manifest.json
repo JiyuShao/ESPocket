@@ -86,7 +86,7 @@
       "sha256": "2d9d6bc4ce02568d34afda0d0d615266a035506323e51e01d17e0350423147f4"
     }
   ],
-  "issue": ".scratch/028-badge-native-app-migration/issues/06-native-games-and-toys.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/150",
   "upstream_submission": "not submitted",
   "remove_when": "Equivalent non-preemptive selection is atomic at the Audio Owner and passes busy-source regressions. Decoder output must preserve global mute/volume across service stop/start, independent of Quick Settings visibility. Default URL Playback and Decoder0/output0 must share atomic output admission and release across failure/stop, and native DataFlow must carry non-preemptive policy. Equivalent initial closed PA and final persisted/default control application before readiness must pass startup/rebind/mute regressions. Equivalent startup loading must avoid duplicate successful same-state HAL writes while preserving fallback, retry and final-failure cleanup.",
   "patched_files": {
@@ -149,11 +149,11 @@
     "test_apps/sdkconfig.defaults.esp32s3": "191e47ca8a6e4259c6b700b50b0f2e512fd886e6a9eef28e68fb1efe41e8b3f5",
     "test_apps/sdkconfig.defaults.esp32s31": "191e47ca8a6e4259c6b700b50b0f2e512fd886e6a9eef28e68fb1efe41e8b3f5"
   },
-  "decoder_controls_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+  "decoder_controls_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/156",
   "decoder_controls_reason": "Decoder binds the existing AudioPlayback control Owner for its output lifetime so persisted global mute/volume apply before codec acquisition; dependency binding failure rolls back through ServiceManager.",
   "shared_output_reason": "The locked HAL default Playback and Decoder0/output0 use the same AudioProcessorCore. The real Playback Owner serializes both admissions, retaining URL reservations across delayed, queued and paused intents; Decoder release/unregister/start failure/stop revoke only their exact grant. Nondefault HAL mappings are not inferred.",
-  "startup_controls_issue": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+  "startup_controls_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/156",
   "startup_controls_reason": "Keep the codec PA closed during construction and apply the actual AudioPlayback Owner persisted or default controls before service readiness, including absent Storage, missing keys and auto-load disabled; close and release output on final control-application failure. Physical codec-internal GPIO transients and acoustic behavior still require separate device measurement.",
-  "startup_single_apply_issue": ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md",
+  "startup_single_apply_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/138",
   "startup_single_apply_reason": "Skip only the duplicate successful startup HAL apply; preserve not-attempted default/cache application, failed-load retry and fail-closed cleanup after the final actual apply failure. No public readiness, thread or timeout change."
 }

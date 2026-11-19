@@ -97,7 +97,7 @@
       "sha256": "a8a0a922ea1b806dfce6e54111d54f5ae4d221e533a21120838edc17dbbbe3cc"
     }
   ],
-  "issue": ".scratch/036-assistant-system-capabilities/issues/02-design-invocation-contract.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/187",
   "upstream_submission": "not submitted",
   "remove_when": "Upstream native AudioPlaybackOperationConfig carries non-preemptive policy through the real Audio Owner and passes idle-first-start and busy rollback regressions.",
   "patched_files": {
@@ -184,7 +184,7 @@
     "test_apps/sdkconfig.defaults.esp32s3": "936edc1c336b7c0666b16ec9040bc79406228ce9358ef4129f84af2fa2054eab"
   },
   "event_callback_lifetime": {
-    "issue": ".scratch/039-parallel-delivery/issues/07-development-release-promotion.md",
+    "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/200",
     "regression": "firmware/test/host/test_http_lifecycle.py: dispatched event destruction and stop/restart scheduling gates, plus complete existing HTTP lifecycle suite",
     "remove_when": "Upstream ServiceBase event callbacks retain only their safe private state and reject events from retired runs; deterministic dispatched destruction/restart and full HTTP lifecycle regressions pass."
   }

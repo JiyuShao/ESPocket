@@ -4828,13 +4828,13 @@
     {
       "file": "003-preserve-pinned-image-cache-lifetimes.patch",
       "sha256": "49504b756d69e743388bf03fcdf3cb1459ca17ca42191354b00f5856ca4d38c7",
-      "issue": ".scratch/009-ai-native-foundation/issues/09-connect-accepted-system-capabilities.md",
+      "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/81",
       "remove_when": "Locked upstream preserves pinned cache entry lifetime and representation-safe compact indexed-map reuse; the real decoder lifecycle, budget, pixel and allocation failure regressions pass."
     },
     {
       "file": "004-cache-compact-indexed-maps.patch",
       "sha256": "135bf7370d36664d3790eee2d318ca6bb46e72209acf9dfeefe43b4a4d711b3c",
-      "issue": ".scratch/009-ai-native-foundation/issues/09-connect-accepted-system-capabilities.md",
+      "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/81",
       "remove_when": "Locked upstream preserves pinned cache entry lifetime and representation-safe compact indexed-map reuse; the real decoder lifecycle, budget, pixel and allocation failure regressions pass."
     }
   ],
@@ -9651,7 +9651,7 @@
     "zephyr/Kconfig": "c17872bdfbd862220a355283cfaa94a831d79bd48e6ae9d662f35aff2fd049dd",
     "zephyr/module.yml": "03027b9eb0db43a28290dec7c51aaff0398f99671ec4833ac6706ebf31f9a3f0"
   },
-  "issue": ".scratch/031-chronos-dials-research/issues/12-unified-companion-acceptance.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/172",
   "reason": "Preserve compact maps and row decoding for flat compressed indexed draws; transforming draws request a complete ARGB map to avoid invalid source sampling. Validate compressed sizes before access. Keep partial compact maps in the existing representation-checked image cache and preserve pinned entry lifetimes across drop/resize.",
   "remove_when": "Remove after the locked LVGL supports compressed indexed row decoding and transformed indexed rendering with RAM_LOAD disabled; row, transform, clipping, malformed input and allocation regressions must pass. Also require representation-safe compact cache reuse and pinned drop/resize/OOM regressions."
 }

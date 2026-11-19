@@ -90,8 +90,8 @@
       "sha256": "f53b2f9ea447e30e9eda161567388db35ce1fdab365bed36e427e6c4a9a48789"
     }
   ],
-  "issue": ".scratch/004-m4-device-capabilities/issues/05-fix-settings-controls-rendering.md",
-  "upstream_report": ".scratch/004-m4-device-capabilities/records/2026-10-03-settings-controls-rendering.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/41",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F004-m4-device-capabilities%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Official Settings supplies the current 466px circular target safe-content layout and the same visual and control gates pass.",
   "patched_files": {

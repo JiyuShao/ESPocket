@@ -1,10 +1,10 @@
 # 持久指令与回合检查
 
-本模块把 [Tech Lead 的指令与回执](tech-lead.md#指令与回执)接入既有 `scripts/agents/run.py` 与 `.agent-runtime/state.sqlite3`。Markdown 原票持有范围与验收，日期 records 持有授权来源；SQLite 保存收件、原生绑定和恢复事实。Orchestrator 保持唯一执行写入者。CLI 不创建聊天、不连接原生宿主、不提供常驻调度器。
+本模块把 [Tech Lead 的指令与回执](tech-lead.md#指令与回执)接入既有 `scripts/agents/run.py` 与 `.agent-runtime/state.sqlite3`。GitHub Issue 持有范围与验收，Issue comments 持有授权来源；SQLite 仅保存临时执行事实。Orchestrator 保持唯一执行写入者。CLI 不创建聊天、不连接原生宿主、不提供常驻调度器。
 
 ## 1. 保存需求，再发送消息
 
-Tech Lead 在 `.scratch/<effort>/records/*.md` 的决定记录中保存一个 `agent-control` JSON fenced block，然后使用已授权消息接口通知既有 Orchestrator。该记录早于发送存在，消息失败后仍能被后续唤醒发现。`python3 scripts/agents/run.py control --help` 及各子命令 `--help` 是参数权威。
+Tech Lead 在对应 GitHub Issue comment 中保存一个 `agent-control` JSON fenced block，然后使用已授权消息接口通知既有 Orchestrator。Issue comment 早于发送存在，消息失败后仍能被后续唤醒发现。`python3 scripts/agents/run.py control --help` 及各子命令 `--help` 是参数权威。
 
 JSON 必须包含 `schema_version`（当前 1）、稳定 `id`、`action`（当前 `execute`）、`host_id`（当前 `local`）、已核实的 `target_thread_id`、可追溯 `authorization` 和已有原票的精确 `tickets` 集合。实际示例见[空转修复记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F039-parallel-delivery%2F%22)。纯讨论不生成实施指令。当前接口只收取实施指令，暂停／恢复继续使用已有 CLI；不伪造它已支持所有控制动作。
 

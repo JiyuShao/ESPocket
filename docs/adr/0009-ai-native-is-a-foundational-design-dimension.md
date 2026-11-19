@@ -19,7 +19,7 @@
 - Design review 将 Exposure Decision 视为完整性的一部分。
 - Registration 发生在产品语义 Owner 边界。
 - Human UI 与 Assistant path 可以汇聚到同一 Action，同时分别持有 authority。
-- 延后项必须在 `.scratch/` 中保持可见。
+- 延后项必须在 GitHub Issue 中保持可见。
 
 ## Alternatives rejected
 

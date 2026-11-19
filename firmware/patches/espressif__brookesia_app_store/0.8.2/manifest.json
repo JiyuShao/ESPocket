@@ -91,8 +91,8 @@
       "sha256": "7a446b866891b6acbc1bf9d160d0a98e33b9fb58c69ce00bdc4867625feed45f"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
-  "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-04-store-icon-admission.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/52",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Pinned upstream Store preserves icons on temporary HTTP admission pressure and stop/generation/device regressions pass. Runtime package admission, developer exceptions, receipt validation and recoverable update must retain equivalent regressions.",
   "patched_files": {
@@ -153,8 +153,8 @@
     "src/storage/storage_catalog_icons.cpp": "c144e7d461d1ae7b9fa29c5144116b5c4b671e3172110d9844b5494b9225fc97"
   },
   "related_issues": [
-    ".scratch/005-m5-application-ecosystem/issues/03-enforce-core-package-trust.md",
-    ".scratch/005-m5-application-ecosystem/issues/09-allow-unsigned-developer-installation.md",
-    ".scratch/005-m5-application-ecosystem/issues/12-storage-round-display-and-runtime-usability.md"
+    "https://github.com/JiyuShao/ESPocket-Private/issues/49",
+    "https://github.com/JiyuShao/ESPocket-Private/issues/55",
+    "https://github.com/JiyuShao/ESPocket-Private/issues/58"
   ]
 }

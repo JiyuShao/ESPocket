@@ -60,7 +60,7 @@
     {
       "file": "002-guard-source-selection-identity.patch",
       "sha256": "fbba03aecf4978f8149cef2195c05966f9027c61006ab2a340d879e049d34728",
-      "issue": ".scratch/021-global-quick-settings/issues/01-global-pull-overlay.md",
+      "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/132",
       "remove_when": "Locked Display Owner provides equivalent atomic active/target source identity checks"
     },
     {
@@ -72,8 +72,8 @@
       "sha256": "14c34995e284dcc98a5a07db0c97ebe91af895077a210aace130cc91b0a391ce"
     }
   ],
-  "issue": ".scratch/004-m4-device-capabilities/issues/08-fix-settings-brightness-freeze.md",
-  "upstream_report": ".scratch/004-m4-device-capabilities/records/2026-10-03-display-io-serialization.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/44",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F004-m4-device-capabilities%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Official Display serializes runtime backlight and frame IO under one output lock; concurrency, lock-order and device slider regressions pass. Remove dedicated Display scheduler selection when upstream offers equivalent optional isolated workers with default shared behavior and render/touch/lifecycle regressions pass.",
   "patched_files": {

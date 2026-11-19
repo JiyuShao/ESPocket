@@ -249,13 +249,13 @@
       "sha256": "ae01f8d038a01c7060bd6666d1c405bca49b81bb44c24eefe03863e411f55ab1"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
-  "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-04-launcher-and-lifecycle-acceptance.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/52",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Upstream worker dispatch allows lower-priority Idle tasks to run under continuous ready work, passes the real worker-loop regression, and completes equivalent Store lifecycle without task watchdogs. Idle workers wake on posted work and due timers without a polling sleep; original-package timer and device watchdog stress regressions pass. Timer scheduling, cancellation, suspension, restart and shutdown serialize timer lifetime and pass the deterministic cancellation race and joint App/voice lifecycle regressions. ThreadConfig initializes every ESP pthread configuration field from platform defaults and passes the deterministic inheritance regression. Idle waits block until work, timer or stop using a selectable ESP eventfd; real select wake, work/timer/cancel/stop regressions and device startup/Wi-Fi/UI pass. Fixture-only dispatch/frame/emulate call-boundary hooks must compile out of ordinary builds; their wall times are not CPU ownership or actual Blocked-state measurements. Remove once028/13 bounded diagnostic collection is no longer required.",
   "related_issues": [
-    ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
-    ".scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md"
+    "https://github.com/JiyuShao/ESPocket-Private/issues/56",
+    "https://github.com/JiyuShao/ESPocket-Private/issues/61"
   ],
   "patched_files": {
     ".component_hash": "aad9e8d4e5a207383b83e22f879b74480bfb8aba61180b5f5f62d7b166d86123",

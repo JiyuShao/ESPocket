@@ -50,8 +50,8 @@
       "sha256": "fe67cbcc25a9dc051d0a4be6f9ed7c66baffeb1f80f548d6ddd7cecc7354c82b"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
-  "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-startup-performance.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/56",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Storage metadata uses one equivalent VFS lookup while preserving file types, sizes, symlink handling and file-clock timestamps; package integrity and device performance regressions pass."
 }

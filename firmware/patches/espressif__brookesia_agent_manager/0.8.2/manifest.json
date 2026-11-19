@@ -62,7 +62,7 @@
   "remove_when": "Upstream separates activation from audio capture initialization and activation/capture lifecycle regression passes. Upstream audio ingress supports owned asynchronous packets and full playback/Home regression passes. Upstream Agent requests the Audio Owner's atomic shared-output reservation and queued, paused, failure and concurrent Decoder/playback regression passes.",
   "upstream_submission": "not submitted",
   "issues": [
-    ".scratch/005-m5-application-ecosystem/issues/13-xiaozhi-and-launcher-performance.md",
-    ".scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md"
+    "https://github.com/JiyuShao/ESPocket-Private/issues/59",
+    "https://github.com/JiyuShao/ESPocket-Private/issues/61"
   ]
 }

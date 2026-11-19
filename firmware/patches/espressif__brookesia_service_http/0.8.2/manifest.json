@@ -68,7 +68,7 @@
       "sha256": "6e5ac95bb76aa13f79fc26b030b4d109180599ee64f2652bdaa0fec00f6729a9"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/52",
   "upstream_submission": "not submitted",
   "remove_when": "Upstream tracks every admitted unfinished HTTP owner callback independently of result cleanup, atomically closes admission at stop, prevents abandoned owner entry, and passes all retained lifecycle regressions and semantic counterexamples.",
   "patched_files": {

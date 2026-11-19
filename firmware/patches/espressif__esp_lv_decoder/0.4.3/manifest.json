@@ -60,9 +60,9 @@
       "sha256": "f9f81c450324185e9a365ef11f7f9283080a49e27dd9a1f72ff6d2cadda4c371"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/56",
   "reason": "Fully opaque PNGs should use the native RGB565 drawing path on RGB565 displays; preserve alpha, stride and allocation fallback. Binary-alpha PNGs use RGB565A8 with exact alpha-plane stride when supported; partial-alpha and failed allocation keep ARGB8888.",
   "remove_when": "Equivalent upstream opaque PNG drawing and padded PNG row regressions pass with original-package timing and visual device checks. Equivalent binary-alpha format, alpha-plane padding and allocation fallback regressions pass alongside original-package visuals and timing.",
-  "upstream_report": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-timer-latency.md",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22",
   "upstream_submission": "not submitted"
 }
