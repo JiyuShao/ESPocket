@@ -6,7 +6,7 @@
 
 ### Issue tracker
 
-Spec 与 ticket 以版本化 Markdown 保存在 `.scratch/`。规则见 [issue tracker 指南](docs/agents/issue-tracker.md)。
+需求、任务、状态、依赖与验收以 Matt/GitHub Issue 为权威。迁移清单和历史来源见 [issue tracker 指南](docs/agents/issue-tracker.md)。
 
 ### Triage labels
 
@@ -24,7 +24,7 @@ Spec 与 ticket 以版本化 Markdown 保存在 `.scratch/`。规则见 [issue t
 
 ## 文档工作流
 
-按照 `docs/README.md` 将每类含义写入对应权威位置。工作范围与状态写入 `.scratch/<effort>/spec.md`；可执行工作、依赖与验收条件写入 `issues/`；有日期的证据与历史结果写入同一 Effort 的 `records/`。
+按照 `docs/README.md` 将每类含义写入对应权威位置。工作范围、依赖与验收写入 GitHub Issue；决定写入 Issue comments，代码交付写入 Pull Request，测试和设备原始证据写入 artifact。旧 `.scratch` 只作为迁移前历史归档，不再创建新文件。
 
 修改文档后运行 `python3 scripts/docs/check.py --markdown`。
 修改架构 SVG、图生成器或图布局检查器后，另运行 `python3 scripts/docs/check.py --diagrams`；CI 通过 `python3 scripts/check.py --diagrams` 执行统一检查。

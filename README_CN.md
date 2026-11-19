@@ -12,7 +12,7 @@ ESPocket 将表盘、系统导航、应用和设备服务整合到小型触摸�
 
 项目基于 [ESP-Brookesia](https://github.com/espressif/esp-brookesia)：ESPocket 负责产品体验与系统装配，Brookesia 提供应用框架、Runtime、GUI、Service 和硬件抽象。首个实现是面向 Waveshare ESP32-S3-Touch-AMOLED-1.75C 的 **Circular Shell**。
 
-**开发状态：** V0.x 正在持续开发，硬件适配、应用行为和真机验收以[本地工作索引](.scratch/README.md)为准。部分内置应用与表盘素材的再发行权尚未确认，公开源码包或固件前请阅读[第三方来源与许可说明](THIRD_PARTY_NOTICES.md)。
+**开发状态：** V0.x 正在持续开发，硬件适配、应用行为和真机验收以[Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues)为准。部分内置应用与表盘素材的再发行权尚未确认，公开源码包或固件前请阅读[第三方来源与许可说明](THIRD_PARTY_NOTICES.md)。
 
 [快速开始](#快速开始) · [应用](#应用) · [应用开发](#应用开发) · [文档](#文档) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
@@ -204,12 +204,12 @@ python3 scripts/firmware/prepare_local_runtime_apps.py
 | [开发契约](docs/development/README.md) | 应用 API 与设备测试协议 |
 | [Firmware 指南](firmware/README.md) | 环境、构建、升级与测试 |
 | [项目词汇](GLOSSARY.md) | 统一术语 |
-| [本地工作索引](.scratch/README.md) | Spec、ticket、依赖与验收证据 |
+| [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues) | Spec、ticket、依赖与验收证据 |
 | [仓库脚本](scripts/README.md) | 检查、诊断与维护工具 |
 
 ## 参与贡献
 
-欢迎改进应用、设备支持、测试、文档和翻译。修改前先阅读相关设计与[工作项](.scratch/README.md)，协作约定从 [AGENTS.md](AGENTS.md) 进入。
+欢迎改进应用、设备支持、测试、文档和翻译。修改前先阅读相关设计与[工作项](https://github.com/JiyuShao/ESPocket-Private/issues)，协作约定从 [AGENTS.md](AGENTS.md) 进入。
 
 修改文档后运行：
 

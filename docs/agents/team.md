@@ -2,7 +2,7 @@
 
 `setup-agent-team` 首次配置、`start-agent-team` 日常启动与恢复均以本文件为项目入口。Tech Lead 与 Orchestrator 是两个核心长期普通项目聊天。Device Lab 长期普通聊天已按用户决定退役；真机验证改由按需派发的 Device Operator 原生子 Agent 承接，用户设备反馈经 Tech Lead。其他专业执行职能按需使用原生子 Agent。
 
-既有 Orchestrator 沿当前授权持续推进 ready、在途、交付、独立 review、唯一串行 integration、检查和 PR 的完整任务图；Tech Lead 持有用户目标、优先级和重大取舍，用户负责 PR merge。当前输入基线与历史收敛见[收敛记录](../../.scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md)，后续机制由040/07–08持有；新任务按[固定输入准入](assigned-inputs.md)验证 assigned 目录与固定规则。
+既有 Orchestrator 沿当前授权持续推进 ready、在途、交付、独立 review、唯一串行 integration、检查和 PR 的完整任务图；Tech Lead 持有用户目标、优先级和重大取舍，用户负责 PR merge。当前输入基线和历史收敛见迁移前 Git 历史与 [迁移清单](../migrations/README.md)；新任务按 GitHub Issue 的 Matt 状态、依赖、资源和验收条件准入。
 
 当前恢复模式为手动 Matt/GitHub 流程；项目配置已停用本地 Workflow Engine、scheduler loop 和其事件派工入口。`workflow-engine` CLI 仅返回 `DISABLED`，不消费事件、不创建 TaskExecution、不 claim、不 bind。历史 heartbeat 配置不等于 Workflow Engine 已启用；如需恢复自动调度，必须先重新做配置变更、测试和独立验收。CLI 沿原账本运行，不另建 daemon 或协调者。
 
@@ -12,8 +12,8 @@
 
 | 配置 | 权威位置 |
 |---|---|
-| 需求、任务、依赖和验收 | [Markdown tracker](issue-tracker.md)，迁移观察阶段仍由原 Spec／ticket 持有状态 |
-| GitHub Issue 迁移观察 | [GitHub Issue 迁移观察器](../development/github-issue-migration.md)，只读，不派工、不写回 |
+| 需求、任务、依赖和验收 | [Matt/GitHub Issue](issue-tracker.md)，Issue 是当前业务权威 |
+| GitHub Issue 迁移与归档 | [迁移观察器](../development/github-issue-migration.md) 与 [迁移清单](../migrations/README.md) |
 | 领域与决策读取 | [Domain docs](domain.md)，从 GLOSSARY 与相关 ADR 开始 |
 | 用户讨论、授权与指令交接 | [Tech Lead 协议](tech-lead.md) |
 | 唯一执行调度、资源与恢复 | [Orchestrator 协议](coordinator.md) |
@@ -47,7 +47,7 @@ Device Lab 长期聊天已退役。Device Operator 原生子 Agent 按 [Device L
 
 活动回合按已授权 frontier 继续推进，回合结束时保存现场和下一步。跨会话消息不可用或没有回执时，Tech Lead 给出待转交原文，用户在既有 Orchestrator 聊天粘贴，沿用原编号。
 
-自动模式使用动态需求队列：用户在 Tech Lead 明确要求新增功能、修复问题或实施已确认方案后，由 Tech Lead 补齐 Spec／ticket 与验收条件，达到 `ready-for-agent` 的票自动进入派工前沿，无需逐票交接或等待下一次定时器。纯讨论、备选设想和存在实质目标／成本／验收冲突的事项先完成必要决定；`ready-for-human`、`needs-info`、`needs-triage` 和 `wontfix` 不进入编码派工。自动唤醒无可执行变化时保持安静并继续定时核查，只有明确停止要求或具体运行故障才暂停并记录。授权与交接事实见[自动唤醒授权记录](../../.scratch/039-parallel-delivery/records/2026-10-22-automatic-wake-authorization.md)。
+当前使用手动 Matt/GitHub 流程：用户在 Matt 中提出需求和设计，Tech Lead 完成分诊与验收条件，用户通过 Issue label 明确状态。Workflow Engine、scheduler loop 和自动派工均已停用；`ready-for-agent` 只表示授权信号，执行仍由人工协调入口触发。
 
 ## 日常入口
 

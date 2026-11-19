@@ -8,7 +8,7 @@
 |---|---|---|
 | `docs/` | 文档结构、架构图生成与布局验证 | `python3 scripts/docs/check.py` |
 | `agents/` | Matt/GitHub 手动流程、Orchestrator 账本、只读概览；Workflow Engine 当前停用 | `python3 scripts/agents/run.py --help` |
-| `tracker/` | 迁移完成前保留的本地 Markdown tracker 脚手架 | `python3 scripts/tracker/new-effort.py` |
+| `tracker/` | 已停用的历史 Markdown tracker 脚手架，不再创建任务 | 不使用 |
 | `matt_github.py` | Matt/GitHub Issue 只读映射与一致性观察 | `python3 scripts/matt_github.py --help` |
 | `licenses/` | 收集已物化第三方依赖的许可原文、来源与哈希 | `python3 scripts/licenses/collect.py --check` |
 | `firmware/` | firmware 日志验证与目标板诊断 | `verify_m2_lifecycle.py`、`diagnose_syscore_boot.py`、`run_device_tests.py` |

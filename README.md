@@ -12,7 +12,7 @@ ESPocket brings a watch face, system navigation, apps, and device services toget
 
 Built on [ESP-Brookesia](https://github.com/espressif/esp-brookesia), ESPocket provides the product experience and integration. Brookesia supplies the application framework, runtimes, GUI, services, and hardware abstraction. The first implementation is **Circular Shell**, designed for the Waveshare ESP32-S3-Touch-AMOLED-1.75C.
 
-**Development status:** V0.x is under active development. Hardware coverage, app behavior, and device acceptance are tracked in the [local work index](.scratch/README.md). Some included apps and watch-face assets have unresolved redistribution rights; read the [third-party notices](THIRD_PARTY_NOTICES.md) before publishing source bundles or firmware.
+**Development status:** V0.x is under active development. Hardware coverage, app behavior, and device acceptance are tracked in the [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues). Some included apps and watch-face assets have unresolved redistribution rights; read the [third-party notices](THIRD_PARTY_NOTICES.md) before publishing source bundles or firmware.
 
 [Get started](#getting-started) · [Explore the apps](#apps) · [Develop an app](#app-development) · [Documentation](#documentation) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
@@ -204,12 +204,12 @@ Most detailed project documentation is currently in Chinese, with API names and 
 | [Development contracts](docs/development/README.md) | App APIs and device test protocols |
 | [Firmware guide](firmware/README.md) | Setup, builds, updates, and tests |
 | [Project vocabulary](GLOSSARY.md) | Shared terminology |
-| [Local work index](.scratch/README.md) | Specs, tickets, dependencies, and acceptance evidence |
+| [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues) | Specs, tickets, dependencies, and acceptance evidence |
 | [Repository scripts](scripts/README.md) | Checks, diagnostics, and maintenance tools |
 
 ## Contributing
 
-Contributions to apps, device support, tests, documentation, and translations are welcome. Read the relevant design documents and [work items](.scratch/README.md) before making a change. Contributor and agent conventions are linked from [AGENTS.md](AGENTS.md).
+Contributions to apps, device support, tests, documentation, and translations are welcome. Read the relevant design documents and [work items](https://github.com/JiyuShao/ESPocket-Private/issues) before making a change. Contributor and agent conventions are linked from [AGENTS.md](AGENTS.md).
 
 For documentation changes, run:
 

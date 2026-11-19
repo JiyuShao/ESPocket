@@ -11,7 +11,7 @@
 | 当前任务、依赖、状态和验收结果是什么 | GitHub Issue（迁移已映射；归档证据见 [迁移清单](migrations/README.md)） |
 | GitHub Issue 迁移如何观察和验收 | [GitHub Issue 迁移观察器](development/github-issue-migration.md) |
 | App 开发 API 与测试协议 | [开发契约](development/README.md) |
-| 某次上游版本核查与故障分析 | [对应 Effort 的 records](../.scratch/README.md) |
+| 某次上游版本核查与故障分析 | GitHub Issue comments、Pull Request 或 artifact；迁移映射见 [docs/migrations](migrations/README.md) |
 | 如何构建 firmware | [Firmware README](../firmware/README.md) |
 | Agent 如何读取这些文档 | [Agent docs](agents/domain.md) |
 
@@ -20,9 +20,9 @@
 - 长期产品行为进入 `design/product/`。
 - 当前结构和跨模块关系进入 `design/architecture/`。
 - 选择理由进入 `adr/`。
-- 工作范围、整体状态和结果摘要进入 `.scratch/<effort>/spec.md`。
-- 可执行工作、具体依赖、验收条件、步骤和完成结果进入 `.scratch/<effort>/issues/`。
-- 日期、镜像 identity、测量值、失败、豁免与未验证项进入对应 Effort 的 `records/`，由 Spec 或 ticket 链接。
+- 工作范围、整体状态和结果摘要进入 GitHub Issue body。
+- 可执行工作、具体依赖、验收条件、步骤和完成结果进入 GitHub Issue。
+- 日期、镜像 identity、测量值、失败、豁免与未验证项进入 GitHub Issue comments、Pull Request 或 artifact。
 - 有日期的上游版本/源码核查、故障分析、最小复现与上游提交草稿进入 `.scratch/<effort>/records/`，由具体 ticket 引用；依赖与解决状态由该 ticket 持有。长期开发契约或架构决定仍分别进入 development 与 ADR，不复制日期核查记录。
 - 与 firmware 直接相关的长期操作说明进入 `firmware/README.md`。
 
