@@ -1,0 +1,2037 @@
+{
+  "schema_version": 1,
+  "archive_tag": "pre-github-issue-migration",
+  "record_count": 406,
+  "records": [
+    {
+      "path": ".scratch/001-m1-system/records/2026-09-25-acceptance-report.md",
+      "sha256": "470c985e5f1c7cd6fe19058edbadc4a4876ffd3c1f05d39b7197f17b762cd500",
+      "bytes": 9455
+    },
+    {
+      "path": ".scratch/002-m2-native-app/records/2026-09-26-acceptance-report.md",
+      "sha256": "6299bc84316923780048c5e679cee7d6f00df954ca83ac85fb000a34203d86a6",
+      "bytes": 10074
+    },
+    {
+      "path": ".scratch/003-m3-runtime-app/records/2026-09-28-acceptance-report.md",
+      "sha256": "8d2f8b9ea108d76619efcf782f4be7b9fe5fcc08f8adda656cc831c31b6d6c2a",
+      "bytes": 12389
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-09-28-acceptance-report.md",
+      "sha256": "7e8de59291957036b7b8d650514f81cb54bc8541ae1a93b7ba36ff427f957fec",
+      "bytes": 15393
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-audio-playback-probe.md",
+      "sha256": "51e6cb42d67753593ea780176cda146e2314d5bdee77bcfbe15a62a8e875cc08",
+      "bytes": 20331
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-display-glyph-theme-defects.md",
+      "sha256": "eebe963c3dd9ff9c83ac03823093c16d1b78db9b0b0bb17cb3f9d2d4f88d7776",
+      "bytes": 7555
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-display-io-serialization.md",
+      "sha256": "d18745a8384d2be59285212a01c78407944f6181b3f4e0e51efcb21164b731a9",
+      "bytes": 5569
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-i2s-teardown.md",
+      "sha256": "ab0657ca4fec2de038c682d2e3a85a5be3cdf96e2bb084804b2876c0c14e606d",
+      "bytes": 3667
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-playback-only-patch.md",
+      "sha256": "ba4f8aaaa8e365efcedaf4f9d5d65ee81265abafe56f098ec49140e39d869747",
+      "bytes": 9126
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-production-followup.md",
+      "sha256": "beed695cf283f68e0da58070c0fd484a0d39d1e1a2409e032e6571a0cef40222",
+      "bytes": 5872
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-settings-controls-rendering.md",
+      "sha256": "9afdb382facc3ac453afd5bce1f4428699f5e423b75418b949295378e5c8b381",
+      "bytes": 6981
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-shell-theme-dialog-followup.md",
+      "sha256": "c0c2254622eb99db1baf5e70665b79177627ce4d9f8403269a275fd7f368d87f",
+      "bytes": 3770
+    },
+    {
+      "path": ".scratch/004-m4-device-capabilities/records/2026-10-03-storage-debug-acceptance.md",
+      "sha256": "daca201e428f30fcf146401cd1113685f83b331ec19bc1f09b05b69708f4b3a1",
+      "bytes": 3014
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-09-28-acceptance-report.md",
+      "sha256": "dcd084ac666826033b1ceb1e86e6c451434dcd0bad60efa8a3ae6a9de7a5fcbf",
+      "bytes": 24494
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-09-28-http-cancel-race.md",
+      "sha256": "b5ba7a0cbeb4ff993031cf2aecb67ae0dbd219de71c4aaf3907ab872cdf52b9d",
+      "bytes": 16414
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-09-28-upstream-status.md",
+      "sha256": "1c66560ceb63523df0e4b019b29c523b5c917c8740ee7b7d9764fe282a6c97f7",
+      "bytes": 14911
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-09-29-upstream-package-trust-baseline.md",
+      "sha256": "0154accf2bfa11f57009417b746e8b46752c24ec795ea3e3854914cb721c91ed",
+      "bytes": 2793
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-03-core-failed-stop.md",
+      "sha256": "cfc6edf7ff35cd271f56c010f347c00c9bddf3f7249fda693b620066b3d80f23",
+      "bytes": 4158
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-03-http-cancel-patch.md",
+      "sha256": "cbfc7dc0ce7fde7b41aaaa8786cbf41fc1d912aee86f204a8c0bc9eec376fdef",
+      "bytes": 3121
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-developer-package-policy.md",
+      "sha256": "cbe1f53d2fcd02c54ca61441a077e81b2fc1192d50f3c8dd436a6598e6e23f78",
+      "bytes": 2930
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-launcher-and-lifecycle-acceptance.md",
+      "sha256": "8fc17d18c94d6d69c32c56353748c64ce64ee18f9971f55628a1121ab2adde25",
+      "bytes": 28014
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-package-final-build.md",
+      "sha256": "f4e6efdb23a0c5b7f9e6cde2067669dd3e4e291e979cdc7889b5715c89b885e2",
+      "bytes": 13286
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-package-implementation-evidence.md",
+      "sha256": "a03a82a0cef10d37ef1b84a0fbc542a7bcb5e1ede103ad4cb87e2423c84fb6a5",
+      "bytes": 4312
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-package-implementation-handoff.md",
+      "sha256": "44abda06223d5a5dda91cbef0655976c0b17e8318d5986d5f8925eb7789eccbe",
+      "bytes": 4786
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-package-review-followup.md",
+      "sha256": "d927d249c525c40e7649d54ab460599e0b13b0cebac3c7addaa380008128b201",
+      "bytes": 5732
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-runtime-keyboard-isolation.md",
+      "sha256": "c35e56ebb4756b1b99549aef5060bffdbf28d8fa53e09c0ec944a11f0e53bb7e",
+      "bytes": 4976
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-store-availability.md",
+      "sha256": "586351fe2dd216aa87012ca9e28cae03bfde7fdde91e4eea6a511216c65304a5",
+      "bytes": 2422
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-04-store-icon-admission.md",
+      "sha256": "5c49938e9ca43a034157c5a1e7b45233ad1c4666536e445a181118b84ec55d61",
+      "bytes": 5195
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-bottleneck-diagnosis.md",
+      "sha256": "d2ae6a1b59919bc141c774464785377228960940bf3a0420f99faed7cad7c83d",
+      "bytes": 10842
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-optimization.md",
+      "sha256": "cf7cf16113836eb2cd37db3fe22fe566620d561d4a2e33fc29289cc502c58b00",
+      "bytes": 31816
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-startup-performance.md",
+      "sha256": "c738c07a5c915916a7231d45994d81bb39bd7cfe55f8af2c26ec63e2ddc01e9f",
+      "bytes": 25127
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-05-runtime-timer-latency.md",
+      "sha256": "99ebf287a8d3c2e121a6c5a4f849822b0497f48135bf83558f525327b1b00d9c",
+      "bytes": 16131
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-06-runtime-store-gestures.md",
+      "sha256": "2a717e080ed2b4c6715fcc584bddafb7e265eecf251b5ffc4ab76c000c5f9dbe",
+      "bytes": 38169
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-06-storage-round-runtime.md",
+      "sha256": "c51f4504929ef797570137a3280922f476d8f97470334cf53255bba7a9f24a76",
+      "bytes": 13597
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-07-chat-round-usability.md",
+      "sha256": "e6d0087b39df488710def422149fe82b892efdd40104f977aa3675f709f9e596",
+      "bytes": 11423
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-07-official-microphone-verification.md",
+      "sha256": "2b0e544e33cb139109ef1f00bb8787a29ab6343a9d254eff344ef5633ec2ec1b",
+      "bytes": 9292
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-07-xiaozhi-launcher.md",
+      "sha256": "fe5b1b453259deba9e8858e1d9cc23caec0852ba8294a63b1d9af6ad546fe9bc",
+      "bytes": 8590
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-07-xiaozhi-voice-conversation.md",
+      "sha256": "19a596eb745222c44c7d737f50843b31897e0382957bd2a05c3e9573efe1e6ee",
+      "bytes": 22929
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-10-19-store-owner-metadata.md",
+      "sha256": "2d2b54b3c720cb848e33daf09f05bcf573b6b074c9b315dc8947c4d1d265d078",
+      "bytes": 6809
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-11-02-protected-package-coverage-map.md",
+      "sha256": "d4ed95943919b197165d74aad99463933752e08051836d6511942712a9550160",
+      "bytes": 13314
+    },
+    {
+      "path": ".scratch/005-m5-application-ecosystem/records/2026-11-03-lightweight-weather-research.md",
+      "sha256": "f9b462c16088a6d56c218facb10288b1bf34119415bb03bc2b2050a713ef548c",
+      "bytes": 3745
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-09-29-native-detail-followup.md",
+      "sha256": "2f0323b99acb23239c66ea15aec999fb8f83707da20253129c9fae1a2a31efce",
+      "bytes": 1698
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-09-29-quick-device-smoke.md",
+      "sha256": "f3afb6ae4605b5c66b1b33d2ba62be46b1c35b8d233be50237e6d81006ce1f5a",
+      "bytes": 2098
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-10-01-cold-boot.md",
+      "sha256": "464a816046912a7adb927bf1f0ec25a7cff35f845bc09ea16bfc8ed2dbabc7b9",
+      "bytes": 1056
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-10-01-one-pass-checks.md",
+      "sha256": "e1e414ce4c959b8c925c0da977da568598c135624621ed8651a484ca5c35b117",
+      "bytes": 2374
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-10-01-pwr-sequence-followup.md",
+      "sha256": "4504decafdabd1d2a96811c59a5b4ef919772b9e15be66056048c6282ec4ecf5",
+      "bytes": 2082
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-10-01-reclaim-test-image.md",
+      "sha256": "b6c5ed9c966f6796c5ac2f4265587e49225733f1d701cfcd0fab246bbb96becd",
+      "bytes": 3945
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-10-01-store-failure-rescan.md",
+      "sha256": "aa7d0878b726b768e458cb2f15e010b22bfaba8b82ce70205a6f1ae7bdd176a1",
+      "bytes": 1814
+    },
+    {
+      "path": ".scratch/006-m6-home-display/records/2026-10-02-resource-trend.md",
+      "sha256": "428a8ab54ea75475117a54619dc958165caaa29af6709a8fe9ae3ced25ee2ad0",
+      "bytes": 2534
+    },
+    {
+      "path": ".scratch/007-m7-navigation/records/2026-10-02-brightness-output-id.md",
+      "sha256": "629d1bdfca1b0eb807d8cf35d610926bde0cf1928110bba697390895139aaf94",
+      "bytes": 1151
+    },
+    {
+      "path": ".scratch/007-m7-navigation/records/2026-10-02-remaining-paths.md",
+      "sha256": "71c3ae728bf9f7d2fdaf3ca43bb7ec263221f782384344e959c735411f27ab52",
+      "bytes": 3211
+    },
+    {
+      "path": ".scratch/007-m7-navigation/records/2026-10-02-source-gate-progress.md",
+      "sha256": "8112c91ef3aa1072adab1cbe8a5b5f2f7fa006593dc81e6b945d84fa1641f129",
+      "bytes": 1909
+    },
+    {
+      "path": ".scratch/007-m7-navigation/records/2026-10-02-two-navigation-loops.md",
+      "sha256": "15df33e4cc604e4c48878f712f9231d59e8290e6dbed51617eac4c9fe03566ba",
+      "bytes": 2287
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-02-app-device-frontier.md",
+      "sha256": "8cb2658fede999e9f6fca3c576fa4db189e8e5b32899c7549ef738d0fe970f73",
+      "bytes": 5305
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-02-independent-reclaim-seam.md",
+      "sha256": "7e12ca528adf268cb191effc9bfa3c0b273054ce60f9c38887bb50fff4f32ae7",
+      "bytes": 2074
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-02-runtime-js-async-stack-overflow.md",
+      "sha256": "c30c240dd20aa280a8a01b6dceefe93d164ae95ab38e64d5728429de23bff59e",
+      "bytes": 4114
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-03-current-firmware-acceptance.md",
+      "sha256": "960206448f1eafd185569d80b3d11bc8a091be760294f2479e0060656aed0a33",
+      "bytes": 6081
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-03-overnight-frontier.md",
+      "sha256": "7871fb68268d791b0b94917b42c67ff124323288b893414ba8e7fb955906e284",
+      "bytes": 5273
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-03-patch-preparation-tool.md",
+      "sha256": "6f48f88bad3dcca50b401d06d087b7e7b8e7a4215f4a00b282aaa569c1ef3ed3",
+      "bytes": 2057
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-03-runtime-stack-patch-validation.md",
+      "sha256": "71a17280852c508eb7fda35854ab589e0a50e23b05bc8d5382596c2d33bceedd",
+      "bytes": 8480
+    },
+    {
+      "path": ".scratch/008-m8-app-contract/records/2026-10-03-runtime-stack-proposal.md",
+      "sha256": "da2c37de0410784c9f0c5bf3e08ea222ab43a8bbcea4635972f48426989e9b9e",
+      "bytes": 3967
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-09-29-upstream-ai-native-baseline.md",
+      "sha256": "9e586c3f78450fcf5cb68653903f1742f6e13e6fccd39286692ee4ba3a52c1a4",
+      "bytes": 6453
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-10-03-semantic-brightness.md",
+      "sha256": "a961eadb64d38a66bd1f8d32087c048af2ceaf6e11ddae35ed3f9f50cc04b67d",
+      "bytes": 1749
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-10-04-brookesia-examples-review.md",
+      "sha256": "1c8ef7a68f9132e15ed79fe3251d15aaa46672cde7149d60a3515798b43ae4de",
+      "bytes": 19138
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-10-19-image-cache-gui-latency.md",
+      "sha256": "9ec510f435ee8b71a06e2b6557c6067e4b0bb4ad8615c80e2858155fea488c86",
+      "bytes": 4400
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-10-19-system-capabilities-integration.md",
+      "sha256": "7bc568f9e19639a01762a6726d0d79e5840dc0202843d3c2a50bcbad5ce55764",
+      "bytes": 14688
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-10-20-candidate-license-inventory.md",
+      "sha256": "eb2af389250856ddbf67756274fb50a95cbce1e5e772606c89c68e216af92c71",
+      "bytes": 4865
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-02-user-defer-decision.md",
+      "sha256": "81366b1586b93b97942a17c34f2d51bc3a558dcbbf03456e94508aed04388547",
+      "bytes": 328
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-03-offline-triage.md",
+      "sha256": "1e0787a029fff50e9384169840d380793e7a71017dd3ea20739e43bd07fcdfb1",
+      "bytes": 1618
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-03-trusted-entry-boot-source-triage.md",
+      "sha256": "99e507060b472d0688ba43b09290702058d12a7e87439f5dc1dd9c2e1b9b32e8",
+      "bytes": 3664
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-assigned-triage-fence.md",
+      "sha256": "13ab48441e1e953d56e1914a34fd4bdbfbe19d0b7f8ed5789cf25e365815443e",
+      "bytes": 1187
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-brightness-contract-decisions.md",
+      "sha256": "233023b2154e4b8038ef25365239ed6369e5fa894ec65bf008eb82228ec13342",
+      "bytes": 919
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-brightness-contract.md",
+      "sha256": "735b95875e2b9b6bd47d3d3d1e10e855ff20c60a2a2294158c89859866ed1a85",
+      "bytes": 1220
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-current-entry-source-audit.md",
+      "sha256": "eb9c30aeab8bb60100d31131dc4a086ebd591dda96f73409e4e26711b1c43ed2",
+      "bytes": 2539
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-native-capability-defer-decision.md",
+      "sha256": "4da2b92f3bb1207bf98e6001a3ba3b0252a2e7e3a8fd2690497241b4fb13f117",
+      "bytes": 984
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-resume-frontier.md",
+      "sha256": "efbabf531b32dbe6d7ed4240176a364951bea709fa5c9db7ca66facbd05a6f94",
+      "bytes": 1981
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-scope-03-05-only.md",
+      "sha256": "127c1b58c1855bcf199e67163dcc45cb3dcd478e631d239ae639b37b43517cda",
+      "bytes": 909
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-09-user-resume-decision.md",
+      "sha256": "75a7cc89e9e2c9e8de03a3e0644102d269f80856f91eac88a93e63b6861d196a",
+      "bytes": 1208
+    },
+    {
+      "path": ".scratch/009-ai-native-foundation/records/2026-11-10-unified-owner-semantics-decision.md",
+      "sha256": "1b47d265bd291a3ed7cd2eca9c9bb0658cde0e120283c4f8d6cf3d36afc66437",
+      "bytes": 2688
+    },
+    {
+      "path": ".scratch/011-home-space-gesture-prototype/records/2026-09-30-home-space-prototype.md",
+      "sha256": "cf8520cd2e67047c478bd9225f15c36e081707579ff80b19a8f877cc7cfec49e",
+      "bytes": 1193
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-back-confirmation-driver.md",
+      "sha256": "178156227e2782bdcbfdef702165ba28a108c0cc4b93dd546f540d26aca62e57",
+      "bytes": 2801
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-device-driver-run.md",
+      "sha256": "67a981d9fd1321e4c54858ce8ee5d168e527c67eb862c7c793e5d8d37ee5b097",
+      "bytes": 5300
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-host-driver.md",
+      "sha256": "705bfb3cab3e32728120cda44bf6d7fdad8fd3c5c8f0e51494a793fd0191c27c",
+      "bytes": 3288
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-power-input.md",
+      "sha256": "b1fb2621f59712eaa160a8944932d906af1878fffba2d000701dc57e23a85b6d",
+      "bytes": 1771
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-readonly-snapshot.md",
+      "sha256": "93e26360dada51a7f8b5853d906a867c050ccb581f77327cd3a40ad850ed668f",
+      "bytes": 1715
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-shared-shell-gesture.md",
+      "sha256": "4b3a4199c84ebdeb95be761d4506b469fcaa01770ca93fa033d7baa0a7684871",
+      "bytes": 2178
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-touch-owner.md",
+      "sha256": "3937a75bb47390008c271e233c192f43b362b9795b38a6898059eba1718c8ef3",
+      "bytes": 3681
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-touch-sequence.md",
+      "sha256": "2e9e799e43fe34bd803fd7ffad91bf2b0d8e2ba48aab5a8c43fc6af62526e598",
+      "bytes": 2690
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-02-usb-gate.md",
+      "sha256": "ad0c229e6c97a9fec1a265270dce3b7a1773e8282f1e2b07516f552ec5ccb1cd",
+      "bytes": 2079
+    },
+    {
+      "path": ".scratch/012-test-automation-contract/records/2026-10-04-rendered-frame-screenshot.md",
+      "sha256": "0103fce4d2d9ed4cd81d646516a17cde7d059bb46c4e3fdf65ad5d6febeadd11",
+      "bytes": 5449
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-final-verification.md",
+      "sha256": "c131da34126c910ac6676575bc15e43685e23dd0c492e440718473650d94654f",
+      "bytes": 2629
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-gui-resources.md",
+      "sha256": "68e274a7859bbd60d892a999d84d76043b84910664e538d168f5048beb7c27ee",
+      "bytes": 2204
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-host-checks.md",
+      "sha256": "18c2c030a8b01b09ecf19dcddf12344aa173022a7b5a2e5e19353216bfebf428",
+      "bytes": 1817
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-layout-build.md",
+      "sha256": "5f6728f09b6d25302240710212b28690f43d39f4187e28f0be77b7f7d7a1cbbc",
+      "bytes": 2330
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-overnight-frontier.md",
+      "sha256": "163f97b1f5dfd2dd8192a00c61bb8ee049cafa505639528d76cb4dd2136a14a6",
+      "bytes": 24466
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-shell-split.md",
+      "sha256": "7fdb5cc5292ef9dd93f15ec1bef271993763f5c73ceb28fdc00c76ff64356618",
+      "bytes": 753
+    },
+    {
+      "path": ".scratch/013-firmware-structure-refactor/records/2026-10-02-system-split.md",
+      "sha256": "80c31e72f2d7a2b296ccd0b5f775e85c6ad0772be5ea1635e6f29f99330f111f",
+      "bytes": 997
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-card-device-run.md",
+      "sha256": "b861c583d86f4a58aab7822f482fbebb2d979ea051e36f5e6084c8589210931e",
+      "bytes": 17709
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-card-owner-presentation.md",
+      "sha256": "75127ce84425cbe856f12490610e38663b5b2aa9f56074e4aa11946b80459726",
+      "bytes": 3350
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-card-registry.md",
+      "sha256": "093fc58a194453e464e42229ab8de1f3a2a0c275de4f75a46da3782820be6f40",
+      "bytes": 2707
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-card-session.md",
+      "sha256": "353a01bf3808dde6c3533ce8790d1f72c9b9dab206cef99a3b691ea0f9a1c9cc",
+      "bytes": 2289
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-declarative-runtime-card.md",
+      "sha256": "002977c77b5fade597d45a540296cda0773660ebdaf0d8876cae7a4694d453bf",
+      "bytes": 3964
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-default-back-prototype.md",
+      "sha256": "ff2e2531bbc0f4bd5cd96e782deff8307e1c772a88afcc9e19f2e5967a326399",
+      "bytes": 1996
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-native-back-confirmation.md",
+      "sha256": "2f10f3df86609987b421db5cde09424a65d89d5fe4b941087f73c7b4fb26041f",
+      "bytes": 2696
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-native-installation.md",
+      "sha256": "422253dc0f81c647441010cd3d1d3a1f1b2d36c2a9b3821cd98f176a142f670a",
+      "bytes": 2423
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-page-navigator-source.md",
+      "sha256": "74cf5e720829ec39d3e2a315d09d13cd41e6cf3beb460b7eb017ad64446f61d3",
+      "bytes": 1654
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-runtime-navigation-binding.md",
+      "sha256": "306571b1e22f4ee3a75898a9eeb060a02b0d4e61c599a1bf8e623b43f04eae58",
+      "bytes": 3543
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-settings-adapter.md",
+      "sha256": "aa9f50afe8e4d76f746ca56e52f895ee674f2ebd960f1b0326c245a96939f500",
+      "bytes": 3681
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-upstream-settings-store-gui-baseline.md",
+      "sha256": "e55cf331f20c802dc5ebc905b0a130ade5747581e451c410ec75865a3843346b",
+      "bytes": 3881
+    },
+    {
+      "path": ".scratch/014-app-navigation-card-contract/records/2026-10-02-upstream-status.md",
+      "sha256": "1c5ee6d968fdf833fda4ccf45325a76f0cbd96d80034056786aae1f053525bde",
+      "bytes": 3960
+    },
+    {
+      "path": ".scratch/015-test-layout-refactor/records/2026-10-02-test-layout.md",
+      "sha256": "5773d111f83e375554dab3b139f3b522a630e250424b6667206f00a3c21301f3",
+      "bytes": 2200
+    },
+    {
+      "path": ".scratch/016-upstream-maintenance-layout/records/2026-10-03-upstream-materials-migration.md",
+      "sha256": "11f38d29269beb8f2970ce6e71d12d301fba1c0e0e40665d8272cc7ef4296a31",
+      "bytes": 2923
+    },
+    {
+      "path": ".scratch/017-theme-token-migration/records/2026-10-03-theme-migration.md",
+      "sha256": "9811eb7c31dbf3fade22e695f8c39aeb5de0b48d2f2b77a5f86fa6ab4b60084b",
+      "bytes": 3351
+    },
+    {
+      "path": ".scratch/017-theme-token-migration/records/2026-10-04-glyph-coverage.md",
+      "sha256": "3f567d1c34f1d9fda42e2e8b85a9f9bdf6dc8c5a7ff379cd7bcaa5ce4593c46f",
+      "bytes": 1523
+    },
+    {
+      "path": ".scratch/017-theme-token-migration/records/2026-10-04-remaining-evidence-audit.md",
+      "sha256": "95c8f9322f80b98cf6e3b453c973737a89c250ba753bb1c9c053902f463e28f9",
+      "bytes": 1904
+    },
+    {
+      "path": ".scratch/017-theme-token-migration/records/2026-10-04-theme-deployment.md",
+      "sha256": "b1c73915581194fb0ecfd856b7010aec5ac6b5ca9af0bb89e32fc0f23708e8d1",
+      "bytes": 5313
+    },
+    {
+      "path": ".scratch/018-system-super-reference-audit/records/2026-10-04-audit-decisions.md",
+      "sha256": "49034f4fe94e3aa28b75445ae2d6cb42141d64aa999d81741695ffc6ea8a845d",
+      "bytes": 7208
+    },
+    {
+      "path": ".scratch/018-system-super-reference-audit/records/2026-10-04-service-app-migration-review.md",
+      "sha256": "eb16dce92ecd7c8cdd611774732ec10e5fa12927f69abbeb38302b875064c37f",
+      "bytes": 17961
+    },
+    {
+      "path": ".scratch/018-system-super-reference-audit/records/2026-10-04-system-shell-audit.md",
+      "sha256": "f8e0aa43ebcf195ba5c04425b86e8c985c653928e525761e0610f3bc82e022d4",
+      "bytes": 7880
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-04-compatibility-design.md",
+      "sha256": "3a19248ea6f2db3bb040c63baeaa7b25f94036598db4d7e3c1b82a4da0b4f22a",
+      "bytes": 16110
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-04-isolated-lifecycle-candidate.md",
+      "sha256": "8bd4d4edbb576170cca3838407d33bb4aa8e8393610379236448b539fb99f529",
+      "bytes": 9999
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-04-overlay-isolated-implementation.md",
+      "sha256": "c2d8d5190475761259a814257dcb5962729b718ed361e5a0aae8b1cdb44ad38b",
+      "bytes": 8933
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-04-resource-staging-tools-audit.md",
+      "sha256": "2181e0557653f3f92669ca882f44f6a1d9d6324964c412327e3e24d78ff17afa",
+      "bytes": 11395
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-04-service-app-extension-plan.md",
+      "sha256": "5212f3fe9651d08ef6a0ace0306b49d5d6d03f28cde7572a0fa3a7238d481cf6",
+      "bytes": 13623
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-05-joint-integration.md",
+      "sha256": "f86ca8a4366bf673772b107261f35257fc49bd85240abd75e07b858bdf202825",
+      "bytes": 5183
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-12-offline-reliability-fixtures.md",
+      "sha256": "d2b6b0e4464aa4e2ef879c1e9a8afa215f0fdbbb03a46e93ad623e354f1b2a4c",
+      "bytes": 4612
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-16-offline-diagnostics-design.md",
+      "sha256": "5fc27e2ffb50c11f9e004f3e20b4d2251c47b6eb4524e9d206978773661dbc0d",
+      "bytes": 947
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-16-offline-files-policy.md",
+      "sha256": "2695b04ea1b7f9247ff921a988e2d13fd125cc4cac437ed716c6d7a4466530c2",
+      "bytes": 1009
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-16-offline-theme-profiler.md",
+      "sha256": "9212ab2c8e1e0c9feb80ccc82393021c450d8a1c30d70244147654c4e74c0887",
+      "bytes": 1616
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-22-files-and-wifi-scope.md",
+      "sha256": "583852872302bb731ad44180db6061c36d997ace81bc1a5c7ca0b598ea1799b9",
+      "bytes": 2666
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-10-25-init-cleanup-retry.md",
+      "sha256": "26b7f9785346dda5b09bc30841d6b8b778f5fca375b31530a1c434eb5839ae74",
+      "bytes": 4020
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-11-01-build-profiler-evaluation-reconciliation.md",
+      "sha256": "ac76c778c597c07c95355ad503ac91c8668ba7c7fa35ff72b2f716bbf5a8c753",
+      "bytes": 1174
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-11-02-real-core-init-allocation.md",
+      "sha256": "7549fbb5911aecf6686e37d155a280a79db16c27f78f0895a2ac396bedf557ab",
+      "bytes": 7573
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-11-04-product-system-resource-staging.md",
+      "sha256": "eb6750e7d3df06963b6941633fbb3add28840c41aa7aa6e312341f29cc8f2367",
+      "bytes": 3180
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-11-08-host-successor-reconcile.md",
+      "sha256": "bd15ef4a4f7512da0fb420598fbe548d3cc8ed278f7f2c09910f329abcb6d1ba",
+      "bytes": 1562
+    },
+    {
+      "path": ".scratch/019-system-shell-remediation/records/2026-11-10-host-lifecycle-followup.md",
+      "sha256": "c8c5ed46e71fa0c1057b3776079f4cba6090f3b7b743dfc91bccef53c39983f8",
+      "bytes": 751
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-07-ahui-model-request-draft.md",
+      "sha256": "65cd3e5e576afe61fb7bcc454e2cb3ff401a78479e3fdfb9e1b77584a16ffbfe",
+      "bytes": 1273
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-07-ahui-wakenet-research.md",
+      "sha256": "f6d1e337ba11fb30250799d9378838d1183f2d0aab2d4690e1ab4a3ce2efbf1e",
+      "bytes": 12559
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-07-conversation-stutter-echo.md",
+      "sha256": "c638a14460613e53c2dea321b3e68eeea742c4252c5bc784b70ccc10ad319e74",
+      "bytes": 2909
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-07-device-deployment.md",
+      "sha256": "1d379dabab8c16480741ba8d51c0621b6ecceb7b57d348a10d2027b344030de3",
+      "bytes": 5073
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-07-echo-reset-deployment.md",
+      "sha256": "c027a29f2d5fa3e3926166ee246d4ab7ac319255cc7d25a0befb7057ce2a567b",
+      "bytes": 5589
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-07-local-packages.md",
+      "sha256": "e83783b46d75bb2a5c946b3722b91ac93cb5a7b49976550eb95c7952f01e07d7",
+      "bytes": 4126
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-08-offline-aec-candidate.md",
+      "sha256": "81830995df744950e5c3eda9c1366bd98d3c29736f46074da5f0d8588b88214a",
+      "bytes": 4281
+    },
+    {
+      "path": ".scratch/020-local-runtime-apps/records/2026-10-16-offline-chat-coalescing.md",
+      "sha256": "1b1affb10e9717728766a84e206b0c8a2e0cbe4a7eee207d76fcc362c0121f30",
+      "bytes": 1132
+    },
+    {
+      "path": ".scratch/021-global-quick-settings/records/2026-10-08-global-quick-settings.md",
+      "sha256": "d039eb3d42469585f62d9fdd09bdb4c75c8269aabc3761feafa71e0bc92bb154",
+      "bytes": 5024
+    },
+    {
+      "path": ".scratch/022-loading-code-audit/records/2026-10-08-review.md",
+      "sha256": "0a56698433acf294d6fdea2b26ed1a33972b2e11f3a116c0f77b8568b0fc5f75",
+      "bytes": 3862
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-10-08-core-start-sharing.md",
+      "sha256": "1792efd6646a73775224145cfc82b871ef21b1f82acb1f14c73c50354702fe85",
+      "bytes": 4107
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-10-08-offline-remediation.md",
+      "sha256": "a529abcb195f7219a551aa6e245a685e3f5f23de5c94c3e0813b6ea403483a35",
+      "bytes": 3986
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-10-08-startup-responsiveness.md",
+      "sha256": "1ee187bf63df0f62e8de6c8a56757257dd66941c28a9ed64845578e746c7d014",
+      "bytes": 3800
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-10-08-startup-storage.md",
+      "sha256": "6d6c4e488bc03e7ddd206a242cbc37018d91bbd839fdd690fb2a38d11f6a106c",
+      "bytes": 5677
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-10-29-service-binding-owner-diagnosis.md",
+      "sha256": "7ab27308d901a43bbc2bac3c56104ef9041b22cb532739396ccc92249b12468f",
+      "bytes": 14614
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-03-native-gui-owner-diagnosis.md",
+      "sha256": "0e36b306b5a8873e6403bbb99df35c040075f1d79bceef2ad2e913a6fe9f16f4",
+      "bytes": 6005
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-03-runtime-startup-deadline-proposal.md",
+      "sha256": "1877640332e5e7ea545c42340c30284d4c006381d075cc0d5a114d42b4673218",
+      "bytes": 4848
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-03-settings-startup-preparing-proposal.md",
+      "sha256": "2be0aaad993cc2c83a2b2e847f8aa1357b56d80d3bb7a4c92ab055d25024a822",
+      "bytes": 2060
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-03-startup-policy-user-decisions.md",
+      "sha256": "c5ac8b12484dbfe9aebeda3f3df7b1ccd1a79ca805e5afe2b8bf724fd113700b",
+      "bytes": 2487
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-08-host-successor-service-binding-blocker.md",
+      "sha256": "51932385c5898ebede1025fd7d29df62cc42e89dbc1cdc431b82390adac48a4a",
+      "bytes": 1681
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-08-restored-async-service-binding-closure.md",
+      "sha256": "6078f942484f58f8c10195b3aca7d7a0ace91aaeb25c0a3f3216b936bcedbb8b",
+      "bytes": 8164
+    },
+    {
+      "path": ".scratch/023-owner-seam-remediation/records/2026-11-10-owner-seam-host-followup.md",
+      "sha256": "a5537e8b22feacfc45d9d064d1d374811e614daa1678ed79c069526792459718",
+      "bytes": 599
+    },
+    {
+      "path": ".scratch/024-shell-overlay-presentation/records/2026-10-08-offline-presentation.md",
+      "sha256": "78b93b883bbe98f0b04b55420f63ad5f5353245e5e379fa899f158fe94287664",
+      "bytes": 3972
+    },
+    {
+      "path": ".scratch/024-shell-overlay-presentation/records/2026-10-17-click-passthrough-and-native-launcher.md",
+      "sha256": "6ed4561810b8e4e61ee5607302d6263a03da69df2673a3e3fec66d2074cd938e",
+      "bytes": 20633
+    },
+    {
+      "path": ".scratch/025-restoration-candidate-flow/records/2026-10-08-offline-verification.md",
+      "sha256": "e7d7c9b55e4b9d6fbaf334433f0e4472ed84c4ed56939521b8d380ecaaf3975c",
+      "bytes": 3828
+    },
+    {
+      "path": ".scratch/026-chat-operation-ownership/records/2026-10-08-offline-verification.md",
+      "sha256": "cf64df089c9f994bdaf5c8ea4b47a591ae44c9ee644c36d56b485c6ca24c075f",
+      "bytes": 3164
+    },
+    {
+      "path": ".scratch/027-reliability-closeout/records/2026-10-09-reliability-audit.md",
+      "sha256": "1967ec6df5842775581ef95a8ef52285d833d60239ca7290a7e3249e5e2f6103",
+      "bytes": 7770
+    },
+    {
+      "path": ".scratch/027-reliability-closeout/records/2026-10-09-unified-candidate.md",
+      "sha256": "c42ba7c64599c4430205bc1d83f5a931ef37741d2f78f6cc2639bbcc4ed52084",
+      "bytes": 3999
+    },
+    {
+      "path": ".scratch/027-reliability-closeout/records/2026-10-16-architecture-review-followup.md",
+      "sha256": "94e26c65665eb44f613879398ef05d12383e6970e560afcdffe09efdf7c95185",
+      "bytes": 1475
+    },
+    {
+      "path": ".scratch/027-reliability-closeout/records/2026-10-16-offline-next-batch.md",
+      "sha256": "b36eba183d04acd7db391d2947ea03e9e0f6b2adcc02fd697fa287e0d1406dc3",
+      "bytes": 1924
+    },
+    {
+      "path": ".scratch/027-reliability-closeout/records/2026-10-17-device-navigation-probe.md",
+      "sha256": "aace5dab0fca84d51a4b6cc4f534029dc0e6c57aeb33eae5cd201ac26ae36cce",
+      "bytes": 1898
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-09-scope-and-capability-frontier.md",
+      "sha256": "af1355bd263f483707d1d3696be5854255549038a16388e320fec43e71d55cf5",
+      "bytes": 11552
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-12-native-content-implementation.md",
+      "sha256": "9c8b63902ec8304840e3a82696c48980c10a67168b8e5e51ccebdc21816ebec5",
+      "bytes": 1838
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-12-source-and-boundaries.md",
+      "sha256": "962e577ad5ab81727d8f191a2d6e8e0913fb6c3eb735d347b3432e2d0726a42a",
+      "bytes": 8755
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-13-app-interface-review.md",
+      "sha256": "d4047dbce4c488b0e7f7b1731ea71b98acd13b37a5458b22e5eff48d01c7f34f",
+      "bytes": 7315
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-13-brick-breaker-touch.md",
+      "sha256": "060dfda735da6fe64472b3666c98b88c474795662a2e0330e6e21e00fc4da852",
+      "bytes": 5294
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-13-lifecycle-callback-contract.md",
+      "sha256": "edcedf780c86e4d5b6cad0f9898d1411201feeb5212d6500191a77aa29bd11f1",
+      "bytes": 5396
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-13-pinball-touch.md",
+      "sha256": "11cefcbed2fbf4ec509d4f81fb5962d28665b52216c39264fe9ebbbfa1723753",
+      "bytes": 2501
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-13-suspension-and-bubble-wrap.md",
+      "sha256": "45a8a1506ac5292c7ef83a1522f08963dca17f5c9eddf09720c8217e325d0cde",
+      "bytes": 6494
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-13-water-touch.md",
+      "sha256": "f64e6b4d5203c817074b20b5070769faa2feefe6edb7f304ad2e268cf34f88d5",
+      "bytes": 6859
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-14-gravity-maze-imu.md",
+      "sha256": "ae84bc6a8620dcfde7f27a8871b5598255e1420e810bc974f401d9c86f895390",
+      "bytes": 1632
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-14-orbit-native.md",
+      "sha256": "87d59743a6be9f32f3c6bc65e4a2ee04fd78e83d4ebbbba6ad155bae4c282259",
+      "bytes": 6670
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-15-ble-remote-contract.md",
+      "sha256": "aa6de7e3a06881b9bcd67741def9879bf6c568e50d436ae1baf441c9ba42232a",
+      "bytes": 1243
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-15-hardware-backends-and-offline-closure.md",
+      "sha256": "488f08be6fc6040a740d6a23943f06ef57981cebe7efbbe2f497bfa02ea45f60",
+      "bytes": 7671
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-15-hid-owner-integration.md",
+      "sha256": "92a29b4a7b842c764d5f64310d851ab474fa3b2690e5d09372ce48283707a9e6",
+      "bytes": 11287
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-17-game-fixes-and-system-cost.md",
+      "sha256": "8b97e347de60680d7592cac61276681598fda692dee888f2c7f774be4f96249e",
+      "bytes": 13701
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-17-horizontal-and-imu-recovery.md",
+      "sha256": "2e017a6c0b706cf05d8101a9eb10fa673decb4e68075dbc24fb149cbd1312644",
+      "bytes": 6628
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-17-tilt-and-game-performance.md",
+      "sha256": "3ffbd84317206e1932e94053862171a7767399a8c3925a62ff2e5041eb2437f3",
+      "bytes": 14864
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-17-vertical-tilt-correction.md",
+      "sha256": "58f50f131e7b017187ee8a5e1a2fd4143e215f90d7ad8d49cac69e8af37f0474",
+      "bytes": 6344
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-18-mario-color-and-speed.md",
+      "sha256": "95765202228dbb46244ab4f0e8e18509896c15399b08638a9c4f4b4533f8ac42",
+      "bytes": 75911
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-18-mario-unified-integration.md",
+      "sha256": "9b5df33a8ebe0056a2773838187823693f4f8410bda754dea76cea086a6e5458",
+      "bytes": 21878
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-10-18-super-mario-nes.md",
+      "sha256": "46ce0f6d8a079da16093072200bc52a45348ffcb21f08446b6c2265dc77552ca",
+      "bytes": 1380
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-11-08-host-frame-pacing-harness.md",
+      "sha256": "88d24c39bcb3cad5d02f091dc85a0b154b346ca527d18779c2550108642f13d1",
+      "bytes": 1160
+    },
+    {
+      "path": ".scratch/028-badge-native-app-migration/records/2026-11-10-frame-pacing-host-followup.md",
+      "sha256": "3a318958e99dad4ee91693bf2f7e3c2f1af242a7f4a9811e6a7fe59596dc3bee",
+      "bytes": 538
+    },
+    {
+      "path": ".scratch/029-electronic-badge-research/records/2026-10-17-electronic-badge-research.md",
+      "sha256": "1be12e3e0ebbaa22300f23994c1b16e343f1159a33d685d3ae387482b76d2bf0",
+      "bytes": 33347
+    },
+    {
+      "path": ".scratch/030-esp-claw-integration-research/records/2026-10-17-esp-claw-capabilities.md",
+      "sha256": "dfa3a956bac16815c799e44118aee450c3273e7c736040e8255ee5a09aa87a1f",
+      "bytes": 13304
+    },
+    {
+      "path": ".scratch/030-esp-claw-integration-research/records/2026-10-17-esp-claw-integration.md",
+      "sha256": "c7324182b7899b87e9bb88d043b025af3eb5eb68440a261eb1a8a6a9b5bb1d7c",
+      "bytes": 24187
+    },
+    {
+      "path": ".scratch/030-esp-claw-integration-research/records/2026-10-17-esp-claw-trimming-evidence.md",
+      "sha256": "ccef00ae39399c37a526409acb2e521fad2e675e776b51a353b66745d6fefd1a",
+      "bytes": 7114
+    },
+    {
+      "path": ".scratch/030-esp-claw-integration-research/records/2026-10-18-xiaozhi-claw-reuse.md",
+      "sha256": "18b64eda1a129608b2f8496436ff985e9a31803e264871f658e06f59cb4eac3f",
+      "bytes": 10325
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-additional-watchfaces.md",
+      "sha256": "d64316dddbcec297cbe0e20e4ffb0fd7172f96e38b9b5850867ddb7b2561f89a",
+      "bytes": 4983
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-bulbasaur-assets.md",
+      "sha256": "ab9d765600071a151de56b10bf49bba1e3d0206438a4913ff8e5b98c62c4f02a",
+      "bytes": 21018
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-bulbasaur-interaction-design.md",
+      "sha256": "1217718ce592829e1f5daa43451e9bbbe69b67ed184e2f0146595a43577f68ee",
+      "bytes": 6351
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-chronoball-pet-design.md",
+      "sha256": "6292543cf42fb3bc769faba1f26fdd570c2da35b63df8503531ec141370a7eea",
+      "bytes": 7804
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-chronos-dial-research.md",
+      "sha256": "bba49a6c88996ac7d68098cee2f7dbce7a6d321f27705309e0221bff7ebb72f5",
+      "bytes": 11113
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-pokemon-companion-assets.md",
+      "sha256": "215657d4e8f1208e3a44c0d6de8beccdd95389ae2b609b0fe3b639a240d78775",
+      "bytes": 12104
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-pokemon-companion-selection.md",
+      "sha256": "b6f4bed30a6bd5dba45d31c7cb4eef8dfae4325f2d24b84bcee60ffc6d0577f1",
+      "bytes": 6824
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-watchface-device-acceptance.md",
+      "sha256": "7ca321079d3c73a024d85df7ddffa8bd70bcaac4daea6cbe6aa0f7ec65ba1f70",
+      "bytes": 5585
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-watchface-implementation.md",
+      "sha256": "d13cdf53d286d79ed24b441c07bf0f8f6ba48fae78de53920aa8e4fba1424e0c",
+      "bytes": 7021
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-watchface-inputs.md",
+      "sha256": "60efc879a8cb8f3a26e77f1b6a737a03988ca2adfa55b25166ee8ee15f344eba",
+      "bytes": 6398
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-17-watchface-refinement.md",
+      "sha256": "5f5ac04b5485a2e477557d375836aa96f1ab87b4561498cc5d94cfb138217bbb",
+      "bytes": 8450
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-companion-audio.md",
+      "sha256": "9587f965d2a3af4d9cd19762dd00477c8d154a33fc2405c119e812ae0f54d83a",
+      "bytes": 8008
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-feedback-and-watchface-acceptance.md",
+      "sha256": "09e971d1c11dcb384981ebceda90dc335f353f8b7338b86433d193bd8ad74fcb",
+      "bytes": 20104
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-japanese-companion-audio.md",
+      "sha256": "5e1bf5dd051f60c83eb61f86df53bb0aeb1cb4db94d2a3287c4c35952d0eec8a",
+      "bytes": 7697
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-pikachu-gengar-japanese-voices.md",
+      "sha256": "42340a6db00147fe0dae53a027caa2ec96c2bc0b7350651c04003ecb8bbb072a",
+      "bytes": 8895
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-pokemon-companion-implementation.md",
+      "sha256": "57fa597e9b6809450dcb7dab0afc2fb8f1070b48d9537a662a7745b54efee04c",
+      "bytes": 6413
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-pokemon-cry-sources.md",
+      "sha256": "9ba01f06f82c0d7ad7a68e958aef2942c2f83c7a9564007a93dbca959cb3c184",
+      "bytes": 10373
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-pokemon-ip-review.md",
+      "sha256": "9554cbf6a0632215f5124e14b4829dcc82329f875f2f1bf6cf2170c959287a5c",
+      "bytes": 14373
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-pokemon-japanese-packs.md",
+      "sha256": "731a78029b67c4ef36656b1eee83da1e32577a76c2933b29aca6cbfd148c4220",
+      "bytes": 9345
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-pokemon-japanese-voices.md",
+      "sha256": "df6758cfa153f4d2f73880a81db09304a0781ed6948c91624f36d4d2a06aaadc",
+      "bytes": 7563
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-remaining-character-voice-sources.md",
+      "sha256": "f82f8468c9343dfd1f287a869743665667c69cbc9026e808e867baf97fbccd14",
+      "bytes": 11051
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-replace-electronic-cries.md",
+      "sha256": "64317d13868746d81af7399e835ce0d797eba8e6d2009eded9976e2e01b3c7ab",
+      "bytes": 6980
+    },
+    {
+      "path": ".scratch/031-chronos-dials-research/records/2026-10-18-unified-companion-acceptance.md",
+      "sha256": "9991dc856a26f4de7d617a4f1ae175e6d49c5938e66b93111241cbf484436c69",
+      "bytes": 16553
+    },
+    {
+      "path": ".scratch/032-resource-contract/records/2026-10-17-resource-contract.md",
+      "sha256": "a931b01b7197b3765ac424855d45ad4729877276b06b518130a102e47c0a6a41",
+      "bytes": 3417
+    },
+    {
+      "path": ".scratch/032-resource-contract/records/2026-10-17-wifi-startup-memory.md",
+      "sha256": "37489427ab1809b9b335db82700e3dc4c79da18e9d6f0199f4443fee580ac820",
+      "bytes": 7446
+    },
+    {
+      "path": ".scratch/033-settings-open-source-research/records/2026-10-17-open-source-settings-survey.md",
+      "sha256": "6fc00f70508c55d95e6d39fc98763981017cfbab93e92e3473b4df6a69555977",
+      "bytes": 15616
+    },
+    {
+      "path": ".scratch/034-radial-launcher/records/2026-10-18-launcher-icons-and-voice-integration.md",
+      "sha256": "46fe6b84d10cbdacf18cb2c1305c555488827a889abffb3fe41218e014a8c634",
+      "bytes": 6950
+    },
+    {
+      "path": ".scratch/034-radial-launcher/records/2026-10-18-monochrome-system-ui.md",
+      "sha256": "c1387755b07fa093ad19544b763c28d9778fac7874b724fedf7b95d9405d4359",
+      "bytes": 8917
+    },
+    {
+      "path": ".scratch/034-radial-launcher/records/2026-10-18-radial-launcher.md",
+      "sha256": "ba8040f0896c3b2128bbccc3661588987f068ad4511e6c463be2fbf977335b6e",
+      "bytes": 8887
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-10-18-launcher-unified-integration.md",
+      "sha256": "87be09cab6cb7aab4f8a42afb09481345e9ebdaf82819534234cccbc232719d6",
+      "bytes": 21394
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-10-18-settings-app.md",
+      "sha256": "0f84198f6695f0c64256944f0a5e6edb59dd914ef961587169bcf16b9fc1139c",
+      "bytes": 2098
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-10-18-unified-settings-acceptance.md",
+      "sha256": "c3274f4d58f94a5766ad365b93d003fe1fb5b9b99114e6a635f58c44cffa01d5",
+      "bytes": 14742
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-10-19-first-batch-offline.md",
+      "sha256": "04bfa1c8e3fab6a3993926d06fc053c967cf7799235630099936e58f62704703",
+      "bytes": 13915
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-09-authorized-frontier-audit.md",
+      "sha256": "1b85544a6776ec1ab7b1d8a58bac0b0c77b6058ac3d596aac29c4b6e6ceefc8c",
+      "bytes": 4064
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-09-current-develop-scope-convergence.md",
+      "sha256": "336474fbeecdbf0beda5c527032bef8d568362a4d1315b65337241f9a3f1fb0e",
+      "bytes": 3412
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-09-develop-host-followup.md",
+      "sha256": "f0e3dc518749737699138b5bf1bc15f67ecf7b5df4502605e3e918377561e0d7",
+      "bytes": 3132
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-09-develop-scope-receipt.md",
+      "sha256": "7e44a21a9b5ad775bce58203298d35614cbf29670ccf959c79846164a598ac23",
+      "bytes": 10015
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-09-doc927-independent-review.md",
+      "sha256": "db8803af98c8ba6ec33367d29321893dde6cb4a85025d9a9dae35fbd78c6a2cd",
+      "bytes": 3609
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-10-current-host-fixed-inputs.md",
+      "sha256": "2e9b10558fcaf86c53a5d00dc2e41c567b571112053dc77334e78afd1c6dbe15",
+      "bytes": 1342
+    },
+    {
+      "path": ".scratch/035-035-product-settings-app/records/2026-11-10-current-host-recovery.md",
+      "sha256": "558dbaf89d63f8788f9867412fbe79907acffd37ee507c2c49b51ef98b27406f",
+      "bytes": 6489
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-assistant-shortcut-options.md",
+      "sha256": "afc24ce1b599a66bd0de3862358f4e5ec1235848e2edd0b005176ce8df9d95c8",
+      "bytes": 5476
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-bottom-controls.md",
+      "sha256": "18012d1cfe322b2b00c97d366b9547c484f136138f102d9f082ac0c666156a0d",
+      "bytes": 3096
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-brightness-invocation-audit.md",
+      "sha256": "7354e0057a1ad1229a1a1edad91ef5a5a82462d6b83c45296e5cf3091776b9fc",
+      "bytes": 38603
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-capability-design-baseline.md",
+      "sha256": "26e8c35c620fc7dffb019c81a1df01c4b80a6c5563e9a3b69e1d08f3737cbe63",
+      "bytes": 7554
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-feedback-audio-history.md",
+      "sha256": "625389ebe9a53590d2bbe75b0dea4b0ca0a927690331196022d0c4482654d0fd",
+      "bytes": 5842
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-invocation-contract-baseline.md",
+      "sha256": "582ff10658e1f38e61716e9979d7b9f9375c7afae9e2454a00dd7e937d266a56",
+      "bytes": 3964
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-physical-key-decision.md",
+      "sha256": "808041473f8fd54e022f5454158e535c20a6c8942e41c0d0fd1b1fcbe867796e",
+      "bytes": 2312
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-physical-key-options.md",
+      "sha256": "baa265c78eb2ee87cef7115a7f597196628aa5b38f725af4ea864677bc4cc7f3",
+      "bytes": 3824
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-session-controls-accepted.md",
+      "sha256": "0f95960ed934f70c579857eeee9fbb85e9bce852ec91b4228901cb1bbb32687d",
+      "bytes": 2077
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-system-assistant-session.md",
+      "sha256": "b5bfea04f704438b557137df7062adad9a12e2169f78c93c1a7b46a1406b31b0",
+      "bytes": 6650
+    },
+    {
+      "path": ".scratch/036-assistant-system-capabilities/records/2026-10-18-tool-protocol-mapping.md",
+      "sha256": "63b8c532984ef1a20eb3b63fd1bd1589d779d813973020aa59ae9c1dafc43923",
+      "bytes": 3073
+    },
+    {
+      "path": ".scratch/037-bilingual-readme/records/2026-10-18-monochrome-gallery-refresh.md",
+      "sha256": "16461cc2eafb701e58a9840298596b64bcba24e0c5abc8c5b06d6604aec499a5",
+      "bytes": 10416
+    },
+    {
+      "path": ".scratch/037-bilingual-readme/records/2026-10-18-readme-gallery.md",
+      "sha256": "5e939218b958e5f80dd04aa0fcae49c18ddd5ee155211f9a6bb63164b208474e",
+      "bytes": 10094
+    },
+    {
+      "path": ".scratch/037-bilingual-readme/records/2026-10-18-third-party-license-bundle.md",
+      "sha256": "43fe2dd0f288f31e0bead8637be31fab583798095a1c4dcea6dd9dfe8b3ca069",
+      "bytes": 4454
+    },
+    {
+      "path": ".scratch/038-private-development-remote/records/2026-10-18-private-snapshot.md",
+      "sha256": "2b22d3500feab69dbf901744afdab6d72ddb0ef322df3f29f4ce54f791d5094e",
+      "bytes": 3662
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-19-agent-execution-rollout.md",
+      "sha256": "60858e937fe1eeaf11b4d5d57ddf97db447b02ac4376398b42a818c2fea445c4",
+      "bytes": 5930
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-19-backlog-reconciliation.md",
+      "sha256": "78a183d1c294fa49f9ee1e6e6ed8aef1147c64f11b9054383e28df3cfd585d19",
+      "bytes": 14945
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-19-feature-branch-migration.md",
+      "sha256": "45603360b69eb88690b7cb06cf0383934b93c57fe39adead19bea7a7bcee4921",
+      "bytes": 4229
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-19-first-batch-execution.md",
+      "sha256": "49a196b5965a1b2727cf2f95a0f019d6790d15969920967dda5fb7261e6597bb",
+      "bytes": 49779
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-19-first-batch-loop.md",
+      "sha256": "9b0c4231d3c02f0b94f733908202046f72571d252b0ecf153abd98a7f479ab45",
+      "bytes": 5670
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-20-development-release-loop-decisions.md",
+      "sha256": "3c29256dbca0bf85eb9a9e53873351f940d93acce1ccf971973db3e81052c51d",
+      "bytes": 3198
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-20-interaction-agent-and-existing-systems.md",
+      "sha256": "edf57a3be4c611f07e7737363c22648d6fad5ed93f2cad29f64d22a6097ffeb5",
+      "bytes": 6523
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-20-interaction-handoff-implementation.md",
+      "sha256": "088649c1618d56d3ba401411f55b21b8f218230c4e6e032cf190019b9a01399c",
+      "bytes": 10456
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-20-matt-native-agent-composition-research.md",
+      "sha256": "274d079e122f55b812d43f2ee70d8df92fbc9c2ab5e28361122abf79de264b62",
+      "bytes": 13386
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-21-agent-team-project-setup.md",
+      "sha256": "1d0e8f16044bc97a3ccd6ad990fcb4209730441c80815a135cb9a39057a3aced",
+      "bytes": 8825
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-21-manual-handoff-acceptance.md",
+      "sha256": "881147b7bea8cf98d99490365792b517d091e1b93dcfa495f5f9ac1beeae398f",
+      "bytes": 4572
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-automatic-wake-authorization.md",
+      "sha256": "e9b3aeb487b10d096c74890c06c12fcce556d5503bf7c92d3404fc9b4bc9fe80",
+      "bytes": 4434
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-autonomous-repair-authorization.md",
+      "sha256": "4138aca6a9863e96e7c4be518da31c41be5e25447df8f57cbce29c15d1161bac",
+      "bytes": 5374
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-continuous-dispatch-authorization.md",
+      "sha256": "2845a2d091011f700201a39a02b0f8f1e415e11bbf27c27b8c823a661535f06b",
+      "bytes": 3888
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-continuous-dispatch-execution.md",
+      "sha256": "dad2ee6dd763c49f46d1b2a835f98a8150e186d14cbaaf4d0505f03695428141",
+      "bytes": 6768
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-control-mechanism.md",
+      "sha256": "9b700422cf317e3c1d0538ed4592daa9df431a8773503faa15bd403c4ce5ffc6",
+      "bytes": 6923
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-delivery-recovery-diagnosis.md",
+      "sha256": "85033e4fe5f6ad4a96feba6956a0e266b74a509d767e31a78b09fcf73f38036e",
+      "bytes": 11788
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-idle-loop-repair.md",
+      "sha256": "7887e26e94d9238a158ce3a2282e41b00417d1ae79eb5652fde14f1b53390fb2",
+      "bytes": 3529
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-progress-repair-continuation.md",
+      "sha256": "8e57d1f9c5f68672b0aeb758c93b5935e76ad8051ad820536fddef64409954a6",
+      "bytes": 28042
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-scheduled-resume-acceptance.md",
+      "sha256": "4d1af7b03b3e7d0f7bf3db385fa57a2d0752a6de1b4ff689cf046fabea562676",
+      "bytes": 7161
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-testing-matrix-input-audit.md",
+      "sha256": "0c2f348f564a20b81c8a809d129fc59bab5540d42970d5b3545a687e6906c025",
+      "bytes": 6301
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-unattended-initialization-acceptance.md",
+      "sha256": "1b925de2ef2805e137eefc7937b009124d6c15ec15ba8f2f636e6d3b3ce22607",
+      "bytes": 3102
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-22-workflow-conformance-audit.md",
+      "sha256": "1f58cd737c84c3c484dc3766c271b295944fc49914403f757a7db3e0c542d209",
+      "bytes": 2536
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-23-local-github-api-recovery.md",
+      "sha256": "464de2da7b0d05235e4ca3db9f4e4d360f3486f23a787bbe3328534c756d616e",
+      "bytes": 8506
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-automatic-pr-delivery.md",
+      "sha256": "dda23dc90bfbe11e331f4c09f49187700bf6849c36d81cc45c3c356151fcf811",
+      "bytes": 3868
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-039-11-diagnostic-acquire.md",
+      "sha256": "e8bf8ed9ac9ef7336e4911fb2e15c1a3ed3e19389fedc5959a9f498ddffd2998",
+      "bytes": 940
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-039-11-offline-protocol-report.md",
+      "sha256": "d4ee8e333957fb70b45561512da014730d9eb61280b0c377654da4f473762941",
+      "bytes": 2399
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-039-11-preflight-failure.md",
+      "sha256": "ec16d5239243fc80af27cf9b5571a048a71e624575ecbdcc20cb8f7d2d0e1536",
+      "bytes": 1807
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-039-11-preflight-result-index.md",
+      "sha256": "f711aa5a79c65b788ecdeaa1b078edce85f3c4ccc97f2d103f769e23afc61090",
+      "bytes": 1657
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-039-11-recovery-monitor-blocked.md",
+      "sha256": "28a9295799524388bc4d4d03ac1f87fe90000bf4ee1495ae99b4b601e9089ef9",
+      "bytes": 1668
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-039-11-recovery-monitor-result.md",
+      "sha256": "0445c038309e9f17887ae129b53e7912bf7cbf04031849fb52bea3c974cd65db",
+      "bytes": 2991
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-deploy-startup-failure.md",
+      "sha256": "9d442ee1d868bacb065ed95cbe3af6b76c9eafeccf314c17435f2f1f3786c932",
+      "bytes": 5501
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-flash-backup-failure.md",
+      "sha256": "c753c542af794c327f6661c837e0c13b8843a3e270d5a3695edb18e46155890f",
+      "bytes": 1751
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-flash-backup-probe.md",
+      "sha256": "ad158bd23df19be47758447ac2a16c5630562c304560c33dbc1d7656c1d07a4d",
+      "bytes": 5472
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-flash-preparation.md",
+      "sha256": "034d5a34cfb454e2a3d4f5dba81d467c5b2e40d2db6c17f60ee6bac640276a70",
+      "bytes": 1507
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-flash-validation-candidate.md",
+      "sha256": "38276fce8e80dbd72bdf120f4cb9f45a7fccd76e614dcf08afc2dbda6f36eeee",
+      "bytes": 1465
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-flash-validation.md",
+      "sha256": "fdaf46f3602e886bb38c79841d0c8b49cbeb0f961ad1b96e0cf21165a23a3cb0",
+      "bytes": 6814
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-lab-onboarding-01a16d72.md",
+      "sha256": "48474081224e829e44edd14b65260d449440c7af3b9427210b9766e54c6eff61",
+      "bytes": 3641
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-lab-parallel-start.md",
+      "sha256": "45eb0e083efdb9114f0586041e73c7def2af313490bd26ef050cb108ddeb3a13",
+      "bytes": 7971
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-lab-setup.md",
+      "sha256": "b9bde85274129fe21e879c90d968677ad2d80a0fc9f147ffc7487c90034b3eaf",
+      "bytes": 6158
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-preserved-migration.md",
+      "sha256": "fc9f42e93737b340299f9692f7f23ec3321944b6d3a8b445c800d97744335eb2",
+      "bytes": 9247
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-device-transition-check-correction.md",
+      "sha256": "8a573cdaee9a6a5507732aaee9d6a7fc9ef98a0128d88d105586249e5e5a42dd",
+      "bytes": 1269
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-independent-tech-lead-supervision.md",
+      "sha256": "7a33069834dc01764c0768b48ca5a009b9ea3bad8743137c82a0e404b8841fe1",
+      "bytes": 21902
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-pr-blocker.md",
+      "sha256": "c50981d636869bf86b464ccada7576020b0272e8da4ec62f83a7844312be56f7",
+      "bytes": 3268
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-production-candidate-config-blocker.md",
+      "sha256": "3d5294ecf8a13a3238e7211605a0d552a4bfe0432da88b65de35ba7694709b00",
+      "bytes": 1188
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-24-ready-authorized-execution.md",
+      "sha256": "071b42b1f863a402f1dae2f2349df8130aa7df009a5f65255d3bc625e87fda8b",
+      "bytes": 2614
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-03907-espsr-settings-final.md",
+      "sha256": "e842939882efc67455d0ad593273a44a9fe408b12f3c72ac92f78652254157fd",
+      "bytes": 673
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-03907-fixed-delivery-check.md",
+      "sha256": "7e626299113b9724ebd637e776952f7bd748401178bd4fdd9775ba07f6271c80",
+      "bytes": 1267
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-03907-fixedprep-retry.md",
+      "sha256": "1a600929440cbf4c2cfee82ebdb9f82311c625f2605b40d28470cbfc39b2a43d",
+      "bytes": 2179
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-03908-orchestrator-cycle.md",
+      "sha256": "5f4a365601557f583ffb63bf1b8ee23db69c59702e591fe794835b91071d888a",
+      "bytes": 2665
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-03909-orchestrator-cycle.md",
+      "sha256": "2c73da2426a946ee0849bbd28aca47dbf7cea2aac73aae9f54752abff229c75b",
+      "bytes": 1593
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-03910-orchestrator-cycle.md",
+      "sha256": "63ed5c0080fcc60fc2993b670c66dc4ec9a996d687ddead159684eedbfe3bd8d",
+      "bytes": 1225
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-agent-team-skill-repair.md",
+      "sha256": "d57e526162a1272f7d9d0bdfed51e1bfea9840dc16146cd15f062425e5a09a3a",
+      "bytes": 18395
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-device-recovery-reconcile.md",
+      "sha256": "abbf8775ea7c422f12baa97998f4a4502cdcc9efe565c68f8bb4d9de9ae6c73d",
+      "bytes": 1129
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-mechanism-closure.md",
+      "sha256": "2f4a8619a30162cf90b6e3610a978dfe882000b60c9c30cfa73583eb322a87f5",
+      "bytes": 12558
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-mechanism-draft-pr-navigation.md",
+      "sha256": "ef1cbfd7fdf345ada758b71ca7097cba57385e54a1fab1a712c3fa9c3ab9ad10",
+      "bytes": 1348
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-pr-ci-delivery-mechanism.md",
+      "sha256": "ff76355e2ab423a856144bac0dd95f2364aedf12c1cd1c8f937649155a80eb76",
+      "bytes": 10636
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-supervision-cli-contract-fix.md",
+      "sha256": "3d7d17d0b77096f7e7be497c24cc968661df69aa22dae5da97339e8a386a751e",
+      "bytes": 7836
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-supervision-host-dependency-repair.md",
+      "sha256": "fdf0581c73ec00a0aeb1130f4cb839dd34a8b776a635939f94a13b7ab4d16b4d",
+      "bytes": 32738
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-25-tech-lead-0252-supervision.md",
+      "sha256": "b3e351b3f6024b0bba8a1a3f82954d31ce258509c4d091671056f6e784a4a290",
+      "bytes": 46022
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-29-disable-paid-pr-checks-application.md",
+      "sha256": "79f2f47d5ec4c2d848967158d3359cd186955f76b4d8998abbd09d44eb1c44a2",
+      "bytes": 989
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-10-29-disable-paid-pr-checks.md",
+      "sha256": "8f7700d1d31e32ef4399e5106d168f8f14a594de2813ee9f2d05e6bff3b642db",
+      "bytes": 309
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-01-device-hello-diagnostic.md",
+      "sha256": "bf404e78411ae67ddcd295413b027d6df4085adbc88ee5efd6325d75329f746e",
+      "bytes": 7979
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-01-fresh-baseline-authorization.md",
+      "sha256": "e99794f441458ddb27a12635d9bd17e7b94cb6664e42851934714b00c1aa1c35",
+      "bytes": 1289
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-01-fresh-baseline-managed-validation.md",
+      "sha256": "c895c1ed75a59a2b84d806a1821eead351d62f96ea4e375bbc71b88788cb1a9f",
+      "bytes": 28076
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-all-frontiers-resume-authorization.md",
+      "sha256": "6aaa4c56ed91d0ce42f70df4976919c6e600f60716e6bf6c3be9cf6b60345711",
+      "bytes": 5352
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-cards-fixture-and-physical-readiness-decision.md",
+      "sha256": "588c7b542eda7a0f1f3741b056e901e8bc65b67e395c570a16592cd9e48aa41e",
+      "bytes": 2170
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-current-release-decision.md",
+      "sha256": "81846b53e113dcba548839a658033e4ae6e4fe5d48cd0f4fac1de5a46eeb3dba",
+      "bytes": 312
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-device-release-decision-proposal.md",
+      "sha256": "4d74324f6d2fa63068ab588f153b1b3dee079f80ab3e5e3e0353b9f3043aebc0",
+      "bytes": 3241
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-device-release-r1-review.md",
+      "sha256": "318a2903be9d3e981007604f7ee2dbae46a84fb566473d4de0e146fd528ed309",
+      "bytes": 23578
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-device-release-user-decision.md",
+      "sha256": "6a0fe552453d4af06759f6cf68a568948ac5300c25dea3651c3cb84e7e7bd04a",
+      "bytes": 1237
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-execution-frontier-and-device-diagnostics.md",
+      "sha256": "45aabd4be5604dafad6d50b4e1cc0be916bbfe3b5b051a423667acfb95184797",
+      "bytes": 142013
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-pilot-observed-baseline.md",
+      "sha256": "d42c21cc0b482ed0d4f81aa205e456c4c33faa8ebc17dd4a8f2b031b3b029ea6",
+      "bytes": 2131
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-pr10-pr11-merged-successors.md",
+      "sha256": "c85f5710650045fe91134f75ad9f3fda71cad52cbe4ca00d47d1ea9f566e7afa",
+      "bytes": 2647
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-scope-retirement-and-cards-decision.md",
+      "sha256": "619573a1ca5a4ef360625b53c27f059fd38abe80afbe0db5f582d3e29c273d88",
+      "bytes": 742
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-02-scope-retirement-execution-receipt.md",
+      "sha256": "835e16d2d06fab03ad75ff350013d660fdae57197e27fc9a3dd7357e624063ac",
+      "bytes": 2893
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-acceptance-frontier-and-observed-baseline.md",
+      "sha256": "dba7bf2f46ebe57aa1f3b419c6e350e982efed73b7e4d02487165804118c33c1",
+      "bytes": 4778
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-complete-nonhuman-acceptance.md",
+      "sha256": "3821cc5822fbe094420e27c775eec1f19ff7c66296fab7b224ccd7ac7b802ee4",
+      "bytes": 4650
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-complete-nonhuman-execution-receipt.md",
+      "sha256": "f61b6989e8b15db7ec8c862a764d67ccd59d1121d7c76e5e45664df514eb73dc",
+      "bytes": 44842
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-device-tuning-priority.md",
+      "sha256": "6fdc02d0526fe7b32bbcf4c03923d0f2e7622ca49f5a26e4fc25bf0ee35fac2e",
+      "bytes": 2733
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-single-missing-observer-release-proposal.md",
+      "sha256": "43910ac9903d7d1945fdcc53bbf07d869fb28fb1d1968868c72659922873c22a",
+      "bytes": 3791
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-single-missing-observer-release-user-decision.md",
+      "sha256": "4a922a862f58e0b044970aed5b21418b329aa1b57a6b78968f6f3edcf39a171e",
+      "bytes": 2322
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-03-source17a-rss-capacity-recovery.md",
+      "sha256": "728fc18bdcbfbb9269c22cdc2a2c38d6106a6e16ca21e9ef94605f79dfe8d295",
+      "bytes": 7038
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-agent-temporary-storage-cleanup-decision.md",
+      "sha256": "14ad392243550f7a0a452aa83c0ec79a1ff8a2eb869872dc176188624fbd81be",
+      "bytes": 8632
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-current-device-data-decision.md",
+      "sha256": "9e451e618bcc0013bc43698d8e47a190a5a3f2abe251d023ac206a288876fd6b",
+      "bytes": 5793
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-device-bugs-next-cycle.md",
+      "sha256": "785303e60e76057dc05bc2783ee621f2650b134ba14d370f61d0303bb74b5a91",
+      "bytes": 2889
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-independent-performance-and-device-scheduling-design.md",
+      "sha256": "7865721dc5f956a2f9aaca8d39c8c711b14f2ab3a9f3e3efafe18fee81a2f36c",
+      "bytes": 13304
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-orchestrator-cycle.md",
+      "sha256": "6ab0ab0fd8782946e778a58fe507e0d9e594fcfdd6103095d8880b4bee7c658b",
+      "bytes": 180688
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-pet-progress-retention-continuation-proposal.md",
+      "sha256": "ab878ec5f40ed6bcd0584fee3573994f329307fbfd0ad643236f0daa83a19bb2",
+      "bytes": 3191
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-storage-lifecycle-gap-instruction.md",
+      "sha256": "afde94ea1617c3f0a874f1bca5bfc1be60dff9ea04cd887d4a11a42c8bdf876d",
+      "bytes": 1393
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-user-bugs-and-monitoring.md",
+      "sha256": "924fa0b3280bea091005b1d06cc08ff249045dc8e7b940f6e41d8ee8f917ce97",
+      "bytes": 3203
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-04-workspace-lifecycle-cleanup.md",
+      "sha256": "d58a8c0b57ed1863f87ec18069eacc0514798333506effd54367d0543bb6d00d",
+      "bytes": 5388
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-05-orchestrator-cycle.md",
+      "sha256": "b4cbcb8b1055eb9e7624c546da197333e8b00dd7cca148b47734e342c6f7a8a2",
+      "bytes": 134893
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-06-orchestrator-cycle.md",
+      "sha256": "774a80545eaef91f034a0719b60120178afd4e95de7eda4e1beacaac4ab7fef7",
+      "bytes": 7278
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-07-current-device-baseline-boundary.md",
+      "sha256": "60719ea65e691746f4d9d9266e9dcdba0504201386a5e57e41462126b77c41dd",
+      "bytes": 2327
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-07-gen11-two-read-user-decision.md",
+      "sha256": "257ff5a08fa1b696a4eca8b1c490f8ed7d61cfef3162620fc8c235ac5585f066",
+      "bytes": 2496
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-07-user-cancelled-effort.md",
+      "sha256": "c0103974caee301c3b77bc157d3183524188c56dac05d3652cbdd4a8003539ba",
+      "bytes": 3268
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-08-goal-execution-and-low-frequency-supervision.md",
+      "sha256": "1b6bf5abbc97f4750a8817bb5d94117e9245fddd859b6a71d48e5f2a59497788",
+      "bytes": 3427
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-device-observation-stale.md",
+      "sha256": "c749e5da90b7eb3691f6dc978e66164da1cb0d8109df65d8333e312f1d65140c",
+      "bytes": 899
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-firmware-host-suite-pass.md",
+      "sha256": "3940c086b1fb8174ba1e2ee8d4498101c809935b25806e96f1b131a3d1e3023e",
+      "bytes": 477
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-host-agent-tests-process-inspection-failure.md",
+      "sha256": "37e3ad583d76e4348ed50381e21b07a9858d3073517ec83f20faf4bd873dbf94",
+      "bytes": 828
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-host-check-sysmon-failure.md",
+      "sha256": "a03ffc033cef52540a0a6fb4768330a1053b41aac78e6b0d523df477faf44728",
+      "bytes": 694
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-host-contract-suite-pass.md",
+      "sha256": "7b6e4be4eb8afd6cfd9929ce07873f35ad0bf3d1e8a02f5895aedc11ee923787",
+      "bytes": 983
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-pr-registration-dns-failure.md",
+      "sha256": "4c68df8f72bf9d804a06afb49a5bcefebba7049ce7af9186dc995e4323d4bd7a",
+      "bytes": 1338
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-pr-registration-dns-retry.md",
+      "sha256": "9510e612a703fdccddd6bf5e463d24b992e9631796237849337c673c218acb5c",
+      "bytes": 801
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-pr20-conflict-audit.md",
+      "sha256": "f314dd178197b543736b27058b6ad0bfd56ef68b16489ef98cf6acf6897944ee",
+      "bytes": 1052
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-pr20-exception-merge-attempt.md",
+      "sha256": "bab326aa8f490b78879b84fa8f768b6be0001e791471264b8afbd55133abcdb8",
+      "bytes": 1282
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-pr20-historical-merge.md",
+      "sha256": "0dfae7af35262daa43849755a35da66d5bc28b7644fc20773ebf9a1ee5463bb8",
+      "bytes": 1356
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-09-pr20-safe-rebuild-audit.md",
+      "sha256": "fc5a7de67955de2fb83d5f743b6687ac0eee832515e6bd32309c86f1eb138962",
+      "bytes": 3728
+    },
+    {
+      "path": ".scratch/039-parallel-delivery/records/2026-11-10-pr-delivery-dns-blocker.md",
+      "sha256": "7cbbe6aaddf7ba6e23ebcac65728c080ca3073a1836f130a73c72319e50542a6",
+      "bytes": 843
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-10-22-testing-matrix-offline.md",
+      "sha256": "d4965cd872b6a966dd7a08ff16f2f533982104154c0733075cf9aa88f149c051",
+      "bytes": 1656
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-02-user-defer-decision.md",
+      "sha256": "4649f125e4b64aff1bbb799990bd6679da2d4622736e6880bec9521bc35d2aaf",
+      "bytes": 190
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-assigned-admission-runtime-receipt.md",
+      "sha256": "06c4ea0f87fc5b0e16bb74043f9809a7b1476ecf1122e4d2e4945132bc5cafdf",
+      "bytes": 3014
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-current-combination-host-failure.md",
+      "sha256": "e23fd2181a98aeb7ee6db3b5ef9440239635da0f7e353c8803b66ed1727571fe",
+      "bytes": 1882
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-observation-port-attribution.md",
+      "sha256": "5a89ba9435cfa3c2f91ee34a7f386b3e7a3b30e10b3b59432e59142523ffba4a",
+      "bytes": 2197
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-original-01.md",
+      "sha256": "c2a8887e50aa7933d83fa71d2a2269d9becf67aa0f0cac9e8cac6362a30e87d7",
+      "bytes": 1248
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-permanent-workflow-goal-resume.md",
+      "sha256": "22394656534084f0978edd3cca1b6cafae48f238dd193f7ccf3f44a1ea024f44",
+      "bytes": 2075
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-workflow-02-receipt.md",
+      "sha256": "ab4e3ec08a897ca1f520a73478dc70a5cfb24ec43e28c5db3dd448f4ede48246",
+      "bytes": 2127
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-09-workflow-goal-heartbeat-receipt.md",
+      "sha256": "0ec6d958b4670f26c99dbd788872852860943a8bd33306494bef0d99595f241c",
+      "bytes": 2372
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-10-offline-backup-repair-fixed-inputs.md",
+      "sha256": "71826df2de87291960094e5f2efbe0210535b42c5b79369e8f352f7456f76132",
+      "bytes": 1551
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-10-p0-p3-execution-authorization.md",
+      "sha256": "a087f0ccbd9295489e447a28a099211372d9dbc891ec4568c3ef202428f77ba3",
+      "bytes": 3482
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-10-p0-p3-execution-receipt.md",
+      "sha256": "fbf29755de2dee7c708be433a8fdfaa52761f503a44e89c88815c7e4df5342c2",
+      "bytes": 1440
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-10-workflow-engine-live-activation.md",
+      "sha256": "3af1e59ff4d184fe21277f3b50c493a32c49eb1e511d2a62be30c5c92a2f46b8",
+      "bytes": 64697
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-11-p0-p3-continuation-and-cache-receipt.md",
+      "sha256": "690c3afec2b27af4d1537e909049b2e396775f13a5f3c7f6eca032cff29bd28f",
+      "bytes": 5002
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-17-repository-repair.md",
+      "sha256": "fc27231098d6781a049c82f5a28b9569e9225195d751032a3d10912a8d69b881",
+      "bytes": 5174
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/2026-11-18-shared-develop-checkout-migration.md",
+      "sha256": "8aaee995ce3078bea1c6552bdf7c2b2422ee6a74f85126c028caa500fc1a207e",
+      "bytes": 1590
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/issues/01-execution-status.md",
+      "sha256": "7de82b192819cc1e8240c5a46648b9d00ac9ba4198982236358b4a65ac4f4ef0",
+      "bytes": 2915
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/issues/02-safe-cli-overview.md",
+      "sha256": "81cd67d03305da92bc35d7e2db21c8e7a258e04f7b6e8e4d3aa77d3b120561f6",
+      "bytes": 4013
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-08-append-only-first-decision.md",
+      "sha256": "faa0f419b9fca08f490db6400dce1198d922699b5ef585949a3719bdf65688ff",
+      "bytes": 2431
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-08-index-alias-review-failure.md",
+      "sha256": "d6cab0b64d8c7662c123d865b9295b387c9b2a1d583c95990babf8ec26c72265",
+      "bytes": 1663
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-08-primitive-integration.md",
+      "sha256": "a50796f2c1e87fc057b54d4a0bcfea1e95615b73b89393c2b1df6cbd2833fda9",
+      "bytes": 1944
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-08-safe-entry-integration.md",
+      "sha256": "28e63e12ac50457cdc7600abd4663b6c8655be4ecc12b34d498c52f6e6aba22d",
+      "bytes": 2739
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-09-combined-gate-input-recovery.md",
+      "sha256": "91ece57e596e47e22abb8bd3af5b9b9e650d446091438b2b0df25ebc23259011",
+      "bytes": 5332
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-09-delivery-stage-redesign.md",
+      "sha256": "55b28f6366b606391724e67c21c8d1e2a47f0d67927475b22cdedf87792d19ea",
+      "bytes": 2052
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/records/2026-11-09-remove-legacy-execution-fields.md",
+      "sha256": "608fddd07a40bcf1541bea0fbee4e1f1a26a1a82257b9f4efc29bd740ca1af39",
+      "bytes": 924
+    },
+    {
+      "path": ".scratch/040-testing-strategy/records/execution-status-history/spec.md",
+      "sha256": "ab645dfd15b95284ff686e379e55f17aff447c1a0ce2fad6295d3e2e1c3531ae",
+      "bytes": 3795
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-03-approved-ticket-breakdown.md",
+      "sha256": "dbd3115a671978bd1dcdacdd842f41fa6c5dfc52e1f6192b98e2e8a956cabcb6",
+      "bytes": 3395
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-03-design-interview.md",
+      "sha256": "964fcd8ded22a0e639fc35ead94e01b09028b1594bc5a553d5b76bb3f076ca76",
+      "bytes": 4101
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-03-execution-frontier.md",
+      "sha256": "becedcc7c898b993f16903cb33fd62d5d07503debebe1111ffe4b082074864aa",
+      "bytes": 1228
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-03-launcher-icon-addendum.md",
+      "sha256": "4c66ff0689448a75c1ce7b33ca706b42dde7f2a159243ca7be7542f7e82a4901",
+      "bytes": 3694
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-03-real-weather-review-rejection.md",
+      "sha256": "bee66fd34e0ee3f17f7980bb8ae7eaec902cffbadec087fc2bdf801f626cb3a9",
+      "bytes": 1096
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-03-weather-review-provenance-correction.md",
+      "sha256": "ed99d7f69bf08b3021f8434f0167add7282ba8561e9c0d2cae4c85049dd5b105",
+      "bytes": 886
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-04-original-package-recovered.md",
+      "sha256": "22e7fbbb40dcefef5b049c2053039ebfc8768f8760a4318bbc9d462d476f3bb3",
+      "bytes": 3966
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-04-source-deliveries-and-remaining-gates.md",
+      "sha256": "6f9d9fe48f96be832d4ed0a208c3d051378e30df316897a951ce414ff8171570",
+      "bytes": 3755
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-07-city-refresh-delivery-review.md",
+      "sha256": "32dc0d229c28b4c213673144970bd5c1a6a53ff6f17974871c49dde9575ede58",
+      "bytes": 3770
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-07-details-fixed-delivery.md",
+      "sha256": "d76a9cd9c6da7abfb691a48db9c521117a9a02ab7b3f05608c5bd9cee52720e2",
+      "bytes": 3096
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-07-details-navigation-wiring-boundary.md",
+      "sha256": "0f4e825e8220e75c718e8b20ffde17fc8c945b3b281cb06f365a5bfdd397e747",
+      "bytes": 971
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-07-launcher-icon-independent-review.md",
+      "sha256": "8c0dd1b66945627b1aa82594768bcacb6fc0ba28b2534fd7ca53c82a76f29048",
+      "bytes": 3427
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-07-pr18-weather-increment.md",
+      "sha256": "72bd6e5ee918a6faad2a14ce89c0fc4522ce8c46452247bdd49bc85eda536890",
+      "bytes": 10138
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-08-boost-generated-layout-repair.md",
+      "sha256": "75d4dbdcbf27de3f759974e431bb858ef868cc0a7a1b921b5ab7ac2f354ccead",
+      "bytes": 7464
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-08-esp-boost-json-closure.md",
+      "sha256": "d41ff5e1fdb6fa81f1d2cc79373beb4f7d48c9991c5ecda80babee7a5e329f75",
+      "bytes": 1221
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-08-hourly-boost-closure.md",
+      "sha256": "667f997110a2abf3391e180f58c3907bf691c4455751c381155811cf13c871f0",
+      "bytes": 872
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-08-pr18-merged-reconcile.md",
+      "sha256": "284f2e3138092ac53e822cebf826beadc74610a716735fa3492e06fece6939ee",
+      "bytes": 2513
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-08-waveshare-175c-buttons-and-manual-flash.md",
+      "sha256": "24ecaaa0c208d8ef3ffd4f0a7efca9fe6671c4d6064d4664132fe1f3fb193c67",
+      "bytes": 2577
+    },
+    {
+      "path": ".scratch/041-native-weather/records/2026-11-10-weather-host-followup.md",
+      "sha256": "2638733b4d9a5ad47a75d12fb77367e87e1c07c34a5793912ce2c336019d68a6",
+      "bytes": 628
+    },
+    {
+      "path": ".scratch/042-flash-path-simplification/records/2026-11-08-device-rom-query-failures.md",
+      "sha256": "7a91a4f7b53c90ad19071ae5750f9329c58250e8d12fc94d2206a55a5e24d714",
+      "bytes": 1315
+    }
+  ]
+}
