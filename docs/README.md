@@ -8,7 +8,7 @@
 | 为什么作出难以逆转的选择 | [ADR](adr/README.md) |
 | 产品必须怎样表现 | [产品设计](design/product/README.md) |
 | 当前或目标结构怎样组织 | [架构视图](design/architecture/README.md) |
-| 当前任务、依赖、状态和验收结果是什么 | [.scratch](../.scratch/README.md)（迁移观察阶段） |
+| 当前任务、依赖、状态和验收结果是什么 | GitHub Issue（迁移已映射；归档证据见 [迁移清单](migrations/README.md)） |
 | GitHub Issue 迁移如何观察和验收 | [GitHub Issue 迁移观察器](development/github-issue-migration.md) |
 | App 开发 API 与测试协议 | [开发契约](development/README.md) |
 | 某次上游版本核查与故障分析 | [对应 Effort 的 records](../.scratch/README.md) |
