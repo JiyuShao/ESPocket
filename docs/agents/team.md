@@ -12,7 +12,8 @@
 
 | 配置 | 权威位置 |
 |---|---|
-| 需求、任务、依赖和验收 | [Markdown tracker](issue-tracker.md)，原 Spec／ticket 持有状态 |
+| 需求、任务、依赖和验收 | [Markdown tracker](issue-tracker.md)，迁移观察阶段仍由原 Spec／ticket 持有状态 |
+| GitHub Issue 迁移观察 | [GitHub Issue 迁移观察器](../development/github-issue-migration.md)，只读，不派工、不写回 |
 | 领域与决策读取 | [Domain docs](domain.md)，从 GLOSSARY 与相关 ADR 开始 |
 | 用户讨论、授权与指令交接 | [Tech Lead 协议](tech-lead.md) |
 | 唯一执行调度、资源与恢复 | [Orchestrator 协议](coordinator.md) |

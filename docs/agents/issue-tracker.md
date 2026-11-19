@@ -1,5 +1,7 @@
 # Issue tracker：本地 Markdown
 
+> **迁移状态（2026-11-19）**：项目已停用 Workflow Engine，正在迁移到 Matt/GitHub Issue。GitHub Issue 只读观察器见 [GitHub Issue 迁移观察器](../development/github-issue-migration.md)。在所有 ticket 完成唯一映射、依赖和验收可重建、历史 records 有归档位置前，本页和 `.scratch` 仍是任务权威。观察器的 `UNAVAILABLE` 结果表示 GitHub 读取失败，不表示迁移完成。
+
 本仓库的 Spec 与 ticket 以版本化 Markdown 保存在 `.scratch/`。
 
 ## 约定
