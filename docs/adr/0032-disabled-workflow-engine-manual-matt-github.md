@@ -15,7 +15,7 @@ fail closed。`scripts/agents/run.py workflow-engine` 和直接调用
 
 Workflow Engine 的代码、测试和历史 ADR 保留，供后续重新设计或离线诊断使用；它
 不代表当前项目已经启用自动执行。Matt/GitHub 作为需求、任务和公开状态的目标入口，
-人工协调和人工合并仍是当前操作方式。此次变更不迁移或删除 `.scratch`，也不改变设备
+人工协调和人工合并仍是当前操作方式。迁移前阶段暂不迁移或删除 `.scratch`，后续切换决定见 [ADR-0034](0034-github-issues-authoritative-local-tracker-retired.md)。此次变更也不改变设备
 权限、未知占用、owner/generation 或云 CI 策略。
 
 ## Consequences
