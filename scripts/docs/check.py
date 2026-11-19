@@ -504,7 +504,9 @@ def check_scratch() -> list[str]:
     errors: list[str] = []
     scratch = ROOT / ".scratch"
     if not scratch.exists():
-        return [".scratch/: local issue tracker is missing"]
+        # GitHub Issue is the current task authority. The local tracker is an
+        # optional migration archive and may be absent after cutover.
+        return []
     seen_sequences: set[str] = set()
     efforts = sorted(path for path in scratch.iterdir() if path.is_dir())
     effort_names: set[str] = set()

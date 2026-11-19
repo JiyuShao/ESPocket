@@ -44,6 +44,8 @@ def inside(root, relative):
 def load(root):
     root = Path(root).resolve()
     result = {}
+    if not (root / ".scratch").is_dir():
+        return result
     for path in sorted(root.glob(".scratch/*/issues/*.md")):
         text = path.read_text()
         key = path.relative_to(root).as_posix()

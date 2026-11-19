@@ -6,4 +6,4 @@
 
 `.scratch` 在完成文档链接迁移和删除本地缓存后的恢复演练前继续保留。完成演练后，历史内容通过 Git 历史和该映射清单保持可追溯。
 
-迁移期间的历史 records 索引见 [legacy-record-index.md](legacy-record-index.md)。
+历史 records 保存在 `pre-github-issue-migration` Git tag 的完整仓库快照中，当前工作树不再包含本地 records。

@@ -1,5 +1,7 @@
 # ESPocket Firmware
 
+语义能力接口说明见 [Owner semantic interfaces](components/espocket_semantics/README.md)。
+
 本目录包含 ESPocket 的 ESP-IDF firmware。构建以当前 checkout、`dependencies.lock` 和项目指定的 ESP-IDF 基线为输入。
 
 新增功能、资源、线程或缓存时遵循[内存与存储资源契约](../docs/development/resource-budget-contract.md)。内部 RAM／DMA、PSRAM、Flash 与文件系统分别核算；构建成功、系统启动和整机资源验收分别记录。设备日志出现资源错误时，即使随后显示 Home，也不能将该次资源检查记为通过。
