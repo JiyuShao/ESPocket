@@ -1,6 +1,6 @@
 import json,os,sys,tempfile,unittest
 from pathlib import Path
-sys.path.insert(0,str(Path(__file__).parent));import adapter
+sys.path.insert(0,str(Path(__file__).parents[1]));import adapter
 class FakePort:
  def __init__(self):self.is_open=False;self.dtr=False;self.rts=False;self.writes=[];self.lines=[]
  def open(self):self.is_open=True

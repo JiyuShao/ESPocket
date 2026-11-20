@@ -1,6 +1,7 @@
 # ADR-0030: Agent Workflow Engine 统一多项目工作流边界
 
-- Status: `accepted`
+- Status: `superseded`
+- Superseded by: [ADR-0032](0032-disabled-workflow-engine-manual-matt-github.md)
 - Recorded: 2026-11-09
 - Extends: [ADR-0029](0029-delivery-stage-and-execution-observation.md)
 - Origin: 用户确认采用宽泛的、业务无关的自动看板流转，并完成 `grill-with-docs` 设计审查

@@ -13,6 +13,10 @@ GitHub Issue 是 ESPocket 的唯一业务任务来源。Matt 状态通过 Issue 
 
 Workflow Engine、scheduler loop 和 LoopX 继续停用。执行 runtime 中的 claim、owner、generation、lease 和资源占用只表示临时执行事实，不写回 Matt 业务状态，也不构成任务看板。
 
+## 2026-11-20 退役更新
+
+日常工作由用户发起，使用 GitHub Issue、开发分支、本地校验和人工合并的 PR。在仓库删除 Workflow Engine、事件 CLI 和项目 Stop hook。旧运行数据及设备预约、串口占用、备份与恢复继续由原设备工具管理。
+
 ## Consequences
 
 - 新任务必须在 Matt/GitHub Issue 中创建和分诊。

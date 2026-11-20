@@ -7,7 +7,7 @@
 | 目录 | 责任 | 主要入口 |
 |---|---|---|
 | `docs/` | 文档结构、架构图生成与布局验证 | `python3 scripts/docs/check.py` |
-| `agents/` | Matt/GitHub 手动流程、Orchestrator 账本、只读概览；Workflow Engine 当前停用 | `python3 scripts/agents/run.py --help` |
+| `agents/` | 设备预约与恢复、候选构建和历史兼容工具 | `python3 scripts/agents/run.py --help` |
 | `tracker/` | 已停用的历史 Markdown tracker 脚手架，不再创建任务 | 不使用 |
 | `matt_github.py` | Matt/GitHub Issue 只读映射与一致性观察 | `python3 scripts/matt_github.py --help` |
 | `licenses/` | 收集已物化第三方依赖的许可原文、来源与哈希 | `python3 scripts/licenses/collect.py --check` |
@@ -17,7 +17,7 @@
 
 设备诊断脚本可能需要串口设备、`pyserial`、`esptool` 和对应硬件授权；离线 parser self-test 不需要连接设备。
 
-Agent 工作入口、初始化、任务包、原生分派和接管见 [主 Agent 协议](../docs/agents/coordinator.md)。`run.py integration --help` 与 `run.py device --help` 分别列出固定交付／构建和预约／恢复命令。共享执行状态与生成概览位于主 checkout 的未跟踪 `.agent-runtime/`；默认查询与检查不连接设备。
+日常开发见 [手动流程](../docs/agents/team.md)。`run.py integration --help` 与 `run.py device --help` 分别列出固定交付／构建和预约／恢复命令。设备运行状态保存在主 checkout 的未跟踪 `.agent-runtime/`；默认查询与检查不连接设备。
 
 PR 创建后的当前提交 CI 取证、失败诊断与交付边界见 [PR 检查与交付](../docs/agents/pr-checks.md)；只读入口是 `python3 scripts/agents/pr_checks.py --help`。
 

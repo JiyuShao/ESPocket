@@ -1,4 +1,4 @@
-# Agent Workflow Engine
+# 历史 Agent Workflow Engine
 
 本词汇表定义 ESPocket 及未来多项目自动化平台的工作流语言。它约束用户可见概念与职责边界；实现细节、数据库表名和命令行参数不属于本词汇表。
 
@@ -13,7 +13,7 @@ _Avoid_: Control API（作为用户可见的独立系统名称）
 **Workflow Board**：工作流的持久化任务看板，保存任务当前阶段以及可追溯的状态变化历史。它是任务事实的展示与记录边界，不负责决定下一步。
 _Avoid_: Event Ledger、Task State Store、第二套 UI 队列
 
-**Scheduler Loop**：读取 Workflow Board 和项目规则，依据依赖、资源和门槛持续安排下一步的唯一调度循环。当前 ESPocket 的 Orchestrator 承担这一职责。
+**Scheduler Loop**：读取 Workflow Board 和项目规则，依据依赖、资源和门槛持续安排下一步的唯一调度循环。ESPocket 已退役该循环。
 _Avoid_: heartbeat 本身、每个 Worker 自己的队列
 
 **TaskExecution**：一张票的一次实际执行尝试，拥有自己的依赖、负责人、执行者、资源需求、交付阶段和执行观察。重试或修复后继创建新的 TaskExecution，旧尝试保留历史。
@@ -45,7 +45,7 @@ _Avoid_: 把 Device Operation 当成独立业务任务或可自动释放的 stal
 **Tech Lead**：面向用户的讨论、方案、优先级、状态解释和决策交接角色；只读执行事实，不代替 Scheduler 写运行状态。
 _Avoid_: 第二个 Orchestrator、设备调度者、执行账本作者
 
-**Orchestrator**：当前项目的唯一 Scheduler Loop Owner，负责准入、调度、收取、验证、集成、候选准备、设备交接和恢复。
+**Orchestrator**：旧工作流的唯一 Scheduler Loop Owner，负责准入、调度、收取、验证、集成、候选准备、设备交接和恢复。
 _Avoid_: 仅发送 heartbeat 的观察者、与 Autoloop 并行的调度器
 
 永久 Workflow Goal 的原始授权交接保存在 [迁移后的 GitHub Issue](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F040-testing-strategy%2F%22)；它是历史证据，不改变本词汇表的术语定义。

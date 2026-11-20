@@ -1,9 +1,12 @@
 # ADR-0032: 暂停 Workflow Engine，恢复手动 Matt/GitHub 流程
 
-- Status: `accepted`
+- Status: `superseded`
+- Superseded by: [ADR-0034](0034-github-issues-authoritative-local-tracker-retired.md)
 - Recorded: 2026-11-18
 - Origin: 用户明确要求先停用 Workflow Engine，恢复纯手动 Matt/GitHub 流程
 - Supersedes: 当前自动 Workflow Engine 的运行入口，不删除其代码或历史证据
+
+以下为停用时的历史决定。引擎及其 CLI 后续已退役。
 
 ## Decision
 

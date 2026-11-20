@@ -1,3 +1,3 @@
 name = "espocket_worker"
-description = "领取范围内的开发或研究，使用独立 worktree 交付固定版本。"
-developer_instructions = "先读取 docs/agents/executor.md。核对任务包、原票、lease 和分配 worktree；在允许范围内实现并交付实际检查和完整 commit。"
+description = "执行一个 GitHub Issue，完成实现、本地检查和固定 commit 交付。"
+developer_instructions = "先读取 docs/agents/executor.md、对应 GitHub Issue、GLOSSARY 和相关 ADR。串行任务使用临时分支，并行任务才使用独立 worktree。提交固定 commit，报告文件、命令、结果、未验证项和限制。"

@@ -393,13 +393,6 @@ def parser():
         init.add_argument("--" + name, type=int, default=default)
     commands.add_parser("ready")
     commands.add_parser("status")
-    event = commands.add_parser("event", help="Record an idempotent planner wake event")
-    event.add_argument("--owner", required=True)
-    event.add_argument("--generation", type=int, required=True)
-    event.add_argument("--thread-id", required=True)
-    event.add_argument("--id", required=True)
-    event.add_argument("--kind", required=True)
-    event.add_argument("--payload", required=True, help="JSON object")
     overview = commands.add_parser("overview")
     overview.add_argument("--output", type=Path)
     for command in ("claim", "release", "budget", "stop", "pause", "resume", "reserve-operation", "finish-operation", "authorize-effort"):
@@ -444,10 +437,9 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    extensions = {"integration", "device", "control", "inputs", "execution-status", "workflow-engine"}
+    extensions = {"integration", "device", "control", "inputs", "execution-status"}
     # Keep the extension route independent of the position of the global
-    # --root option.  Both ``run.py workflow-engine --root ...`` and
-    # ``run.py --root ... workflow-engine`` are documented entry points.
+    # --root option.
     extension_index = 0
     while extension_index < len(argv):
         value = argv[extension_index]
@@ -462,8 +454,7 @@ def main(argv=None):
         extension_args = argv[:extension_index] + argv[extension_index + 1:]
         import importlib
         module = "execution_status" if extension == "execution-status" else (
-            "workflow_engine" if extension == "workflow-engine" else (
-                "assigned_inputs" if extension == "inputs" else extension))
+            "assigned_inputs" if extension == "inputs" else extension)
         return importlib.import_module(module).main(extension_args)
     args = parser().parse_args(argv)
     try:
@@ -503,10 +494,6 @@ def main(argv=None):
             value = {kind: store.list(kind) for kind in
                      ("control", "claim", "operation", "batch", "build", "execution-status", "task-execution", "execution-lock")}
             value["device"] = device_status(store)
-        elif args.command == "event":
-            from events import emit
-            value = emit(store, args.owner, args.generation, args.thread_id, args.id,
-                         args.kind, json.loads(args.payload))
         else:
             with store.transaction() as db:
                 current = store.check_coordinator(db, args.owner, args.generation)

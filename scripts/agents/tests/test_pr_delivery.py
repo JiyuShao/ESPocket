@@ -185,13 +185,16 @@ class BillingWaitTest(unittest.TestCase):
 
 
 class PRMergeabilityGateTest(unittest.TestCase):
-    """Actual observe CLI -> pr-record CLI -> backend/Engine, offline only."""
+    """Actual observe CLI -> pr-record CLI -> legacy PR planner, offline only."""
     setUp = fixtures.ControlTests.setUp
     git = fixtures.ControlTests.git
     write_instruction = fixtures.ControlTests.write_instruction
     pr_fixture = fixtures.ControlTests.pr_fixture
     plan = fixtures.ControlTests.plan
     actions = fixtures.ControlTests.actions
+
+    def current_plan(self):
+        return self.plan(at=datetime.now(timezone.utc).isoformat())
 
     def prepare(self):
         import pr_checks
@@ -200,9 +203,6 @@ class PRMergeabilityGateTest(unittest.TestCase):
                        'decision_id': 'offline-fixture-user-decision', 'reason': 'User disabled paid CI'}
         self.policy_path = self.root / 'scripts/agents/pr-check-policy.json'
         self.policy_path.write_text(json.dumps(self.policy))
-        config = self.root / '.codex/config.toml'
-        config.parent.mkdir(parents=True, exist_ok=True)
-        config.write_text('[workflow_engine]\nenabled = true\n')
         return pr_checks
 
     def ingest(self, pr=None, error=None):
@@ -235,11 +235,7 @@ class PRMergeabilityGateTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout)
 
-    def engine(self):
-        import workflow_engine
-        return workflow_engine.WorkflowEngine(self.store, 'main', 1, 'coordinator', enabled=True).reconcile()
-
-    def test_clean_dirty_unknown_and_draft_conversion_reach_original_engine(self):
+    def test_clean_dirty_unknown_and_draft_conversion_reach_pr_planner(self):
         self.prepare()
         pr = self.raw['pull_request']
         for mergeable, state, expected in ((True, 'clean', 'mark_pr_ready'),
@@ -248,31 +244,15 @@ class PRMergeabilityGateTest(unittest.TestCase):
             with self.subTest(state=state):
                 pr.update(mergeable=mergeable, mergeable_state=state)
                 self.ingest(pr)
-                result = self.engine()
+                result = self.current_plan()
                 self.assertFalse(result['can_finish'])
                 self.assertIn(expected, [a['action'] for a in result['actions']])
                 self.assertFalse(any(a.get('ci_passed') for a in result['actions']))
         pr['draft'] = False
         self.ingest(pr)
-        result = self.engine()
+        result = self.current_plan()
         self.assertTrue(result['can_finish'])
         self.assertFalse(next(w for w in result['waiting'] if w['reason'] == 'await_user_merge')['ci_passed'])
-
-    def test_actual_engine_cli_uses_explicit_coordinator_thread_for_pr_gate(self):
-        self.prepare()
-        pr = self.raw['pull_request']
-        pr.update(mergeable=False, mergeable_state='dirty')
-        self.ingest(pr)
-        import workflow_engine
-        args = [sys.executable, '-B', workflow_engine.__file__, '--root', str(self.root),
-                '--owner', 'main', '--generation', '1', 'reconcile', '--thread-id', 'coordinator']
-        result = subprocess.run(args, capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        plan = json.loads(result.stdout)
-        self.assertFalse(plan['can_finish'])
-        self.assertIn('resolve_pr_conflicts', [a['action'] for a in plan['actions']])
-        missing = subprocess.run(args[:-2], capture_output=True, text=True)
-        self.assertEqual(missing.returncode, 2)
 
     def test_failed_api_invalidates_green_and_unknown_retry_is_bounded_idempotent(self):
         from github_api import GitHubAPIError
@@ -280,9 +260,9 @@ class PRMergeabilityGateTest(unittest.TestCase):
         pr = self.raw['pull_request']
         pr['draft'] = False
         self.ingest(pr)
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         self.ingest(error=GitHubAPIError('timeout', 'offline fixture'))
-        result = self.engine()
+        result = self.current_plan()
         self.assertFalse(result['can_finish'])
         action = next(a for a in result['actions'] if a['action'] == 'refresh_pr_mergeability')
         self.assertTrue(action['deferred'])
@@ -295,11 +275,11 @@ class PRMergeabilityGateTest(unittest.TestCase):
             self.assertEqual(events_before, db.execute('SELECT count(*) FROM events').fetchone()[0])
         for _ in range(2):
             self.ingest(error=GitHubAPIError('timeout', 'offline fixture'))
-        self.assertIn('reconcile_pr_mergeability', [a['action'] for a in self.engine()['actions']])
+        self.assertIn('reconcile_pr_mergeability', [a['action'] for a in self.current_plan()['actions']])
         later = (datetime.now(timezone.utc) + timedelta(minutes=6)).isoformat()
         self.assertIn('reconcile_pr_mergeability', self.actions(at=later))
         self.ingest(pr)
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
 
     def test_remote_base_updates_expiration_and_closed_or_merged_lifecycle(self):
         pr_checks = self.prepare()
@@ -315,15 +295,15 @@ class PRMergeabilityGateTest(unittest.TestCase):
         self.assertIn('refresh_pr_mergeability', self.actions())
         pr.update(mergeable=True, mergeable_state='clean', draft=False)
         self.ingest(pr)
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         later = (datetime.now(timezone.utc) + timedelta(minutes=6)).isoformat()
         self.assertIn('refresh_pr_evidence', self.actions(at=later))
         pr.update(state='closed', merged=False)
         self.ingest(pr)
-        self.assertIn('reconcile_pr_state', [a['action'] for a in self.engine()['actions']])
+        self.assertIn('reconcile_pr_state', [a['action'] for a in self.current_plan()['actions']])
         pr['merged'] = True
         self.ingest(pr)
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'merged')
 
     def test_normal_ci_api_failure_and_late_old_green_cannot_restore_readiness(self):
@@ -336,9 +316,9 @@ class PRMergeabilityGateTest(unittest.TestCase):
         old = copy.deepcopy(self.raw)
         self.pr_evidence.write_text(json.dumps(self.raw))
         self.record_cli()
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         self.ingest(error=GitHubAPIError('permission', 'offline failure'))
-        self.assertFalse(self.engine()['can_finish'])
+        self.assertFalse(self.current_plan()['can_finish'])
         self.pr_evidence.write_text(json.dumps(old))
         before = self.store.get('pr-delivery', 'owner/repo#6')
         with self.assertRaisesRegex(control.WorkflowError, 'Older PR observation'):
@@ -364,14 +344,14 @@ class PRMergeabilityGateTest(unittest.TestCase):
         pr = self.raw['pull_request']
         pr['draft'] = False
         self.ingest(pr)
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         pr['head']['sha'] = 'd' * 40
         self.ingest(pr)
-        self.assertFalse(self.engine()['can_finish'])
-        self.assertIn('refresh_pr_evidence', [a['action'] for a in self.engine()['actions']])
+        self.assertFalse(self.current_plan()['can_finish'])
+        self.assertIn('refresh_pr_evidence', [a['action'] for a in self.current_plan()['actions']])
         pr.update(state='closed', merged=True)
         self.ingest(pr)
-        self.assertFalse(self.engine()['can_finish'])
+        self.assertFalse(self.current_plan()['can_finish'])
         self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'open')
 
     def test_same_sha_ref_retarget_cannot_ready_or_close_original_delivery(self):
@@ -379,7 +359,7 @@ class PRMergeabilityGateTest(unittest.TestCase):
         pr = self.raw['pull_request']
         pr['draft'] = False
         self.ingest(pr)
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         expected = {side: pr[side]['ref'] for side in ('base', 'head')}
         for side, wrong in (('base', 'main'), ('head', 'other-branch')):
             for state, draft, merged in (('open', False, False), ('open', True, False),
@@ -394,7 +374,7 @@ class PRMergeabilityGateTest(unittest.TestCase):
                     self.assertEqual(current[side + '_ref'], wrong)
                     self.assertEqual(current['observation'], snapshot)
                     self.assertEqual(current['state'], 'open')
-                    result = self.engine()
+                    result = self.current_plan()
                     self.assertFalse(result['can_finish'])
                     self.assertIn('reconcile_pr_identity', [a['action'] for a in result['actions']])
                     self.assertNotIn('mark_pr_ready', [a['action'] for a in result['actions']])
@@ -403,11 +383,11 @@ class PRMergeabilityGateTest(unittest.TestCase):
                     pr[side]['ref'] = expected[side]
                     pr.update(state='open', draft=False, merged=False)
                     self.ingest(pr)
-                    self.assertTrue(self.engine()['can_finish'])
+                    self.assertTrue(self.current_plan()['can_finish'])
         pr.update(state='closed', merged=True)
         self.ingest(pr)
         self.assertEqual(self.store.get('pr-delivery', 'owner/repo#6')['state'], 'merged')
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
 
     def test_legacy_refs_require_explicit_registration_including_merged_record(self):
         self.prepare()
@@ -419,16 +399,16 @@ class PRMergeabilityGateTest(unittest.TestCase):
             item.pop('expected_base_ref')
             item.pop('expected_head_ref')
             self.store.put(db, 'pr-delivery', item['id'], item)
-        self.assertFalse(self.engine()['can_finish'])
-        self.assertIn('reconcile_pr_identity', [a['action'] for a in self.engine()['actions']])
+        self.assertFalse(self.current_plan()['can_finish'])
+        self.assertIn('reconcile_pr_identity', [a['action'] for a in self.current_plan()['actions']])
         self.ingest(pr)  # A fresh same-ref read cannot silently bless a legacy record.
-        self.assertFalse(self.engine()['can_finish'])
+        self.assertFalse(self.current_plan()['can_finish'])
         from github_api import GitHubAPIError
         self.ingest(error=GitHubAPIError('timeout', 'offline legacy fixture'))
         self.ingest(pr)  # A failed read must not erase the explicit-registration obligation.
-        self.assertFalse(self.engine()['can_finish'])
+        self.assertFalse(self.current_plan()['can_finish'])
         self.record_cli('--expected-base-ref', 'develop', '--expected-head-ref', 'feature/test')
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
 
     def test_explicit_ref_reregistration_is_paired_and_matches_fresh_evidence(self):
         from state import WorkflowError
@@ -438,7 +418,7 @@ class PRMergeabilityGateTest(unittest.TestCase):
         self.ingest(pr)
         pr['base']['ref'] = 'authorized-other-base'
         self.ingest(pr)
-        self.assertFalse(self.engine()['can_finish'])
+        self.assertFalse(self.current_plan()['can_finish'])
         for fields in ({'expected_base_ref': 'authorized-other-base'},
                        {'expected_base_ref': 'main', 'expected_head_ref': 'feature/test'}):
             before = self.store.get('pr-delivery', 'owner/repo#6')
@@ -448,6 +428,6 @@ class PRMergeabilityGateTest(unittest.TestCase):
             self.assertEqual(before, self.store.get('pr-delivery', 'owner/repo#6'))
         self.record_cli('--expected-base-ref', 'authorized-other-base',
                         '--expected-head-ref', 'feature/test')
-        self.assertTrue(self.engine()['can_finish'])
+        self.assertTrue(self.current_plan()['can_finish'])
         registered = self.store.get('pr-delivery', 'owner/repo#6')
         self.assertEqual(registered['expected_base_ref'], 'authorized-other-base')

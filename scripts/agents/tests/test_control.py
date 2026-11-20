@@ -311,61 +311,6 @@ class ControlTests(unittest.TestCase):
             self.assertEqual(self.device_finish_cli()[0].returncode, 3)
         self.assertEqual(self.before_device, {kind: self.store.list(kind) for kind in self.before_device})
 
-    def test_readonly_plan_device_absence_valid_expired_and_invalidated_receipts(self):
-        from datetime import datetime, timedelta
-        import stop_hook
-        self.device_wait_fixture()
-        issued = self.device_wait_cli()
-        self.assertEqual(issued.returncode, 0, issued.stderr)
-        receipt = json.loads(issued.stdout)
-        valid_at = (datetime.fromisoformat(receipt['observed_at']) + timedelta(seconds=1)).isoformat()
-        expired_at = receipt['next_probe_by']
-        binding = {'owner': 'main', 'generation': 1, 'session_id': 'coordinator'}
-
-        def snapshot():
-            with self.store.transaction() as db:
-                events = [tuple(row) for row in db.execute('SELECT * FROM events ORDER BY seq')]
-                objects = [tuple(row) for row in db.execute('SELECT * FROM objects ORDER BY kind,id')]
-            records = {str(path.relative_to(self.store.runtime_dir)): path.read_bytes()
-                       for path in (self.store.runtime_dir / 'records').rglob('*') if path.is_file()}
-            return ((self.store.runtime_dir / 'state.sqlite3').read_bytes(), events, objects, records)
-
-        def preview(at, absent):
-            before = snapshot()
-            # Use actual planner/device validation and real probe subprocesses;
-            # only USB hardware is replaced by the fixture serial module.
-            with patch.dict(os.environ, self.wait_env), patch.object(
-                    stop_hook.Store, '__init__', side_effect=AssertionError('writable Store forbidden')):
-                plan, _ = stop_hook.readonly_plan(self.root, binding, at)
-            self.assertEqual(snapshot(), before)
-            waits = [w for w in plan['waiting'] if w.get('reason') == 'device_absent']
-            self.assertEqual(bool(waits), absent)
-            actions = {a['action'] for a in plan['actions']}
-            if absent:
-                self.assertEqual(waits[0]['receipt'], receipt['id'])
-                self.assertFalse(waits[0]['physical_verified'])
-                self.assertNotIn('reconcile_device', actions)
-            else:
-                self.assertIn('reconcile_device', actions)
-            return plan
-
-        preview(valid_at, True)
-        preview(expired_at, False)
-        # Binding drift exercises the planner's save_record invalidation path.
-        # Its overlay must disappear rather than revoke a persistent receipt.
-        with self.store.transaction() as db:
-            original = self.store.read(db, 'device', 'fixture-device')
-            self.store.put(db, 'device', 'fixture-device', {**original, 'token': 'drifted'})
-        preview(valid_at, False)
-        self.assertEqual(self.store.list('device-absence-invalid'), [])
-        with self.store.transaction() as db:
-            self.store.put(db, 'device', 'fixture-device', original)
-        preview(valid_at, True)
-        # A persisted prior invalidation must remain authoritative and unchanged.
-        with self.store.transaction() as db:
-            self.store.save_record(db, 'device-absence-invalid', receipt['id'],
-                                   {'id': receipt['id'], 'reason': 'prior observation invalidated'})
-        preview(valid_at, False)
 
     def test_device_absence_does_not_hide_unrelated_actions_or_live_children(self):
         self.device_wait_fixture()
@@ -611,8 +556,8 @@ class ControlTests(unittest.TestCase):
         return pr_delivery.record(self.store, 'main', 1, 'coordinator', 'owner/repo', 6,
                                           self.baseline, self.pr_evidence)
 
-    def test_user_disabled_pr_uses_real_finish_and_stop_without_bypassing_local_work(self):
-        import stop_hook
+
+    def test_user_disabled_pr_uses_real_finish_without_bypassing_local_work(self):
         observation = self.pr_fixture(draft=False)
         policy = self.root / 'scripts/agents/pr-check-policy.json'
         policy.write_text(json.dumps({'required_checks': ['validate'], 'cloud_ci': 'user_disabled',
@@ -624,21 +569,12 @@ class ControlTests(unittest.TestCase):
         result = subprocess.run(args, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertFalse(json.loads(result.stdout)['waiting'][0]['ci_passed'])
-        binding = {'owner': 'main', 'generation': 1, 'session_id': 'coordinator',
-                   'max_unchanged_continuations': 2, 'cooldown_seconds': 600}
-        event = {'hook_event_name': 'Stop', 'session_id': 'coordinator', 'cwd': str(self.root),
-                 'turn_id': 'disabled-pr-turn'}
-        before = (self.root / '.agent-runtime/state.sqlite3').read_bytes()
-        self.assertEqual(stop_hook.handle(event, self.root, binding, self.clock), {})
-        self.assertEqual(before, (self.root / '.agent-runtime/state.sqlite3').read_bytes())
         # Local authorized work remains actionable through the same production consumers.
         sibling = self.root / self.effort / 'issues/02-work.md'
         sibling.write_text('# Sibling\n**Status:** ready-for-agent\n**Blocked by:** None.\n')
         result = subprocess.run(args, capture_output=True, text=True)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertIn('dispatch', [a['action'] for a in json.loads(result.stdout)['actions']])
-        self.assertEqual(stop_hook.handle({**event, 'turn_id': 'local-work'}, self.root, binding,
-                                         self.clock).get('decision'), 'block')
         # Freshness and publication are still obligations, even with cloud disabled.
         sibling.unlink()
         with self.store.transaction() as db:
@@ -654,8 +590,6 @@ class ControlTests(unittest.TestCase):
             item = self.store.read(db, 'pr-delivery', 'owner/repo#6')
             self.store.put(db, 'pr-delivery', item['id'], {**item, 'observation': observation})
         self.assertIn('refresh_pr_evidence', self.actions())
-        self.assertEqual(stop_hook.handle({**event, 'turn_id': 'stale-pr'}, self.root, binding,
-                                         self.clock).get('decision'), 'block')
         self.pr_evidence.write_text(json.dumps(observation))
         with self.assertRaises(ValueError):
             self.record_pr()
@@ -763,17 +697,6 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(admitted.returncode, 0, admitted.stdout + admitted.stderr)
         self.assertIn('inspect_failed_ci', self.actions())
 
-    def test_pr_gate_survives_store_restart_and_readonly_stop_preview(self):
-        self.pr_fixture()
-        self.record_pr()
-        self.store = Store(self.root)
-        import stop_hook
-        before = (self.root / '.agent-runtime/state.sqlite3').read_bytes()
-        result, _ = stop_hook.readonly_plan(self.root, {'owner': 'main', 'generation': 1,
-                    'session_id': 'coordinator'}, self.clock)
-        self.assertFalse(result['can_finish'])
-        self.assertIn('inspect_failed_ci', [x['action'] for x in result['actions']])
-        self.assertEqual(before, (self.root / '.agent-runtime/state.sqlite3').read_bytes())
 
     def test_stale_ci_requires_refresh_and_green_draft_still_requires_ready(self):
         self.pr_fixture(conclusion='success')

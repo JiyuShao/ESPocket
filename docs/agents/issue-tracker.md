@@ -1,10 +1,10 @@
 # Issue tracker：Matt/GitHub Issue
 
-项目的任务权威是 GitHub Issue。Matt 负责需求、分诊、状态和验收信息，代码仓库负责源码、测试和文档。当前 Workflow Engine 已停用，任务不会由本地 scheduler 自动派工。
+项目的任务权威是 GitHub Issue。Matt 负责需求、分诊、状态和验收信息，代码仓库负责源码、测试和文档。用户发起工作回合后，Agent 从 GitHub Issue 读取任务。
 
 ## GitHub Issue 约定
 
-每个可执行任务对应一个 GitHub Issue。Issue body 第一行使用稳定映射标记：
+每个可执行任务对应一个 GitHub Issue。仅历史迁移的 Issue 保留来源标记：
 
 ```text
 <!-- espocket-ticket: .scratch/001-example/issues/01-task.md -->
@@ -21,7 +21,7 @@ Matt 状态使用一个同名 label：
 - `wontfix`
 - `resolved`
 
-`ready-for-agent` 表示用户已授权 Agent 执行。依赖、资源、暂停和唯一 Owner 条件仍需满足。`ready-for-human` 只表示下一步需要人工或物理设备。
+`ready-for-agent` 表示用户已授权 Agent 执行。执行前检查依赖、已有分工和适用资源。`ready-for-human` 只表示下一步需要人工或物理设备。
 
 Issue body 保存需求、范围、依赖和验收条件。后续决定写入 Issue comments。代码交付、审查和合并写入 Pull Request。构建、测试和设备原始日志保存为 artifact 或明确链接。`claim`、`owner`、`generation`、`lease` 和资源占用属于执行事实，不写成 Matt 业务状态。
 

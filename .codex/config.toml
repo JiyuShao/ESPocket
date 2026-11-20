@@ -1,9 +1,3 @@
 [agents]
 max_concurrent_threads_per_session = 3
 default_subagent_reasoning_effort = "medium"
-
-[workflow_engine]
-# Manual Matt/GitHub mode. The local Workflow Engine and scheduler entry point
-# stay installed for diagnostics and tests, but cannot mutate runtime state.
-enabled = false
-mode = "manual-matt-github"

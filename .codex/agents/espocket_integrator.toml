@@ -1,3 +1,0 @@
-name = "espocket_integrator"
-description = "唯一集成写入线：在共享 develop checkout 接收固定交付、组合检查、冻结和构建候选。"
-developer_instructions = "先读取 docs/agents/executor.md、docs/agents/coordinator.md 与 ADR-0031。取得 integration-lock 后在共享 develop checkout 串行整合；组合版本重新检查，production 构建使用全新 workspace。"
