@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unittest
 
+from scripts.agents import device
+
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -50,14 +52,31 @@ class EmptyStateCliTests(unittest.TestCase):
         self.assertEqual(len(json.loads(status.stdout)), 1)
 
     def test_integration_cli_reaches_business_validation_without_control_records(self):
+        script = self.root / "scripts" / "check.py"
+        script.parent.mkdir()
+        script.write_text("raise SystemExit(7)\n")
+        subprocess.run(["git", "-C", str(self.root), "config", "user.name", "Test"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "config", "user.email", "test@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "add", "scripts/check.py"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "fixture"], check=True)
+        (self.root / ".gitignore").write_text(".agent-runtime/\n")
+        subprocess.run(["git", "-C", str(self.root), "add", ".gitignore"], check=True)
+        subprocess.run(["git", "-C", str(self.root), "commit", "-qm", "ignore runtime"], check=True)
+        commit = subprocess.check_output(["git", "-C", str(self.root), "rev-parse", "HEAD"], text=True).strip()
+        commands = Path(self.temp.name) / "commands.json"
+        commands.write_text(json.dumps([["python3", "scripts/check.py"]]))
         result = subprocess.run([
             sys.executable, "-B", str(ROOT / "integration.py"), "--root", str(self.root),
             "--owner", "main", "--generation", "1", "check", "--checker", "tester",
-            "--commands", str(self.root / "missing.json"), "--limitation", "offline",
+            "--worktree", str(self.root), "--commit", commit,
+            "--commands", str(commands), "--limitation", "offline",
         ], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("No such file", result.stderr)
         self.assertNotIn("coordinator", result.stderr.lower())
+        store = device.Store(self.root)
+        operations = store.list("operation")
+        self.assertEqual(operations, [])
+        self.assertEqual(store.list("check"), [])
 
 
 if __name__ == "__main__":

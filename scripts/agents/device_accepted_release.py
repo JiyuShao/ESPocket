@@ -584,14 +584,22 @@ def _connection_lock(store, device_id):
 
 
 def _lease(manager, db, device_id, token, generation, thread_id, operator_thread_id):
-    manager._coordinator(db)
-    device._bound_thread(manager.store, db, manager.owner, manager.coordinator_generation, thread_id)
-    device._bound_thread(manager.store, db, manager.owner, manager.coordinator_generation, operator_thread_id)
+    """Fence accepted-release against the lease, operation and bound threads."""
     if thread_id == operator_thread_id:
         raise WorkflowError('A distinct bound Device Operator is required')
+    device._bound_thread(manager.store, db, manager.owner, manager.coordinator_generation, thread_id)
+    device._bound_thread(manager.store, db, manager.owner, manager.coordinator_generation, operator_thread_id)
     lease = manager.store.read(db, 'device', device_id)
-    if (not lease or lease.get('token') != token or type(generation) is not int or lease.get('generation') != generation):
-        raise WorkflowError('Device token/generation is stale')
+    if (not lease or lease.get('token') != token or type(generation) is not int
+            or lease.get('generation') != generation
+            or lease.get('coordinator_owner') != manager.owner
+            or lease.get('coordinator_generation') != manager.coordinator_generation):
+        raise WorkflowError('Device lease owner/generation or token is stale')
+    operation = manager.store.read(db, 'operation', lease.get('operation_id'))
+    if (not operation or operation.get('owner') != manager.owner
+            or operation.get('coordinator_generation') != manager.coordinator_generation
+            or operation.get('description') != 'device:' + device_id):
+        raise WorkflowError('Matching device operation required')
     return lease
 
 

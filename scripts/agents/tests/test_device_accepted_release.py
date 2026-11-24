@@ -46,6 +46,12 @@ class AcceptedReleaseTests(unittest.TestCase):
             data_conditions={'mode': 'preserve', 'backup': 'fixture', 'rollback': 'fixture'},
             recovery_conditions={'final_image': 'fixture-image'})
         self.lease = self.manager.acquire(self.request)
+        with self.store.transaction() as db:
+            for identifier, thread_id in (("bound-coordinator", "coordinator"), ("bound-operator", "operator")):
+                self.store.put(db, "instruction", identifier, {
+                    "id": identifier, "coordinator_owner": "main", "coordinator_generation": 2,
+                    "instruction": {"target_thread_id": thread_id},
+                })
         self.backup = self.root / 'backup';self.backup.write_bytes(b'offline-backup-bytes')
         self.evidence = {}
         # Exercise the existing real managed runner; reports remain isolated.
