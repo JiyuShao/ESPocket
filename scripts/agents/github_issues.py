@@ -15,7 +15,6 @@ import re
 from typing import Any, Mapping, Sequence
 
 from github_api import GitHubAPI, GitHubAPIError
-from tracker import field, load as load_scratch
 
 
 TICKET_MARKER_PREFIX = "<!-- espocket-ticket:"
@@ -74,10 +73,7 @@ def project_issue(issue: Mapping[str, Any]) -> IssueProjection:
 
 
 def _load_local_source(root: Path) -> dict[str, dict[str, Any]]:
-    """Load the active local tracker or its immutable post-cutover manifest."""
-    scratch = root / ".scratch"
-    if scratch.is_dir():
-        return load_scratch(root)
+    """Load the immutable post-cutover migration manifest."""
     manifest_path = root / "docs/migrations/scratch-github-issue-map.json"
     try:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -155,7 +151,7 @@ def consistency_report(root: str | Path, issues: Sequence[Mapping[str, Any]]) ->
     return {
         "schema_version": 1,
         "state": "OBSERVED",
-        "source": "scratch-and-github-read-only",
+        "source": "github-issue-migration-manifest",
         "local": {
             "ticket_count": len(local),
             "effort_count": len({ticket.split("/", 2)[1] for ticket in local if ticket.count("/") >= 2}),

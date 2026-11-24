@@ -201,10 +201,6 @@ class CLIBackendTests(unittest.TestCase):
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         (self.root/'offline-fixture.json').write_text(json.dumps({'kind':'OFFLINE_FAKE_STORE','root':str(self.root)}))
         self.store = device.Store(self.root)
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'offline', 'generation': 1})
-            self.store.put(db, 'control', 'budget', dict(workers=2, runtime_limit=3, cpu=2, memory_mb=768,
-                                                       disk_mb=1024, builds=1, integration=1))
         self.manager = device.DeviceManager(self.store, 'offline', 1)
         artifact = self.root/'input.json'; artifact.write_text('{}')
         ref = {'path': str(artifact), 'sha256': hashlib.sha256(artifact.read_bytes()).hexdigest()}

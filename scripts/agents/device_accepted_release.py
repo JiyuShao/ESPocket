@@ -16,11 +16,9 @@ import sys
 
 try:
     from . import device, integration
-    from .control import completed_device_observer, instant
     from .state import WorkflowError, new_id, now
 except ImportError:
     import device, integration
-    from control import completed_device_observer, instant
     from state import WorkflowError, new_id, now
 
 DECISION_ID = 'accept-restored-device-unknown-release-20261102-01'
@@ -33,6 +31,35 @@ RESTORE_REPORT_SHA256 = 'f01cb35ef24846559c53e8f5fe93fd4294e780a4137a25b8d82d2ad
 OPERATION_ID = 'operation-132028f47b84476b850bc4820c779c76'
 ATTEMPT_COUNT = 82
 KIND = 'device-user-accepted-release'
+
+
+def instant(value):
+    if not isinstance(value, str):
+        raise WorkflowError('Evidence timestamps must be ISO strings')
+    result = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    if result.tzinfo is None:
+        raise WorkflowError('Evidence timestamps must include a timezone')
+    return result.astimezone(timezone.utc)
+
+
+def completed_device_observer(path, report_sha256, thread_id, at=None):
+    native = device.observation(path, at)
+    if (native['thread']['id'] != thread_id or native['thread'].get('status', {}).get('type') != 'idle'
+            or not native.get('turn') or native['turn'].get('status') != 'completed'):
+        raise WorkflowError('Device Operator must have a fresh completed idle native turn')
+    envelope = json.loads(Path(path).read_text())
+    turns = envelope['snapshot']['turns']
+    if any(item.get('status') == 'inProgress' for item in turns):
+        raise WorkflowError('Device Operator snapshot contains an active turn')
+    turn = next(item for item in turns if item.get('id') == native['turn']['id'])
+    marker = 'ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256=' + report_sha256
+    if not any(item.get('type') == 'commandExecution' and item.get('status') == 'completed'
+               and type(item.get('exitCode')) is int and item['exitCode'] == 0
+               and marker in (item.get('output') or {}).get('text', '').splitlines()
+               for item in turn.get('items', [])):
+        raise WorkflowError('Completed Device Operator command does not bind this report fingerprint')
+    return native
+
 # Already reviewed before this release decision: parent collection fecdbaa5...
 # binds final restore 9d570735... and final-B evidence 1e8f9fb0..., whose
 # history reference is this exact ordered 81-record manifest. Never refreeze it
