@@ -8,7 +8,7 @@ ESPocket 使用手动 Matt + GitHub Issue + Pull Request 流程。
 - Pull Request 保存代码交付、审查和合并事实。
 - `develop` 是当前集成基线。
 - 用户负责最终审核和合并 PR。
-- 旧 Workflow Engine、事件派工入口和项目 Stop hook 已删除。项目由用户发起工作回合。
+- 项目由用户发起工作回合；仓库不运行后台任务调度。
 - `.scratch`、本地 ticket、records 和执行账本不再承载业务状态。
 
 旧账本仅用于历史兼容和现有设备、候选工具。

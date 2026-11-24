@@ -33,3 +33,7 @@ ESPocket 需要持续推进 ready 工作、保留人工 merge、支持 Host 与�
 - 把 `Event Ledger`、`Task State Store`、`Run`、`active claim` 作为用户可见核心概念：它们混合了事件、存储、尝试、租约和状态，难以解释并行与恢复。
 - 将设备操作画成独立看板子任务：设备是资源与验收条件，独立卡片会把资源阻塞误报成业务任务阻塞。
 - 让 heartbeat 直接代表执行成功：唤醒只证明定时触发，不能证明 Worker binding、代码交付、候选或设备证据。
+
+## Removal note
+
+The mechanism described here was removed by the current manual GitHub Issue and Pull Request process. This ADR remains as historical decision evidence only; it is not an implementation or entry point.
