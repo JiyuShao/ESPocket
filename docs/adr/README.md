@@ -47,5 +47,5 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 | [0030](0030-agent-workflow-engine.md) | superseded by 0032 | 历史工作流方案；实现已删除。 |
 | [0031](0031-shared-develop-checkout-and-child-worktrees.md) | accepted | Tech Lead 与 Orchestrator 共用 `develop` 集成 checkout；只有子任务使用独立 worktree。 |
 | [0032](0032-disabled-workflow-engine-manual-matt-github.md) | superseded by 0034 | 历史停用方案；兼容实现已删除。 |
-| [0033](0033-read-only-github-issue-migration.md) | accepted | 先以只读适配器观察 GitHub Issue 映射，再切换任务权威。 |
+| [0033](0033-read-only-github-issue-migration.md) | superseded by 0034 | 已完成只读迁移观察与历史归档，切换由 ADR-0034 记录。 |
 | [0034](0034-github-issues-authoritative-local-tracker-retired.md) | accepted | GitHub Issue 成为唯一任务权威，退役本地 tracker 与调度引擎。 |
