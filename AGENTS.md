@@ -4,7 +4,7 @@
 
 项目使用手动 Matt + GitHub Issue + Pull Request 流程。先读取 [项目启动配置](docs/agents/team.md) 和 [Tech Lead 协议](docs/agents/tech-lead.md)。
 
-GitHub Issue 保存需求、范围、依赖、验收条件和状态。Pull Request 保存代码交付、审查和合并事实。`.scratch`、本地 ticket、records 和 Workflow Engine 不属于当前业务入口。
+GitHub Issue 保存需求、范围、依赖、验收条件和状态。Pull Request 保存代码交付、审查和合并事实。`.scratch`、本地 ticket 和 records 不属于当前业务入口；仓库不提供本地任务调度器。
 
 ## 任务执行
 

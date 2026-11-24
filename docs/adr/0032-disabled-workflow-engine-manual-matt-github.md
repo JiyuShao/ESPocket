@@ -29,3 +29,7 @@ Workflow Engine 的代码、测试和历史 ADR 保留，供后续重新设计�
 - 停用期间的 CLI 结果是正常的 `DISABLED` 状态，不应被当成故障或完成。
 
 后续迁移观察规则见 [ADR-0033](0033-read-only-github-issue-migration.md)。
+
+## Removal note
+
+The disabled compatibility implementation has now been removed. This ADR remains as historical migration evidence only.

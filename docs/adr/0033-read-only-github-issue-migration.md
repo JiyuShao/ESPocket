@@ -16,4 +16,4 @@ ESPocket 采用分阶段的 Matt/GitHub Issue 迁移。第一阶段只读取 Git
 
 ## 后续门槛
 
-只有所有 active ticket 都有唯一 Issue 映射，依赖和 Matt 状态都能重建，历史 records 有归档位置，并且完成一次删除本地缓存后的恢复演练，才允许切换任务权威并移除 `.scratch` 业务 tracker。Workflow Engine 继续保持停用，LoopX、云 CI 和真实设备操作不属于本迁移。
+只有所有 active ticket 都有唯一 Issue 映射，依赖和 Matt 状态都能重建，历史 records 有归档位置，并且完成一次删除本地缓存后的恢复演练，才允许切换任务权威并移除 `.scratch` 业务 tracker。本地调度器不会参与，LoopX、云 CI 和真实设备操作不属于本迁移。

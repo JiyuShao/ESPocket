@@ -836,8 +836,8 @@ def cycle_obligations(store, db, owner, generation, thread_id, tickets,
                       natives=None, native_history=(), at=None, *, include_dispatch=True):
     """Plan the original pipeline in the caller's fenced transaction.
 
-    The Engine reuses collection, integration, device and recovery duties while
-    its TaskExecution projection remains the sole source of new dispatch.
+    The manual flow reuses collection, integration, device and recovery duties
+    without creating dispatch records.
     """
     natives = natives or {}
     actions, waiting = [], []
