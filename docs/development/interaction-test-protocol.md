@@ -113,18 +113,10 @@ Driver 的 PASS 条件是目标状态由后续 `snapshot` 观察到，并且 `se
 
 [run_device_tests.py](../../scripts/firmware/run_device_tests.py) 是可执行设备测试 CLI；需要 `pyserial`（可使用 ESP-IDF 的 Python 环境）。必须先刷入支持上述能力的准确镜像并在设备开启开发者模式，不能把源码能力当作旧镜像能力。Driver 不自动刷写、重启设备或开启模式。
 
-该命令及截图、启动诊断、在线生命周期观察、键盘探针均经 [单设备预约](../agents/coordinator.md#交接批次和设备)执行。调用前完成 acquire 与 preflight；下面的包装器持有同一 lease 并串行运行命令，报告路径每次新建。缺少预约、错误代次、profile 或镜像不匹配时拒绝继续。
+该命令及截图、启动诊断、在线生命周期观察、键盘探针均经受管 Device Operator 执行。调用前完成设备授权与 preflight；下面的包装器持有同一设备授权并串行运行命令，报告路径每次新建。缺少授权、profile 或镜像不匹配时拒绝继续。
 
-```bash
-python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
-  run --device-id <inventory-board-id> --token <lease-token> --generation <device-generation> \
-  --stage test --report /private/tmp/new-managed-report.json -- \
-  python3 scripts/firmware/run_device_tests.py \
-  --port /dev/cu.usbmodem101 \
-  --device-id <inventory-board-id> \
-  --expected-image <exact-hello-image-identity> \
-  --output /private/tmp/espocket-interaction
-```
+设备测试入口直接调用 `scripts/firmware/run_device_tests.py`；设备授权入口和参数见 `python3 scripts/agents/device.py --help`。
+
 
 用例位于 `firmware/test/device/e2e/`，USB 客户端与执行器位于 `firmware/test/device/support/`；`--suite cards` 选择 Native/Runtime Card 路径，需要默认关闭的 Card fixture 测试镜像。`--suite surfaces` 在普通配置补查系统 Surface 边界、各页面 PWR Home、Settings 入口和 Native 普通横滑，不改变服务设置。`--suite apps` 在普通配置集中验证真实 Native/Runtime App 的 Root/Detail、普通横滑、待决 Back、PWR Home 与未回收息屏恢复；不用于回收测试镜像。目录职责与主机检查入口见 [Firmware README](../../firmware/README.md)。旧 `interaction_driver.py` 转发到同一 CLI，参数与报告语义不变。
 
