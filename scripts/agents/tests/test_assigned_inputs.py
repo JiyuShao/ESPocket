@@ -11,7 +11,6 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import assigned_inputs as inputs
 import control
-import execution_status
 import input_fixtures
 import run
 from state import WorkflowError, canonical_json, git
@@ -185,9 +184,6 @@ class AssignedInputsTests(unittest.TestCase):
     def test_claim_execution_and_files_roll_back_on_each_write_failure(self):
         real_put = self.store.put
         real_event = self.store.event
-        # Current develop keeps the durable execution board in SQLite
-        # (``execution-status``/``task-execution``); direct claims only write
-        # the immutable task package and claim row.
         for fail in ('task', 'claim', 'claim-event'):
             def put(db, kind, key, payload):
                 if kind == fail:
@@ -265,10 +261,7 @@ class AssignedInputsTests(unittest.TestCase):
         self.package['inputs_manifest'] = inputs.create(self.store, self.package,
                                                         self.store.runtime_dir / 'accepted.json')
         claim = self.claim()
-        # The current develop workflow keeps Delivery Stage / Execution
-        # Observation separate from the claim.  A direct claim therefore
-        # carries only the fixed assigned-input manifest; the Orchestrator
-        # creates the execution observation through WorkflowEngine.
+        # A direct claim carries only the fixed assigned-input manifest.
         self.assertEqual(claim['assigned_inputs']['canonical_develop'], self.e.baseline)
         self.assertEqual(claim['assigned_inputs']['rules_commit'], dependent)
 

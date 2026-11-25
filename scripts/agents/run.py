@@ -156,7 +156,7 @@ def validate_contract(store, contract):
 def claim_in_transaction(store, db, owner, generation, contract, execution_id=None):
     """Create a fenced claim inside a caller-owned transaction.
 
-    Workflow admission uses this primitive so a claim and its TaskExecution
+    Admission uses this primitive so a claim and its delivery
     are committed together.  The public ``claim`` command keeps the original
     API and simply wraps this helper in one transaction.
     """
@@ -437,7 +437,7 @@ def parser():
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     # Extension CLIs retain their own help/schema and share the canonical Store.
-    extensions = {"integration", "device", "control", "inputs", "execution-status"}
+    extensions = {"integration", "device", "control", "inputs"}
     # Keep the extension route independent of the position of the global
     # --root option.
     extension_index = 0
@@ -453,8 +453,7 @@ def main(argv=None):
         extension = argv[extension_index]
         extension_args = argv[:extension_index] + argv[extension_index + 1:]
         import importlib
-        module = "execution_status" if extension == "execution-status" else (
-            "assigned_inputs" if extension == "inputs" else extension)
+        module = "assigned_inputs" if extension == "inputs" else extension
         return importlib.import_module(module).main(extension_args)
     args = parser().parse_args(argv)
     try:
@@ -492,7 +491,7 @@ def main(argv=None):
         elif args.command == "status":
             from device import device_status
             value = {kind: store.list(kind) for kind in
-                     ("control", "claim", "operation", "batch", "build", "execution-status", "task-execution", "execution-lock")}
+                     ("control", "claim", "operation", "batch", "build", "execution-lock")}
             value["device"] = device_status(store)
         else:
             with store.transaction() as db:
