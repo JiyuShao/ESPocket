@@ -31,7 +31,10 @@ Board Manager 生成的 defaults 必须与同一 checkout 一起使用。切换�
 
 ## 增量构建
 
-内置精灵 Watch Face 的素材来源、离线生成和资源预算见 [Pokemon Companions 资源](components/shell_circular/resources/companions/README.md)。它作为同一 Watch Face 选择器中的一项，名称为 `Pokemon Companions`；角色名称不在日常界面显示。
+核心独立构建不装配 Watch Face 扩展。产品构建入口与 CMake 均拒绝误传的扩展环境变量／CMake 参数（`ESPOCKET_EXTENSION_PROFILE`、`ESPOCKET_EXTENSION_ROOT`、`ESPOCKET_EXTENSION_LOCK`）。零扩展不等于可发布；发行前仍需核验[第三方来源与许可](../THIRD_PARTY_NOTICES.md)。
+
+私有组合请使用 `scripts/firmware/build_private_watch_face.py`，显式传入 `--extension-root`、`--lock`、`--workspace`、`--sdkconfig` 和 `--managed-components`。扩展根目录须在核心和产物目录之外，锁固定核心／扩展 Git revision 及扩展 manifest 的 SHA-256。入口校验逐文件清单、API 和预算，随后才在全新 staging 副本中编译。私有候选标记为 `redistributable: false`，不得送入公共构建、发行或 CI 上传。
+
 
 静态 Watch Face 生成器在确实缩小时使用 LVGL 原生 RLE 索引图，保留像素、调色板和 stride；动画帧继续使用原始索引图。产品构建启用 `LV_USE_RLE`、保持 `LV_BIN_DECODER_RAM_LOAD=0`，通过受维护的 LVGL 9.5.0 补丁在解压后的紧凑索引图上逐行绘制，避免全局展开 ARGB。缩放／旋转时由绘制端请求该图的完整解码，避免用单行图错误执行变换。Host 回归需要 CMake 和 C/C++ 编译器，编译真实 LVGL decoder／RLE／allocator，覆盖内存与文件图、部分行、缩放／旋转／父容器缩放与裁剪的实际渲染像素、异常输入、分配失败和重复释放；候选 Flash 余量与实际设备验证由 [031/12](https://github.com/JiyuShao/ESPocket-Private/issues/172)持有。
 
@@ -142,7 +145,7 @@ USB 客户端只负责线缆协议、响应匹配和快照校验；执行器负�
 
 ## USB 合成输入回归
 
-单主机上的部署、监控、测试、截图与人工阶段由 [Agent 设备入口](../docs/agents/coordinator.md#交接批次和设备)统一预约。先取得稳定设备清单 ID 的 lease，完成候选／数据预检，再以 `scripts/agents/run.py device ... run --stage test --report <new-report.json> -- <原测试命令>` 执行。直接打开串口的受管脚本会拒绝缺少当前预约的调用。下文的测试 CLI 参数仍有效，作为受管命令的 payload 使用；离线 `--self-test` 与日志验证仍可独立运行。
+单主机上的部署、监控、测试、截图与人工阶段由受管 Device Operator 按需执行。先核对设备清单 ID、候选／数据预检与恢复条件，再以 `python3 scripts/agents/device.py --help` 列出的命令执行；直接打开串口的脚本会拒绝缺少当前设备授权的调用。下文的测试 CLI 参数仍有效，作为受管命令的 payload 使用；离线 `--self-test` 与日志验证仍可独立运行。
 
 启用设备开发者模式并刷入具有 touch/PWR/snapshot/release capability 的固件后，使用 [run_device_tests.py](../scripts/firmware/run_device_tests.py) 执行单次自动路径。它不自动刷写、重启或开启模式；需要 `pyserial`，可使用 ESP-IDF Python 环境。必须显式指定设备清单 ID 和期望镜像 identity。CLI、466px profile 与报告格式见 [交互测试协议](../docs/development/interaction-test-protocol.md)。输出仅证明 `synthetic-input`，不能满足 GPIO、触摸硬件或视觉条件。
 

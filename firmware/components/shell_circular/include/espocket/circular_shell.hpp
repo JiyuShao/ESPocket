@@ -20,7 +20,7 @@
 #include "espocket/launcher_projection.hpp"
 #include "espocket/launcher_pages.hpp"
 #include "espocket/watch_face.hpp"
-#include "espocket/companion.hpp"
+#include "espocket/watch_face_extension.hpp"
 
 namespace espocket {
 
@@ -190,17 +190,16 @@ private:
     void stop_launcher();
     void poll_watch_face();
     void stop_watch_face();
+    void dispatch_watch_face_extension_tap();
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    class ExtensionServices;
+    WatchFaceExtensionFrame extension_frame() const;
+    void render_watch_face_extension(std::string_view path, const WatchFaceExtensionFrame &frame);
+    std::unique_ptr<WatchFaceExtension> watch_face_extension_;
+    std::shared_ptr<PcmEffect> extension_audio_;
+    std::map<std::string, std::string> extension_bindings_;
+#endif
     std::expected<void, std::string> select_watch_face(GestureIntent intent);
-    void poll_companion();
-    void render_companion(std::string_view path, bool selecting, int64_t now_us);
-    void interact_companion(GestureIntent intent);
-    void stop_companion();
-    Companion companion_;
-    bool companion_initialized_ = false;
-    bool companion_save_failed_ = false;
-    int64_t companion_save_retry_us_ = 0;
-    std::map<std::string, std::string> companion_bindings_;
-    std::shared_ptr<PcmEffect> companion_sound_;
     std::vector<WatchFaceDescriptor> watch_face_descriptors_;
     std::unique_ptr<WatchFacePreference> watch_face_preference_;
     uint64_t watch_face_published_version_ = 0;
