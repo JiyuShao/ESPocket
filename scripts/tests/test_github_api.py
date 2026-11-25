@@ -37,7 +37,7 @@ class FakeOpener:
 class GitHubAPITests(unittest.TestCase):
     def test_missing_token_is_classified_without_request(self):
         api = GitHubAPI("o", "r", token="", opener=FakeOpener())
-        with self.assertRaisesRegex(GitHubAPIError, "GITHUB_TOKEN") as ctx:
+        with self.assertRaisesRegex(GitHubAPIError, "GITHUB_API_TOKEN") as ctx:
             api.repository()
         self.assertEqual(ctx.exception.category, "authentication")
 
@@ -266,7 +266,7 @@ class CheckRunPaginationTest(unittest.TestCase):
                 with self.subTest(name=name):
                     opener = FakeOpener(pages)
                     stdout, stderr = io.StringIO(), io.StringIO()
-                    with patch.dict("os.environ", {"GITHUB_TOKEN": "fixture-only"}, clear=True), \
+                    with patch.dict("os.environ", {"GITHUB_API_TOKEN": "fixture-only"}, clear=True), \
                             patch("github_api.build_opener") as build, \
                             redirect_stdout(stdout), redirect_stderr(stderr):
                         build.return_value.open = opener
