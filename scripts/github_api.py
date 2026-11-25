@@ -103,14 +103,14 @@ class GitHubAPI:
     ) -> None:
         self.owner = owner
         self.repo = repo
-        self.token = token if token is not None else os.environ.get("GITHUB_TOKEN")
+        self.token = token if token is not None else os.environ.get("GITHUB_API_TOKEN")
         self.opener = opener or build_opener(_NoRedirect()).open
         self.api_root = api_root.rstrip("/")
         self.timeout = timeout
 
     def _request(self, method: str, path: str, payload: Mapping[str, Any] | None = None) -> Any:
         if not self.token:
-            raise GitHubAPIError("authentication", "GITHUB_TOKEN is not set")
+            raise GitHubAPIError("authentication", "GITHUB_API_TOKEN is not set")
         url = f"{self.api_root}/{path.lstrip('/')}"
         body = None if payload is None else json.dumps(payload).encode("utf-8")
         request = Request(

@@ -1,7 +1,7 @@
 # Local GitHub REST API
 
 ESPocket's repository automation uses `scripts/github_api.py` with Python's
-standard-library `urllib` and the existing `GITHUB_TOKEN` environment
+standard-library `urllib` and the existing `GITHUB_API_TOKEN` environment
 variable. The Codex GitHub integration remains disabled. Commands print JSON
 results and never print the token or authorization headers.
 
