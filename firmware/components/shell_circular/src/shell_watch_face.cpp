@@ -1,8 +1,10 @@
 #include "shell_overlay_internal.hpp"
 #include "watch_face_catalog.hpp"
-#include "companion_resources.hpp"
 
 #include "brookesia/service_helper/system/storage.hpp"
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+#include "espocket/pcm_effect.hpp"
+#endif
 
 namespace espocket {
 namespace {
@@ -71,13 +73,125 @@ std::expected<void, std::string> CircularShell::select_watch_face(GestureIntent 
     return result;
 }
 
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+class CircularShell::ExtensionServices final : public WatchFaceExtensionHost {
+public:
+    explicit ExtensionServices(CircularShell &shell) : shell_(shell) {}
+    std::expected<std::string, std::string> load(std::string_view key) override
+    {
+        const auto keys = Storage::kv_list(PREFERENCE_NAMESPACE, 200);
+        if (!keys) return std::unexpected(keys.error());
+        for (const auto &entry : *keys) {
+            if (entry.key == key) return Storage::get_key_value<std::string>(PREFERENCE_NAMESPACE, std::string(key), 200);
+        }
+        return std::string{};
+    }
+    bool save(std::string_view key, std::string_view value) override
+    {
+        return Storage::save_key_value(PREFERENCE_NAMESPACE, std::string(key), std::string(value), 200).has_value();
+    }
+    bool play(std::span<const int16_t> pcm) override
+    {
+        try {
+            if (!shell_.extension_audio_) shell_.extension_audio_ = std::make_shared<PcmEffect>("espocket.shell.watch_face");
+            return shell_.extension_audio_->play(pcm);
+        } catch (...) {
+            shell_.extension_audio_.reset();
+            return false;
+        }
+    }
+    void service_audio(bool keep_open) override
+    {
+        if (!shell_.extension_audio_) return;
+        if (keep_open) shell_.extension_audio_->poll();
+        else shell_.extension_audio_->close();
+    }
+    void notice(bool save_failed) override
+    {
+        if (!save_failed && shell_.watch_face_notice_ != "Not saved") return;
+        shell_.watch_face_notice_ = save_failed ? "Not saved" : "";
+        shell_.watch_face_notice_until_us_ = save_failed ? esp_timer_get_time() + 3'000'000 : 0;
+        shell_.watch_face_second_ = -1;
+    }
+private:
+    CircularShell &shell_;
+};
+
+WatchFaceExtensionFrame CircularShell::extension_frame() const
+{
+    WatchFaceExtensionFrame frame;
+    const auto *face = watch_face_selection_.current();
+    frame.selected = face && face->id == watch_face_extension_v1().descriptor.id;
+    frame.visible = frame.selected && home_gesture_state_ && current_surface() == ShellSurface::WatchFace &&
+        !(host_.app_visible && host_.app_visible()) && !home_gesture_state_->modal_active.load() &&
+        !home_gesture_state_->keyboard_active.load();
+    frame.display_on = !host_.display_on || host_.display_on();
+    frame.selecting = watch_face_selection_.selecting();
+    frame.now_us = esp_timer_get_time();
+    frame.utc = std::time(nullptr);
+    localtime_r(&frame.utc, &frame.snapshot.time);
+    frame.snapshot.time_valid = watch_face_time_synced_.load();
+    frame.snapshot.battery = watch_face_battery_.load();
+    if (home_gesture_state_) {
+        std::lock_guard lock(home_gesture_state_->input_mutex);
+        frame.pointer_held = home_gesture_state_->pointer_held.load();
+        frame.pressed_region = home_gesture_state_->face_pressed_region;
+    }
+    return frame;
+}
+
+void CircularShell::render_watch_face_extension(std::string_view path, const WatchFaceExtensionFrame &frame)
+{
+    std::vector<esp_brookesia::gui::BindingValueUpdate> updates;
+    for (auto &item : watch_face_extension_->bindings(frame)) {
+        if (item.node.find('/') != std::string::npos) continue;
+        auto full = std::string(path) + (item.node.empty() ? "" : "/" + item.node);
+        const auto last = extension_bindings_.find(full + ":" + item.key);
+        if (last == extension_bindings_.end() || last->second != item.value) {
+            updates.push_back({std::move(full), std::move(item.key), std::move(item.value)});
+        }
+    }
+    if (!updates.empty() && context_->gui().set_binding_values(updates)) {
+        for (auto &update : updates) extension_bindings_[update.absolute_path + ":" + update.key] = std::move(update.value);
+    }
+}
+#endif
+
+void CircularShell::watch_face_display_changed([[maybe_unused]] bool on)
+{
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    if (watch_face_extension_) watch_face_extension_->display_changed(on, esp_timer_get_time());
+    if (!on && extension_audio_) extension_audio_->close();
+#endif
+}
+
+void CircularShell::dispatch_watch_face_extension_tap()
+{
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    if (!watch_face_extension_ || !context_ || !home_gesture_state_) return;
+    unsigned region;
+    {
+        std::lock_guard lock(home_gesture_state_->input_mutex);
+        region = std::exchange(home_gesture_state_->face_pending_region, 0);
+    }
+    const auto frame = extension_frame();
+    if (!region || !frame.visible || !frame.display_on || frame.selecting) return;
+    ExtensionServices services(*this);
+    if (watch_face_extension_->interact(services, region, frame.now_us, frame.utc)) report_user_activity();
+#endif
+}
+
 void CircularShell::poll_watch_face()
 {
     if (!context_ || !home_gesture_state_) return;
     if (!watch_face_initialized_) {
         const auto catalog = watch_face_catalog();
         watch_face_descriptors_.assign(catalog.begin(), catalog.end());
-        if (!companion_assets().empty()) watch_face_descriptors_.push_back(companion_face_descriptor());
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+        const auto extension = watch_face_extension_v1();
+        watch_face_descriptors_.push_back(extension.descriptor);
+        watch_face_extension_ = extension.create();
+#endif
         watch_face_selection_ = WatchFaceSelection(watch_face_descriptors_);
         std::string stored;
         // Missing key is normal. A failed read falls back to the first entry,
@@ -111,7 +225,6 @@ void CircularShell::poll_watch_face()
             watch_face_notice_ = latest->state == WatchFacePreference::State::Uncertain ? "Selection save not verified" : "Cannot save; try again"; watch_face_notice_until_us_ = esp_timer_get_time() + 3'000'000;
         }
     }
-    poll_companion();
     const bool app_visible = host_.app_visible && host_.app_visible();
     if (app_visible || underlying_surface() != ShellSurface::WatchFace) {
         watch_face_selection_.confirm();
@@ -119,6 +232,23 @@ void CircularShell::poll_watch_face()
         watch_face_notice_.clear();
         watch_face_second_ = -1;
     }
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    const auto frame = extension_frame();
+    if (watch_face_extension_) {
+        ExtensionServices services(*this);
+        watch_face_extension_->tick(services, frame);
+        std::array<WatchFaceHitRegion, 4> regions{};
+        if (frame.visible && frame.display_on && !frame.selecting) {
+            const auto active = watch_face_extension_->hit_regions();
+            if (active.size() <= regions.size()) std::ranges::copy(active, regions.begin());
+        }
+        std::lock_guard lock(home_gesture_state_->input_mutex);
+        if (regions != home_gesture_state_->face_regions) {
+            home_gesture_state_->face_regions = regions;
+            home_gesture_state_->face_pressed_region = home_gesture_state_->face_pending_region = 0;
+        }
+    }
+#endif
     if (current_surface() != ShellSurface::WatchFace || app_visible ||
             (host_.display_on && !host_.display_on())) return;
     const auto notice = [this](std::string_view path, const std::string &text) {
@@ -161,14 +291,18 @@ void CircularShell::poll_watch_face()
             return;
         }
         watch_face_view_id_ = view_id;
-        companion_bindings_.clear();
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+        extension_bindings_.clear();
+#endif
         watch_face_frames_.assign(layers.size(), {});
         watch_face_transition_started_us_ = esp_timer_get_time() - (transition ? 0 : SELECTOR_TRANSITION_US);
         watch_face_applied_opacity_ = -1;
         watch_face_retry_at_us_ = 0;
     }
     const auto now_us = esp_timer_get_time();
-    if (face->id == "pokemon_companions") render_companion(path, selecting, now_us);
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    if (watch_face_extension_ && frame.selected) render_watch_face_extension(path, frame);
+#endif
     if (!watch_face_notice_.empty() && now_us >= watch_face_notice_until_us_) {
         watch_face_notice_.clear();
         watch_face_second_ = -1;
@@ -227,7 +361,13 @@ void CircularShell::poll_watch_face()
         feedback = "Display busy; retrying";
     } else if (!watch_face_notice_.empty()) {
         feedback = watch_face_notice_;
-    } else if (face->id != "pokemon_companions") {
+    } else if (
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+        !frame.selected || !watch_face_extension_v1().provides_diagnostics
+#else
+        true
+#endif
+    ) {
         if (!snapshot.time_valid) feedback = "--:--";
         if (snapshot.battery < 0 || snapshot.battery > 100) {
             if (!feedback.empty()) feedback += "  ";
@@ -246,7 +386,11 @@ void CircularShell::poll_watch_face()
 
 void CircularShell::stop_watch_face()
 {
-    stop_companion();
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    extension_audio_.reset();
+    extension_bindings_.clear();
+    watch_face_extension_.reset();
+#endif
     if (context_ && !watch_face_view_id_.empty()) {
         if (!context_->gui().destroy_view(std::string(FACE_HOST) + "/" + watch_face_view_id_)) {
             // Shell does not preload its DOM. Core unloads the whole document

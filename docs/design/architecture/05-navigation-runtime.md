@@ -43,7 +43,7 @@ CircularShell 持有编译期 catalog、当前稳定 ID、选择模式和动态�
 
 选择模式仍属于 Watch Face，不新增 Surface 或 App Back 栈。System 的 PWR 编排先询问 Shell 是否确认选择模式；未消费时继续正常 Home/息屏语义。Quick Settings 临时覆盖保留该模式，离开 Watch Face 或打开完整 App 时结束该模式。无可用资源时同一 Surface 呈现诊断页，PWR 不受影响。Exposure Decision：暂不增加表盘专属 Assistant 注册。
 
-转换与导入流程见 [Watch Face 工具](../../../scripts/firmware/watchfaces/README.md)，像素角色资源见 [Companions 说明](../../../firmware/components/shell_circular/resources/companions/README.md)。
+转换与导入流程见 [Watch Face 工具](../../../scripts/firmware/watchfaces/README.md)。
 
 ## Launcher 呈现
 

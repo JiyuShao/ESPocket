@@ -20,13 +20,9 @@ ESPocket 将表盘、系统导航、应用和设备服务整合到小型触摸�
 
 黑白系统界面，搭配保留原色的 App 图标与表盘。下列画面来自运行中的开发版设备，按 466 × 466 圆屏边界裁切，点击可查看原尺寸；私人 Wi-Fi 名称已遮盖。
 
-[Home Space](#home-space) · [表盘](#表盘) · [陪伴交互](#陪伴交互) · [控制中心与设置](#控制中心与设置) · [应用商店与开发示例](#应用商店与开发示例) · [游戏](#游戏) · [工具与互动玩具](#工具与互动玩具)
+[Home Space](#home-space) · [表盘](#表盘) · [控制中心与设置](#控制中心与设置) · [应用商店与开发示例](#应用商店与开发示例) · [游戏](#游戏) · [工具与互动玩具](#工具与互动玩具)
 
 ### Home Space
-
-| 宝可梦陪伴 | 表盘选择器 | 控制中心 · Quick Settings |
-| :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-home.png" alt="宝可梦陪伴" width="220">](docs/assets/readme/companion-home.png) | [<img src="docs/assets/readme/watch-face-selector.png" alt="表盘选择器" width="220">](docs/assets/readme/watch-face-selector.png) | [<img src="docs/assets/readme/quick-settings.png" alt="控制中心 · Quick Settings" width="220">](docs/assets/readme/quick-settings.png) |
 
 | Launcher · 系统与 Runtime | Launcher · 游戏与工具 | Launcher · 更多应用 |
 | :---: | :---: | :---: |
@@ -41,27 +37,6 @@ Launcher 每页采用三列两行的六宫格，左右滑动翻页，点击底�
 | [TIGER](https://chronos.ke/dials?share=0b2a257d5bc9e29403bb796d830acbd7) | [Blue Arctic](https://chronos.ke/dials?share=30390c0cbf27afd72c599e05d235485a) | [A Clean Outline](https://chronos.ke/dials?share=81137bc0581740d17aa68a1ec1cbaed8) | [BatSlap](https://chronos.ke/dials?share=0c5731999ed4308c631b42f951b7d3d7) |
 | :---: | :---: | :---: | :---: |
 | [<img src="docs/assets/readme/watch-face-tiger.png" alt="TIGER" width="220">](docs/assets/readme/watch-face-tiger.png) | [<img src="docs/assets/readme/watch-face-blue-arctic.png" alt="Blue Arctic" width="220">](docs/assets/readme/watch-face-blue-arctic.png) | [<img src="docs/assets/readme/watch-face-clean-outline.png" alt="A Clean Outline" width="220">](docs/assets/readme/watch-face-clean-outline.png) | [<img src="docs/assets/readme/watch-face-batslap.png" alt="BatSlap" width="220">](docs/assets/readme/watch-face-batslap.png) |
-
-### 陪伴交互
-
-| 摸摸 · 爱心回应 | 投喂 · 树果回应 |
-| :---: | :---: |
-| [<img src="docs/assets/readme/companion-pet.png" alt="摸摸 · 爱心回应" width="220">](docs/assets/readme/companion-pet.png) | [<img src="docs/assets/readme/companion-feed.png" alt="投喂 · 树果回应" width="220">](docs/assets/readme/companion-feed.png) |
-
-<details>
-<summary>查看全部八只陪伴角色</summary>
-
-| 伊布 | 卡比兽 | 妙蛙种子 | 小火龙 |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-eevee.png" alt="伊布" width="220">](docs/assets/readme/companion-eevee.png) | [<img src="docs/assets/readme/companion-snorlax.png" alt="卡比兽" width="220">](docs/assets/readme/companion-snorlax.png) | [<img src="docs/assets/readme/companion-bulbasaur.png" alt="妙蛙种子" width="220">](docs/assets/readme/companion-bulbasaur.png) | [<img src="docs/assets/readme/companion-charmander.png" alt="小火龙" width="220">](docs/assets/readme/companion-charmander.png) |
-
-| 杰尼龟 | 皮卡丘 | 可达鸭 | 耿鬼 |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-squirtle.png" alt="杰尼龟" width="220">](docs/assets/readme/companion-squirtle.png) | [<img src="docs/assets/readme/companion-pikachu.png" alt="皮卡丘" width="220">](docs/assets/readme/companion-pikachu.png) | [<img src="docs/assets/readme/companion-psyduck.png" alt="可达鸭" width="220">](docs/assets/readme/companion-psyduck.png) | [<img src="docs/assets/readme/companion-gengar.png" alt="耿鬼" width="220">](docs/assets/readme/companion-gengar.png) |
-
-</details>
-
-陪伴交互与八角色样例沿用较早开发版本的设备截图。Pokémon 是实验性第三方角色素材，来源与权利边界见[第三方说明](THIRD_PARTY_NOTICES.md#pokémon-companions)；展示或致谢不代表获得再发行授权。
 
 ### 控制中心与设置
 
