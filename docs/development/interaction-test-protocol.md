@@ -95,6 +95,20 @@ Driver 下载并校验截图后，应立即 `release`，再进行性能或内存
 
 协议至少区分：`developer_mode_off`、`bad_request`、`unsupported`、`busy`、`invalid_state`、`timeout` 和 `internal`。前五项不可被自动重试成成功。每次失败先 `release`，再采集最终 `snapshot` 和串口日志；再次运行作为新 attempt，保留原失败证据。设备重启、App 停止或导航任务替换后，旧刺激和旧 Back token 不得继续作用于新任务。
 
+## NAV-MIN-01 最小导航场景协议
+
+本节只定义本基线对现有协议的调用顺序，不新增操作、字段或 runner schema。场景链路是产品 Owner 的顺序：
+
+```text
+hello → snapshot(Watch Face) → touch(Launcher) → touch(Native Root)
+      → touch(Detail) → touch(Back) → snapshot(Root)
+      → powerShort → snapshot(Home) → release → snapshot(final)
+```
+
+Driver 的 PASS 条件是目标状态由后续 `snapshot` 观察到，并且 `seq` 单调前进、`inputBusy=false`；`hello`/stimulus ACK 只证明请求被接受或排队。`release` 必须在成功和失败路径都执行，最终 snapshot 或清理失败使该 attempt 失败。场景不调用 Brightness、Quick Settings、Back 超时、灭屏唤醒、全 App、性能、在线 Store 或物理输入路径。
+
+现有 `--suite navigation` 仍包含更宽的导航套件（包括 Brightness、Quick Settings、Back 确认/超时和灭屏/唤醒）；因此它不是 NAV-MIN-01 的精确执行器，不能把其整套报告直接声称为本基线结果。若没有现有 runner 字段或专用场景入口来区分上述步骤，记录为 `NOT_RUN` 或 `BLOCKED`，不要通过文档臆造 `scenario`/`layer` 字段。
+
 ## 设备测试执行入口
 
 [run_device_tests.py](../../scripts/firmware/run_device_tests.py) 是可执行设备测试 CLI；需要 `pyserial`（可使用 ESP-IDF 的 Python 环境）。必须先刷入支持上述能力的准确镜像并在设备开启开发者模式，不能把源码能力当作旧镜像能力。Driver 不自动刷写、重启设备或开启模式。
