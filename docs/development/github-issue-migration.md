@@ -1,6 +1,6 @@
 # GitHub Issue 迁移观察器
 
-当前项目处于手动 Matt/GitHub 迁移的观察阶段。`.scratch` 仍是现行任务来源，Workflow Engine 已停用，观察器不会创建、修改或关闭 GitHub Issue。
+当前项目处于手动 Matt/GitHub 迁移的观察阶段。`.scratch` 仍是现行任务来源，本地调度器已移除，观察器不会创建、修改或关闭 GitHub Issue。
 
 ## 稳定映射
 

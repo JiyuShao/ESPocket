@@ -6,4 +6,4 @@
 
 如果需要读取旧执行事实，只做只读诊断。诊断结果不能改变 Issue 状态、创建任务或代替用户合并 PR。
 
-历史兼容说明见 [旧输入准入](assigned-inputs.md)和[旧执行状态](execution-status.md)。
+历史兼容说明见 [旧输入准入](assigned-inputs.md)。
