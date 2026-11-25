@@ -142,7 +142,7 @@ USB 客户端只负责线缆协议、响应匹配和快照校验；执行器负�
 
 ## USB 合成输入回归
 
-单主机上的部署、监控、测试、截图与人工阶段由 [Agent 设备入口](../docs/agents/coordinator.md#交接批次和设备)统一预约。先取得稳定设备清单 ID 的 lease，完成候选／数据预检，再以 `scripts/agents/run.py device ... run --stage test --report <new-report.json> -- <原测试命令>` 执行。直接打开串口的受管脚本会拒绝缺少当前预约的调用。下文的测试 CLI 参数仍有效，作为受管命令的 payload 使用；离线 `--self-test` 与日志验证仍可独立运行。
+单主机上的部署、监控、测试、截图与人工阶段由受管 Device Operator 按需执行。先核对设备清单 ID、候选／数据预检与恢复条件，再以 `python3 scripts/agents/device.py --help` 列出的命令执行；直接打开串口的脚本会拒绝缺少当前设备授权的调用。下文的测试 CLI 参数仍有效，作为受管命令的 payload 使用；离线 `--self-test` 与日志验证仍可独立运行。
 
 启用设备开发者模式并刷入具有 touch/PWR/snapshot/release capability 的固件后，使用 [run_device_tests.py](../scripts/firmware/run_device_tests.py) 执行单次自动路径。它不自动刷写、重启或开启模式；需要 `pyserial`，可使用 ESP-IDF Python 环境。必须显式指定设备清单 ID 和期望镜像 identity。CLI、466px profile 与报告格式见 [交互测试协议](../docs/development/interaction-test-protocol.md)。输出仅证明 `synthetic-input`，不能满足 GPIO、触摸硬件或视觉条件。
 
