@@ -30,10 +30,6 @@ class DeviceTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         self.store = Store(self.root)
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1})
-            self.store.put(db, 'control', 'budget', dict(workers=8, runtime_limit=9, cpu=8,
-                memory_mb=4096, disk_mb=4096, builds=1, integration=1))
         self.manager = device.DeviceManager(self.store, 'main', 1)
         self.request = dict(purpose='diagnostic', diagnostic_reason='Offline protocol/control fixture only', device_id='board-01', identity={'usb_serial': 'unit-a'}, port='/dev/offline-a',
             holder='device-worker', batch='batch-1', expected_image='image-a',

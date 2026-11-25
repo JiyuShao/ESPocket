@@ -14,7 +14,7 @@ GitHub Issue 的 labels 使用 Matt triage 状态：`needs-triage`、`needs-info
 
 ## 只读检查
 
-需要 `GITHUB_API_TOKEN`。观察器只读仓库 Issue，并输出 JSON 报告：
+需要 `GITHUB_TOKEN`。观察器只读仓库 Issue，并输出 JSON 报告：
 
 ```bash
 python3 scripts/matt_github.py \

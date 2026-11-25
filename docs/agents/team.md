@@ -45,4 +45,3 @@ Tech Lead 负责需求、分诊和用户决策。开发 Agent 负责代码和本
 - [领域文档](domain.md)
 - [执行循环](execution-cycle.md)
 - [工作区约定](workspace-lifecycle.md)
-- [旧控制接口与保留边界](control.md)

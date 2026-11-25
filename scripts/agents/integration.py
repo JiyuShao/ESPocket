@@ -139,7 +139,6 @@ def within_scope(files, scopes):
 
 
 def active_claim(store, db, owner, generation, claim_id, token):
-    store.check_coordinator(db, owner, generation)
     claim = required(store.read(db, "claim", claim_id), "claim")
     if claim["status"] != "active" or claim["coordinator_generation"] != generation or claim["token"] != token:
         raise WorkflowError("Claim is inactive, fenced or has a stale token")
@@ -181,8 +180,8 @@ def reconcile_delivery(store, owner, generation, claim_id, token, commit, metada
     if not isinstance(reason, str) or not reason.strip():
         raise WorkflowError("Delivery reconciliation requires a reason")
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         claim = required(store.read(db, "claim", claim_id), "claim")
+
         if (claim["status"] != "released" or claim.get("result") != "delivered" or
                 not claim.get("ended_at") or claim["coordinator_generation"] != generation or claim["token"] != token):
             raise WorkflowError("Reconciliation requires a delivered release in the current generation with its token")
@@ -400,7 +399,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     identifier = new_id("check")
     snapshot = store.runtime_dir / "snapshots" / identifier
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         if delivery_id:
             delivery = immutable(store, db, "delivery", delivery_id)
             source_claim = store.read(db, "claim", delivery["claim_id"])
@@ -428,7 +426,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
             ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
             with store.transaction() as db:
-                store.check_coordinator(db, owner, generation)
                 operation['rebuildable_snapshot']['ignored_dependencies'] = ignored_dependencies
                 store.put(db, 'operation', operation['id'], operation)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
@@ -447,7 +444,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     if cleanup_unknown and not error:
         error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
             "id": identifier, "operation_id": operation["id"], "created_at": now(), "checker": checker,
             "checker_provenance": checker_provenance, "delivery_id": delivery_id,
@@ -581,7 +577,6 @@ def require_independent_identity(store, db, identity, delivery, role, *, claim_i
 
 def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         delivery = immutable(store, db, "delivery", delivery_id)
         require_independent_identity(store, db, reviewer, delivery, "reviewer")
         verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
@@ -624,8 +619,6 @@ def integration_fence(store, db, owner, generation, claim_id, token):
     claim = active_claim(store, db, owner, generation, claim_id, token)
     if claim["kind"] != "integration" or claim["resources"].get("integration", 0) < 1:
         raise WorkflowError("An active integration claim with a reserved integration resource is required")
-    if store.check_coordinator(db, owner, generation).get("stopping"):
-        raise WorkflowError("Coordinator requested stop; no further integration writes")
     return claim
 
 
@@ -686,7 +679,6 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                        "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
         try:
             with store.transaction() as db:
-                store.check_coordinator(db, owner, generation)
                 if status == "integrated":
                     integration_fence(store, db, owner, generation, claim_id, token)
                     clean_worktree(store, source, final, claim["branch"])
@@ -762,8 +754,6 @@ def reconcile_successor(store, owner, generation, predecessors, current_id, atte
     if not confirmed_stopped or not isinstance(reason, str) or not reason.strip():
         raise WorkflowError("Confirm stopped writers/descendants and explain explicit successor")
     with integration_writer(store), store.transaction() as db:
-        if store.check_coordinator(db, owner, generation).get("stopping"):
-            raise WorkflowError("Coordinator stopping; successor remains unrecorded")
         current, older, attempt = validate_successor(store, db, predecessors, current_id, attempt_id)
         edges = {}
         for row in store.rows(db, "integration-successor"):
@@ -853,7 +843,6 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
     if not isinstance(metadata.get("data"), dict) or not metadata["data"]:
         raise WorkflowError("Explicit data conditions are required")
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         source, commit = clean_worktree(store, worktree, commit)
         deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
         for delivery in deliveries:
@@ -957,7 +946,6 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
     if managed_components is not None:
         managed_components = Path(managed_components).resolve()
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         batch = immutable(store, db, "batch", batch_id)
         source, _ = clean_worktree(store, batch["worktree"], batch["commit"])
         verified_check(store, db, batch["check_id"], commit=batch["commit"])
@@ -1002,7 +990,6 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
         candidate, error = None, str(failure)
     cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "build", identifier, {
             "id": identifier, "created_at": now(), "batch_id": batch_id, "commit": batch["commit"],
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",

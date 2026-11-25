@@ -45,7 +45,7 @@ class GitHubAPITests(unittest.TestCase):
 
     def test_missing_token_is_classified_without_request(self):
         api = GitHubAPI("o", "r", token="", opener=FakeOpener())
-        with self.assertRaisesRegex(GitHubAPIError, "GITHUB_API_TOKEN") as ctx:
+        with self.assertRaisesRegex(GitHubAPIError, "GITHUB_TOKEN") as ctx:
             api.repository()
         self.assertEqual(ctx.exception.category, "authentication")
 

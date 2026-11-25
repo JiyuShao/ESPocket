@@ -69,9 +69,6 @@ class IntegrationTest(unittest.TestCase):
             "native_evidence": self.native_claims["developer"],
         }
         with self.store.transaction() as db:
-            self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 1})
-            self.store.put(db, "control", "budget", {"workers": 8, "runtime_limit": 9, "cpu": 8,
-                "memory_mb": 8192, "disk_mb": 100000, "builds": 1, "integration": 1})
             self.store.put(db, "claim", self.claim["id"], self.claim)
             for identity in ("checker", "reviewer"):
                 native = self.native_ids[identity]
@@ -121,11 +118,14 @@ class IntegrationTest(unittest.TestCase):
         return batch, delivery, attempt
 
     def successor_fixture(self):
-        import run as coordinator
         delivery, _ = self.accepted()
         self.integration_claim()
         old = flow.integrate(self.store, "main", 1, "integration-claim", "secret", [delivery["id"]])
-        coordinator.release(self.store, "main", 1, "integration-claim", "secret", "delivered", "Writer and children stopped", True)
+        with self.store.transaction() as db:
+            claim = self.store.read(db, "claim", "integration-claim")
+            claim.update(status="released", result="delivered", ended_at=flow.now())
+            self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         failed = flow.check(self.store, "main", 1, "combined-checker",
                             [[sys.executable, "-c", "raise SystemExit(7)"], self.argv],
                             ["Actual old failure"], worktree=self.root, commit=old['commit'])
@@ -136,23 +136,26 @@ class IntegrationTest(unittest.TestCase):
             self.store.put(db, 'claim', 'new-writer', {**self.store.read(db, 'claim', 'integration-claim'),
                 'id': 'new-writer', 'worktree': str(newer), 'branch': 'feature/new-combination', 'status': 'active'})
         current = flow.integrate(self.store, 'main', 1, 'new-writer', 'secret', [delivery['id']])
-        coordinator.release(self.store, 'main', 1, 'new-writer', 'secret', 'delivered', 'Stopped descendants', True)
+        with self.store.transaction() as db:
+            claim = self.store.read(db, "claim", "new-writer")
+            claim.update(status="released", result="delivered", ended_at=flow.now())
+            self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         attempt = flow.check(self.store, 'main', 1, 'combined-checker', [self.argv], ['Host only'],
                              worktree=newer, commit=current['commit'])
         return old, current, attempt, failed, delivery
 
     def successor_cli(self, old, current, attempt, *extra):
-        return subprocess.run([sys.executable, '-B', str(Path(flow.__file__).with_name('run.py')),
-            'integration', '--root', str(self.root), '--owner', 'main', '--generation', '1',
+        return subprocess.run([sys.executable, '-B', str(Path(flow.__file__)),
+            '--root', str(self.root), '--owner', 'main', '--generation', '1',
             'reconcile-successor', '--predecessor', old['id'], '--current', current['id'],
             '--attempt', attempt['id'], '--reason', 'Explicit verified cross-worktree handoff',
             '--confirmed-stopped', *extra], capture_output=True, text=True)
 
     def test_explicit_cross_worktree_successor_real_cli_preserves_failure_and_parallel_frontier(self):
-        import control
         old, current, attempt, failed, delivery = self.successor_fixture()
         with self.store.transaction() as db:
-            self.assertEqual(len(control.current_integrations(self.store, db)[delivery['id']]), 2)
+            self.assertEqual(flow.successor_edges(self.store, db)[0], {})
         result = self.successor_cli(old, current, attempt)
         self.assertEqual(result.returncode, 0, result.stderr)
         receipt = json.loads(result.stdout)
@@ -163,18 +166,17 @@ class IntegrationTest(unittest.TestCase):
         # valid from the pinned commit/tree and check evidence.
         git(current['worktree'], 'commit', '--allow-empty', '-qm', 'legitimate later reuse')
         with self.store.transaction() as db:
-            mapping = control.current_integrations(self.store, db)[delivery['id']]
-            self.assertEqual([item['id'] for item in mapping], [current['id']])
-            self.assertIn(old['id'], [item['id'] for item in mapping[0]['previous_integrations']])
+            mapping = flow.successor_edges(self.store, db)[0]
+            self.assertEqual(mapping.get(old['id']), current['id'])
             parallel = {**old, 'id': 'unrelated-frontier', 'worktree': str(self.directory / 'unrelated')}
             self.store.put(db, 'integration', parallel['id'], parallel)
-            self.assertEqual(len(control.current_integrations(self.store, db)[delivery['id']]), 2)
+            self.assertEqual(len(flow.successor_edges(self.store, db)[0]), 1)
         # Immutable receipt loss reopens the original obligation, never erases failure.
         Path(receipt['record_path']).write_text('{}')
         with self.store.transaction() as db:
-            mapping = control.current_integrations(self.store, db)[delivery['id']]
-            self.assertEqual(len(mapping), 3)
-            self.assertTrue(mapping[0]['successor_diagnostics'])
+            mapping = flow.successor_edges(self.store, db)[0]
+            self.assertEqual(mapping, {})
+
 
     def test_successor_cli_rejects_fences_active_unknown_dirty_and_bad_check(self):
         old, current, attempt, failed, _ = self.successor_fixture()
@@ -238,14 +240,17 @@ class IntegrationTest(unittest.TestCase):
                 self.store.save_record(db, "delivery", first["id"], first)
 
     def released_delivery_claim(self):
-        import run as coordinator
         ticket = self.root / self.claim["ticket"]
         ticket.parent.mkdir(parents=True, exist_ok=True)
         ticket.write_text("# Work\nScope: code\n")
         self.claim["ticket_sha256"] = flow.digest(ticket)
         with self.store.transaction() as db:
             self.store.put(db, "claim", self.claim["id"], self.claim)
-        coordinator.release(self.store, "main", 1, self.claim["id"], "secret", "delivered", "Worker stopped", True)
+        with self.store.transaction() as db:
+            claim = self.store.read(db, "claim", self.claim["id"])
+            claim.update(status="released", result="delivered", ended_at=flow.now())
+            self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         return ticket
 
     def test_reconcile_released_delivery_preserves_claim_and_requires_real_review(self):
@@ -333,6 +338,7 @@ class IntegrationTest(unittest.TestCase):
         with self.store.transaction() as db:
             claim = {**self.claim, "ticket_sha256": flow.digest(ticket)}
             self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         ticket.write_text("Status: ready-for-agent\nScope: another owner\n")
         with self.assertRaisesRegex(WorkflowError, "ticket changed"):
             self.delivery()
@@ -515,6 +521,7 @@ class IntegrationTest(unittest.TestCase):
                 claim.update(native_thread_id=self.native_ids["reviewer"],
                              native_evidence=self.native_claims["reviewer"])
                 self.store.put(db, "claim", claim["id"], claim)
+                self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
             return result
         with mock.patch.object(flow, "execute", side_effect=rebind_after_execution):
             attempt = self.checked(delivery)
@@ -779,6 +786,7 @@ class IntegrationTest(unittest.TestCase):
             claim = {**self.claim, "id": "integration-claim", "owner": "integrator", "kind": "integration",
                 "worktree": str(self.root), "branch": "main", "resources": {"workers": 1, "integration": 1}}
             self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         result = flow.integrate(self.store, "main", 1, claim["id"], "secret", [delivery["id"]])
         self.assertEqual(result["status"], "integrated")
         flow.ancestor(self.root, self.commit, result["commit"])
@@ -818,6 +826,7 @@ class IntegrationTest(unittest.TestCase):
             claim = {**self.claim, "id": "integration-claim", "owner": "integrator", "kind": "integration",
                 "worktree": str(self.root), "branch": "main", "resources": {"workers": 1, "integration": 1}}
             self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         result = flow.integrate(self.store, "main", 1, claim["id"], "secret", [delivery["id"]])
         self.assertEqual(result["status"], "needs-owner-resolution")
         self.assertIn("UU code/value.txt", git(self.root, "status", "--porcelain"))
@@ -832,7 +841,7 @@ class IntegrationTest(unittest.TestCase):
         integration_ticket = ticket.with_name("02-integration.md")
         integration_ticket.write_text("# Integration\nStatus: ready-for-agent\nBlocked by: None.\n")
         git(self.root, "add", ".scratch")
-        git(self.root, "commit", "-qm", "tracker fixtures")
+        git(self.root, "commit", "-qm", "issue fixtures")
         claim = {**self.claim, "id": "integration-claim", "owner": "integrator", "kind": "integration",
             "worktree": str(self.root), "branch": "main", "scopes": ["."],
             "ticket": integration_ticket.relative_to(self.root).as_posix(), "ticket_sha256": flow.digest(integration_ticket),
@@ -842,6 +851,7 @@ class IntegrationTest(unittest.TestCase):
                 "stopping": False, "efforts": [".scratch/001"]})
             self.store.put(db, "claim", self.claim["id"], {**self.claim, "ticket_sha256": flow.digest(ticket)})
             self.store.put(db, "claim", claim["id"], claim)
+            self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
         return claim
 
     def paused_merge(self, delivery_ids):
@@ -871,18 +881,17 @@ class IntegrationTest(unittest.TestCase):
             self.fail(f"Merge hook did not start: {out} {err}")
         return process, release, argv
 
-    def test_slow_merge_allows_other_process_heartbeat_status_and_single_writer(self):
+    def test_slow_merge_allows_other_process_status_and_single_writer(self):
         delivery, _ = self.accepted()
         self.integration_claim()
         process, release, argv = self.paused_merge([delivery["id"]])
         try:
             state_directory = Path(sys.modules["state"].__file__).parent
             code = ("import sys; sys.path.insert(0," + repr(str(state_directory)) + ")\n"
-                "from state import Store\nfrom run import heartbeat, main\n"
+                "from state import Store\n"
                 "s=Store(" + repr(str(self.root)) + ")\n"
-                "heartbeat(s,'claim-worker','secret','Heartbeat while merge is paused')\n"
                 "with s.transaction() as db: s.event(db,'concurrent-short-write',{})\n"
-                "raise SystemExit(main(['--root'," + repr(str(self.root)) + ",'status']))\n")
+                "print(s.list('control'))\n")
             started = time.monotonic()
             observer = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=6)
             self.assertEqual(observer.returncode, 0, observer.stderr)
@@ -898,7 +907,6 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(process.returncode, 0, err)
         record = json.loads(out)
         self.assertEqual(record["status"], "integrated")
-        self.assertIn("Heartbeat while merge is paused", self.store.get("claim", "claim-worker")["next_step"])
 
     def test_git_child_retains_writer_lock_when_manager_is_killed(self):
         delivery, _ = self.accepted()
