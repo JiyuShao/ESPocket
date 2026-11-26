@@ -812,6 +812,29 @@ class DeviceTests(unittest.TestCase):
                 'candidate': {'path': str(directory / 'app.bin'), 'sha256': manifest['artifacts']['app.bin']['sha256']},
                 'expected_image': manifest['artifacts']['fixture.elf']['sha256'][:9]}
 
+    def test_screenshot_guard_requires_the_immutable_build_for_the_verified_lease(self):
+        request = self.acceptance_request()
+        lease = self.manager.acquire(request)
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            current.update(candidate_verified=True, command={'stage': 'screenshot', 'pgid': os.getpgrp()})
+            self.store.put(db, 'device', 'board-01', current)
+            build = self.store.read(db, 'build', request['build_id'])
+        env = {'ESPOCKET_DEVICE_ROOT': str(self.root), 'ESPOCKET_DEVICE_ID': 'board-01',
+               'ESPOCKET_DEVICE_TOKEN': lease['token'], 'ESPOCKET_DEVICE_GENERATION': str(lease['generation'])}
+        with patch.dict(os.environ, env), patch.object(device, '_CONNECTIONS', {}):
+            candidate = build['candidate']
+            args = {'expected_image': request['expected_image'], 'stages': ('screenshot',)}
+            for field in ('manifest_sha256', 'input_fingerprint', 'artifacts'):
+                with self.subTest(field=field), self.assertRaisesRegex(WorkflowError, 'immutable build'):
+                    device.require_managed(request['port'], screenshot_candidate={**candidate, field: None}, **args)
+            try:
+                self.assertEqual(device.require_managed(request['port'], screenshot_candidate=candidate,
+                                                        **args)['build_id'], request['build_id'])
+            finally:
+                for stream in device._CONNECTIONS.values():
+                    stream.close()
+
     def test_acceptance_binds_build_manifest_profile_configuration_and_data(self):
         request = self.acceptance_request()
         wrong = self.reference('unfrozen-profile.json')

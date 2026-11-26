@@ -503,6 +503,11 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         if inventory(firmware / 'managed_components') != registry_input['source_files']:
             raise ValueError('Pristine managed component input changed while copying')
     generate_board_manager_config(firmware)
+    # Preserve the product CMake staging gate in isolated builds and input evidence.
+    policy = Path('scripts/firmware/artifact_policy.py')
+    if (root / policy).is_file():
+        (workspace / policy.parent).mkdir(parents=True)
+        shutil.copyfile(root / policy, workspace / policy)
     # Freeze icon generator inputs beside the isolated project.
     icon_support = Path('scripts/firmware/icons')
     if (root / icon_support / 'manifest.json').is_file():

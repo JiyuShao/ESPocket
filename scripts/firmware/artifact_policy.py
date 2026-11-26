@@ -54,13 +54,32 @@ def assert_public_candidate_file(path, handoff):
 
 
 def assert_source_redistributable(source, handoff):
-    """Reject a source manifest explicitly marked as private."""
-    source = Path(source)
+    """Require an explicit redistribution decision and source-local rights records."""
+    source = Path(source).resolve()
     manifest_path = source / "manifest.json"
     if not manifest_path.is_file() or manifest_path.is_symlink():
         raise ValueError("source manifest is required for public artifact handoff")
     manifest = json.loads(manifest_path.read_text())
-    package = manifest.get("package", manifest)
-    if package.get("redistributable") is False or manifest.get("redistributable") is False:
-        raise ValueError(f"redistributable:false source is blocked from {handoff}")
+    package = manifest.get("package", {}) if isinstance(manifest, dict) else {}
+    if (not isinstance(package, dict) or not isinstance(manifest, dict) or
+            manifest.get("redistributable") is not True or package.get("redistributable", True) is not True):
+        raise ValueError(f"Explicit redistributable:true is required; source is blocked from {handoff}: {source}")
+    for field in ("provenance", "license"):
+        name = manifest.get(field)
+        if (not isinstance(name, str) or not name or Path(name).name != name or name in {"..", "manifest.json"}):
+            raise ValueError(f"Source-local {field} evidence is required for {handoff}: {source}")
+        path = source / name
+        if not path.is_file() or path.is_symlink() or not path.read_text().strip():
+            raise ValueError(f"Invalid source {field} evidence for {handoff}: {path}")
+    if manifest["license"] == manifest["provenance"]:
+        raise ValueError(f"Source requires distinct license and provenance evidence for {handoff}: {source}")
     return manifest
+
+
+if __name__ == "__main__":
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("source", type=Path)
+    parser.add_argument("handoff", choices=("bpk", "release", "staging"))
+    args = parser.parse_args()
+    assert_source_redistributable(args.source, args.handoff)

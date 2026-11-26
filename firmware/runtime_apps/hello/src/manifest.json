@@ -17,5 +17,8 @@
     "resource_dir": "res",
     "arguments": []
   },
-  "services": []
+  "services": [],
+  "redistributable": true,
+  "license": "LICENSE",
+  "provenance": "PROVENANCE.md"
 }

@@ -8,6 +8,7 @@ public:
     explicit PcmEffect(std::string) {}
     bool play(std::span<const int16_t>) { return true; }
     void poll() {}
-    void close() {}
+    void close() { ++closes; }
+    inline static int closes = 0;
 };
 }

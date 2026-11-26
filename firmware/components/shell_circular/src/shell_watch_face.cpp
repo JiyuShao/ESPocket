@@ -159,9 +159,12 @@ void CircularShell::render_watch_face_extension(std::string_view path, const Wat
                 updates.push_back({std::move(full), std::move(item.key), std::move(item.value)});
             }
         }
-        if (!updates.empty() && context_->gui().set_binding_values(updates)) {
-            for (auto &update : updates) extension_bindings_[update.absolute_path + ":" + update.key] = std::move(update.value);
+        if (updates.empty()) return;
+        if (!context_->gui().set_binding_values(updates)) {
+            fail_watch_face_extension("bindings_submission_failed");
+            return;
         }
+        for (auto &update : updates) extension_bindings_[update.absolute_path + ":" + update.key] = std::move(update.value);
     } catch (...) {
         fail_watch_face_extension("bindings_exception");
     }
@@ -379,7 +382,12 @@ void CircularShell::poll_watch_face()
     }
     const auto now_us = esp_timer_get_time();
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
-    if (watch_face_extension_ && extension_status_ == WatchFaceExtensionStatus::Active && frame.selected) render_watch_face_extension(path, frame);
+    if (watch_face_extension_ && extension_status_ == WatchFaceExtensionStatus::Active && frame.selected) {
+        render_watch_face_extension(path, frame);
+        // Do not submit another snapshot for the failed view or consume the
+        // second reset by fallback; the next Owner tick mounts the built-in view.
+        if (extension_status_ == WatchFaceExtensionStatus::Failed) return;
+    }
 #endif
     if (!watch_face_notice_.empty() && now_us >= watch_face_notice_until_us_) {
         watch_face_notice_.clear();

@@ -88,9 +88,9 @@ Store 成功提交安装后回收自有下载副本，Core 的安装原包和用
 
 ## 本地 Runtime App 包
 
-内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。聊天和计算器使用 `espocket.app.ai_chatbot`、`espocket.app.calculator`，与官方 Store 包身份不同；GUI、Controller、导航声明与种子资源都属于各自 App。AppData／AppFiles／AppCache 不作为不可变代码，既有设备迁移需要保留用户配置及其他 App。
+内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。默认仅包含 Hello Runtime。AI Chatbot 和 Calculator 的源码尚未获得可核验的再分发许可，不进入默认产品镜像。
 
-在 Hello 目录执行 `npm ci` 后，从根目录运行 `python3 scripts/firmware/prepare_local_runtime_apps.py` 生成两份本地 BPK；输出位于各 App 的 `dist/`。既有设备使用完整 Flash 备份和 `scripts/firmware/stage_local_runtime_apps.py --backup <backup.bin> --output <new-littlefs.bin>` 生成保留原文件的迁移镜像；工具核对设备分区、逐文件摘要，并将旧版 data/files 复制到新身份，旧安装保持到设备验证后再通过 Core 卸载。工具不烧录、不创建动态安装 receipt。 已有本地内置 App 的产品镜像更新使用 `--filesystem-only --update-builtins` 和当前 LittleFS 备份；它拒绝动态安装身份，保留 data/files/cache 与其他文件，移除旧代码及旧验证记录，启动后由 Core 根据新固件的精确内置成员重新验证。详情见 [聊天 App](runtime_apps/ai_chatbot/README.md)、[计算器 App](runtime_apps/calculator/README.md)和 [020 迁移任务](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F020-local-runtime-apps%2F%22)。
+公开 BPK、签名 release 和 LittleFS staging 要求源 `manifest.json` 顶层明确声明 `redistributable: true`，并通过 `provenance`、`license` 指向包内两份独立的非空文本证据。`prepare_local_runtime_apps.py`、`prepare_runtime_release.py` 和 `stage_local_runtime_apps.py` 会拒绝未清权的聊天与计算器；迁移工具不烧录设备，也不创建动态安装 receipt。
 
 ## 测试
 
@@ -303,7 +303,7 @@ python3 scripts/firmware/prepare_software_aec_candidate.py \
 
 工具核对完整 HAL 补丁清单并复制 System／Chat 源码，记录输入 hash，只准备构建；不访问设备、不刷写。随后在该副本用 IDF 6.0.1 完整构建。若使用本地依赖 override，另保存每个组件目录 inventory、依赖 lock 与主组件 YAML，保留锁定版本与已批准补丁，不用版本替换绕过解析失败。离线构建不能证明声学效果。候选沿用 WakeNet／AgentManager 唤醒词打断路径；普通说话的全双工打断不在此次验收范围。
 
-聊天从 0.1.2 起对固定 GUI bindings 只提交变化值，失败后重试、实例重建时清空缓存。包位于本地 Chat 的 dist 目录；更新必须重新构建固件中的精确 immutable allowlist，并从最新设备 LittleFS 备份使用 `stage_local_runtime_apps.py --update-builtins` 保留数据。真机步骤与回退要求由 [020/05](https://github.com/JiyuShao/ESPocket-Private/issues/131) 持有。
+聊天从 0.1.2 起对固定 GUI bindings 只提交变化值，失败后重试、实例重建时清空缓存。分发与迁移受上述版权准入限制。既有设备的数据保留和回退条件见 [020/05](https://github.com/JiyuShao/ESPocket-Private/issues/131)。
 
 
 ### 全局 Quick Settings

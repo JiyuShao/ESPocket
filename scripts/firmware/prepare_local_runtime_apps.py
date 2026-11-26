@@ -16,8 +16,7 @@ def prepare(name, output=None, node='node'):
     if name not in APPS:
         raise ValueError('Unknown maintained local App')
     source = ROOT / 'firmware/runtime_apps' / name / 'src'
-    assert_source_redistributable(source, 'bpk')
-    manifest = json.loads((source / 'manifest.json').read_text())['package']
+    manifest = assert_source_redistributable(source, 'bpk')['package']
     if manifest['id'] != f'espocket.app.{name}' or manifest['systems'] != ['espocket']:
         raise ValueError('Local package identity or system declaration changed')
     sdk = ROOT / 'firmware/runtime_apps/hello/node_modules/@brookesia/packager'

@@ -1,5 +1,6 @@
 #include "shell_overlay_internal.hpp"
 #include "watch_face_catalog.hpp"
+#include "espocket/pcm_effect.hpp"
 #include "brookesia/service_helper/system/storage.hpp"
 #include <stdexcept>
 
@@ -14,6 +15,8 @@ std::span<const WatchFaceDescriptor> watch_face_catalog() { return faces; }
 
 enum class Failure { None, CreateNull, CreateThrow, Tick, Interact, HitRegions, Bindings, DisplayChanged };
 Failure failure = Failure::None;
+std::string binding_value = "ok";
+std::string failure_reason;
 
 class FakeExtension final : public WatchFaceExtension {
 public:
@@ -33,7 +36,10 @@ public:
     }
     std::vector<WatchFaceBinding> bindings(const WatchFaceExtensionFrame &) const override {
         if (failure == Failure::Bindings) throw std::runtime_error("bindings");
-        return {{"digit", "text", "ok"}};
+        return {{"digit", "text", binding_value}};
+    }
+    void failed(WatchFaceExtensionHost &, std::string_view reason, int64_t) override {
+        failure_reason = reason;
     }
 };
 
@@ -75,7 +81,47 @@ static void assert_failed_fallback(espocket::Failure mode)
     assert(Storage::pending_saves.size() == 1);
     Storage::complete_next_save();
     assert(Storage::stored == "builtin");
+    shell.poll_watch_face(); // A binding failure retires the old view before rendering fallback.
     assert(context.g.texts.at("/watch_face/diagnostic").find("Watch face unavailable") != std::string::npos);
+    assert(shell.on_stop(context));
+}
+
+static void assert_binding_submission_failed()
+{
+    using namespace espocket;
+    reset_storage();
+    failure = Failure::None;
+    ShellHost host;
+    host.display_on = [] { return true; };
+    esp_brookesia::system::core::AppContext context;
+    CircularShell shell(1, host);
+    assert(shell.on_start(context));
+    shell.poll_watch_face();
+    assert(shell.watch_face_extension_status() == WatchFaceExtensionStatus::Active);
+    assert(!shell.extension_bindings_.empty());
+    assert(shell.home_gesture_state_->face_regions[0].right > 0);
+    shell.home_gesture_state_->face_pressed_region = 1;
+    shell.home_gesture_state_->face_pending_region = 1;
+    shell.extension_audio_ = std::make_shared<PcmEffect>("test");
+    PcmEffect::closes = 0;
+    binding_value = "changed";
+    context.g.fail_bindings = true;
+    shell.poll_watch_face();
+    assert(failure_reason == "bindings_submission_failed");
+    assert(shell.watch_face_extension_status() == WatchFaceExtensionStatus::Failed);
+    assert(shell.current_watch_face_id() == "builtin");
+    assert(shell.extension_bindings_.empty());
+    assert(PcmEffect::closes == 1);
+    assert(shell.home_gesture_state_->face_regions[0] == WatchFaceHitRegion{});
+    assert(shell.home_gesture_state_->face_pressed_region == 0);
+    assert(shell.home_gesture_state_->face_pending_region == 0);
+    assert(Storage::pending_saves.size() == 1);
+    Storage::complete_next_save();
+    assert(Storage::stored == "builtin");
+    context.g.fail_bindings = false;
+    shell.poll_watch_face();
+    assert(context.g.views.contains("/watch_face/dial_host/dial_builtin"));
+    assert(!context.g.views.contains("/watch_face/dial_host/dial_extension"));
     assert(shell.on_stop(context));
 }
 
@@ -87,6 +133,7 @@ int main()
     assert_failed_fallback(Failure::Tick);
     assert_failed_fallback(Failure::HitRegions);
     assert_failed_fallback(Failure::Bindings);
+    assert_binding_submission_failed();
 
     reset_storage();
     failure = Failure::DisplayChanged;
