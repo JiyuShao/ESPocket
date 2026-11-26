@@ -88,7 +88,7 @@ Store 成功提交安装后回收自有下载副本，Core 的安装原包和用
 
 ## 本地 Runtime App 包
 
-内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。默认仅包含 Hello Runtime。AI Chatbot 和 Calculator 的源码尚未获得可核验的再分发许可，不进入默认产品镜像。
+内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。默认仅包含 [Hello Runtime](runtime_apps/hello/src/PROVENANCE.md)。AI Chatbot 和 Calculator 的源码尚未获得可核验的再分发许可，不进入默认产品镜像。
 
 公开 BPK、签名 release 和 LittleFS staging 要求源 `manifest.json` 顶层明确声明 `redistributable: true`，并通过 `provenance`、`license` 指向包内两份独立的非空文本证据。`prepare_local_runtime_apps.py`、`prepare_runtime_release.py` 和 `stage_local_runtime_apps.py` 会拒绝未清权的聊天与计算器；迁移工具不烧录设备，也不创建动态安装 receipt。
 
