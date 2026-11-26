@@ -12,6 +12,8 @@ namespace espocket {
 
 inline constexpr unsigned WATCH_FACE_EXTENSION_API = 1;
 
+enum class WatchFaceExtensionStatus { NotPresent, Active, Failed, Unloaded };
+
 struct WatchFaceExtensionFrame {
     WatchFaceSnapshot snapshot;
     std::time_t utc = 0;
@@ -40,6 +42,8 @@ public:
     virtual ~WatchFaceExtension() = default;
     virtual void tick(WatchFaceExtensionHost &, const WatchFaceExtensionFrame &) = 0;
     virtual void display_changed(bool on, int64_t now_us) = 0;
+    virtual void unload(WatchFaceExtensionHost &, int64_t) {}
+    virtual void failed(WatchFaceExtensionHost &, std::string_view, int64_t) {}
     virtual std::vector<WatchFaceHitRegion> hit_regions() const = 0;
     virtual bool interact(WatchFaceExtensionHost &, unsigned region, int64_t now_us, std::time_t utc) = 0;
     virtual std::vector<WatchFaceBinding> bindings(const WatchFaceExtensionFrame &) const = 0;

@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 
 from migrate_littlefs import inventory
+from artifact_policy import assert_source_redistributable
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ('ai_chatbot', 'calculator')
@@ -48,6 +49,7 @@ def stage(backup, output, filesystem_only=False, update_builtins=False):
     for name in APPS:
         local_id, old_id = f'espocket.app.{name}', f'brookesia.general.{name}'
         source = ROOT / 'firmware/runtime_apps' / name / 'src'
+        assert_source_redistributable(source, 'bpk')
         manifest = json.loads((source / 'manifest.json').read_text())['package']
         if manifest['id'] != local_id or manifest['systems'] != ['espocket']:
             raise ValueError('Unexpected built-in identity')

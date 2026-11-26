@@ -118,6 +118,7 @@ public:
     std::expected<void, std::string> finish_synthetic_touch(bool cancelled);
     void cancel_gesture_input();
     bool is_watch_face() const;
+    WatchFaceExtensionStatus watch_face_extension_status() const;
     // Consumes PWR only while the selector is visible; normal Watch Face PWR sleeps.
     bool confirm_watch_face_selection();
     std::vector<WatchFaceDescriptor> watch_faces() const;
@@ -192,12 +193,14 @@ private:
     void stop_watch_face();
     void dispatch_watch_face_extension_tap();
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    void fail_watch_face_extension(std::string_view reason);
     class ExtensionServices;
     WatchFaceExtensionFrame extension_frame() const;
     void render_watch_face_extension(std::string_view path, const WatchFaceExtensionFrame &frame);
     std::unique_ptr<WatchFaceExtension> watch_face_extension_;
     std::shared_ptr<PcmEffect> extension_audio_;
     std::map<std::string, std::string> extension_bindings_;
+    WatchFaceExtensionStatus extension_status_ = WatchFaceExtensionStatus::NotPresent;
 #endif
     std::expected<void, std::string> select_watch_face(GestureIntent intent);
     std::vector<WatchFaceDescriptor> watch_face_descriptors_;

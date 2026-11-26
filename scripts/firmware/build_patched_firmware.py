@@ -575,7 +575,7 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     lines = [line for line in config.read_text().splitlines()
              if 'CONFIG_BROOKESIA_RUNTIME_JS_ASYNC_STACK_SIZE' not in line]
     config.write_text('\n'.join(lines) + '\nCONFIG_BROOKESIA_RUNTIME_JS_ASYNC_STACK_SIZE=16384\n')
-    extensions = compose(firmware) if compose else {'profile': 'standalone', 'count': 0}
+    extensions = compose(firmware) if compose else {'profile': 'standalone', 'count': 0, 'redistributable': True}
     if not compose and (root / '.git').exists():
         revision = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=False)
         if revision.returncode == 0:
@@ -714,8 +714,11 @@ def archive_candidate(workspace):
     for name in inventory(firmware / 'patches'):
         add(firmware / 'patches' / name, 'patches/' + name)
     inputs = json.loads((workspace / 'patch-inputs.json').read_text())
+    extensions = inputs['extensions']
+    if extensions.get('profile') == 'private' and extensions.get('redistributable') is not False:
+        raise ValueError('Private candidate must declare redistributable=false')
     manifest = {'schema_version': 1, 'status': 'built_candidate',
-                'extensions': inputs['extensions'],
+                'extensions': extensions,
                 'reliability_fixture': inputs.get('reliability_fixture'),
                 'deployed': False, 'physical_validation': False,
                 'filesystem_role': 'fresh filesystem; not a device migration image',

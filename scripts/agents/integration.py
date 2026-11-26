@@ -26,6 +26,20 @@ import uuid
 from state import Store, WorkflowError, canonical_json, git, new_id, now
 
 
+def assert_public_candidate(manifest, handoff):
+    """Import the policy both as a package and from direct script execution."""
+    try:
+        from scripts.firmware.artifact_policy import assert_public_candidate as policy
+    except ImportError:
+        policy_path = Path(__file__).resolve().parents[1] / 'firmware' / 'artifact_policy.py'
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('espocket_artifact_policy', policy_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        policy = module.assert_public_candidate
+    return policy(manifest, handoff)
+
+
 CHECK_RESOURCES = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 1024}
 SHA = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})\Z")
 
@@ -926,6 +940,7 @@ def candidate_manifest(directory):
     actual = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if fingerprint != actual or manifest.get("input_fingerprint") != actual:
         raise WorkflowError("Build Candidate input fingerprint mismatch")
+    assert_public_candidate(manifest, "upload")
     return {"directory": str(directory), "manifest_path": str(manifest_path),
             "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
             "artifacts": artifacts, "flash_files": flash}
