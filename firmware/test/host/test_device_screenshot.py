@@ -1,7 +1,9 @@
 """The screenshot Driver rejects corrupted/incomplete device evidence."""
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -27,6 +29,13 @@ class CaptureClient:
                 'offset': offset + 1 if self.defect == 'offset' else offset, 'pixel_hex': data.hex()}
 
 class DeviceScreenshotDriverTest(unittest.TestCase):
+    def test_public_manifest_gate_rejects_private_candidates_before_device_access(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / 'manifest.json'
+            manifest.write_text(json.dumps({'extensions': {'profile': 'private', 'count': 1, 'redistributable': False}}))
+            with self.assertRaisesRegex(ValueError, 'blocked'):
+                DRIVER.assert_public_candidate_file(manifest, 'screenshot')
+
     def test_chunks_digest_and_primary_colors(self):
         client = CaptureClient()
         meta, raw = DRIVER.download_frame(client)

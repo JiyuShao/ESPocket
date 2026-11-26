@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from scripts.agents.device import require_managed, publish_managed_report
 from firmware.test.device.support.usb_test_client import UsbTestClient, DeviceTestError
-
+from scripts.firmware.artifact_policy import assert_public_candidate_file
 
 def download_frame(client, *, chunk_size=512):
     if type(chunk_size) is not int or not 1 <= chunk_size <= 512:
@@ -65,8 +65,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', required=True)
     parser.add_argument('--expected-image', required=True)
+    parser.add_argument('--candidate-manifest', type=Path)
     parser.add_argument('--output', type=Path, default=Path('/private/tmp/espocket-screenshots'))
     args = parser.parse_args()
+    if args.candidate_manifest:
+        assert_public_candidate_file(args.candidate_manifest, 'screenshot')
     require_managed(args.port, expected_image=args.expected_image, stages=("screenshot",))
     # Dependencies are checked before talking to the device.
     import serial

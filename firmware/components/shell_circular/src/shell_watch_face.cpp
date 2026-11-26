@@ -20,6 +20,13 @@ std::string CircularShell::current_watch_face_id() const {
     const auto face = watch_face_selection_.current();
     return face ? std::string(face->id) : std::string{};
 }
+WatchFaceExtensionStatus CircularShell::watch_face_extension_status() const {
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    return extension_status_;
+#else
+    return WatchFaceExtensionStatus::NotPresent;
+#endif
+}
 std::expected<uint64_t,std::string> CircularShell::request_watch_face_id(std::string_view id) {
     if (!watch_face_initialized_ || !watch_face_preference_) return std::unexpected("watch_faces_unavailable");
     if (std::ranges::none_of(watch_face_descriptors_, [&](const auto &face) { return face.id == id; })) return std::unexpected("unknown_watch_face");
@@ -142,17 +149,21 @@ WatchFaceExtensionFrame CircularShell::extension_frame() const
 
 void CircularShell::render_watch_face_extension(std::string_view path, const WatchFaceExtensionFrame &frame)
 {
-    std::vector<esp_brookesia::gui::BindingValueUpdate> updates;
-    for (auto &item : watch_face_extension_->bindings(frame)) {
-        if (item.node.find('/') != std::string::npos) continue;
-        auto full = std::string(path) + (item.node.empty() ? "" : "/" + item.node);
-        const auto last = extension_bindings_.find(full + ":" + item.key);
-        if (last == extension_bindings_.end() || last->second != item.value) {
-            updates.push_back({std::move(full), std::move(item.key), std::move(item.value)});
+    try {
+        std::vector<esp_brookesia::gui::BindingValueUpdate> updates;
+        for (auto &item : watch_face_extension_->bindings(frame)) {
+            if (item.node.find('/') != std::string::npos) continue;
+            auto full = std::string(path) + (item.node.empty() ? "" : "/" + item.node);
+            const auto last = extension_bindings_.find(full + ":" + item.key);
+            if (last == extension_bindings_.end() || last->second != item.value) {
+                updates.push_back({std::move(full), std::move(item.key), std::move(item.value)});
+            }
         }
-    }
-    if (!updates.empty() && context_->gui().set_binding_values(updates)) {
-        for (auto &update : updates) extension_bindings_[update.absolute_path + ":" + update.key] = std::move(update.value);
+        if (!updates.empty() && context_->gui().set_binding_values(updates)) {
+            for (auto &update : updates) extension_bindings_[update.absolute_path + ":" + update.key] = std::move(update.value);
+        }
+    } catch (...) {
+        fail_watch_face_extension("bindings_exception");
     }
 }
 #endif
@@ -160,15 +171,59 @@ void CircularShell::render_watch_face_extension(std::string_view path, const Wat
 void CircularShell::watch_face_display_changed([[maybe_unused]] bool on)
 {
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
-    if (watch_face_extension_) watch_face_extension_->display_changed(on, esp_timer_get_time());
+    if (watch_face_extension_ && extension_status_ == WatchFaceExtensionStatus::Active) {
+        try {
+            watch_face_extension_->display_changed(on, esp_timer_get_time());
+        } catch (...) {
+            fail_watch_face_extension("display_changed_exception");
+        }
+    }
     if (!on && extension_audio_) extension_audio_->close();
 #endif
 }
 
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+void CircularShell::fail_watch_face_extension(std::string_view reason)
+{
+    if (extension_status_ == WatchFaceExtensionStatus::Failed ||
+            extension_status_ == WatchFaceExtensionStatus::Unloaded) return;
+    if (watch_face_extension_) {
+        ExtensionServices services(*this);
+        try { watch_face_extension_->failed(services, reason, esp_timer_get_time()); } catch (...) {}
+    }
+    extension_status_ = WatchFaceExtensionStatus::Failed;
+    extension_bindings_.clear();
+    if (extension_audio_) extension_audio_->close();
+    if (home_gesture_state_) {
+        std::lock_guard lock(home_gesture_state_->input_mutex);
+        home_gesture_state_->face_regions = {};
+        home_gesture_state_->face_pressed_region = home_gesture_state_->face_pending_region = 0;
+    }
+    if (watch_face_selection_.current() &&
+            watch_face_selection_.current()->id == watch_face_extension_v1().descriptor.id) {
+        auto fallback = std::ranges::find_if(watch_face_descriptors_, [](const auto &face) {
+            return face.id != watch_face_extension_v1().descriptor.id;
+        });
+        if (fallback != watch_face_descriptors_.end()) {
+            const auto fallback_id = std::string(fallback->id);
+            (void)watch_face_selection_.select(fallback_id, [](auto) -> std::expected<void, std::string> { return {}; });
+            if (watch_face_preference_) {
+                if (auto request = watch_face_preference_->request(fallback_id); !request) {
+                    watch_face_notice_ = "Watch face unavailable; using built-in face; Cannot save";
+                }
+            }
+            if (watch_face_notice_.empty()) watch_face_notice_ = "Watch face unavailable; using built-in face";
+            watch_face_notice_until_us_ = esp_timer_get_time() + 3'000'000;
+            watch_face_second_ = -1;
+        }
+    }
+}
+#endif
+
 void CircularShell::dispatch_watch_face_extension_tap()
 {
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
-    if (!watch_face_extension_ || !context_ || !home_gesture_state_) return;
+    if (!watch_face_extension_ || extension_status_ != WatchFaceExtensionStatus::Active || !context_ || !home_gesture_state_) return;
     unsigned region;
     {
         std::lock_guard lock(home_gesture_state_->input_mutex);
@@ -177,7 +232,11 @@ void CircularShell::dispatch_watch_face_extension_tap()
     const auto frame = extension_frame();
     if (!region || !frame.visible || !frame.display_on || frame.selecting) return;
     ExtensionServices services(*this);
-    if (watch_face_extension_->interact(services, region, frame.now_us, frame.utc)) report_user_activity();
+    try {
+        if (watch_face_extension_->interact(services, region, frame.now_us, frame.utc)) report_user_activity();
+    } catch (...) {
+        fail_watch_face_extension("interact_exception");
+    }
 #endif
 }
 
@@ -191,6 +250,15 @@ void CircularShell::poll_watch_face()
         const auto extension = watch_face_extension_v1();
         watch_face_descriptors_.push_back(extension.descriptor);
         watch_face_extension_ = extension.create();
+        extension_status_ = watch_face_extension_ ? WatchFaceExtensionStatus::Active : WatchFaceExtensionStatus::Failed;
+        if (!watch_face_extension_) {
+            auto fallback = std::ranges::find_if(watch_face_descriptors_, [&](const auto &face) {
+                return face.id != extension.descriptor.id;
+            });
+            if (fallback != watch_face_descriptors_.end()) {
+                (void)watch_face_selection_.select(fallback->id, [](auto) -> std::expected<void, std::string> { return {}; });
+            }
+        }
 #endif
         watch_face_selection_ = WatchFaceSelection(watch_face_descriptors_);
         std::string stored;
@@ -236,11 +304,18 @@ void CircularShell::poll_watch_face()
     const auto frame = extension_frame();
     if (watch_face_extension_) {
         ExtensionServices services(*this);
-        watch_face_extension_->tick(services, frame);
+        if (extension_status_ == WatchFaceExtensionStatus::Active) {
+            try { watch_face_extension_->tick(services, frame); }
+            catch (...) { fail_watch_face_extension("tick_exception"); }
+        }
         std::array<WatchFaceHitRegion, 4> regions{};
-        if (frame.visible && frame.display_on && !frame.selecting) {
-            const auto active = watch_face_extension_->hit_regions();
-            if (active.size() <= regions.size()) std::ranges::copy(active, regions.begin());
+        if (extension_status_ == WatchFaceExtensionStatus::Active && frame.visible && frame.display_on && !frame.selecting) {
+            try {
+                const auto active = watch_face_extension_->hit_regions();
+                if (active.size() <= regions.size()) std::ranges::copy(active, regions.begin());
+            } catch (...) {
+                fail_watch_face_extension("hit_regions_exception");
+            }
         }
         std::lock_guard lock(home_gesture_state_->input_mutex);
         if (regions != home_gesture_state_->face_regions) {
@@ -301,7 +376,7 @@ void CircularShell::poll_watch_face()
     }
     const auto now_us = esp_timer_get_time();
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
-    if (watch_face_extension_ && frame.selected) render_watch_face_extension(path, frame);
+    if (watch_face_extension_ && extension_status_ == WatchFaceExtensionStatus::Active && frame.selected) render_watch_face_extension(path, frame);
 #endif
     if (!watch_face_notice_.empty() && now_us >= watch_face_notice_until_us_) {
         watch_face_notice_.clear();
@@ -387,6 +462,16 @@ void CircularShell::poll_watch_face()
 void CircularShell::stop_watch_face()
 {
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    if (watch_face_extension_) {
+        ExtensionServices services(*this);
+        try {
+            if (extension_status_ != WatchFaceExtensionStatus::NotPresent &&
+                    extension_status_ != WatchFaceExtensionStatus::Unloaded) {
+                watch_face_extension_->unload(services, esp_timer_get_time());
+            }
+        } catch (...) {}
+        extension_status_ = WatchFaceExtensionStatus::Unloaded;
+    }
     extension_audio_.reset();
     extension_bindings_.clear();
     watch_face_extension_.reset();

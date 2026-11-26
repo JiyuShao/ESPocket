@@ -24,4 +24,7 @@ std::expected<void,std::string> CircularShell::show_launcher_page(size_t){return
 void CircularShell::set_status_text(std::string_view path,std::string text){if(context_)(void)context_->gui().set_text(path,text);}
 std::expected<void,std::string> CircularShell::show_watch_face(){return show_surface(ShellSurface::WatchFace);}
 bool CircularShell::is_watch_face()const{return current_surface()==ShellSurface::WatchFace;}
+#ifndef ESPOCKET_TEST_WATCH_FACE
+WatchFaceExtensionStatus CircularShell::watch_face_extension_status()const{return WatchFaceExtensionStatus::NotPresent;}
+#endif
 }

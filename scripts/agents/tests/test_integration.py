@@ -1096,6 +1096,7 @@ class CandidateTest(unittest.TestCase):
             "inputs/input-snapshot.json": json.dumps(snapshot).encode(), "inputs/sdkconfig.original": b"CONFIG_TEST=y", "app.bin": b"firmware bytes"}
         self.manifest = {"schema_version": 1, "status": "built_candidate", "deployed": False,
             "physical_validation": False, "reliability_fixture": None, "input_fingerprint": fingerprint,
+            "extensions": {"profile": "standalone", "count": 0, "redistributable": True},
             "flash_files": {"0x10000": "app.bin"}, "artifacts": {}}
         for name, content in files.items():
             path = self.root / name
