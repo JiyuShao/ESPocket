@@ -1123,6 +1123,18 @@ class CandidateTest(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "identity"):
             flow.candidate_manifest(self.root)
 
+    def test_candidate_rejects_missing_extensions_metadata(self):
+        self.manifest.pop("extensions")
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "extensions metadata is required"):
+            flow.candidate_manifest(self.root)
+
+    def test_candidate_rejects_private_extensions(self):
+        self.manifest["extensions"] = {"profile": "private", "count": 1, "redistributable": False}
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "blocked from upload"):
+            flow.candidate_manifest(self.root)
+
     def test_candidate_directory_cannot_alias_an_old_archive(self):
         alias = self.root / "old-candidate"
         alias.symlink_to(self.root, target_is_directory=True)

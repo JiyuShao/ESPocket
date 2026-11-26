@@ -772,6 +772,7 @@ class DeviceTests(unittest.TestCase):
                  'inputs/sdkconfig.original': b'CONFIG_TEST=y', 'app.bin': b'offline firmware fixture'}
         manifest = {'schema_version': 1, 'status': 'built_candidate', 'deployed': False,
                     'physical_validation': False, 'reliability_fixture': None, 'input_fingerprint': fingerprint,
+                    'extensions': {'profile': 'standalone', 'count': 0, 'redistributable': True},
                     'flash_files': {'0x10000': 'app.bin'}, 'artifacts': {}}
         for name, content in files.items():
             target = directory / name
@@ -1255,8 +1256,11 @@ class DeviceTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(parser), '--self-test'], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('parser self-test', result.stdout)
+        manifest = self.root / 'screenshot-candidate.json'
+        manifest.write_text(json.dumps({'extensions': {'profile': 'standalone', 'count': 0, 'redistributable': True}}))
         commands = [('run_device_tests.py', '--port', '/dev/offline', '--device-id', 'board-01', '--expected-image', 'image-a'),
-                    ('capture_device_screen.py', '--port', '/dev/offline', '--expected-image', 'image-a'),
+                    ('capture_device_screen.py', '--port', '/dev/offline', '--expected-image', 'image-a',
+                     '--candidate-manifest', str(manifest)),
                     ('diagnose_syscore_boot.py', '--port', '/dev/offline'),
                     ('run_keyboard_isolation_probe.py', '--port', '/dev/offline', '--device-id', 'board-01',
                      '--expected-image', 'image-a', '--output', str(self.root / 'probe')),

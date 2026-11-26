@@ -89,7 +89,7 @@ Home Space 的 `surface` 至少能区分 Watch Face、Launcher、Quick Settings 
 
 Driver 下载并校验截图后，应立即 `release`，再进行性能或内存测量；不能等到整段测试结束才释放。保留的整帧会占用设备 PSRAM、改变最大连续块，可能引入 App 解码失败或改变 FPS。截图的同步整屏刷新也应放在测量窗口之外。
 
-[capture_device_screen.py](../../scripts/firmware/capture_device_screen.py) 使用 `--port`、`--expected-image` 与可选 `--output`，创建独立 attempt，检查逐块 ID、offset、长度和整帧 SHA-256，导出 `screen.png`、原始 RGB565、报告和本地串口日志，最后释放缓存。其证据标为 `rendered-frame`：可评估渲染提示、布局和文字，不能单独证明实体面板、亮度或物理输入。失败保留原 attempt，不能拿假 transport 结果当设备截图。
+[capture_device_screen.py](../../scripts/firmware/capture_device_screen.py) 要求 `--port`、`--expected-image` 和 `--candidate-manifest`，可选 `--output`。请传入与设备运行镜像对应的候选归档 `manifest.json`；脚本在校验设备租约和连接串口前拒绝缺少扩展元数据或不符合公开交付策略的候选（包括 `redistributable: false` 的私有组合）。通过校验后，脚本创建独立 attempt，检查逐块 ID、offset、长度和整帧 SHA-256，导出 `screen.png`、原始 RGB565、报告和本地串口日志，最后释放缓存。其证据标为 `rendered-frame`：可评估渲染提示、布局和文字，不能单独证明实体面板、亮度或物理输入。失败保留原 attempt，不能拿假 transport 结果当设备截图。
 
 ## 错误与清理
 
