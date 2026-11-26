@@ -65,11 +65,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', required=True)
     parser.add_argument('--expected-image', required=True)
-    parser.add_argument('--candidate-manifest', type=Path)
+    parser.add_argument('--candidate-manifest', required=True, type=Path)
     parser.add_argument('--output', type=Path, default=Path('/private/tmp/espocket-screenshots'))
     args = parser.parse_args()
-    if args.candidate_manifest:
-        assert_public_candidate_file(args.candidate_manifest, 'screenshot')
+    assert_public_candidate_file(args.candidate_manifest, 'screenshot')
     require_managed(args.port, expected_image=args.expected_image, stages=("screenshot",))
     # Dependencies are checked before talking to the device.
     import serial

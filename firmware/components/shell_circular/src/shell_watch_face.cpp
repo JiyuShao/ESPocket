@@ -249,17 +249,9 @@ void CircularShell::poll_watch_face()
 #ifdef ESPOCKET_COMPOSED_WATCH_FACE
         const auto extension = watch_face_extension_v1();
         watch_face_descriptors_.push_back(extension.descriptor);
-        watch_face_extension_ = extension.create();
-        extension_status_ = watch_face_extension_ ? WatchFaceExtensionStatus::Active : WatchFaceExtensionStatus::Failed;
-        if (!watch_face_extension_) {
-            auto fallback = std::ranges::find_if(watch_face_descriptors_, [&](const auto &face) {
-                return face.id != extension.descriptor.id;
-            });
-            if (fallback != watch_face_descriptors_.end()) {
-                (void)watch_face_selection_.select(fallback->id, [](auto) -> std::expected<void, std::string> { return {}; });
-            }
-        }
 #endif
+        // Restore the selected face and create the preference owner before the
+        // extension can fail, so every failure path can persist its fallback.
         watch_face_selection_ = WatchFaceSelection(watch_face_descriptors_);
         std::string stored;
         // Missing key is normal. A failed read falls back to the first entry,
@@ -280,6 +272,17 @@ void CircularShell::poll_watch_face()
                     if (result.success) done({}); else done(std::unexpected(result.error_message));
                 });
         });
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+        try {
+            watch_face_extension_ = watch_face_extension_v1().create();
+        } catch (...) {
+            watch_face_extension_.reset();
+        }
+        // Enter the common failure path even when create() returns null or
+        // throws; it owns cleanup, fallback selection, and persistence.
+        extension_status_ = WatchFaceExtensionStatus::Active;
+        if (!watch_face_extension_) fail_watch_face_extension("create_failed");
+#endif
         watch_face_published_version_ = 0;
         home_gesture_state_->watch_face_available.store(watch_face_selection_.current() != nullptr);
         watch_face_initialized_ = true;

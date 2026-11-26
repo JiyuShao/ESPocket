@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -35,6 +36,15 @@ class DeviceScreenshotDriverTest(unittest.TestCase):
             manifest.write_text(json.dumps({'extensions': {'profile': 'private', 'count': 1, 'redistributable': False}}))
             with self.assertRaisesRegex(ValueError, 'blocked'):
                 DRIVER.assert_public_candidate_file(manifest, 'screenshot')
+
+    def test_screenshot_cli_requires_candidate_manifest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run([
+                'python3', str(ROOT / 'scripts/firmware/capture_device_screen.py'),
+                '--port', '/dev/null', '--expected-image', 'test-image',
+            ], capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('--candidate-manifest', result.stderr)
 
     def test_chunks_digest_and_primary_colors(self):
         client = CaptureClient()
