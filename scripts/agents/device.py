@@ -869,6 +869,10 @@ class DeviceManager:
         if (not lease or lease.get("token") != token or lease.get("generation") != generation or
                 lease.get("state") not in ("held", "recovery")):
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
+        current = lease["coordinator_generation"]
+        if (self.coordinator_generation < current or
+                (self.coordinator_generation == current and self.owner != lease["coordinator_owner"])):
+            raise WorkflowError("Recovery coordinator owner/generation is stale")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
         if lease.get("purpose") == "acceptance" and lease.get("transitioned_at"):
@@ -1286,6 +1290,8 @@ class DeviceManager:
             lease = self.store.read(db, "device", device_id)
             if not lease or lease["state"] != "recovery":
                 raise WorkflowError("A recovery lease and managed restore attempt are required")
+            if (lease["coordinator_owner"], lease["coordinator_generation"]) != (self.owner, self.coordinator_generation):
+                raise WorkflowError("Recovery coordinator owner/generation is stale")
             if lease.get("historical_execution_unknown"):
                 raise WorkflowError("Historical execution remains UNKNOWN; reconcile before finalization")
             if lease.get("command"):
@@ -1353,7 +1359,8 @@ def _candidate_backup_port(lease, command, port, observation, token, generation,
     return True
 
 
-def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False, candidate_observation=None):
+def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False, candidate_observation=None,
+                    screenshot_candidate=None):
     """Fail closed before serial/esptool access; usable from existing USB CLIs."""
     try:
         root = os.environ["ESPOCKET_DEVICE_ROOT"]
@@ -1391,6 +1398,17 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
             _reference(lease["profile"])
         if profile and Path(profile).resolve() != Path(lease["profile"]["path"]):
             raise WorkflowError("Profile differs from the frozen lease")
+        if screenshot_candidate is not None:
+            if (recovery or command.get("stage") != "screenshot" or lease["purpose"] != "acceptance"
+                    or not lease.get("candidate_verified")):
+                raise WorkflowError("Screenshot requires a verified acceptance deployment")
+            try:
+                from . import integration
+            except ImportError:
+                import integration
+            build = integration.immutable(store, db, "build", _required(lease, "build_id"))
+            if build.get("candidate") != screenshot_candidate:
+                raise WorkflowError("Screenshot candidate differs from the immutable build for this lease")
         # Different scripts inside one managed command can also race. Retain a
         # second connection lock until process exit; repeated checks in the same
         # thread (reset helper / report publishing) reuse their own lock.

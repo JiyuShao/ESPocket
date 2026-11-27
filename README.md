@@ -20,13 +20,9 @@ Built on [ESP-Brookesia](https://github.com/espressif/esp-brookesia), ESPocket p
 
 A monochrome system interface with app icons and watch-face artwork in color. These frames come from running development builds, cropped to the 466 × 466 circular display. Click an image to view its original size. The private Wi-Fi name is redacted.
 
-[Home Space](#home-space) · [Watch faces](#watch-faces) · [Companion interactions](#companion-interactions) · [Control Center & Settings](#control-center-and-settings) · [App Store & development examples](#app-store-and-development-examples) · [Games](#games) · [Tools & interactive toys](#tools-and-interactive-toys)
+[Home Space](#home-space) · [Watch faces](#watch-faces) · [Control Center & Settings](#control-center-and-settings) · [App Store & development examples](#app-store-and-development-examples) · [Games](#games) · [Tools & interactive toys](#tools-and-interactive-toys)
 
 ### Home Space
-
-| Pokémon Companions | Watch-face selector | Control Center · Quick Settings |
-| :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-home.png" alt="Pokémon Companions" width="220">](docs/assets/readme/companion-home.png) | [<img src="docs/assets/readme/watch-face-selector.png" alt="Watch-face selector" width="220">](docs/assets/readme/watch-face-selector.png) | [<img src="docs/assets/readme/quick-settings.png" alt="Control Center · Quick Settings" width="220">](docs/assets/readme/quick-settings.png) |
 
 | Launcher · system & Runtime | Launcher · games & tools | Launcher · more apps |
 | :---: | :---: | :---: |
@@ -41,27 +37,6 @@ The four static faces were sourced through [Chronos Dials](https://chronos.ke/di
 | [TIGER](https://chronos.ke/dials?share=0b2a257d5bc9e29403bb796d830acbd7) | [Blue Arctic](https://chronos.ke/dials?share=30390c0cbf27afd72c599e05d235485a) | [A Clean Outline](https://chronos.ke/dials?share=81137bc0581740d17aa68a1ec1cbaed8) | [BatSlap](https://chronos.ke/dials?share=0c5731999ed4308c631b42f951b7d3d7) |
 | :---: | :---: | :---: | :---: |
 | [<img src="docs/assets/readme/watch-face-tiger.png" alt="TIGER" width="220">](docs/assets/readme/watch-face-tiger.png) | [<img src="docs/assets/readme/watch-face-blue-arctic.png" alt="Blue Arctic" width="220">](docs/assets/readme/watch-face-blue-arctic.png) | [<img src="docs/assets/readme/watch-face-clean-outline.png" alt="A Clean Outline" width="220">](docs/assets/readme/watch-face-clean-outline.png) | [<img src="docs/assets/readme/watch-face-batslap.png" alt="BatSlap" width="220">](docs/assets/readme/watch-face-batslap.png) |
-
-### Companion interactions
-
-| Pet · heart response | Feed · berry response |
-| :---: | :---: |
-| [<img src="docs/assets/readme/companion-pet.png" alt="Pet · heart response" width="220">](docs/assets/readme/companion-pet.png) | [<img src="docs/assets/readme/companion-feed.png" alt="Feed · berry response" width="220">](docs/assets/readme/companion-feed.png) |
-
-<details>
-<summary>View all eight companion characters</summary>
-
-| Eevee | Snorlax | Bulbasaur | Charmander |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-eevee.png" alt="Eevee" width="220">](docs/assets/readme/companion-eevee.png) | [<img src="docs/assets/readme/companion-snorlax.png" alt="Snorlax" width="220">](docs/assets/readme/companion-snorlax.png) | [<img src="docs/assets/readme/companion-bulbasaur.png" alt="Bulbasaur" width="220">](docs/assets/readme/companion-bulbasaur.png) | [<img src="docs/assets/readme/companion-charmander.png" alt="Charmander" width="220">](docs/assets/readme/companion-charmander.png) |
-
-| Squirtle | Pikachu | Psyduck | Gengar |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-squirtle.png" alt="Squirtle" width="220">](docs/assets/readme/companion-squirtle.png) | [<img src="docs/assets/readme/companion-pikachu.png" alt="Pikachu" width="220">](docs/assets/readme/companion-pikachu.png) | [<img src="docs/assets/readme/companion-psyduck.png" alt="Psyduck" width="220">](docs/assets/readme/companion-psyduck.png) | [<img src="docs/assets/readme/companion-gengar.png" alt="Gengar" width="220">](docs/assets/readme/companion-gengar.png) |
-
-</details>
-
-The interaction and eight-character samples use earlier development captures. Pokémon is experimental third-party character content. See the [source and rights notice](THIRD_PARTY_NOTICES.md#pokémon-companions); display or attribution does not establish redistribution permission.
 
 ### Control Center and Settings
 

@@ -23,7 +23,24 @@ import sys
 import threading
 import uuid
 
-from state import Store, WorkflowError, canonical_json, git, new_id, now
+try:
+    from .state import Store, WorkflowError, canonical_json, git, new_id, now
+except ImportError:
+    from state import Store, WorkflowError, canonical_json, git, new_id, now
+
+
+def assert_public_candidate(manifest, handoff):
+    """Import the policy both as a package and from direct script execution."""
+    try:
+        from scripts.firmware.artifact_policy import assert_public_candidate as policy
+    except ImportError:
+        policy_path = Path(__file__).resolve().parents[1] / 'firmware' / 'artifact_policy.py'
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('espocket_artifact_policy', policy_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        policy = module.assert_public_candidate
+    return policy(manifest, handoff)
 
 
 CHECK_RESOURCES = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 1024}
@@ -679,8 +696,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                        "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
         try:
             with store.transaction() as db:
+                integration_fence(store, db, owner, generation, claim_id, token)
                 if status == "integrated":
-                    integration_fence(store, db, owner, generation, claim_id, token)
                     clean_worktree(store, source, final, claim["branch"])
                 return store.save_record(db, "integration", identifier, payload)
         except WorkflowError as failure:
@@ -882,7 +899,7 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
             raise
 
 
-def candidate_manifest(directory):
+def candidate_manifest(directory, *, handoff="upload"):
     """Validate the existing builder's archive; never manufacture a candidate."""
     directory = Path(directory)
     if directory.is_symlink():
@@ -891,7 +908,8 @@ def candidate_manifest(directory):
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file() or manifest_path.is_symlink():
         raise WorkflowError("Builder did not produce a safe candidate manifest")
-    manifest = json.loads(manifest_path.read_text())
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
     if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("status") != "built_candidate" or
         manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
         manifest.get("reliability_fixture") is not None):
@@ -926,8 +944,9 @@ def candidate_manifest(directory):
     actual = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if fingerprint != actual or manifest.get("input_fingerprint") != actual:
         raise WorkflowError("Build Candidate input fingerprint mismatch")
+    assert_public_candidate(manifest, handoff)
     return {"directory": str(directory), "manifest_path": str(manifest_path),
-            "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
+            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "input_fingerprint": fingerprint,
             "artifacts": artifacts, "flash_files": flash}
 
 

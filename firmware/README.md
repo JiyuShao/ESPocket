@@ -31,7 +31,10 @@ Board Manager 生成的 defaults 必须与同一 checkout 一起使用。切换�
 
 ## 增量构建
 
-内置精灵 Watch Face 的素材来源、离线生成和资源预算见 [Pokemon Companions 资源](components/shell_circular/resources/companions/README.md)。它作为同一 Watch Face 选择器中的一项，名称为 `Pokemon Companions`；角色名称不在日常界面显示。
+核心独立构建不装配 Watch Face 扩展。产品构建入口与 CMake 均拒绝误传的扩展环境变量／CMake 参数（`ESPOCKET_EXTENSION_PROFILE`、`ESPOCKET_EXTENSION_ROOT`、`ESPOCKET_EXTENSION_LOCK`）。零扩展不等于可发布；发行前仍需核验[第三方来源与许可](../THIRD_PARTY_NOTICES.md)。
+
+私有组合请使用 `scripts/firmware/build_private_watch_face.py`，显式传入 `--extension-root`、`--lock`、`--workspace`、`--sdkconfig` 和 `--managed-components`。扩展根目录须在核心和产物目录之外，锁固定核心／扩展 Git revision 及扩展 manifest 的 SHA-256。入口校验逐文件清单、API 和预算，随后才在全新 staging 副本中编译。私有候选标记为 `redistributable: false`，不得送入公共构建、发行或 CI 上传。
+
 
 静态 Watch Face 生成器在确实缩小时使用 LVGL 原生 RLE 索引图，保留像素、调色板和 stride；动画帧继续使用原始索引图。产品构建启用 `LV_USE_RLE`、保持 `LV_BIN_DECODER_RAM_LOAD=0`，通过受维护的 LVGL 9.5.0 补丁在解压后的紧凑索引图上逐行绘制，避免全局展开 ARGB。缩放／旋转时由绘制端请求该图的完整解码，避免用单行图错误执行变换。Host 回归需要 CMake 和 C/C++ 编译器，编译真实 LVGL decoder／RLE／allocator，覆盖内存与文件图、部分行、缩放／旋转／父容器缩放与裁剪的实际渲染像素、异常输入、分配失败和重复释放；候选 Flash 余量与实际设备验证由 [031/12](https://github.com/JiyuShao/ESPocket-Private/issues/172)持有。
 
@@ -85,9 +88,9 @@ Store 成功提交安装后回收自有下载副本，Core 的安装原包和用
 
 ## 本地 Runtime App 包
 
-内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。聊天和计算器使用 `espocket.app.ai_chatbot`、`espocket.app.calculator`，与官方 Store 包身份不同；GUI、Controller、导航声明与种子资源都属于各自 App。AppData／AppFiles／AppCache 不作为不可变代码，既有设备迁移需要保留用户配置及其他 App。
+内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。默认仅包含 [Hello Runtime](runtime_apps/hello/src/PROVENANCE.md)。AI Chatbot 和 Calculator 的源码尚未获得可核验的再分发许可，不进入默认产品镜像。
 
-在 Hello 目录执行 `npm ci` 后，从根目录运行 `python3 scripts/firmware/prepare_local_runtime_apps.py` 生成两份本地 BPK；输出位于各 App 的 `dist/`。既有设备使用完整 Flash 备份和 `scripts/firmware/stage_local_runtime_apps.py --backup <backup.bin> --output <new-littlefs.bin>` 生成保留原文件的迁移镜像；工具核对设备分区、逐文件摘要，并将旧版 data/files 复制到新身份，旧安装保持到设备验证后再通过 Core 卸载。工具不烧录、不创建动态安装 receipt。 已有本地内置 App 的产品镜像更新使用 `--filesystem-only --update-builtins` 和当前 LittleFS 备份；它拒绝动态安装身份，保留 data/files/cache 与其他文件，移除旧代码及旧验证记录，启动后由 Core 根据新固件的精确内置成员重新验证。详情见 [聊天 App](runtime_apps/ai_chatbot/README.md)、[计算器 App](runtime_apps/calculator/README.md)和 [020 迁移任务](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F020-local-runtime-apps%2F%22)。
+公开 BPK、签名 release 和 LittleFS staging 要求源 `manifest.json` 顶层明确声明 `redistributable: true`，并通过 `provenance`、`license` 指向包内两份独立的非空文本证据。`prepare_local_runtime_apps.py`、`prepare_runtime_release.py` 和 `stage_local_runtime_apps.py` 会拒绝未清权的聊天与计算器；迁移工具不烧录设备，也不创建动态安装 receipt。
 
 ## 测试
 
@@ -300,7 +303,7 @@ python3 scripts/firmware/prepare_software_aec_candidate.py \
 
 工具核对完整 HAL 补丁清单并复制 System／Chat 源码，记录输入 hash，只准备构建；不访问设备、不刷写。随后在该副本用 IDF 6.0.1 完整构建。若使用本地依赖 override，另保存每个组件目录 inventory、依赖 lock 与主组件 YAML，保留锁定版本与已批准补丁，不用版本替换绕过解析失败。离线构建不能证明声学效果。候选沿用 WakeNet／AgentManager 唤醒词打断路径；普通说话的全双工打断不在此次验收范围。
 
-聊天从 0.1.2 起对固定 GUI bindings 只提交变化值，失败后重试、实例重建时清空缓存。包位于本地 Chat 的 dist 目录；更新必须重新构建固件中的精确 immutable allowlist，并从最新设备 LittleFS 备份使用 `stage_local_runtime_apps.py --update-builtins` 保留数据。真机步骤与回退要求由 [020/05](https://github.com/JiyuShao/ESPocket-Private/issues/131) 持有。
+聊天从 0.1.2 起对固定 GUI bindings 只提交变化值，失败后重试、实例重建时清空缓存。分发与迁移受上述版权准入限制。既有设备的数据保留和回退条件见 [020/05](https://github.com/JiyuShao/ESPocket-Private/issues/131)。
 
 
 ### 全局 Quick Settings

@@ -48,7 +48,7 @@
 
 | INT-040 | Launcher、Quick Settings 与表盘选择的系统控件统一使用黑白中性色，App 自有图标与表盘图像保留内容颜色。Quick Settings 提供 Wi-Fi、静音、亮度滑条及设置入口；开关呈现真实 Owner 状态，失败不得伪造成功。开发者模式位于 Settings，助手备用入口在相应能力接通后提供。表盘选择缩小预览并保留名称、确认提示，状态反馈与 Loading 继续位于底部。 |
 
-系统反馈的视觉及输入规则见 [通用提示与弹窗](10-system-feedback.md)。
+系统反馈的视觉及输入规则见 [通用提示与弹窗](09-system-feedback.md)。
 
 旧要求的替代关系：INT-005 → INT-022、INT-023；INT-009 → INT-023、INT-024；INT-012 → INT-026；INT-014 → INT-027。旧 ID 保留在 Git 历史中，不再表示当前产品要求。
 

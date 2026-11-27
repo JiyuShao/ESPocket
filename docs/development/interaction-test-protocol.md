@@ -89,7 +89,7 @@ Home Space 的 `surface` 至少能区分 Watch Face、Launcher、Quick Settings 
 
 Driver 下载并校验截图后，应立即 `release`，再进行性能或内存测量；不能等到整段测试结束才释放。保留的整帧会占用设备 PSRAM、改变最大连续块，可能引入 App 解码失败或改变 FPS。截图的同步整屏刷新也应放在测量窗口之外。
 
-[capture_device_screen.py](../../scripts/firmware/capture_device_screen.py) 使用 `--port`、`--expected-image` 与可选 `--output`，创建独立 attempt，检查逐块 ID、offset、长度和整帧 SHA-256，导出 `screen.png`、原始 RGB565、报告和本地串口日志，最后释放缓存。其证据标为 `rendered-frame`：可评估渲染提示、布局和文字，不能单独证明实体面板、亮度或物理输入。失败保留原 attempt，不能拿假 transport 结果当设备截图。
+[capture_device_screen.py](../../scripts/firmware/capture_device_screen.py) 要求 `--port`、`--expected-image` 和 `--candidate-manifest`，可选 `--output`。传入受管验收部署所绑定的完整构建归档 `manifest.json`，不可传入拷贝或手写元数据。连接串口前，脚本校验归档的逐文件大小与 SHA-256、输入指纹、构建 profile、App/ELF 绑定，以及清单与该租约不可变构建记录的一致性。私有候选不准入。新的固件通过 `hello` 的可选 `image_proof: true` 请求返回完整 `elf_sha256` 和 `image_sha256`（ESP-IDF App 镜像末尾校验摘要）；短 identity、两项完整摘要均匹配才请求截图，旧固件缺少证明时拒绝截图。通过校验后，脚本创建独立 attempt，检查逐块 ID、offset、长度和整帧 SHA-256，导出 `screen.png`、原始 RGB565、报告和本地串口日志，最后释放缓存。其证据标为 `rendered-frame`：可评估渲染提示、布局和文字，不能单独证明实体面板、亮度或物理输入。失败保留原 attempt，不能拿假 transport 结果当设备截图。
 
 ## 错误与清理
 

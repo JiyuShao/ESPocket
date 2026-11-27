@@ -178,25 +178,23 @@ class IntegrationTest(unittest.TestCase):
             self.assertEqual(mapping, {})
 
 
-    def test_successor_cli_rejects_fences_active_unknown_dirty_and_bad_check(self):
+    def test_successor_cli_rejects_unreleased_unknown_dirty_and_bad_check(self):
         old, current, attempt, failed, _ = self.successor_fixture()
         cases = [
             ('wrong-check', lambda db: None, failed),
-            ('stale-generation', lambda db: self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 2}), attempt),
-            ('stopping', lambda db: self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True}), attempt),
+            ('active-writer', lambda db: self.store.put(db, 'claim', 'new-writer', {**self.store.read(db, 'claim', 'new-writer'), 'status': 'active'}), attempt),
+            ('not-delivered', lambda db: self.store.put(db, 'claim', 'new-writer', {**self.store.read(db, 'claim', 'new-writer'), 'result': 'cancelled'}), attempt),
             ('unknown-writer', lambda db: self.store.put(db, 'claim', 'new-writer', {**self.store.read(db, 'claim', 'new-writer'), 'status': 'unknown'}), attempt),
             ('unknown-operation', lambda db: self.store.put(db, 'operation', 'unknown-check', {'id': 'unknown-check', 'status': 'unknown', 'description': 'Independent check of ' + current['commit']}), attempt),
         ]
         for name, mutate, check in cases:
             with self.subTest(name=name):
                 with self.store.transaction() as db:
-                    coordinator = self.store.read(db, 'control', 'coordinator')
                     writer = self.store.read(db, 'claim', 'new-writer')
                     mutate(db)
                 result = self.successor_cli(old, current, check)
                 self.assertNotEqual(result.returncode, 0, result.stdout)
                 with self.store.transaction() as db:
-                    self.store.put(db, 'control', 'coordinator', coordinator)
                     self.store.put(db, 'claim', 'new-writer', writer)
                     db.execute("DELETE FROM objects WHERE kind='operation' AND id='unknown-check'")
         dirty = Path(current['worktree']) / 'untracked.txt'
@@ -345,8 +343,6 @@ class IntegrationTest(unittest.TestCase):
 
     def test_stale_nonreleased_claim_requires_reconciliation_before_recheck(self):
         delivery = self.delivery()
-        with self.store.transaction() as db:
-            self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 2})
         with self.assertRaisesRegex(WorkflowError, "Reconcile"):
             flow.check(self.store, "main", 2, "checker", [self.argv], ["Host only"], delivery_id=delivery["id"])
         with self.store.transaction() as db:
@@ -710,10 +706,9 @@ class IntegrationTest(unittest.TestCase):
 
     def test_check_and_build_memory_capacity_refused_before_spawn_with_unknown_retained(self):
         batch, _, _ = self.batch()
+        limit = 1_048_576  # Manual Store's memory ceiling, in MiB.
         for unknown in (False, True):
             with self.store.transaction() as db:
-                budget = self.store.read(db, "control", "budget")
-                self.store.put(db, "control", "budget", {**budget, "memory_mb": 2048 if unknown else 2047})
                 if unknown:
                     self.store.put(db, "operation", "unknown-memory", {
                         "id": "unknown-memory", "status": "unknown", "resources": {"workers": 1, "memory_mb": 1}})
@@ -721,12 +716,13 @@ class IntegrationTest(unittest.TestCase):
                 with self.subTest(unknown=unknown, action=action), \
                         mock.patch.object(flow, "execute") as execute, \
                         self.assertRaisesRegex(WorkflowError, "Capacity waiting: memory_mb"):
+                    memory_mb = limit if unknown else limit + 1
                     if action == "check":
                         flow.check(self.store, "main", 1, "checker", [self.argv], ["Host only"],
-                                   worktree=self.root, commit=batch["commit"], memory_mb=2048)
+                                   worktree=self.root, commit=batch["commit"], memory_mb=memory_mb)
                     else:
                         flow.build(self.store, "main", 1, batch["id"], self.directory / "new",
-                                   self.root / "config.txt", memory_mb=2048)
+                                   self.root / "config.txt", memory_mb=memory_mb)
                 execute.assert_not_called()
             if unknown:
                 self.assertEqual(self.store.get("operation", "unknown-memory")["status"], "unknown")
@@ -746,9 +742,9 @@ class IntegrationTest(unittest.TestCase):
              "--sdkconfig", str(self.root / "config.txt"), "--managed-components", str(pristine)],
         ]
         with self.store.transaction() as db:
-            budget = self.store.read(db, "control", "budget")
-            # Existing developer plus exactly one operation fits; a second worker cannot.
-            self.store.put(db, "control", "budget", {**budget, "workers": 2, "memory_mb": 2048})
+            # Developer + six retained slots + exactly one new operation fit.
+            self.store.put(db, "operation", "retained-workers", {
+                "id": "retained-workers", "status": "unknown", "resources": {"workers": 6}})
         for action in actions:
             for value in (None, "2048"):
                 with self.subTest(action=action[0], memory=value):
@@ -809,10 +805,9 @@ class IntegrationTest(unittest.TestCase):
     def test_resource_wait_does_not_create_check_attempt(self):
         delivery = self.delivery()
         with self.store.transaction() as db:
-            budget = self.store.read(db, "control", "budget")
-            budget.update(workers=1, runtime_limit=2)
-            self.store.put(db, "control", "budget", budget)
-        with self.assertRaisesRegex(WorkflowError, "Capacity waiting"):
+            claim = self.store.read(db, "claim", self.claim["id"])
+            self.store.put(db, "claim", claim["id"], {**claim, "resources": {"workers": 8}})
+        with self.assertRaisesRegex(WorkflowError, "Capacity waiting: workers"):
             self.checked(delivery)
         self.assertEqual(self.store.list("check"), [])
         self.assertEqual(self.store.list("operation"), [])
@@ -847,8 +842,6 @@ class IntegrationTest(unittest.TestCase):
             "ticket": integration_ticket.relative_to(self.root).as_posix(), "ticket_sha256": flow.digest(integration_ticket),
             "resources": {"workers": 1, "integration": 1}}
         with self.store.transaction() as db:
-            self.store.put(db, "control", "coordinator", {"owner": "main", "generation": 1,
-                "stopping": False, "efforts": [".scratch/001"]})
             self.store.put(db, "claim", self.claim["id"], {**self.claim, "ticket_sha256": flow.digest(ticket)})
             self.store.put(db, "claim", claim["id"], claim)
             self.store.event(db, "release", {"id": claim["id"], "result": "delivered"})
@@ -891,12 +884,12 @@ class IntegrationTest(unittest.TestCase):
                 "from state import Store\n"
                 "s=Store(" + repr(str(self.root)) + ")\n"
                 "with s.transaction() as db: s.event(db,'concurrent-short-write',{})\n"
-                "print(s.list('control'))\n")
+                "print(s.get('claim','integration-claim')['status'])\n")
             started = time.monotonic()
             observer = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=6)
             self.assertEqual(observer.returncode, 0, observer.stderr)
             self.assertLess(time.monotonic() - started, 6)
-            self.assertIn('coordinator', observer.stdout)
+            self.assertEqual(observer.stdout.strip(), 'active')
             second_writer = subprocess.run(argv, capture_output=True, text=True, timeout=4)
             self.assertNotEqual(second_writer.returncode, 0)
             self.assertIn("writer lock", second_writer.stderr)
@@ -953,7 +946,8 @@ class IntegrationTest(unittest.TestCase):
         process, release, _ = self.paused_merge([first["id"], second["id"]])
         try:
             with self.store.transaction() as db:
-                self.store.put(db, "control", "coordinator", {"owner": "new-main", "generation": 2, "stopping": False})
+                claim = self.store.read(db, "claim", "integration-claim")
+                self.store.put(db, "claim", claim["id"], {**claim, "coordinator_generation": 2})
         finally:
             release.touch()
             out, err = process.communicate(timeout=10)
@@ -1104,6 +1098,7 @@ class CandidateTest(unittest.TestCase):
             "inputs/input-snapshot.json": json.dumps(snapshot).encode(), "inputs/sdkconfig.original": b"CONFIG_TEST=y", "app.bin": b"firmware bytes"}
         self.manifest = {"schema_version": 1, "status": "built_candidate", "deployed": False,
             "physical_validation": False, "reliability_fixture": None, "input_fingerprint": fingerprint,
+            "extensions": {"profile": "standalone", "count": 0, "redistributable": True},
             "flash_files": {"0x10000": "app.bin"}, "artifacts": {}}
         for name, content in files.items():
             path = self.root / name
@@ -1120,6 +1115,18 @@ class CandidateTest(unittest.TestCase):
         self.assertEqual(candidate["manifest_sha256"], flow.digest(self.root / "manifest.json"))
         (self.root / "app.bin").write_bytes(b"tampered")
         with self.assertRaisesRegex(WorkflowError, "identity"):
+            flow.candidate_manifest(self.root)
+
+    def test_candidate_rejects_missing_extensions_metadata(self):
+        self.manifest.pop("extensions")
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "extensions metadata is required"):
+            flow.candidate_manifest(self.root)
+
+    def test_candidate_rejects_private_extensions(self):
+        self.manifest["extensions"] = {"profile": "private", "count": 1, "redistributable": False}
+        self.write_manifest()
+        with self.assertRaisesRegex(ValueError, "blocked from upload"):
             flow.candidate_manifest(self.root)
 
     def test_candidate_directory_cannot_alias_an_old_archive(self):
