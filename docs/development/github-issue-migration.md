@@ -20,7 +20,7 @@
 python3 scripts/matt_github.py \
   --root . \
   --owner JiyuShao \
-  --repo ESPocket-Private \
+  --repo ESPocket \
   --state all
 ```
 

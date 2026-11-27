@@ -29,14 +29,16 @@ idf.py -C firmware build
 
 Board Manager 生成的 defaults 必须与同一 checkout 一起使用。切换依赖、Target 或 Board 配置后，应重新执行配置生成步骤。
 
+## 构建 profile 与私有扩展
+
+- **Standalone（默认）：** 从核心 checkout 使用 `scripts/firmware/build_patched_firmware.py` 构建产品候选，不提供扩展根目录或扩展锁。产品入口和 CMake 拒绝误传的 `ESPOCKET_EXTENSION_PROFILE`、`ESPOCKET_EXTENSION_ROOT` 和 `ESPOCKET_EXTENSION_LOCK`。候选 `manifest.json` 的 `extensions` 应为 `profile=standalone`、`count=0`、`redistributable=true`。零扩展不等于可发布；发行前仍需核验[第三方来源与许可](../THIRD_PARTY_NOTICES.md)。
+- **Private（显式组合）：** 将私有 [ESPocket-Extentions](https://github.com/JiyuShao/ESPocket-Extentions) 检出到核心目录之外。使用 `scripts/firmware/build_private_watch_face.py`，显式传入 `--extension-root`、`--lock`、`--workspace`、`--sdkconfig` 和 `--managed-components`。扩展 checkout 与 lock 不放在核心 checkout 或构建 workspace 内；workspace 使用核心 checkout 之外的新目录。锁固定核心／扩展 Git revision 及扩展 manifest 的 SHA-256；入口核对逐文件清单、API 和预算后才编译。候选的 `extensions` 应为 `profile=private`、`count>0`、`redistributable=false`。
+
+私有候选仅限本地开发和受控测试，必须被 upload、Catalog、BPK、release 和截图交付拒绝。Pokémon 图像、角色名称、录音、商标、生成媒体与截图不得进入公共源码包、固件、包目录、发行物或公开截图。Apache-2.0 只涵盖 ESPocket 原创代码，不授予上述素材权利。
+
 ## 增量构建
 
-核心独立构建不装配 Watch Face 扩展。产品构建入口与 CMake 均拒绝误传的扩展环境变量／CMake 参数（`ESPOCKET_EXTENSION_PROFILE`、`ESPOCKET_EXTENSION_ROOT`、`ESPOCKET_EXTENSION_LOCK`）。零扩展不等于可发布；发行前仍需核验[第三方来源与许可](../THIRD_PARTY_NOTICES.md)。
-
-私有组合请使用 `scripts/firmware/build_private_watch_face.py`，显式传入 `--extension-root`、`--lock`、`--workspace`、`--sdkconfig` 和 `--managed-components`。扩展根目录须在核心和产物目录之外，锁固定核心／扩展 Git revision 及扩展 manifest 的 SHA-256。入口校验逐文件清单、API 和预算，随后才在全新 staging 副本中编译。私有候选标记为 `redistributable: false`，不得送入公共构建、发行或 CI 上传。
-
-
-静态 Watch Face 生成器在确实缩小时使用 LVGL 原生 RLE 索引图，保留像素、调色板和 stride；动画帧继续使用原始索引图。产品构建启用 `LV_USE_RLE`、保持 `LV_BIN_DECODER_RAM_LOAD=0`，通过受维护的 LVGL 9.5.0 补丁在解压后的紧凑索引图上逐行绘制，避免全局展开 ARGB。缩放／旋转时由绘制端请求该图的完整解码，避免用单行图错误执行变换。Host 回归需要 CMake 和 C/C++ 编译器，编译真实 LVGL decoder／RLE／allocator，覆盖内存与文件图、部分行、缩放／旋转／父容器缩放与裁剪的实际渲染像素、异常输入、分配失败和重复释放；候选 Flash 余量与实际设备验证由 [031/12](https://github.com/JiyuShao/ESPocket-Private/issues/172)持有。
+静态 Watch Face 生成器在确实缩小时使用 LVGL 原生 RLE 索引图，保留像素、调色板和 stride；动画帧继续使用原始索引图。产品构建启用 `LV_USE_RLE`、保持 `LV_BIN_DECODER_RAM_LOAD=0`，通过受维护的 LVGL 9.5.0 补丁在解压后的紧凑索引图上逐行绘制，避免全局展开 ARGB。缩放／旋转时由绘制端请求该图的完整解码，避免用单行图错误执行变换。Host 回归需要 CMake 和 C/C++ 编译器，编译真实 LVGL decoder／RLE／allocator，覆盖内存与文件图、部分行、缩放／旋转／父容器缩放与裁剪的实际渲染像素、异常输入、分配失败和重复释放；候选 Flash 余量与实际设备验证由 [031/12](https://github.com/JiyuShao/ESPocket/issues/172)持有。
 
 ```bash
 idf.py -C firmware build
@@ -60,7 +62,7 @@ stage 时保存实际副本的产品源码、补丁 inventory 和原始配置/lo
 
 产物位于 `<workspace>/firmware/build/`，配置位于 `<workspace>/firmware/sdkconfig`，输入身份位于 `<workspace>/patch-inputs.json`。生成的 lock 只属于此次构建；registry lock 与补丁 manifest 共同限定产品输入。`--prepare-only` 只准备副本，不构建也不证明设备修复。默认 `--patch-set production` 使用已接受的 Runtime/Core/HAL/Settings/Display/Board Manager 补丁，启用 Player/Recorder/Processor/Audio Service 和 AFE；Media Dump/Video 关闭。`--patch-set hal-candidate` 显式试做 HTTP/Audio HAL 候选（普通配置不打开 Audio Processor）；历史 `--patch-set audio-candidate` 仍固定 playback-only 的新增依赖、开启 Player/Processor/Audio Service，并强制 Recorder/AFE/Media Dump/Video 关闭。构建在 reconfigure 后复核音频选项与精确版本/hash；产品还复核生成的麦克风配置，漂移时停止。实验依赖不改生产 lock，候选不等于设备门槛通过。升级源码/hash 不匹配时停止，不能绕过校验。
 
-正式产品的 ES7210 Recorder 使用 MIC1/MIC2、16 kHz、双通道 16 bit、`MM` 布局和 30 dB 增益，逐通道覆盖为空；生成板级配置将上游三通道 mask `0x7` 改为双麦克风 `0x3`，避免将扬声器参考通道误纳入双通道采集。小智通过官方音频服务编码为 mono Opus 并上传，采用半双工：监听时采集，说话时暂停采集。硬件证据与语音验收分别由 [麦克风验证](https://github.com/JiyuShao/ESPocket-Private/issues/60)和 [完整语音对话](https://github.com/JiyuShao/ESPocket-Private/issues/61)持有。
+正式产品的 ES7210 Recorder 使用 MIC1/MIC2、16 kHz、双通道 16 bit、`MM` 布局和 30 dB 增益，逐通道覆盖为空；生成板级配置将上游三通道 mask `0x7` 改为双麦克风 `0x3`，避免将扬声器参考通道误纳入双通道采集。小智通过官方音频服务编码为 mono Opus 并上传，采用半双工：监听时采集，说话时暂停采集。硬件证据与语音验收分别由 [麦克风验证](https://github.com/JiyuShao/ESPocket/issues/60)和 [完整语音对话](https://github.com/JiyuShao/ESPocket/issues/61)持有。
 
 回复的 Opus 包通过官方 DataFlow 复制到 Audio Decoder 自有的 32 KiB 有界队列，调用者归还输入后继续异步消费；保留 20 ms 入队超时与关闭／满队列错误。不再逐包借用调用者缓冲并将 200 ms 消费延迟当作故障重置播放流，Home 继续通过实际 Audio Owner 关闭并清理队列。
 
@@ -68,13 +70,13 @@ stage 时保存实际副本的产品源码、补丁 inventory 和原始配置/lo
 
 语音产品的 mbedTLS 使用官方外部 SPIRAM 分配策略。真实 Recorder／Opus 启动后，旧内部专用策略在 `mbedtls_ssl_setup` 返回 `-0x008D`（内存不足），无法建立小智 MQTT TLS 连接；16 KiB 入站／4 KiB 出站缓冲及密码、证书校验配置保持完整，动态 TLS 内存由 PSRAM 承担。模型分区为空或残留旧镜像头时，受维护的 ESP-SR 补丁拒绝无效模型数量并安全返回；无 WakeNet／命令检测请求的 AFE 继续工作，不能将这一配置称为本地唤醒词支持。
 
-产品构建将指令与只读数据留在 Flash，关闭 `SPIRAM_XIP_FROM_PSRAM`、`SPIRAM_FETCH_INSTRUCTIONS` 与 `SPIRAM_RODATA`。此板默认的指令搬运会占用约 5 MiB PSRAM，压缩 Runtime GUI、JS 编译与包解压空间。独立构建入口会纠正旧 sdkconfig 并复核配置；Flash 操作仍由 cache-safe Storage worker 执行，线程栈预算保持既有配置。对应原包和设备结果见 [Runtime / Store 回归票](https://github.com/JiyuShao/ESPocket-Private/issues/57)。
+产品构建将指令与只读数据留在 Flash，关闭 `SPIRAM_XIP_FROM_PSRAM`、`SPIRAM_FETCH_INSTRUCTIONS` 与 `SPIRAM_RODATA`。此板默认的指令搬运会占用约 5 MiB PSRAM，压缩 Runtime GUI、JS 编译与包解压空间。独立构建入口会纠正旧 sdkconfig 并复核配置；Flash 操作仍由 cache-safe Storage worker 执行，线程栈预算保持既有配置。对应原包和设备结果见 [Runtime / Store 回归票](https://github.com/JiyuShao/ESPocket/issues/57)。
 
 产品入口使用性能优化编译、32 MiB Flash 和 `partitions_32m.csv`：App 位于 `0x60000`，预算 14 MiB；LittleFS 位于 `0xe60000`，预算 17.625 MiB。新增 NES 与 Agent 依赖的版本/hash 由 `store-app-dependencies.json` 固定，真实服务自动注册；AI 在线功能仍需要对应服务的激活或凭据。加载的 sdkconfig 必须来自完整的板级配置，不能使用关闭 Display/Network/System HAL 的旧缓存配置。产品 DisplaySource 显式使用 8 行双内部缓冲，每块 7,456 bytes，单块上限 8 KiB；相较 16 行组合再释放 14,912 bytes，为 BLE 运行后重建 codec DMA 保留余量。24 行旧组合曾发生 Wi-Fi 仅分配 8/10 个 RX buffer，16 行＋NES CPU IRAM 的组合曾出现 BLE→Quick Settings 时 I2S DMA 分配失败；当前组合的启动、无线、音频与实际余量需绑定候选验收，不能仅凭缓冲参数推定安全。上游／构建候选的默认 40 行值仍保留，实际产品配置以此处的 Owner 装配为准。
 
-产品独立构建同时将准确匹配的生成 SPI display `max_transfer_sz` 配为 29,824 bytes。未声明支持 ESPocket 的 Runtime 使用圆内 329px 安全 viewport 和 480dp 逻辑画布；聊天与计算器由 `runtime_apps/ai_chatbot`、`runtime_apps/calculator` 的本地 Runtime App 自带圆屏资源，源码随内置包 staging；平台不按官方 App ID 替换布局。其他 Store 包保持通用安全 viewport，原始 BPK 不改写。产品主题补齐官方 App 的共享控件样式，启用 Montserrat 10/12/14/16；中文字体按字号使用 96/48/16 字形缓存。这些内存预算与 512 KiB 图片缓存独立。Launcher 使用每组六个固定环形槽位，中央点击循环切组、左右 Release 切组，避免连续整屏软件重绘；实现和离线验证见 [034](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F034-radial-launcher%2F%22)，实际 FPS 与整机资源余量不由布局变化推定。测量结果与启动性能限制由 [存储与圆屏验收记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22)和 [小智／Launcher 工作票](https://github.com/JiyuShao/ESPocket-Private/issues/59)持有。
+产品独立构建同时将准确匹配的生成 SPI display `max_transfer_sz` 配为 29,824 bytes。未声明支持 ESPocket 的 Runtime 使用圆内 329px 安全 viewport 和 480dp 逻辑画布；聊天与计算器的本地源码自带圆屏资源，但不进入默认 LittleFS staging；平台不按官方 App ID 替换布局。其他 Store 包保持通用安全 viewport，原始 BPK 不改写。产品主题补齐官方 App 的共享控件样式，启用 Montserrat 10/12/14/16；中文字体按字号使用 96/48/16 字形缓存。这些内存预算与 512 KiB 图片缓存独立。Launcher 使用每组六个固定环形槽位，中央点击循环切组、左右 Release 切组，避免连续整屏软件重绘；实现和离线验证见 [034](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F034-radial-launcher%2F%22)，实际 FPS 与整机资源余量不由布局变化推定。测量结果与启动性能限制由 [存储与圆屏验收记录](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22)和 [小智／Launcher 工作票](https://github.com/JiyuShao/ESPocket/issues/59)持有。
 
-Generic panel 的外部内存生产者由 HAL 按行暂存到内部 DMA 缓冲，避免 PSRAM 直连 DMA 下溢；当前 466px RGB565 profile 延迟分配一块 8 KiB，保留至 panel 销毁，首次分配日志记录实际 DMA free／largest。内部 LVGL 缓冲不复制。条带共享整帧期限，仅末条带交付完成；超时仍由 DMA 持有的缓冲不改写。实现和真机门槛见 [028/12](https://github.com/JiyuShao/ESPocket-Private/issues/156)。
+Generic panel 的外部内存生产者由 HAL 按行暂存到内部 DMA 缓冲，避免 PSRAM 直连 DMA 下溢；当前 466px RGB565 profile 延迟分配一块 8 KiB，保留至 panel 销毁，首次分配日志记录实际 DMA free／largest。内部 LVGL 缓冲不复制。条带共享整帧期限，仅末条带交付完成；超时仍由 DMA 持有的缓冲不改写。实现和真机门槛见 [028/12](https://github.com/JiyuShao/ESPocket/issues/156)。
 
 已有设备从旧分区迁移前，先完整备份旧 Flash 并保留启动、NVS、App、LittleFS 回滚区域。用具有 littlefs-python 的 Python 执行 `scripts/firmware/migrate_littlefs.py --backup <old-littlefs.bin> --output <new-image.bin> --size 0x11a0000`，核对逐文件摘要后，将迁移镜像写入新 LittleFS 地址；同次部署匹配的 bootloader、partition table 和 App，保留 NVS/model。迁移工具只生成镜像，不烧录；它作废 Core 持久验证记录，使首次启动重新完整验证安装包。部署迁移设备时，不能使用构建生成的全新 `littlefs_data.bin` 覆盖已有文件。挂载失败自动格式化已关闭。
 
@@ -82,13 +84,13 @@ Store 成功提交安装后回收自有下载副本，Core 的安装原包和用
 
 ## Badge Native App
 
-[泡泡纸](native_apps/bubble_wrap/README.md)、[打砖块](native_apps/brick_breaker/README.md)、[弹球](native_apps/pinball/README.md)、[水池](native_apps/water/README.md)和[太阳系](native_apps/solar_system/README.md) 是独立可见 Native App，玩法、绘制、资源及工作线程保存在各自 App 包内，复用 Core 暂停/恢复、自绘与受控输入。蓝牙遥控使用既有 BLE Owner 内的标准 HOGP profile；产品隔离构建显式启用 NimBLE Peripheral、安全配对、NVS bond 和外部 host 动态内存，打开 BLE App 或 Bluetooth 设置页才初始化蓝牙，不改变 Wi-Fi 开关。产品配置将 Wi-Fi 常用及 RX 函数留在 Flash，释放与数据 RAM 共享的 IRAM 给 BLE 控制器的内部 DMA 分配；NimBLE host 仍用 PSRAM，连接数、协议缓冲与栈预算保持原值。此取舍可能降低 Wi-Fi 吞吐，实际并发与语音效果须绑定候选验收。IMU 使用锁定 QMI8658 驱动和 Board Manager 共享总线。接口见 [设备输入 API](../docs/development/device-input-api.md)。来源字节独立保存在 [Badge 锁定来源](native_apps/badge/README.md)；具体完成情况、IMU 依赖及设备门槛由 [028](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F028-badge-native-app-migration%2F%22) 持有。
+[泡泡纸](native_apps/bubble_wrap/README.md)、[打砖块](native_apps/brick_breaker/README.md)、[弹球](native_apps/pinball/README.md)、[水池](native_apps/water/README.md)和[太阳系](native_apps/solar_system/README.md) 是独立可见 Native App，玩法、绘制、资源及工作线程保存在各自 App 包内，复用 Core 暂停/恢复、自绘与受控输入。蓝牙遥控使用既有 BLE Owner 内的标准 HOGP profile；产品隔离构建显式启用 NimBLE Peripheral、安全配对、NVS bond 和外部 host 动态内存，打开 BLE App 或 Bluetooth 设置页才初始化蓝牙，不改变 Wi-Fi 开关。产品配置将 Wi-Fi 常用及 RX 函数留在 Flash，释放与数据 RAM 共享的 IRAM 给 BLE 控制器的内部 DMA 分配；NimBLE host 仍用 PSRAM，连接数、协议缓冲与栈预算保持原值。此取舍可能降低 Wi-Fi 吞吐，实际并发与语音效果须绑定候选验收。IMU 使用锁定 QMI8658 驱动和 Board Manager 共享总线。接口见 [设备输入 API](../docs/development/device-input-api.md)。来源字节独立保存在 [Badge 锁定来源](native_apps/badge/README.md)；具体完成情况、IMU 依赖及设备门槛由 [028](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F028-badge-native-app-migration%2F%22) 持有。
 
-[超级马里奥](native_apps/nes_mario/README.md) 复用官方 NES Service，面向 466×466 圆屏使用中心安全区域；QMI8658 倾斜控制左右，触摸上下半区分别控制 A/B。它读取设备上的合法 ROM，ROM 与存档不进入仓库，离线实现与真机门槛由 [028/12](https://github.com/JiyuShao/ESPocket-Private/issues/156) 持有。
+[超级马里奥](native_apps/nes_mario/README.md) 复用官方 NES Service，面向 466×466 圆屏使用中心安全区域；QMI8658 倾斜控制左右，触摸上下半区分别控制 A/B。它读取设备上的合法 ROM，ROM 与存档不进入仓库，离线实现与真机门槛由 [028/12](https://github.com/JiyuShao/ESPocket/issues/156) 持有。
 
 ## 本地 Runtime App 包
 
-内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。默认仅包含 [Hello Runtime](runtime_apps/hello/src/PROVENANCE.md)。AI Chatbot 和 Calculator 的源码尚未获得可核验的再分发许可，不进入默认产品镜像。
+内置源码清单位于 `runtime_apps/builtin_apps.cmake`，同一清单驱动 LittleFS staging 和 Core 的不可变成员摘要。默认仅包含 [Hello Runtime](runtime_apps/hello/src/PROVENANCE.md)。[AI Chatbot](runtime_apps/ai_chatbot/README.md) 和 [Calculator](runtime_apps/calculator/README.md) 的源码尚未获得可核验的再分发许可，不进入默认产品镜像。
 
 公开 BPK、签名 release 和 LittleFS staging 要求源 `manifest.json` 顶层明确声明 `redistributable: true`，并通过 `provenance`、`license` 指向包内两份独立的非空文本证据。`prepare_local_runtime_apps.py`、`prepare_runtime_release.py` 和 `stage_local_runtime_apps.py` 会拒绝未清权的聊天与计算器；迁移工具不烧录设备，也不创建动态安装 receipt。
 
@@ -175,7 +177,7 @@ Circular Shell 与 Hello Native 以 `resources/gui.json` 为完整 App/Shell 的
 | `components/gen_bmgr_codes/` | Board Manager 生成，不纳入版本控制 |
 | `build/` | 构建输出，不纳入版本控制 |
 
-任务专属的构建、烧录和真机步骤由 [.scratch](https://github.com/JiyuShao/ESPocket-Private/issues) 中的对应 ticket 定义，证据保存在同一 Effort 的 records。
+任务专属的构建、烧录和真机步骤以对应 [GitHub Issue](https://github.com/JiyuShao/ESPocket/issues) 为准；验证结论和原始日志链接记录在 Issue 或 Pull Request。
 
 ## 源码与生成目录
 
@@ -187,7 +189,7 @@ Circular Shell 与 Hello Native 以 `resources/gui.json` 为完整 App/Shell 的
 - Component 的公开头文件依赖列入 `REQUIRES`，实现依赖列入 `PRIV_REQUIRES`。System 配置位于自有 `Kconfig`，固件版本由顶层 `PROJECT_VER` 注入 SystemInfo；App manifest 版本仍由 App 自有。
 - [`compat/`](compat/README.md) 保存自有兼容实现与编译适配；每个文件记录影响版本、上游问题和删除条件。当前 attributes 告警豁免只作用于 `brookesia_hal_custom`；另一处 IDF/Picolibc 属性拼写兼容只应用到上游一个 display 翻译单元，不放宽告警。
 
-- [`patches/`](patches/README.md) 保存已接受的上游源码 diff 与版本/应用顺序元数据，构建副本不提交；产品构建入口准确应用 Runtime 栈配置与 Core 键盘隔离补丁，设备验收状态见对应工作票。compat 与 patches 分开，核查与故障材料归[对应 Effort](https://github.com/JiyuShao/ESPocket-Private/issues) 的 records。
+- [`patches/`](patches/README.md) 保存已接受的上游源码 diff 与版本/应用顺序元数据，构建副本不提交；产品构建入口准确应用 Runtime 栈配置与 Core 键盘隔离补丁，设备验收状态见对应工作票。compat 与 patches 分开，核查与故障材料记录在[对应 GitHub Issue](https://github.com/JiyuShao/ESPocket/issues) 或其验证附件中。
 
 ## CI 与独立环境准备
 
@@ -222,11 +224,11 @@ Host 密码库使用锁定源码的 standalone 默认配置，只增加原始 bu
 
 统一检查仍只读，不隐式下载依赖。Host CI 安装匹配的 Clang 18、libclang-rt 18、libc++ 18 和 libc++abi 18，以 `clang`／`clang++` wrapper 同时覆盖 C／C++ 调用；实际预检 C++23 `std::expected`、栈帧警告与混合 C／C++ ASan／UBSan 链接和运行。CI 继续执行六项 board bootstrap 契约和 21 项受保护 PR API 检查；本地默认使用 clang++。
 
-Runtime 异步确认故障最小设备回归使用 `--suite runtime-confirm`，与其他套件共用设备身份、镜像核对和失败报告规则。此套件通过不代表完整 App 契约验收；上游阻塞与诊断见[Runtime 异步 GUI 栈溢出](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F008-m8-app-contract%2F%22)。
+Runtime 异步确认故障最小设备回归使用 `--suite runtime-confirm`，与其他套件共用设备身份、镜像核对和失败报告规则。此套件通过不代表完整 App 契约验收；上游阻塞与诊断见[Runtime 异步 GUI 栈溢出](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F008-m8-app-contract%2F%22)。
 
-Audio 候选当前使用 466px 板的 40 行双缓冲配置，并将官方 simple-player 输出转换为锁定 DAC 的 16 kHz、双声道、16 bit，构建校验拒绝输出格式漂移；默认 production 构建也使用已验收的 playback-only 配置，Recorder/AFE 关闭。启动内存测量与验收见 [Audio 记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F004-m4-device-capabilities%2F%22)。
+Audio 候选当前使用 466px 板的 40 行双缓冲配置，并将官方 simple-player 输出转换为锁定 DAC 的 16 kHz、双声道、16 bit，构建校验拒绝输出格式漂移；默认 production 构建也使用已验收的 playback-only 配置，Recorder/AFE 关闭。启动内存测量与验收见 [Audio 记录](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F004-m4-device-capabilities%2F%22)。
 
-系统级 App 样式由 [Product GUI themes](components/espocket_system/resources/README.md) 在启动时注册；布局缺失与圆屏裁切状态见 [004/05](https://github.com/JiyuShao/ESPocket-Private/issues/41)。
+系统级 App 样式由 [Product GUI themes](components/espocket_system/resources/README.md) 在启动时注册；布局缺失与圆屏裁切状态见 [004/05](https://github.com/JiyuShao/ESPocket/issues/41)。
 
 ### Audio playback hearing fixture
 
@@ -264,7 +266,7 @@ python3 scripts/firmware/run_device_tests.py --suite settings-brightness \
 
 ### Store 请求容量候选
 
-production 已包含 Store 0.8.2 的图标容量延后重试；`--patch-set store-candidate` 保留为同一基线的显式入口。HTTP 使用 2 workers / 1 request：下载占用一个 worker 时，另一个仍能发布周期进度；单请求限制继续避免 TLS 分配重叠。TLS 验证、包兼容性与信任判断保持启用。设备刷新及退出门槛由 [005/06](https://github.com/JiyuShao/ESPocket-Private/issues/52) 持有；下载进度复验由 [005/11](https://github.com/JiyuShao/ESPocket-Private/issues/57) 持有。候选通过 host 回归不代表安装链路可用。
+production 已包含 Store 0.8.2 的图标容量延后重试；`--patch-set store-candidate` 保留为同一基线的显式入口。HTTP 使用 2 workers / 1 request：下载占用一个 worker 时，另一个仍能发布周期进度；单请求限制继续避免 TLS 分配重叠。TLS 验证、包兼容性与信任判断保持启用。设备刷新及退出门槛由 [005/06](https://github.com/JiyuShao/ESPocket/issues/52) 持有；下载进度复验由 [005/11](https://github.com/JiyuShao/ESPocket/issues/57) 持有。候选通过 host 回归不代表安装链路可用。
 
 ### 内置字体字形门槛
 
@@ -282,11 +284,11 @@ production 已包含 Store 0.8.2 的图标容量延后重试；`--patch-set stor
 
 `CONFIG_ESPOCKET_RUNTIME_RENDER_PROFILE` 默认关闭；开启后，每约两秒聚合 Runtime PNG decoder open（实际 cache miss／无缓存解码）、成功次数与耗时、LVGL render 耗时及 adapter 最近一秒完整末次 flush 完成 FPS。统计从 `on_app_started` 开始，不能覆盖此前 `on_start` 的全部启动解码。GUI 线程经单元素有界队列交给独立诊断线程输出，慢串口可能覆盖待输出窗口；截断日志和窗口边界不作为有效样本。Core 的 `CONFIG_BROOKESIA_SYSTEM_CORE_ENABLE_PROFILE_LOG` 另记录 periodic timer 的调度唤醒、Owner 排队、回调和实际 dispatch 周期。
 
-`CONFIG_ESPOCKET_RUNTIME_IMAGE_CACHE_BYTES` 设置共享 LVGL decoded image cache 的字节预算，默认 512 KiB，最多 2 MiB；它不是预分配，也不包含正在绘制的缓冲、decoder 临时工作区和缓存管理开销。decoder allocator 保持上游配置。超预算图像绕过缓存；PNG 解码前若 PSRAM 最大连续块不足以承载 RGBA 缓冲，或总空闲不足以额外保留 64 KiB 临时工作区，则先清掉缓存。`pressure_evictions` 计数清缓存请求，不能保证基础堆自身仍能分配成功。资源替换／释放使用 GUI backend 的 `lv_image_cache_drop`。该 fallback 与诊断开关独立，且共享缓存也影响 Native 图像。预算不能按 App PNG 文件解码总量直接决定；必须比较同机原包的成功解码、完整绘制、timer 和 PSRAM free/largest，出现缺图时 FPS 增加不算性能收益。截图使用逐行无损 RLE／raw 存储，避免要求连续整帧缓冲；捕获期间清空并暂停 decoded image cache，结束后恢复实际预算。早期 1 MiB 试验的连续整帧分配失败仍保留为历史结果；512 KiB 已通过原包性能、70 秒前台压力、五图截图和完整 Apps 联合回归；更大预算仍须独立验收。下载后须立即 `release`，并在性能窗口外截图。当前试验与镜像结果由 [005/10](https://github.com/JiyuShao/ESPocket-Private/issues/56) 持有。
+`CONFIG_ESPOCKET_RUNTIME_IMAGE_CACHE_BYTES` 设置共享 LVGL decoded image cache 的字节预算，默认 512 KiB，最多 2 MiB；它不是预分配，也不包含正在绘制的缓冲、decoder 临时工作区和缓存管理开销。decoder allocator 保持上游配置。超预算图像绕过缓存；PNG 解码前若 PSRAM 最大连续块不足以承载 RGBA 缓冲，或总空闲不足以额外保留 64 KiB 临时工作区，则先清掉缓存。`pressure_evictions` 计数清缓存请求，不能保证基础堆自身仍能分配成功。资源替换／释放使用 GUI backend 的 `lv_image_cache_drop`。该 fallback 与诊断开关独立，且共享缓存也影响 Native 图像。预算不能按 App PNG 文件解码总量直接决定；必须比较同机原包的成功解码、完整绘制、timer 和 PSRAM free/largest，出现缺图时 FPS 增加不算性能收益。截图使用逐行无损 RLE／raw 存储，避免要求连续整帧缓冲；捕获期间清空并暂停 decoded image cache，结束后恢复实际预算。早期 1 MiB 试验的连续整帧分配失败仍保留为历史结果；512 KiB 已通过原包性能、70 秒前台压力、五图截图和完整 Apps 联合回归；更大预算仍须独立验收。下载后须立即 `release`，并在性能窗口外截图。当前试验与镜像结果由 [005/10](https://github.com/JiyuShao/ESPocket/issues/56) 持有。
 
 ### 当前语音交互策略
 
-产品装配使用真实 HAL Owner 的 `WifiDevice::set_low_latency(true)`，须在接口初始化前调用；它在启动 WiFi 前关闭 modem sleep，降低 UDP 音频丢包与突发延迟，代价是联网耗电增加。HAL 默认 false，其他产品保留上游省电策略。Audio 的 `decoder.capture_suppression_ms = 250` 在真实非静音 PCM 输出期间抑制送入 AFE 的麦克风帧，并保持 ADC 读取；它是半双工防回音，不提供 AEC 或播音时打断。实测与未覆盖边界见 [020 语音恢复记录](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F020-local-runtime-apps%2F%22)。
+产品装配使用真实 HAL Owner 的 `WifiDevice::set_low_latency(true)`，须在接口初始化前调用；它在启动 WiFi 前关闭 modem sleep，降低 UDP 音频丢包与突发延迟，代价是联网耗电增加。HAL 默认 false，其他产品保留上游省电策略。Audio 的 `decoder.capture_suppression_ms = 250` 在真实非静音 PCM 输出期间抑制送入 AFE 的麦克风帧，并保持 ADC 读取；它是半双工防回音，不提供 AEC 或播音时打断。实测与未覆盖边界见 [020 语音恢复记录](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F020-local-runtime-apps%2F%22)。
 
 
 ### 离线软件 AEC 候选
@@ -303,14 +305,14 @@ python3 scripts/firmware/prepare_software_aec_candidate.py \
 
 工具核对完整 HAL 补丁清单并复制 System／Chat 源码，记录输入 hash，只准备构建；不访问设备、不刷写。随后在该副本用 IDF 6.0.1 完整构建。若使用本地依赖 override，另保存每个组件目录 inventory、依赖 lock 与主组件 YAML，保留锁定版本与已批准补丁，不用版本替换绕过解析失败。离线构建不能证明声学效果。候选沿用 WakeNet／AgentManager 唤醒词打断路径；普通说话的全双工打断不在此次验收范围。
 
-聊天从 0.1.2 起对固定 GUI bindings 只提交变化值，失败后重试、实例重建时清空缓存。分发与迁移受上述版权准入限制。既有设备的数据保留和回退条件见 [020/05](https://github.com/JiyuShao/ESPocket-Private/issues/131)。
+聊天从 0.1.2 起对固定 GUI bindings 只提交变化值，失败后重试、实例重建时清空缓存。分发与迁移受上述版权准入限制。既有设备的数据保留和回退条件见 [020/05](https://github.com/JiyuShao/ESPocket/issues/131)。
 
 
 ### 全局 Quick Settings
 
 正常亮屏页面可从顶部边缘下拉打开系统 Quick Settings，松手提交；上滑收起后保留原页面。466px profile 的顶部区域为 37px，触发距离 93px。Watch Face 保留整页下拉；App 内容区域滚动继续由 App 处理。面板是独立 SystemTop flow，不进入 App Page 栈，不结束对话或重新启动 App；Keyboard／Dialog 临时隐藏，原请求身份与期限不改变，收起仅恢复有效请求。
 
-非 GUI source 临时切至 LVGL，返回同时核对 Running Instance token 与 Display 注册 ID；Display Owner 的原子身份 guard 拒绝新来源或同名重注册的恢复。息屏不接受触摸；唤醒保留仍有效的覆盖，PWR Home 清除覆盖并保持原导航规则。系统启动失败页不提供这个入口。实现与尚未完成的物理验收由 [021](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F021-global-quick-settings%2F%22) 持有。
+非 GUI source 临时切至 LVGL，返回同时核对 Running Instance token 与 Display 注册 ID；Display Owner 的原子身份 guard 拒绝新来源或同名重注册的恢复。息屏不接受触摸；唤醒保留仍有效的覆盖，PWR Home 清除覆盖并保持原导航规则。系统启动失败页不提供这个入口。实现与尚未完成的物理验收由 [021](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F021-global-quick-settings%2F%22) 持有。
 
 ### Owner 整改候选
 
@@ -321,11 +323,11 @@ GUI LVGL 的 ImageDecodePolicy 持有 decoder/cache 内部实现；System 通过
 压缩索引图的平面绘制以实际 `palette + stride × height` 的 compact map 计入同一缓存，仍逐行生成 ARGB；完整变换、`use_indexed`、预乘及第三方 decoder 不套用该估算。同一来源的参数不兼容时退休旧 entry 后重开；已打开者各自持有行状态，缓存命中不复用旧 descriptor。`drop` 或立即 `resize` 从查询集合移除 entry，仍被打开者引用的 map 延迟到最后一次 close 才释放。这段短暂存活不属于新增常驻缓存，仍计入场景峰值。预算不含该临时开销，不能把 512 KiB 当作整条绘制链路的总内存上限。 Host 验证范围见 [cache Owner 测试边界](test/host/support/image_cache/README.md)。
 
 
-产品启动改为 Core 请求与分阶段推进：每次 System Owner tick 在 PWR 后处理一个阶段，GUI 准备以 future 非阻塞等待，成功／失败通过原 hooks 处理。同步阶段内的长 callback 与 GUI parse 仍需独立耗时治理；当前不宣称 250ms 已满足。候选未部署，视觉、性能与启动响应由 [023](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F023-owner-seam-remediation%2F%22) 验收。
+产品启动改为 Core 请求与分阶段推进：每次 System Owner tick 在 PWR 后处理一个阶段，GUI 准备以 future 非阻塞等待，成功／失败通过原 hooks 处理。同步阶段内的长 callback 与 GUI parse 仍需独立耗时治理；当前不宣称 250ms 已满足。候选未部署，视觉、性能与启动响应由 [023](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F023-owner-seam-remediation%2F%22) 验收。
 
-Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShell 私有 `shell_overlay.cpp` implementation；Keyboard 与 Dialog 保留各自绘制。Core 保留请求身份和最终结果裁决，Dialog 自动关闭的呈现计时仍由 Shell 持有。[024](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F024-shell-overlay-presentation%2F%22) 跟踪真实 interface 回归与真机条件；[host adapter 说明](components/shell_circular/test/support/overlay/README.md)记录替换范围与验证限制。
+Shell Overlay 的呈现仲裁、清理重试与结果交付集中在 CircularShell 私有 `shell_overlay.cpp` implementation；Keyboard 与 Dialog 保留各自绘制。Core 保留请求身份和最终结果裁决，Dialog 自动关闭的呈现计时仍由 Shell 持有。[024](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F024-shell-overlay-presentation%2F%22) 跟踪真实 interface 回归与真机条件；[host adapter 说明](components/shell_circular/test/support/overlay/README.md)记录替换范围与验证限制。
 
-启动响应治理候选使用 Chat 0.1.5 的异步 Agent discovery、网络探测、Agent 配置与 AppData 配置／Coze 私钥读取。锁定 Core 的 `CONFIG_BROOKESIA_SYSTEM_CORE_ENABLE_PROFILE_LOG` 可记录 `App start phase` 的 `owner_ms`，以及原有 GUI prepare 分步骤耗时；诊断开关仅在隔离候选中开启，不以日志代替真实 PWR／顶部下拉测量。剩余同步阶段与 250ms 验收由 [023/04](https://github.com/JiyuShao/ESPocket-Private/issues/138) 持有。
+启动响应治理候选使用 Chat 0.1.5 的异步 Agent discovery、网络探测、Agent 配置与 AppData 配置／Coze 私钥读取。锁定 Core 的 `CONFIG_BROOKESIA_SYSTEM_CORE_ENABLE_PROFILE_LOG` 可记录 `App start phase` 的 `owner_ms`，以及原有 GUI prepare 分步骤耗时；诊断开关仅在隔离候选中开启，不以日志代替真实 PWR／顶部下拉测量。剩余同步阶段与 250ms 验收由 [023/04](https://github.com/JiyuShao/ESPocket/issues/138) 持有。
 
 ### 离线可靠性测试入口
 

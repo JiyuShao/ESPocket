@@ -32,7 +32,7 @@ Issue body 保存需求、范围、依赖和验收条件。后续决定写入 Is
 只读观察和迁移校验使用：
 
 ```bash
-python3 scripts/matt_github.py --owner JiyuShao --repo ESPocket-Private --state all
+python3 scripts/matt_github.py --owner JiyuShao --repo ESPocket --state all
 ```
 
 迁移校验完成后，历史 `.scratch` 内容只通过 Git 历史和迁移清单追溯；当前观察器仅读取 `docs/migrations/scratch-github-issue-map.json`，不再读取本地 ticket 或运行本地 tracker。

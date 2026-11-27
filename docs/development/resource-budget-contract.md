@@ -1,6 +1,6 @@
 # 内存与存储资源契约
 
-本契约约束 System、Shell、Native/Runtime App、Service 与构建／设备验收工具。新功能必须在同一产品配置下保留既有能力的资源需求。能编译、能显示或能返回 Home，均不能单独证明资源验收通过。模块所有权见[设备能力映射](../design/architecture/06-device-capabilities.md)；当前工作与测量见 [032](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F032-resource-contract%2F%22)。
+本契约约束 System、Shell、Native/Runtime App、Service 与构建／设备验收工具。新功能必须在同一产品配置下保留既有能力的资源需求。能编译、能显示或能返回 Home，均不能单独证明资源验收通过。模块所有权见[设备能力映射](../design/architecture/06-device-capabilities.md)；当前工作与测量见 [032](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F032-resource-contract%2F%22)。
 
 ## 分开核算的资源
 

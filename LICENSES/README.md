@@ -55,7 +55,7 @@ The retained reference file covers the current 80 pinned component identities an
 
 [candidate-component-identities.json](candidate-component-identities.json) records additional component identities selected by the configured candidate build, with hashes of its resolved lock and build description. This file is evidence for legal-document collection; it does not control firmware dependency resolution. Its identities and the maintained audio supplementary lock must agree with any overlapping root-lock entry.
 
-The [2026-10-20 collection record](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F009-ai-native-foundation%2F%22) lists the configured component coverage, retained source archive, and reproducible collection command.
+The [2026-10-20 collection record](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F009-ai-native-foundation%2F%22) lists the configured component coverage, retained source archive, and reproducible collection command.
 
 `dl_fft` 0.8.0 declares MIT in its component manifest, but its two FFT implementation source notices specify Apache-2.0 and it supplies no separate license document. Both original source notices are retained under `managed/espressif__dl_fft/source-notices/`; the inventory preserves the metadata declaration without inferring a uniform grant from it.
 
