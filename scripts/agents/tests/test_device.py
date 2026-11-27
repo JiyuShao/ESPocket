@@ -455,11 +455,11 @@ class DeviceTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, 'process group'):
                 device.require_managed('/dev/offline-a')
         stale = device.DeviceManager(self.store, 'main', 0)
-        with self.assertRaisesRegex(WorkflowError, 'stale'):
-            stale.acquire(self.request)
+        with self.assertRaisesRegex(WorkflowError, 'old coordinator'):
+            self.command(manager=stale)
         Path(self.request['profile']['path']).write_text('changed')
         with self.assertRaisesRegex(WorkflowError, 'fingerprint'):
-            self.command('screenshot')
+            self.command()
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
     def test_failed_command_requires_explicit_recovery_and_preserves_attempt(self):
@@ -555,12 +555,16 @@ class DeviceTests(unittest.TestCase):
                 time.sleep(.01)
             self.assertTrue(ready.exists())
             with self.store.transaction() as db:
-                self.store.put(db, 'control', 'coordinator', {'owner': 'next', 'generation': 2})
+                lease = self.store.read(db, 'device', 'board-01')
+                self.store.put(db, 'device', 'board-01', {**lease, 'coordinator_owner': 'next', 'coordinator_generation': 2})
             result = pending.result(timeout=4)
         self.assertEqual(result['status'], 'FAIL')
-        self.assertIn('stale', result['error'])
+        self.assertIn('old coordinator', result['error'])
         self.assertFalse(device._group_alive(result['process_group']))
-        self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
+        retained = self.store.get('device', 'board-01')
+        self.assertEqual(retained['state'], 'held')
+        self.assertEqual(retained['coordinator_generation'], 2)
+        self.assertEqual(retained['operation_id'], self.lease['operation_id'])
         current = device.DeviceManager(self.store, 'next', 2)
         self.recovery_restore(manager=current)
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'released')
@@ -617,8 +621,8 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(result['report']['native_report']['inputType'], 'synthetic-input')
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
-    def test_timeout_and_coordinator_stop_cancel_process_group(self):
-        for reason in ('timeout', 'stop'):
+    def test_timeout_and_lease_state_change_cancel_process_group(self):
+        for reason in ('timeout', 'recovery'):
             with self.subTest(reason=reason):
                 self.acquire()
                 ready = self.root / ('cancel-' + reason)
@@ -633,9 +637,11 @@ class DeviceTests(unittest.TestCase):
                             time.sleep(.01)
                         self.assertTrue(ready.exists())
                         with self.store.transaction() as db:
-                            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
+                            lease = self.store.read(db, 'device', 'board-01')
+                            self.store.put(db, 'device', 'board-01', {**lease, 'state': 'recovery'})
                         result = pending.result(timeout=3)
                 self.assertEqual(result['status'], 'FAIL')
+                self.assertIn('timed out' if reason == 'timeout' else 'recovery handling', result['error'])
                 self.assertFalse(device._group_alive(result['process_group']))
                 self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
                 self.recovery_restore()
@@ -678,11 +684,9 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
-    def test_recovery_restore_under_stop_retains_lease_and_operation_until_consumed(self):
+    def test_recovery_restore_retains_lease_and_operation_until_consumed(self):
         first = self.acquire()
         failed = self.command(code='raise SystemExit(9)')
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
         ready = self.root / 'recovery-ready'
         report = self.report('restore')
         code = ("import sys,time,pathlib;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
@@ -708,6 +712,9 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
         with self.assertRaises(WorkflowError):
             self.manager.recover('board-01', report)
+        stale = device.DeviceManager(self.store, 'other', first['coordinator_generation'])
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            stale.recover('board-01', attempt_id=result['id'])
         restored = self.manager.recover('board-01', attempt_id=result['id'])
         self.assertEqual(restored['state'], 'released')
         self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'released')
@@ -724,9 +731,10 @@ class DeviceTests(unittest.TestCase):
         for stage in ('deploy', 'test', 'manual', 'screenshot'):
             with self.assertRaisesRegex(WorkflowError, 'only allow'):
                 self.command(stage, recovery=True, confirmed_stopped=True)
-        stale = device.DeviceManager(self.store, 'main', 0)
-        with self.assertRaisesRegex(WorkflowError, 'stale'):
-            self.command('restore', recovery=True, confirmed_stopped=True, manager=stale)
+        for owner, generation in (('main', 0), ('other', 1)):
+            stale = device.DeviceManager(self.store, owner, generation)
+            with self.subTest(owner=owner, generation=generation), self.assertRaisesRegex(WorkflowError, 'stale'):
+                self.command('restore', recovery=True, confirmed_stopped=True, manager=stale)
         denied = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
                   "from device import require_managed;require_managed('/dev/offline-a')")
         result = self.command('monitor', code=denied, recovery=True, confirmed_stopped=True)

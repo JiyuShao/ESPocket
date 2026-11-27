@@ -869,6 +869,10 @@ class DeviceManager:
         if (not lease or lease.get("token") != token or lease.get("generation") != generation or
                 lease.get("state") not in ("held", "recovery")):
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
+        current = lease["coordinator_generation"]
+        if (self.coordinator_generation < current or
+                (self.coordinator_generation == current and self.owner != lease["coordinator_owner"])):
+            raise WorkflowError("Recovery coordinator owner/generation is stale")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
         if lease.get("purpose") == "acceptance" and lease.get("transitioned_at"):
@@ -1286,6 +1290,8 @@ class DeviceManager:
             lease = self.store.read(db, "device", device_id)
             if not lease or lease["state"] != "recovery":
                 raise WorkflowError("A recovery lease and managed restore attempt are required")
+            if (lease["coordinator_owner"], lease["coordinator_generation"]) != (self.owner, self.coordinator_generation):
+                raise WorkflowError("Recovery coordinator owner/generation is stale")
             if lease.get("historical_execution_unknown"):
                 raise WorkflowError("Historical execution remains UNKNOWN; reconcile before finalization")
             if lease.get("command"):

@@ -696,8 +696,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                        "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
         try:
             with store.transaction() as db:
+                integration_fence(store, db, owner, generation, claim_id, token)
                 if status == "integrated":
-                    integration_fence(store, db, owner, generation, claim_id, token)
                     clean_worktree(store, source, final, claim["branch"])
                 return store.save_record(db, "integration", identifier, payload)
         except WorkflowError as failure:
