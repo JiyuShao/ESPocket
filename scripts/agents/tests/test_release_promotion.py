@@ -34,6 +34,7 @@ files={'configuration/sdkconfig':b'prepared', 'configuration/dependencies.lock':
  'inputs/input-snapshot.json':json.dumps(snapshot).encode(),
  'inputs/sdkconfig.original':Path(a.sdkconfig).read_bytes(), 'app.elf':b'SIMULATED ELF', 'app.bin':b'SIMULATED BIN'}
 manifest={'schema_version':1,'status':'built_candidate','deployed':False,'physical_validation':False,
+ 'extensions':{'profile':'standalone','count':0,'redistributable':True},
  'reliability_fixture':None,'input_fingerprint':fingerprint,'flash_files':{'0x10000':'app.bin'},'artifacts':{}}
 for name,content in files.items():
  path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content)

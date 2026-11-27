@@ -1,6 +1,6 @@
 # 交互自动化测试协议（目标 v1）
 
-本文定义主机 Test Driver 与 ESPocket Test Adapter 的开发协议语义。实施见[交互自动化工作项](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F012-test-automation-contract%2F%22)，Owner 见[交互自动化架构](../design/architecture/08-interaction-test-seam.md)。当前源码已接入 USB 准入、`hello`、只读 `snapshot`、`stimulus.powerShort`、`stimulus.touch` 、`release`、`screenshot` 与 `screenshot.read`；设备支持能力仍以其 `hello` 为准，源码构建不等于已刷写或真机通过。
+本文定义主机 Test Driver 与 ESPocket Test Adapter 的开发协议语义。实施见[交互自动化工作项](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F012-test-automation-contract%2F%22)，Owner 见[交互自动化架构](../design/architecture/08-interaction-test-seam.md)。当前源码已接入 USB 准入、`hello`、只读 `snapshot`、`stimulus.powerShort`、`stimulus.touch` 、`release`、`screenshot` 与 `screenshot.read`；设备支持能力仍以其 `hello` 为准，源码构建不等于已刷写或真机通过。
 
 ## 当前 USB 帧格式
 
@@ -89,28 +89,34 @@ Home Space 的 `surface` 至少能区分 Watch Face、Launcher、Quick Settings 
 
 Driver 下载并校验截图后，应立即 `release`，再进行性能或内存测量；不能等到整段测试结束才释放。保留的整帧会占用设备 PSRAM、改变最大连续块，可能引入 App 解码失败或改变 FPS。截图的同步整屏刷新也应放在测量窗口之外。
 
-[capture_device_screen.py](../../scripts/firmware/capture_device_screen.py) 使用 `--port`、`--expected-image` 与可选 `--output`，创建独立 attempt，检查逐块 ID、offset、长度和整帧 SHA-256，导出 `screen.png`、原始 RGB565、报告和本地串口日志，最后释放缓存。其证据标为 `rendered-frame`：可评估渲染提示、布局和文字，不能单独证明实体面板、亮度或物理输入。失败保留原 attempt，不能拿假 transport 结果当设备截图。
+[capture_device_screen.py](../../scripts/firmware/capture_device_screen.py) 要求 `--port`、`--expected-image` 和 `--candidate-manifest`，可选 `--output`。传入受管验收部署所绑定的完整构建归档 `manifest.json`，不可传入拷贝或手写元数据。连接串口前，脚本校验归档的逐文件大小与 SHA-256、输入指纹、构建 profile、App/ELF 绑定，以及清单与该租约不可变构建记录的一致性。私有候选不准入。新的固件通过 `hello` 的可选 `image_proof: true` 请求返回完整 `elf_sha256` 和 `image_sha256`（ESP-IDF App 镜像末尾校验摘要）；短 identity、两项完整摘要均匹配才请求截图，旧固件缺少证明时拒绝截图。通过校验后，脚本创建独立 attempt，检查逐块 ID、offset、长度和整帧 SHA-256，导出 `screen.png`、原始 RGB565、报告和本地串口日志，最后释放缓存。其证据标为 `rendered-frame`：可评估渲染提示、布局和文字，不能单独证明实体面板、亮度或物理输入。失败保留原 attempt，不能拿假 transport 结果当设备截图。
 
 ## 错误与清理
 
 协议至少区分：`developer_mode_off`、`bad_request`、`unsupported`、`busy`、`invalid_state`、`timeout` 和 `internal`。前五项不可被自动重试成成功。每次失败先 `release`，再采集最终 `snapshot` 和串口日志；再次运行作为新 attempt，保留原失败证据。设备重启、App 停止或导航任务替换后，旧刺激和旧 Back token 不得继续作用于新任务。
 
+## NAV-MIN-01 最小导航场景协议
+
+本节只定义本基线对现有协议的调用顺序，不新增操作、字段或 runner schema。场景链路是产品 Owner 的顺序：
+
+```text
+hello → snapshot(Watch Face) → touch(Launcher) → touch(Native Root)
+      → touch(Detail) → touch(Back) → snapshot(Root)
+      → powerShort → snapshot(Home) → release → snapshot(final)
+```
+
+Driver 的 PASS 条件是目标状态由后续 `snapshot` 观察到，并且 `seq` 单调前进、`inputBusy=false`；`hello`/stimulus ACK 只证明请求被接受或排队。`release` 必须在成功和失败路径都执行，最终 snapshot 或清理失败使该 attempt 失败。场景不调用 Brightness、Quick Settings、Back 超时、灭屏唤醒、全 App、性能、在线 Store 或物理输入路径。
+
+现有 `--suite navigation` 仍包含更宽的导航套件（包括 Brightness、Quick Settings、Back 确认/超时和灭屏/唤醒）；因此它不是 NAV-MIN-01 的精确执行器，不能把其整套报告直接声称为本基线结果。若没有现有 runner 字段或专用场景入口来区分上述步骤，记录为 `NOT_RUN` 或 `BLOCKED`，不要通过文档臆造 `scenario`/`layer` 字段。
+
 ## 设备测试执行入口
 
 [run_device_tests.py](../../scripts/firmware/run_device_tests.py) 是可执行设备测试 CLI；需要 `pyserial`（可使用 ESP-IDF 的 Python 环境）。必须先刷入支持上述能力的准确镜像并在设备开启开发者模式，不能把源码能力当作旧镜像能力。Driver 不自动刷写、重启设备或开启模式。
 
-该命令及截图、启动诊断、在线生命周期观察、键盘探针均经 [单设备预约](../agents/coordinator.md#交接批次和设备)执行。调用前完成 acquire 与 preflight；下面的包装器持有同一 lease 并串行运行命令，报告路径每次新建。缺少预约、错误代次、profile 或镜像不匹配时拒绝继续。
+该命令及截图、启动诊断、在线生命周期观察、键盘探针均经受管 Device Operator 执行。调用前完成设备授权与 preflight；下面的包装器持有同一设备授权并串行运行命令，报告路径每次新建。缺少授权、profile 或镜像不匹配时拒绝继续。
 
-```bash
-python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
-  run --device-id <inventory-board-id> --token <lease-token> --generation <device-generation> \
-  --stage test --report /private/tmp/new-managed-report.json -- \
-  python3 scripts/firmware/run_device_tests.py \
-  --port /dev/cu.usbmodem101 \
-  --device-id <inventory-board-id> \
-  --expected-image <exact-hello-image-identity> \
-  --output /private/tmp/espocket-interaction
-```
+设备测试入口直接调用 `scripts/firmware/run_device_tests.py`；设备授权入口和参数见 `python3 scripts/agents/device.py --help`。
+
 
 用例位于 `firmware/test/device/e2e/`，USB 客户端与执行器位于 `firmware/test/device/support/`；`--suite cards` 选择 Native/Runtime Card 路径，需要默认关闭的 Card fixture 测试镜像。`--suite surfaces` 在普通配置补查系统 Surface 边界、各页面 PWR Home、Settings 入口和 Native 普通横滑，不改变服务设置。`--suite apps` 在普通配置集中验证真实 Native/Runtime App 的 Root/Detail、普通横滑、待决 Back、PWR Home 与未回收息屏恢复；不用于回收测试镜像。目录职责与主机检查入口见 [Firmware README](../../firmware/README.md)。旧 `interaction_driver.py` 转发到同一 CLI，参数与报告语义不变。
 
@@ -124,7 +130,7 @@ python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
 
 刺激响应不判 PASS：Driver 等待至少两个新序号、匹配预期且 inputBusy=false 的快照；Root 无 Back 还逐样本检查一个有限观察窗口。错误响应、序号倒退/停滞、panic、输入 tick/清理错误都使 attempt 失败。成功或失败均先 release，再取最终快照，并收集短窗口尾部日志；不能把 final snapshot 忙碌或清理失败记成 PASS。观察窗口与轮询间隔用于采样，不以固定 sleep 代替 Owner 断言。
 
-主机测试使用可控协议响应验证 Driver 行为，不把假 transport 的输出保存为设备 PASS。源码、主机和设备条件见 [012/03](https://github.com/JiyuShao/ESPocket-Private/issues/93)。
+主机测试使用可控协议响应验证 Driver 行为，不把假 transport 的输出保存为设备 PASS。源码、主机和设备条件见 [012/03](https://github.com/JiyuShao/ESPocket/issues/93)。
 
 ## 验收边界
 
@@ -134,7 +140,7 @@ python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
 | `physical-input` | 真机触摸与 PWR 硬件链路 | 视觉提示是否足够清晰 |
 | `visual` | 屏幕上的箭头、拉伸、Back 控件与状态信息 | 输入电气链路和内部状态转移 |
 
-任务验收按 [.scratch](https://github.com/JiyuShao/ESPocket-Private/issues) 中对应 ticket 的证据条件判定；三类证据不能互相冒充。测试协议不注册为 Assistant 可调用能力，Assistant 的 Home、Back 和 App Action 仍使用正式语义接口。
+任务验收按 [.scratch](https://github.com/JiyuShao/ESPocket/issues) 中对应 ticket 的证据条件判定；三类证据不能互相冒充。测试协议不注册为 Assistant 可调用能力，Assistant 的 Home、Back 和 App Action 仍使用正式语义接口。
 
 ### App Card 样例套件
 
@@ -142,4 +148,4 @@ python3 scripts/agents/run.py device --owner main --coordinator-generation 1 \
 
 Card ID 不新增到协议快照；第二张 Card 通过打开目标 Detail 的实际 Page 结果证明，而非仅凭相同 Surface。报告增加 testSuite 字段，全部结果仍为 synthetic-input，不满足视觉/触摸/GPIO 门槛。Card 按钮坐标来自样例 GUI，须保留首次实际 attempt 的校准结果。
 
-`--suite runtime-confirm` 保留 Runtime 异步确认的最小设备回归。故障及实际触发步骤见[上游跟踪](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F008-m8-app-contract%2F%22)；它不替代 apps 完整套件。
+`--suite runtime-confirm` 保留 Runtime 异步确认的最小设备回归。故障及实际触发步骤见[上游跟踪](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F008-m8-app-contract%2F%22)；它不替代 apps 完整套件。

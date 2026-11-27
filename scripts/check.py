@@ -82,9 +82,9 @@ def main():
         ('Markdown', [sys.executable, '-B', 'scripts/docs/check.py', '--markdown']),
         ('Lifecycle parser', [sys.executable, '-B',
                               'scripts/firmware/verify_m2_lifecycle.py', '--self-test']),
+        ('Agent scripts', [sys.executable, '-B', '-m', 'unittest', 'discover',
+                           '-s', 'scripts/agents/tests', '-p', 'test_*.py']),
     ]
-    commands.append(('Agent workflow', [sys.executable, '-B', '-m', 'unittest', 'discover',
-                                      '-s', 'scripts/agents/tests', '-p', 'test_*.py']))
     test_directories = sorted((ROOT / 'firmware/components').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/native_apps').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/runtime_apps').glob('*/test'))
