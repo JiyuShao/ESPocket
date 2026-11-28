@@ -707,15 +707,21 @@ def archive_candidate(workspace):
     # Archive patch bytes as well as their source and resulting inventories.
     for name in inventory(firmware / 'patches'):
         add(firmware / 'patches' / name, 'patches/' + name)
-    manifest = {'schema_version': 1, 'status': 'built_candidate',
-                'reliability_fixture': json.loads((workspace / 'patch-inputs.json').read_text()).get('reliability_fixture'),
+    reliability_fixture = json.loads((workspace / 'patch-inputs.json').read_text()).get('reliability_fixture')
+    image_kind = 'test_image' if reliability_fixture else 'product_candidate'
+    manifest = {'schema_version': 1, 'status': 'built_test_image' if reliability_fixture else 'built_candidate',
+                'image_kind': image_kind, 'reliability_fixture': reliability_fixture,
                 'deployed': False, 'physical_validation': False,
                 'filesystem_role': 'fresh filesystem; not a device migration image',
-                'input_fingerprint': fingerprint, 'flash_files': images,
+                'input_fingerprint': fingerprint, 'patch_set': json.loads((workspace / 'patch-inputs.json').read_text()).get('patch_set'),
+                'flash_files': images,
                 'config_flags': [line for line in (firmware / 'sdkconfig').read_text().splitlines()
                                  if line.startswith('CONFIG_') or line.startswith('# CONFIG_')],
                 'artifacts': {name: {'bytes': source.stat().st_size, 'sha256': digest(source)}
                               for name, source in sorted(artifacts.items())}}
+    manifest['image_identity'] = hashlib.sha256(json.dumps(
+        {key: manifest.get(key) for key in ('image_kind', 'input_fingerprint', 'patch_set', 'reliability_fixture')},
+        sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     pending = workspace / 'candidate.pending'
     if pending.exists():
         raise ValueError('Incomplete candidate archive exists; preserve failure evidence')

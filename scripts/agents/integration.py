@@ -893,21 +893,44 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
             raise
 
 
-def candidate_manifest(directory):
-    """Validate the existing builder's archive; never manufacture a candidate."""
+IMAGE_KINDS = {"product_candidate": "built_candidate", "test_image": "built_test_image"}
+
+
+def _image_identity(manifest):
+    """Return the identity payload without including the self-referential manifest hash."""
+    return {key: manifest.get(key) for key in
+            ("image_kind", "input_fingerprint", "patch_set", "reliability_fixture")}
+
+
+def _image_manifest(directory, expected_kind):
+    """Validate one immutable archive; missing identity is a blocked input, never a PASS."""
     directory = Path(directory)
     if directory.is_symlink():
-        raise WorkflowError("Build Candidate directory cannot be a symlink")
+        raise WorkflowError("Image directory cannot be a symlink")
     directory = directory.resolve()
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file() or manifest_path.is_symlink():
-        raise WorkflowError("Builder did not produce a safe candidate manifest")
+        raise WorkflowError("Image manifest is missing; status BLOCKED")
     manifest = json.loads(manifest_path.read_text())
-    if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("status") != "built_candidate" or
-        manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
-        manifest.get("reliability_fixture") is not None):
+    if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or
+            manifest.get("status") != IMAGE_KINDS[expected_kind] or
+            manifest.get("deployed") is not False or manifest.get("physical_validation") is not False):
         raise WorkflowError("Expected an undeployed production Build Candidate")
-    artifacts = required(manifest.get("artifacts"), "candidate artifacts")
+    if manifest.get("image_kind") != expected_kind:
+        raise WorkflowError("Image identity kind mismatch")
+    identity = manifest.get("image_identity")
+    if (not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity) or
+            not isinstance(manifest.get("input_fingerprint"), str) or
+            not re.fullmatch(r"[0-9a-f]{64}", manifest["input_fingerprint"]) or
+            not isinstance(manifest.get("patch_set"), str) or not manifest["patch_set"].strip() or
+            identity != hashlib.sha256(json.dumps(_image_identity(manifest), sort_keys=True,
+                                                   separators=(",", ":")).encode()).hexdigest()):
+        raise WorkflowError("Image identity is missing or does not match manifest")
+    if expected_kind == "product_candidate" and manifest.get("reliability_fixture") is not None:
+        raise WorkflowError("Test Image cannot be used as Product Candidate evidence")
+    if expected_kind == "test_image" and not manifest.get("reliability_fixture"):
+        raise WorkflowError("Test Image must declare its diagnostic fixture")
+    artifacts = required(manifest.get("artifacts"), expected_kind + " artifacts")
     for name in ("configuration/sdkconfig", "configuration/dependencies.lock", "flasher_args.json",
                  "flash_args", "project_description.json", "inputs/input-snapshot.json", "inputs/sdkconfig.original"):
         required(artifacts.get(name), "candidate artifact " + name)
@@ -938,8 +961,28 @@ def candidate_manifest(directory):
     if fingerprint != actual or manifest.get("input_fingerprint") != actual:
         raise WorkflowError("Build Candidate input fingerprint mismatch")
     return {"directory": str(directory), "manifest_path": str(manifest_path),
-            "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
+            "manifest_sha256": digest(manifest_path), "image_kind": manifest["image_kind"],
+            "image_identity": manifest["image_identity"], "patch_set": manifest["patch_set"],
+            "input_fingerprint": fingerprint,
             "artifacts": artifacts, "flash_files": flash}
+
+
+def candidate_manifest(directory):
+    return _image_manifest(directory, "product_candidate")
+
+
+def test_image_manifest(directory):
+    return _image_manifest(directory, "test_image")
+
+
+def image_manifest(directory):
+    manifest_path = Path(directory) / "manifest.json"
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise WorkflowError("Image manifest is missing; status BLOCKED")
+    kind = json.loads(manifest_path.read_text()).get("image_kind")
+    if kind not in IMAGE_KINDS:
+        raise WorkflowError("Image identity is missing or unknown; status BLOCKED")
+    return _image_manifest(directory, kind)
 
 
 def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None,

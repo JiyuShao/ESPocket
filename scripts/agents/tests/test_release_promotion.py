@@ -33,8 +33,9 @@ files={'configuration/sdkconfig':b'prepared', 'configuration/dependencies.lock':
  'flash_args':b'0x10000 app.bin', 'project_description.json':b'{"project_name":"app"}',
  'inputs/input-snapshot.json':json.dumps(snapshot).encode(),
  'inputs/sdkconfig.original':Path(a.sdkconfig).read_bytes(), 'app.elf':b'SIMULATED ELF', 'app.bin':b'SIMULATED BIN'}
-manifest={'schema_version':1,'status':'built_candidate','deployed':False,'physical_validation':False,
- 'reliability_fixture':None,'input_fingerprint':fingerprint,'flash_files':{'0x10000':'app.bin'},'artifacts':{}}
+manifest={'schema_version':1,'status':'built_candidate','image_kind':'product_candidate','deployed':False,'physical_validation':False,
+ 'reliability_fixture':None,'patch_set':'production','input_fingerprint':fingerprint,'flash_files':{'0x10000':'app.bin'},'artifacts':{}}
+manifest['image_identity']=hashlib.sha256(json.dumps({key:manifest.get(key) for key in ('image_kind','input_fingerprint','patch_set','reliability_fixture')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
 for name,content in files.items():
  path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content)
  manifest['artifacts'][name]={'bytes':len(content),'sha256':hashlib.sha256(content).hexdigest()}
