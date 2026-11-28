@@ -893,30 +893,42 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
             raise
 
 
-def candidate_manifest(directory):
-    """Validate the existing builder's archive; never manufacture a candidate."""
+def _image_manifest(directory, *, identity_kind):
+    """Validate an immutable builder archive without manufacturing identity."""
+    if identity_kind not in ("product-candidate", "test-image"):
+        raise WorkflowError("Unknown image identity kind")
     directory = Path(directory)
     if directory.is_symlink():
-        raise WorkflowError("Build Candidate directory cannot be a symlink")
+        raise WorkflowError("Image directory cannot be a symlink")
     directory = directory.resolve()
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file() or manifest_path.is_symlink():
-        raise WorkflowError("Builder did not produce a safe candidate manifest")
+        raise WorkflowError("Builder did not produce a safe image manifest")
     manifest = json.loads(manifest_path.read_text())
-    if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("status") != "built_candidate" or
-        manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
-        manifest.get("reliability_fixture") is not None):
-        raise WorkflowError("Expected an undeployed production Build Candidate")
-    artifacts = required(manifest.get("artifacts"), "candidate artifacts")
+    common = (type(manifest.get("schema_version")) is int and manifest.get("schema_version") == 1 and
+              manifest.get("status") == "built_candidate" and manifest.get("deployed") is False and
+              manifest.get("physical_validation") is False)
+    fixture = manifest.get("reliability_fixture")
+    if identity_kind == "product-candidate":
+        valid_identity = fixture is None
+    else:
+        valid_identity = (isinstance(fixture, dict) and fixture.get("test_only") is True and
+                          isinstance(fixture.get("mode"), str) and fixture.get("mode").strip() and
+                          fixture.get("persistent_preferences_modified") is False)
+    if not common or not valid_identity:
+        raise WorkflowError("Expected an undeployed production Build Candidate" if identity_kind == "product-candidate"
+                            else "Image identity does not match the requested Test Image kind")
+    artifacts = required(manifest.get("artifacts"), "image artifacts")
     for name in ("configuration/sdkconfig", "configuration/dependencies.lock", "flasher_args.json",
                  "flash_args", "project_description.json", "inputs/input-snapshot.json", "inputs/sdkconfig.original"):
-        required(artifacts.get(name), "candidate artifact " + name)
+        required(artifacts.get(name), "image artifact " + name)
     for name, identity in artifacts.items():
         path_name(name)
         path = directory / name
-        if (not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory) or
-            type(identity.get("bytes")) is not int or path.stat().st_size != identity.get("bytes") or digest(path) != identity.get("sha256")):
-            raise WorkflowError("Candidate artifact identity mismatch: " + name)
+        if (not isinstance(identity, dict) or not path.is_file() or path.is_symlink() or
+            not path.resolve().is_relative_to(directory) or type(identity.get("bytes")) is not int or
+            path.stat().st_size != identity.get("bytes") or digest(path) != identity.get("sha256")):
+            raise WorkflowError("Image artifact identity mismatch: " + name)
     flash = required(manifest.get("flash_files"), "flash image map")
     if not isinstance(flash, dict):
         raise WorkflowError("Flash image map must be an object")
@@ -931,15 +943,25 @@ def candidate_manifest(directory):
         raise WorkflowError("Flash image map disagrees with archived flasher arguments")
     project = json.loads((directory / "project_description.json").read_text()).get("project_name")
     if not isinstance(project, str) or str(path_name(project + ".elf")) not in artifacts:
-        raise WorkflowError("Build Candidate lacks its exact project ELF")
+        raise WorkflowError("Image lacks its exact project ELF")
     snapshot = json.loads((directory / "inputs/input-snapshot.json").read_text())
     fingerprint = snapshot.pop("input_fingerprint", None)
     actual = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if fingerprint != actual or manifest.get("input_fingerprint") != actual:
-        raise WorkflowError("Build Candidate input fingerprint mismatch")
+        raise WorkflowError("Image input fingerprint mismatch")
     return {"directory": str(directory), "manifest_path": str(manifest_path),
             "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
-            "artifacts": artifacts, "flash_files": flash}
+            "identity_kind": identity_kind, "artifacts": artifacts, "flash_files": flash}
+
+
+def candidate_manifest(directory):
+    """Validate the existing builder's undeployed Product Candidate archive."""
+    return _image_manifest(directory, identity_kind="product-candidate")
+
+
+def test_image_manifest(directory):
+    """Validate the existing builder's explicitly fixture-bound Test Image archive."""
+    return _image_manifest(directory, identity_kind="test-image")
 
 
 def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None,

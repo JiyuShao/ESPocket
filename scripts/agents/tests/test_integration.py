@@ -1143,6 +1143,19 @@ class CandidateTest(unittest.TestCase):
         with self.assertRaisesRegex(WorkflowError, "flasher arguments"):
             flow.candidate_manifest(self.root)
 
+    def test_product_and_test_image_identities_are_not_interchangeable(self):
+        self.manifest["reliability_fixture"] = {"mode": "lifecycle", "test_only": True,
+                                                   "persistent_preferences_modified": False}
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "production Build Candidate"):
+            flow.candidate_manifest(self.root)
+        image = flow.test_image_manifest(self.root)
+        self.assertEqual(image["identity_kind"], "test-image")
+        self.manifest["reliability_fixture"] = None
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "Test Image"):
+            flow.test_image_manifest(self.root)
+
 
 if __name__ == "__main__":
     unittest.main()
