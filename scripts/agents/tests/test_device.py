@@ -609,6 +609,8 @@ class DeviceTests(unittest.TestCase):
         self.acquire()
         self.command()
         native = {'status': 'PASS', 'identity': {'image_identity': 'image-a'},
+                  'identity_kind': 'test-image', 'candidate_manifest_sha256': 'fixture-manifest',
+                  'artifact_sha256': self.request['candidate']['sha256'],
                   'inputType': 'synthetic-input', 'physicalInputVerified': False}
         code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
                 "from device import publish_managed_report;publish_managed_report(" + repr(native) +
@@ -828,6 +830,26 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(result['purpose'], 'acceptance')
         self.assertFalse(result['physical_verified'])
 
+    def test_acceptance_reports_require_product_candidate_identity(self):
+        request = self.acceptance_request()
+        lease = self.manager.acquire(request)
+        valid = {'status': 'PASS', 'device_identity': request['identity'],
+                 'data_conditions_checked': True, 'backup_ready': True,
+                 'rollback_ready': True, 'external_port_free': True,
+                 'hello_image': request['expected_image'],
+                 'partition_table_sha256': 'partition-sha',
+                 'deployed_artifact_sha256': request['candidate']['sha256'],
+                 'identity_kind': 'product-candidate',
+                 'candidate_manifest_sha256': lease['candidate_manifest_sha256'],
+                 'artifact_sha256': request['candidate']['sha256']}
+        for update in ({'identity_kind': None}, {'identity_kind': 'test-image'},
+                       {'candidate_manifest_sha256': 'wrong'}, {'artifact_sha256': 'wrong'}):
+            with self.subTest(update=update):
+                with self.assertRaisesRegex(WorkflowError, 'Product Candidate'):
+                    device.DeviceManager._report(lease, 'preflight', {**valid, **update})
+        device.DeviceManager._report(lease, 'preflight', valid)
+        self.assertTrue(lease['preflight_ok'])
+
     def test_acceptance_requires_built_batch_and_diagnostic_cannot_accept(self):
         request = {**self.request, 'purpose': 'acceptance'}
         with self.assertRaises(WorkflowError):
@@ -961,6 +983,9 @@ class DeviceTests(unittest.TestCase):
             ordinary = self.manager._lease(db, 'board-01', lease['token'], lease['generation'])
         self.assertEqual(ordinary['state'], 'held')
         preflight = {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'identity_kind': 'product-candidate',
+                     'candidate_manifest_sha256': promoted['candidate_manifest_sha256'],
+                     'artifact_sha256': promoted['candidate_artifact_sha256'],
                      'bootloader_identity': 'bootloader-fixed',
                      'partition_table_sha256': 'partition-fixed', 'backup_sha256': backup['sha256'],
                      'readback_sha256': verify['sha256']}
@@ -973,6 +998,9 @@ class DeviceTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, '^Deployment hello/artifact fingerprint mismatch$'):
                 device.DeviceManager._report(current, 'deploy',
                     {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'identity_kind': 'product-candidate',
+                     'candidate_manifest_sha256': current['candidate_manifest_sha256'],
+                     'artifact_sha256': current['candidate_artifact_sha256'],
                      'hello_image': 'old-image', 'deployed_artifact_sha256': acceptance['candidate']['sha256'],
                      'filesystem_action': 'migrate'})
 
@@ -1070,7 +1098,10 @@ class DeviceTests(unittest.TestCase):
                             'deployed_artifact_sha256': request['candidate']['sha256'],
                             'filesystem_action': mode}),
                 ('test', {'hello_image': request['expected_image']})):
-            report.update(status='PASS', device_identity=request['identity'])
+            report.update(status='PASS', device_identity=request['identity'],
+                         identity_kind='product-candidate',
+                         candidate_manifest_sha256=self.lease['candidate_manifest_sha256'],
+                         artifact_sha256=self.lease['candidate_artifact_sha256'])
             code = ("import json,os,sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
                     "from device import require_managed;lease=require_managed('/dev/offline-a',"
                     "expected_image=" + repr(request['expected_image']) + ",stages=(" + repr(stage) + ",));"
@@ -1225,6 +1256,9 @@ class DeviceTests(unittest.TestCase):
         before = self.promotion_snapshot()
         report = {'status': 'PASS', 'device_identity': promoted['identity'],
                   'hello_image': promoted['expected_image'],
+                  'identity_kind': 'product-candidate',
+                  'candidate_manifest_sha256': promoted['candidate_manifest_sha256'],
+                  'artifact_sha256': promoted['candidate_artifact_sha256'],
                   'deployed_artifact_sha256': promoted['candidate']['sha256'], 'filesystem_action': 'fresh'}
         with self.assertRaisesRegex(WorkflowError,
                 '^Deployment must record filesystem action; fresh LittleFS is not migration$'):
