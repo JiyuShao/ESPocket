@@ -6,7 +6,7 @@
 
 ESPocket 使用 `develop` 接收经离线验证的交付，从其固定版本建立 `release/<batch>`，完成该发布验收批次规定的验证后，经受保护 PR 晋升 `main`，默认由用户合并。2026-10-24 用户确认以自动创建／更新 PR 接收交付，替代最初的自动合并方式。开发分支在验收期间继续前进；进入 `main` 的仅是已验固定内容。这样设备缺席不会阻塞并行开发，`main` 又保留已验产品基线的含义。
 
-本决定补充分层测试的 [ADR-0025](0025-layered-testing-and-evidence.md)，保留其六层模型和证据限制，将先前离线验证后可直接进入 `main` 的工作流替换为 develop 集成、release 验收、main 晋升。长期操作规则由[主 Agent 协议](../agents/coordinator.md)持有；实施由 [039/07](../../.scratch/039-parallel-delivery/issues/07-development-release-promotion.md)持有。
+本决定补充分层测试的 [ADR-0025](0025-layered-testing-and-evidence.md)，保留其六层模型和证据限制，将先前离线验证后可直接进入 `main` 的工作流替换为 develop 集成、release 验收、main 晋升。长期操作规则由[主 Agent 协议](../agents/coordinator.md)持有；实施由 [039/07](https://github.com/JiyuShao/ESPocket/issues/200)持有。
 
 ## Considered Options
 
@@ -20,6 +20,6 @@ ESPocket 使用 `develop` 接收经离线验证的交付，从其固定版本建
 
 晋升优先复用已验证产物；重新构建必须核对输入及产物身份。main base、release head 或实际组合内容变化时重新核验并补齐受影响证据。远端必需规则与审批仍须满足，缺少权限或套餐能力时保留 PR，不绕过保护。
 
-本次只记录已接受决定，不表示分支、PR、CI、heartbeat 或自动晋升已迁移。迁移验收由 [039/07](../../.scratch/039-parallel-delivery/issues/07-development-release-promotion.md)持有；持续调度的回合检查见[持久指令与回合检查](../agents/control.md#4-处理动作检查退出)。
+本次只记录已接受决定，不表示分支、PR、CI、heartbeat 或自动晋升已迁移。迁移验收由 [039/07](https://github.com/JiyuShao/ESPocket/issues/200)持有；现行操作见[手动执行流程](../agents/execution-cycle.md)。
 
 2026-10-24 修订：当前默认自动创建／更新 PR，由用户合并。2026-10-20 的自动合并提议作为历史保留，不用于当前执行。分支、CI 与发布验收迁移仍由原票逐项持有；本次源码合并不构成这些门槛通过。

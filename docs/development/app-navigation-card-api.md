@@ -1,6 +1,6 @@
 # App Page、Card 与 Back 开发 API（目标 v1）
 
-本文规定 ESPocket 开发框架向 Native 与 Runtime App 提供的共同语义和首版接口。实现范围、未完成条件与证据见[App 导航与 Card 工作项](../../.scratch/014-app-navigation-card-contract/spec.md)。产品约束见 [App 契约](../design/product/04-app-contract.md)，Owner 分工见[导航架构](../design/architecture/05-navigation-runtime.md)。
+本文规定 ESPocket 开发框架向 Native 与 Runtime App 提供的共同语义和首版接口。实现范围、未完成条件与证据见[App 导航与 Card 工作项](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F014-app-navigation-card-contract%2F%22)。产品约束见 [App 契约](../design/product/04-app-contract.md)，Owner 分工见[导航架构](../design/architecture/05-navigation-runtime.md)。
 
 当前 Native 源码已提供 `PageDeclaration`、`PageNavigator` 和 `PageSnapshot` 的第一版 C++ 接口。Native 示例由 App 声明 Page，并把 Navigator 请求映射到自己的 Brookesia Screen Flow；ESPocket System 按 App ID 注册 Navigator，管理栈的启动、停止和 Back 请求。官方 Store 由产品层声明单个 `store.root`，其标签与弹窗属于 Root 内部状态。子页面默认可见 Back 与 Edge Back 已在 Native 样例接入；`request_back`、`complete_back`、`expire_back` 提供允许、取消、暂缓及超时语义。官方 Settings 已在源码接入限定版本的页面快照与 Back Adapter，保留上游导航事实源，不建立第二份栈；真机已确认 Settings 子页面 Edge Back 正常、没有可见 Back，按 App 自主呈现规则接受。Runtime v1 JSON 边界与 Owner 队列已进入源码；动态 Card 接入与页面参数交付仍按后续工作项实施，本页其余内容是目标契约。
 
@@ -243,4 +243,4 @@ System 只在当前前台 App 为 Running 且声明 true 时豁免自动息屏�
 
 GUI 准备期间 Core 仅非阻塞检查真实 GUI task 的 future。原 AppRecord 仍持有请求；重复同一未取消请求幂等，第二个不同请求在清理前拒绝。`stop_app` 标记取消，待 GUI 返回后回滚，取消结果不能晚提交 Running。进行中的 App 不可卸载、替换、同步启动、pause/resume 或接收 GUI action；正常 stop/deinit drain 后才允许释放记录。既有同步 `start_app` 保留，启动循环需使用对应的完成语义。
 
-分阶段不提供强制抢占：包准入、Runtime load/start、Native/Runtime lifecycle callback 和单次 GUI parse 仍须限制自己的同步耗时。250ms PWR 目标与真实 Loading 顶部下拉验收由 [023/04](../../.scratch/023-owner-seam-remediation/issues/04-phased-app-start.md) 持有，不能用 future 不阻塞的主机测试替代。
+分阶段不提供强制抢占：包准入、Runtime load/start、Native/Runtime lifecycle callback 和单次 GUI parse 仍须限制自己的同步耗时。250ms PWR 目标与真实 Loading 顶部下拉验收由 [023/04](https://github.com/JiyuShao/ESPocket/issues/138) 持有，不能用 future 不阻塞的主机测试替代。

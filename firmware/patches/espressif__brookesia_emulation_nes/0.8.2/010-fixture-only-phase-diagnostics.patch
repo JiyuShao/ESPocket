@@ -1,0 +1,160 @@
+--- a/include/brookesia/emulation_nes/emulation_nes.hpp
++++ b/include/brookesia/emulation_nes/emulation_nes.hpp
+@@ -58,6 +58,51 @@
+         uint32_t write_calls = 0;
+         uint32_t elapsed_ms = 0;
+     };
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++    // Finite fixture diagnostics only. All access uses the existing perf_mutex_.
++    // Phase samples retain the existing millisecond resolution; step/gap use wall microseconds.
++    // Gap includes intentional pacing, scheduler delay, preemption and perf bookkeeping.
++    // Present is submission wall time; Buffer output includes conversion within present.
++    struct PhaseDiagnosticWindow {
++        uint64_t frames = 0, draws = 0;
++        uint64_t emulate_ms = 0, convert_ms = 0, present_ms = 0, step_us = 0;
++        uint64_t gap_us = 0, gaps = 0, previous_end_us = 0;
++        bool has_previous = false;
++        uint64_t flushes = 0, flush_ms = 0, active_flushes = 0, active_flush_ms = 0;
++        void frame(const FrameStepStats &value, uint64_t start_us, uint64_t end_us) {
++            ++frames;
++            draws += value.drew_video;
++            emulate_ms += value.emulate_ms;
++            convert_ms += value.convert_ms;
++            present_ms += value.present_ms;
++            step_us += end_us - start_us;
++            if (has_previous && start_us >= previous_end_us) {
++                gap_us += start_us - previous_end_us;
++                ++gaps;
++            }
++            previous_end_us = end_us;
++            has_previous = true;
++        }
++        void audio(const AudioStepStats &value) {
++            ++flushes;
++            flush_ms += value.elapsed_ms;
++            if (value.write_calls != 0) {
++                ++active_flushes;
++                active_flush_ms += value.elapsed_ms;
++            }
++        }
++        void reset_window() {
++            const auto end = previous_end_us;
++            const auto had_previous = has_previous;
++            *this = {};
++            previous_end_us = end;
++            has_previous = had_previous;
++        }
++        static double mean(uint64_t total, uint64_t samples) {
++            return samples ? static_cast<double>(total) / samples : 0;
++        }
++    };
++#endif
+     class Runtime;
+     class CallbackEpoch;
+ 
+@@ -115,6 +160,9 @@
+     uint32_t frame_draw_count_since_log_ = 0;
+     uint32_t frame_skip_count_since_log_ = 0;
+     uint32_t frame_backpressure_count_since_log_ = 0;
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++    PhaseDiagnosticWindow phase_diagnostic_;
++#endif
+     uint64_t frame_total_step_ms_ = 0;
+     uint64_t frame_draw_step_ms_ = 0;
+     uint32_t frame_max_step_ms_ = 0;
+--- a/src/nes_frame_task.cpp
++++ b/src/nes_frame_task.cpp
+@@ -23,6 +23,9 @@
+         frame_draw_count_since_log_ = 0;
+         frame_skip_count_since_log_ = 0;
+         frame_max_step_ms_ = 0;
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++        phase_diagnostic_ = {};
++#endif
+         frame_total_step_ms_ = 0;
+         frame_draw_step_ms_ = 0;
+         frame_max_emulate_ms_ = 0;
+@@ -157,9 +160,17 @@
+ 
+     const auto step_start = Clock::now();
+     FrameStepStats stats;
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++    const auto phase_start_us = static_cast<uint64_t>(
++        std::chrono::duration_cast<std::chrono::microseconds>(step_start.time_since_epoch()).count());
++#endif
+     if (!frame_step(draw_video, &stats)) {
+         return false;
+     }
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++    const auto phase_end_us = static_cast<uint64_t>(
++        std::chrono::duration_cast<std::chrono::microseconds>(Clock::now().time_since_epoch()).count());
++#endif
+     const bool drew_video = stats.drew_video;
+ 
+     const auto step_elapsed_ms = static_cast<uint32_t>(
+@@ -188,6 +199,9 @@
+ 
+     {
+         std::lock_guard lock(perf_mutex_);
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++        phase_diagnostic_.frame(stats, phase_start_us, phase_end_us);
++#endif
+         frame_max_step_ms_ = std::max(frame_max_step_ms_, step_elapsed_ms);
+         frame_max_emulate_ms_ = std::max(frame_max_emulate_ms_, stats.emulate_ms);
+         frame_max_convert_ms_ = std::max(frame_max_convert_ms_, stats.convert_ms);
+@@ -219,6 +233,9 @@
+                 runtime = runtime_;
+             }
+             auto perf = runtime ? runtime->get_perf_snapshot() : Runtime::PerfSnapshot{};
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++            PhaseDiagnosticWindow phase_window;
++#endif
+             uint32_t frames = 0;
+             uint32_t max_step = 0;
+             uint32_t max_emulate = 0;
+@@ -238,6 +255,10 @@
+             uint32_t frame_skip_level = 0;
+             {
+                 std::lock_guard lock(perf_mutex_);
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++                phase_window = phase_diagnostic_;
++                phase_diagnostic_.reset_window();
++#endif
+                 frames = frame_count_since_log_;
+                 max_step = frame_max_step_ms_;
+                 max_emulate = frame_max_emulate_ms_;
+@@ -304,6 +325,22 @@
+                 BROOKESIA_DESCRIBE_ENUM_TO_STR(perf.video_mode), frame_skip_level, current_frame_skip_, backpressure,
+                 perf.present_drop_count, perf.present_error_count, perf.presented_count, audio_bytes, audio_writes
+             );
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++            BROOKESIA_LOGI(
++                "NES phase diagnostic: frames=%1%, draws=%2%, emulate_mean_ms=%3%, "
++                "convert_mean_ms_per_draw=%4%, present_mean_ms_per_draw=%5%, frame_step_mean_us=%6%, "
++                "outside_step_mean_us=%7%, gap_samples=%8%, audio_flushes=%9%, audio_flush_mean_ms=%10%, "
++                "active_audio_flushes=%11%, active_audio_flush_mean_ms=%12%",
++                phase_window.frames, phase_window.draws,
++                PhaseDiagnosticWindow::mean(phase_window.emulate_ms, phase_window.frames),
++                PhaseDiagnosticWindow::mean(phase_window.convert_ms, phase_window.draws),
++                PhaseDiagnosticWindow::mean(phase_window.present_ms, phase_window.draws),
++                PhaseDiagnosticWindow::mean(phase_window.step_us, phase_window.frames),
++                PhaseDiagnosticWindow::mean(phase_window.gap_us, phase_window.gaps), phase_window.gaps,
++                phase_window.flushes, PhaseDiagnosticWindow::mean(phase_window.flush_ms, phase_window.flushes),
++                phase_window.active_flushes,
++                PhaseDiagnosticWindow::mean(phase_window.active_flush_ms, phase_window.active_flushes));
++#endif
+             next_perf_log_ms_ = perf_now_ms + BROOKESIA_EMULATION_NES_PERF_LOG_INTERVAL_MS;
+         }
+     }
+--- a/src/nes_audio_task.cpp
++++ b/src/nes_audio_task.cpp
+@@ -49,6 +49,9 @@
+     const bool result = runtime->flush_audio_queue(stats);
+     if (stats != nullptr) {
+         std::lock_guard lock(perf_mutex_);
++#if defined(CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST) && CONFIG_ESPOCKET_ASSISTANT_ACCEPTANCE_TEST
++        phase_diagnostic_.audio(*stats);
++#endif
+         audio_chunks_since_log_ += stats->fed_chunks;
+         audio_bytes_since_log_ += stats->fed_bytes;
+         audio_writes_since_log_ += stats->write_calls;

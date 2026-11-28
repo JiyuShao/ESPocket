@@ -583,7 +583,7 @@ function setStatus(key, argument) {
 }
 
 function composeHeaderStatus() {
-    if (operations.pending("discovery")) return tr("status.loading_agents");
+    if (operations.pending("binding") || operations.pending("discovery")) return tr("status.loading_agents");
     if (!networkReady || !internetReady) {
         return localizedText(networkDetail);
     }
@@ -686,18 +686,51 @@ function subscribeActions() {
 function bindServices() {
     deviceReady = false;
     agentReady = false;
-    deviceHandle = startService("Device");
-    agentHandle = startService(SERVICE_AGENT_MANAGER);
-    audioHandle = startService("AudioPlayback");
-    deviceReady = deviceHandle !== 0;
-    agentReady = agentHandle !== 0;
-    if (!deviceReady) {
-        setStatus("status.device_service_unavailable");
+    var operation = operations.begin("binding");
+    var acquired = [];
+    var failed = false;
+    setAgentState("state.starting");
+    setStatus("status.loading_agents");
+    function releaseAcquired() {
+        acquired.forEach(stopService);
+        acquired = [];
     }
-    if (!agentReady) {
-        setAgentState("state.unavailable");
-        setStatus("status.agent_manager_unavailable");
+    function acquire(name) {
+        return brookesia.start_service_async(name, SERVICE_TIMEOUT_MS).then(function (handle) {
+            if (!operations.current(operation) || failed) {
+                stopService(handle);
+                throw new Error("Stale Chat service acquisition");
+            }
+            if (!(handle > 0)) throw new Error("Invalid service handle for " + name);
+            acquired.push(handle);
+            return handle;
+        });
     }
+    Promise.all([acquire("Device"), acquire(SERVICE_AGENT_MANAGER), acquire("AudioPlayback")])
+        .then(function (handles) {
+            if (!operations.current(operation)) { releaseAcquired(); return; }
+            deviceHandle = handles[0];
+            agentHandle = handles[1];
+            audioHandle = handles[2];
+            acquired = [];
+            deviceReady = true;
+            agentReady = true;
+            operations.finish(operation);
+            loadAgentsAndTarget();
+            subscribeAgentEvents();
+            networkTimerId = startPeriodicTimer(NETWORK_TIMER_NAME, NETWORK_POLL_INTERVAL_MS);
+            initialRefreshTimerId = startDelayedTimer(INITIAL_REFRESH_TIMER_NAME, INITIAL_REFRESH_DELAY_MS);
+            if (initialRefreshTimerId === 0) pollNetworkAndMaybeStart();
+            refreshUi();
+        }).catch(function (error) {
+            failed = true;
+            releaseAcquired();
+            if (!operations.finish(operation)) return;
+            log("Service preparation failed: " + String(error));
+            setAgentState("state.unavailable");
+            setStatus("status.agent_manager_unavailable");
+            refreshUi();
+        });
 }
 
 function releaseServices() {
@@ -1262,6 +1295,43 @@ async function configureSelectedAgent(operation) {
     return true;
 }
 
+var systemAssistantAttached = false;
+var systemAssistantAttaching = false;
+async function attachSystemAssistant() {
+    if (typeof espocketAssistant === "undefined") return true;
+    if (systemAssistantAttached) return true;
+    if (systemAssistantAttaching) return false;
+    var epoch = navigationEpoch;
+    systemAssistantAttaching = true;
+    try {
+        var snapshot = JSON.parse(await espocketAssistant.dispatch(JSON.stringify({operation:"attach"})));
+        if (!navigationAlive || epoch !== navigationEpoch) return false;
+        systemAssistantAttached = true;
+        agentStarted = snapshot.agent_started === true;
+        agentSuspended = snapshot.suspended === true;
+        // A view attach never resumes recording, revives a grant or issues a tool.
+        if (history.length === 0 && Array.isArray(snapshot.history)) {
+            snapshot.history.forEach(function (message) {
+                history.push({speaker:message.speaker, text:message.text, itemPath:""});
+            });
+            scheduleHistoryUiRefresh();
+        }
+        return true;
+    } catch (error) {
+        if (navigationAlive && epoch === navigationEpoch) log("Assistant attachment pending");
+        return false;
+    } finally {
+        if (epoch === navigationEpoch) systemAssistantAttaching = false;
+    }
+}
+function detachSystemAssistant() {
+    systemAssistantAttached = false;
+    systemAssistantAttaching = false;
+    if (typeof espocketAssistant !== "undefined") {
+        espocketAssistant.dispatch(JSON.stringify({operation:"detach"})).catch(function () {});
+    }
+}
+
 async function maybeStartAgent() {
     if (!navigationAlive || operations.pending("discovery") || !agentsLoaded || operations.pending("configure")) return false;
     if (currentPage !== PAGE_CHAT) {
@@ -1271,9 +1341,11 @@ async function maybeStartAgent() {
         setStatus("status.waiting_internet");
         return false;
     }
+    if (typeof espocketAssistant !== "undefined" && !await attachSystemAssistant()) return false;
     if (configErrorLatched || operations.pending("start") || agentStarted) {
         return false;
     }
+    if (!navigationAlive || currentPage !== PAGE_CHAT || agentStarted) return false;
     var operation = operations.begin("configure");
     try {
         if (!await configureSelectedAgent(operation)) return false;
@@ -1295,6 +1367,16 @@ function triggerAgentActionAsync(actionName, failedStatusKey, operation) {
 }
 
 function startAgent() {
+    if (typeof espocketAssistant !== "undefined") {
+        var operation = operations.begin("start");
+        espocketAssistant.dispatch(JSON.stringify({operation:"start"})).catch(function () {
+            if (operations.finish(operation)) {
+                setStatus("status.agent_manager_unavailable");
+                refreshUi();
+            }
+        });
+        return;
+    }
     if (!internetReady) {
         setStatus("status.waiting_internet");
         return;
@@ -1315,7 +1397,10 @@ function stopAgent() {
     if (!agentReady) {
         return;
     }
-    callAsync(agentHandle, "TriggerGeneralAction", {Action: "Stop"}, 0);
+    if (typeof espocketAssistant !== "undefined") {
+        systemAssistantAttached = false;
+        espocketAssistant.dispatch(JSON.stringify({operation:"end"})).catch(function () {});
+    } else callAsync(agentHandle, "TriggerGeneralAction", {Action: "Stop"}, 0);
     agentStarted = false;
     agentSleeping = false;
     agentSuspendedByApp = false;
@@ -1327,6 +1412,13 @@ function stopAgent() {
 
 function suspendAgentIfStarted() {
     if (!agentReady || !agentStarted || agentSuspendedByApp) {
+        return;
+    }
+    if (typeof espocketAssistant !== "undefined") {
+        var epoch = navigationEpoch;
+        espocketAssistant.dispatch(JSON.stringify({operation:"pause"})).then(function () {
+            if (navigationAlive && epoch === navigationEpoch) agentSuspendedByApp = true;
+        }).catch(function () {});
         return;
     }
     var result = agent("Suspend", {}, SERVICE_TIMEOUT_MS);
@@ -1349,6 +1441,10 @@ function reconcileAgentExecutionForPage() {
 
 function resumeAgentIfSuspended() {
     if (!agentReady || !agentSuspendedByApp) {
+        return;
+    }
+    if (typeof espocketAssistant !== "undefined") {
+        startAgent();
         return;
     }
     var result = agent("Resume", {}, SERVICE_TIMEOUT_MS);
@@ -1606,6 +1702,10 @@ function handleServiceEvent(serviceName, eventName, itemsJson) {
 
 function wakeSleepingAgent() {
     if (!agentReady || !agentStarted || !agentSleeping || operations.pending("wake")) return;
+    if (typeof espocketAssistant !== "undefined") {
+        startAgent();
+        return;
+    }
     var operation = operations.begin("wake");
     callAsync(agentHandle, "TriggerGeneralAction", {Action: "WakeUp"}, 0).then(function (result) {
         if (!result.success && operations.finish(operation)) {
@@ -1801,13 +1901,6 @@ brookesia_app.on_start = function () {
     applyLocale();
     subscribeActions();
     bindServices();
-    loadAgentsAndTarget();
-    subscribeAgentEvents();
-    networkTimerId = startPeriodicTimer(NETWORK_TIMER_NAME, NETWORK_POLL_INTERVAL_MS);
-    initialRefreshTimerId = startDelayedTimer(INITIAL_REFRESH_TIMER_NAME, INITIAL_REFRESH_DELAY_MS);
-    if (initialRefreshTimerId === 0) {
-        pollNetworkAndMaybeStart();
-    }
     refreshUi();
     return true;
 };
@@ -1868,7 +1961,8 @@ brookesia_app.on_stop = function () {
     navigationTimerId = 0;
     cancelHistoryUiRefresh();
     log("stopping");
-    stopAgent();
+    operations.invalidateAgent();
+    detachSystemAssistant();
     clearHistory();
     clearAgentOptions();
     stopSupportServices();

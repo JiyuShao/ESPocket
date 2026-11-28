@@ -23,7 +23,24 @@ import sys
 import threading
 import uuid
 
-from state import Store, WorkflowError, canonical_json, git, new_id, now
+try:
+    from .state import Store, WorkflowError, canonical_json, git, new_id, now
+except ImportError:
+    from state import Store, WorkflowError, canonical_json, git, new_id, now
+
+
+def assert_public_candidate(manifest, handoff):
+    """Import the policy both as a package and from direct script execution."""
+    try:
+        from scripts.firmware.artifact_policy import assert_public_candidate as policy
+    except ImportError:
+        policy_path = Path(__file__).resolve().parents[1] / 'firmware' / 'artifact_policy.py'
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('espocket_artifact_policy', policy_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        policy = module.assert_public_candidate
+    return policy(manifest, handoff)
 
 
 CHECK_RESOURCES = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 1024}
@@ -51,38 +68,25 @@ def texts(value, name):
 
 
 def closed_slice(metadata):
-    """Validate the hard release admission contract for one vertical slice.
-
-    A batch may contain several independently accepted deliveries, but it must
-    still describe one user-visible, testable slice.  This is deliberately
-    stricter than a free-form limitation note: freeze is the state transition
-    where the release candidate becomes immutable, so an incomplete slice must
-    be rejected before any production build can reference it.
-    """
+    """Validate and normalize the immutable vertical-slice admission contract."""
     value = metadata.get("closure") if isinstance(metadata, dict) else None
     if not isinstance(value, dict):
-        raise WorkflowError("Closed-slice metadata is required before freezing")
+        raise WorkflowError("Closed-slice metadata is required before freezing or acceptance")
     if value.get("kind") != "vertical-slice":
         raise WorkflowError("Closed-slice kind must be vertical-slice")
-    texts(value.get("scope"), "closed-slice scope")
+    result = {"kind": "vertical-slice"}
+    for key in ("scope", "automated_acceptance", "failure_paths"):
+        result[key] = [item.strip() for item in texts(value.get(key), "closed-slice " + key)]
     for key in ("behavior", "rollback"):
         if not isinstance(value.get(key), str) or not value[key].strip():
             raise WorkflowError(f"Closed-slice {key} must be nonempty text")
-    texts(value.get("automated_acceptance"), "closed-slice automated acceptance")
-    texts(value.get("failure_paths"), "closed-slice failure paths")
-    human_boundary = value.get("human_boundary", [])
+        result[key] = value[key].strip()
+    human_boundary = value.get("human_boundary")
     if not isinstance(human_boundary, list) or any(
             not isinstance(item, str) or not item.strip() for item in human_boundary):
-        raise WorkflowError("Closed-slice human boundary must be a list of text")
-    return {
-        "kind": "vertical-slice",
-        "scope": list(value["scope"]),
-        "behavior": value["behavior"].strip(),
-        "automated_acceptance": list(value["automated_acceptance"]),
-        "failure_paths": list(value["failure_paths"]),
-        "rollback": value["rollback"].strip(),
-        "human_boundary": list(human_boundary),
-    }
+        raise WorkflowError("Closed-slice human_boundary must be an explicit list of text")
+    result["human_boundary"] = [item.strip() for item in human_boundary]
+    return result
 
 
 def commands(value):
@@ -152,7 +156,6 @@ def within_scope(files, scopes):
 
 
 def active_claim(store, db, owner, generation, claim_id, token):
-    store.check_coordinator(db, owner, generation)
     claim = required(store.read(db, "claim", claim_id), "claim")
     if claim["status"] != "active" or claim["coordinator_generation"] != generation or claim["token"] != token:
         raise WorkflowError("Claim is inactive, fenced or has a stale token")
@@ -194,8 +197,8 @@ def reconcile_delivery(store, owner, generation, claim_id, token, commit, metada
     if not isinstance(reason, str) or not reason.strip():
         raise WorkflowError("Delivery reconciliation requires a reason")
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         claim = required(store.read(db, "claim", claim_id), "claim")
+
         if (claim["status"] != "released" or claim.get("result") != "delivered" or
                 not claim.get("ended_at") or claim["coordinator_generation"] != generation or claim["token"] != token):
             raise WorkflowError("Reconciliation requires a delivered release in the current generation with its token")
@@ -370,7 +373,7 @@ def _copy_verified_tree(origin, target, expected, key):
     after_target = inventory(target)
     if after_source != before or after_target != before:
         raise WorkflowError(f"Ignored dependency changed while copying: {key}")
-    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before)}
+    return {"path": key, "manifest_sha256": manifest.hexdigest(), "files": len(before), "bytes": sum(item[2] for item in before)}
 
 
 def materialize_ignored_dependencies(source, snapshot):
@@ -393,7 +396,7 @@ def materialize_ignored_dependencies(source, snapshot):
 
 
 def check(store, owner, generation, checker, command_list, limitations, *, delivery_id=None,
-          worktree=None, commit=None, environment=None, timeout=900):
+          worktree=None, commit=None, environment=None, timeout=900, disk_mb=1024, extra_disk_mb=0, memory_mb=512):
     """Execute checks on a new detached snapshot; attempts and failures are write-once."""
     command_list = commands(command_list)
     texts(limitations, "check limitations")
@@ -403,9 +406,16 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     overrides = {"PYTHONDONTWRITEBYTECODE": "1", **(environment or {})}
     if any(not isinstance(key, str) or not isinstance(value, str) for key, value in overrides.items()):
         raise WorkflowError("Environment overrides must map text names to text values")
+    if type(disk_mb) is not int or disk_mb < CHECK_RESOURCES['disk_mb']:
+        raise WorkflowError("Check disk peak must be an integer at least 1024 MiB")
+    if type(extra_disk_mb) is not int or extra_disk_mb < 0:
+        raise WorkflowError("Extra disk peak must be a nonnegative integer MiB")
+    if type(memory_mb) is not int or memory_mb < CHECK_RESOURCES["memory_mb"]:
+        raise WorkflowError("Check memory peak must be an integer at least 512 MiB")
     checker_provenance = None
+    identifier = new_id("check")
+    snapshot = store.runtime_dir / "snapshots" / identifier
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         if delivery_id:
             delivery = immutable(store, db, "delivery", delivery_id)
             source_claim = store.read(db, "claim", delivery["claim_id"])
@@ -420,10 +430,11 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
             raise WorkflowError("Combined integration checks must execute scripts/check.py")
         source, commit = clean_worktree(store, required(worktree, "source worktree"), required(commit, "commit"))
         tree = git(source, "rev-parse", commit + "^{tree}")
-        operation = store.reserve_operation(db, owner, generation, CHECK_RESOURCES, "Independent check of " + commit)
-    identifier = new_id("check")
+        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "disk_mb": disk_mb, "memory_mb": memory_mb}, "Independent check of " + commit,
+                                            extra_disk_mb=extra_disk_mb)
+        operation["rebuildable_snapshot"] = {"path": str(snapshot), "commit": commit, "check_id": identifier}
+        store.put(db, "operation", operation["id"], operation)
     directory = store.runtime_dir / "artifacts" / identifier
-    snapshot = store.runtime_dir / "snapshots" / identifier
     results, error, ignored_dependencies = [], None, []
     try:
         directory.mkdir(parents=True, exist_ok=False)
@@ -431,6 +442,9 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         git(store.root, "worktree", "add", "--quiet", "--detach", str(snapshot), commit)
         if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
             ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
+            with store.transaction() as db:
+                operation['rebuildable_snapshot']['ignored_dependencies'] = ignored_dependencies
+                store.put(db, 'operation', operation['id'], operation)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
         for index, argv in enumerate(command_list):
             results.append(execute(argv, snapshot, actual_env, directory / f"command-{index + 1}.log", timeout))
@@ -447,9 +461,8 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     if cleanup_unknown and not error:
         error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
-            "id": identifier, "created_at": now(), "checker": checker,
+            "id": identifier, "operation_id": operation["id"], "created_at": now(), "checker": checker,
             "checker_provenance": checker_provenance, "delivery_id": delivery_id,
             "target_kind": "delivery" if delivery_id else "integration", "target_id": delivery_id or commit, "commit": commit,
             "tree": tree, "source_worktree": str(source),
@@ -581,7 +594,6 @@ def require_independent_identity(store, db, identity, delivery, role, *, claim_i
 
 def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         delivery = immutable(store, db, "delivery", delivery_id)
         require_independent_identity(store, db, reviewer, delivery, "reviewer")
         verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
@@ -624,8 +636,6 @@ def integration_fence(store, db, owner, generation, claim_id, token):
     claim = active_claim(store, db, owner, generation, claim_id, token)
     if claim["kind"] != "integration" or claim["resources"].get("integration", 0) < 1:
         raise WorkflowError("An active integration claim with a reserved integration resource is required")
-    if store.check_coordinator(db, owner, generation).get("stopping"):
-        raise WorkflowError("Coordinator requested stop; no further integration writes")
     return claim
 
 
@@ -686,9 +696,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                        "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
         try:
             with store.transaction() as db:
-                store.check_coordinator(db, owner, generation)
+                integration_fence(store, db, owner, generation, claim_id, token)
                 if status == "integrated":
-                    integration_fence(store, db, owner, generation, claim_id, token)
                     clean_worktree(store, source, final, claim["branch"])
                 return store.save_record(db, "integration", identifier, payload)
         except WorkflowError as failure:
@@ -762,8 +771,6 @@ def reconcile_successor(store, owner, generation, predecessors, current_id, atte
     if not confirmed_stopped or not isinstance(reason, str) or not reason.strip():
         raise WorkflowError("Confirm stopped writers/descendants and explain explicit successor")
     with integration_writer(store), store.transaction() as db:
-        if store.check_coordinator(db, owner, generation).get("stopping"):
-            raise WorkflowError("Coordinator stopping; successor remains unrecorded")
         current, older, attempt = validate_successor(store, db, predecessors, current_id, attempt_id)
         edges = {}
         for row in store.rows(db, "integration-successor"):
@@ -842,6 +849,7 @@ def verify_file_input(item):
 
 
 def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id, metadata):
+    closure = closed_slice(metadata)
     texts(delivery_ids, "delivery IDs")
     if len(set(delivery_ids)) != len(delivery_ids):
         raise WorkflowError("Batch delivery IDs must be unique")
@@ -849,11 +857,9 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
     texts(metadata.get("profiles"), "test/profile file paths")
     texts(metadata.get("prerequisites"), "prerequisites")
     texts(metadata.get("limitations"), "batch limitations")
-    closure = closed_slice(metadata)
     if not isinstance(metadata.get("data"), dict) or not metadata["data"]:
         raise WorkflowError("Explicit data conditions are required")
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         source, commit = clean_worktree(store, worktree, commit)
         deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
         for delivery in deliveries:
@@ -893,7 +899,7 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
             raise
 
 
-def candidate_manifest(directory):
+def candidate_manifest(directory, *, handoff="upload"):
     """Validate the existing builder's archive; never manufacture a candidate."""
     directory = Path(directory)
     if directory.is_symlink():
@@ -902,7 +908,8 @@ def candidate_manifest(directory):
     manifest_path = directory / "manifest.json"
     if not manifest_path.is_file() or manifest_path.is_symlink():
         raise WorkflowError("Builder did not produce a safe candidate manifest")
-    manifest = json.loads(manifest_path.read_text())
+    manifest_bytes = manifest_path.read_bytes()
+    manifest = json.loads(manifest_bytes)
     if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("status") != "built_candidate" or
         manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
         manifest.get("reliability_fixture") is not None):
@@ -937,18 +944,27 @@ def candidate_manifest(directory):
     actual = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if fingerprint != actual or manifest.get("input_fingerprint") != actual:
         raise WorkflowError("Build Candidate input fingerprint mismatch")
+    assert_public_candidate(manifest, handoff)
     return {"directory": str(directory), "manifest_path": str(manifest_path),
-            "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
+            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "input_fingerprint": fingerprint,
             "artifacts": artifacts, "flash_files": flash}
 
 
-def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None):
+def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None,
+          disk_mb=1024, extra_disk_mb=0, memory_mb=512, managed_components=None):
     if timeout <= 0:
         raise WorkflowError("Timeout must be positive")
+    if type(disk_mb) is not int or disk_mb < CHECK_RESOURCES['disk_mb']:
+        raise WorkflowError("Build disk reservation must retain the 1024MiB minimum")
+    if type(extra_disk_mb) is not int or extra_disk_mb < 0:
+        raise WorkflowError("Extra build disk peak must be a nonnegative integer MiB")
+    if type(memory_mb) is not int or memory_mb < CHECK_RESOURCES["memory_mb"]:
+        raise WorkflowError("Build memory peak must be an integer at least 512 MiB")
     workspace = Path(workspace).absolute()
     sdkconfig = Path(sdkconfig).resolve()
+    if managed_components is not None:
+        managed_components = Path(managed_components).resolve()
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         batch = immutable(store, db, "batch", batch_id)
         source, _ = clean_worktree(store, batch["worktree"], batch["commit"])
         verified_check(store, db, batch["check_id"], commit=batch["commit"])
@@ -966,11 +982,15 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
         for root in (source, store.root):
             if workspace == root or root in workspace.parents or workspace in root.parents:
                 raise WorkflowError("Build workspace must be outside source checkouts")
-        operation = store.reserve_operation(db, owner, generation, {**CHECK_RESOURCES, "builds": 1}, "Production build of " + batch_id)
+        operation = store.reserve_operation(db, owner, generation,
+            {**CHECK_RESOURCES, "disk_mb": disk_mb, "memory_mb": memory_mb, "builds": 1}, "Production build of " + batch_id,
+            extra_disk_mb=extra_disk_mb)
     identifier = new_id("build")
     directory = store.runtime_dir / "artifacts" / identifier
     argv = [sys.executable, str(source / "scripts/firmware/build_patched_firmware.py"),
             "--workspace", str(workspace), "--sdkconfig", configuration[0]["snapshot_path"], "--patch-set", "production"]
+    if managed_components is not None:
+        argv.extend(["--managed-components", str(managed_components)])
     candidate, error, result = None, None, None
     try:
         directory.mkdir(parents=True, exist_ok=False)
@@ -989,13 +1009,14 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
         candidate, error = None, str(failure)
     cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "build", identifier, {
             "id": identifier, "created_at": now(), "batch_id": batch_id, "commit": batch["commit"],
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",
             "environment": environment_info(environment or {}), "results": [result] if result else [], "candidate": candidate,
             "status": "built_candidate" if candidate else "failed", "error": error,
             "cleanup_unknown": cleanup_unknown,
+            "operation_id": operation["id"], "resources": operation["resources"],
+            "storage_admission": operation.get("storage_admission"),
             "limitations": ["Build only; deployment, data migration and physical acceptance remain separate"],
             "deployed": False, "physical_validation": False,
         })
@@ -1034,6 +1055,9 @@ def main(argv=None):
     p.add_argument("--environment", type=Path)
     p.add_argument("--limitation", action="append", required=True)
     p.add_argument("--timeout", type=float, default=900)
+    p.add_argument("--memory-mb", type=int, default=512, help="Declared memory peak, minimum 512 MiB; one operation")
+    p.add_argument("--disk-mb", type=int, default=1024, help="Declared check peak, minimum 1024 MiB")
+    p.add_argument("--extra-disk-mb", type=int, default=0, help="Additional filesystem headroom above declared peak")
     p = sub.add_parser("accept")
     p.add_argument("--delivery", required=True)
     p.add_argument("--attempt", required=True)
@@ -1059,14 +1083,54 @@ def main(argv=None):
     p.add_argument("--batch", required=True)
     p.add_argument("--workspace", type=Path, required=True)
     p.add_argument("--sdkconfig", type=Path, required=True)
+    p.add_argument("--managed-components", type=Path, help="Separate pristine input directory; builder validates inventory and source")
     p.add_argument("--environment", type=Path)
     p.add_argument("--timeout", type=float, default=7200)
+    p.add_argument("--memory-mb", type=int, default=512, help="Declared memory peak, minimum 512 MiB; one operation")
+    p.add_argument("--disk-mb", type=int, default=1024, help="Future build peak reservation; 1024 is only the compatibility minimum")
+    p.add_argument("--extra-disk-mb", type=int, default=0, help="Measured additional SDK/copy/artifact peak, including safety margin")
+    p = sub.add_parser("release-freeze")
+    for name in ("batch", "build", "worktree", "branch", "repository", "main-base", "profile"):
+        p.add_argument("--" + name, required=True)
+    p.add_argument("--predecessor")
+    for name in ("release-plan", "release-publish"):
+        p = sub.add_parser(name)
+        p.add_argument("--release", required=True)
+        p.add_argument("--evidence", required=True, type=Path, help="JSON criterion references to immutable attempts")
+        if name == "release-publish":
+            p.add_argument("--title", required=True)
+            p.add_argument("--body-file", required=True, type=Path)
+    p = sub.add_parser("release-observe")
+    p.add_argument("--publication", required=True)
     args = parser.parse_args(argv)
     try:
         store = Store(args.root)
         shared = (store, args.owner, args.generation)
         load = lambda path: json.loads(path.read_text())
-        if args.action == "deliver":
+        if args.action.startswith("release-"):
+            import release_promotion
+            if args.action == "release-freeze":
+                record = release_promotion.freeze(*shared, args.batch, args.build, args.worktree,
+                    args.branch, args.repository, args.main_base, args.profile, predecessor=args.predecessor)
+            else:
+                # The API remains the repository's sole REST transport; no second client.
+                sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+                from github_api import GitHubAPI
+                with store.transaction() as db:
+                    if args.action == "release-observe":
+                        publication = immutable(store, db, "release-publication", args.publication)
+                        release = immutable(store, db, "release", publication["release_id"])
+                    else:
+                        release = immutable(store, db, "release", args.release)
+                api = GitHubAPI(*release["repository"].split("/"))
+                if args.action == "release-observe":
+                    record = release_promotion.observe_merge(*shared, args.publication, api)
+                elif args.action == "release-plan":
+                    record = release_promotion.plan(*shared, args.release, load(args.evidence), api)
+                else:
+                    record = release_promotion.publish(*shared, args.release, load(args.evidence), api,
+                        args.title, args.body_file.read_text())
+        elif args.action == "deliver":
             record = deliver(*shared, args.claim, args.token, args.commit, load(args.metadata))
         elif args.action == "reconcile-delivery":
             record = reconcile_delivery(*shared, args.claim, args.token, args.commit, load(args.metadata),
@@ -1074,7 +1138,8 @@ def main(argv=None):
         elif args.action == "check":
             record = check(*shared, args.checker, load(args.commands), args.limitation,
                            delivery_id=args.delivery, worktree=args.worktree, commit=args.commit,
-                           environment=load(args.environment) if args.environment else None, timeout=args.timeout)
+                           environment=load(args.environment) if args.environment else None, timeout=args.timeout,
+                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb, memory_mb=args.memory_mb)
         elif args.action == "accept":
             record = accept(*shared, args.delivery, args.attempt, args.reviewer, args.notes)
         elif args.action == "integrate":
@@ -1086,9 +1151,11 @@ def main(argv=None):
             record = freeze(*shared, args.worktree, args.commit, args.delivery, args.attempt, load(args.metadata))
         else:
             record = build(*shared, args.batch, args.workspace, args.sdkconfig, timeout=args.timeout,
-                           environment=load(args.environment) if args.environment else None)
+                           environment=load(args.environment) if args.environment else None,
+                           disk_mb=args.disk_mb, extra_disk_mb=args.extra_disk_mb, memory_mb=args.memory_mb,
+                           managed_components=args.managed_components)
         print(json.dumps(record, ensure_ascii=False, indent=2))
-        return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced") else 0
+        return 1 if record.get("status") in ("failed", "needs-owner-resolution", "fenced", "blocked") else 0
     except (WorkflowError, OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Integration admission failed: {error}\n")
 

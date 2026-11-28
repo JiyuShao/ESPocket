@@ -9,6 +9,11 @@ namespace {
 constexpr char CARD_STORAGE_NAMESPACE[] = "espocket";
 constexpr char CARD_STORAGE_KEY[] = "cards_v1";
 using CardStorage = esp_brookesia::service::helper::Storage;
+struct CardStorageContext {
+    // The storage worker acquires and owns this lease through Save, including
+    // asynchronous drain after System/Core teardown.
+    esp_brookesia::service::ServiceBinding binding;
+};
 
 std::expected<std::optional<std::string>, std::string> read_cards()
 {
@@ -28,14 +33,15 @@ std::expected<std::optional<std::string>, std::string> read_cards()
 
 std::expected<void, std::string> write_cards(std::string_view json)
 {
-    auto binding = esp_brookesia::service::ServiceManager::get_instance().bind(CardStorage::get_name().data());
-    if (!binding.is_valid()) return std::unexpected("card_storage_unavailable");
     // Preserve the raw JSON NVS string schema. save_key_value<string> would
     // add JSON string escaping. Storage executes and commits on internal RAM.
     auto result = CardStorage::call_function_sync(CardStorage::FunctionId::KVSet,
         std::string(CARD_STORAGE_NAMESPACE), boost::json::object{{CARD_STORAGE_KEY, std::string(json)}},
         esp_brookesia::service::helper::Timeout(5000));
-    if (!result) return std::unexpected(result.error());
+    if (!result) {
+        ESP_LOGE(TAG, "Card storage write uncertain; repair retained: %s", result.error().c_str());
+        return std::unexpected(result.error());
+    }
     return {};
 }
 }
@@ -43,7 +49,15 @@ std::expected<void, std::string> write_cards(std::string_view json)
 void System::init_cards()
 {
     cards_ = std::make_unique<CardRegistry>();
-    card_store_ = std::make_unique<CardConfigurationStore>(*cards_, read_cards, write_cards);
+    auto storage = std::make_shared<CardStorageContext>();
+    card_store_ = std::make_unique<CardConfigurationStore>(*cards_,
+        read_cards,
+        [storage](std::string_view json) -> std::expected<void, std::string> {
+            if (!storage->binding.is_valid()) storage->binding =
+                esp_brookesia::service::ServiceManager::get_instance().bind(CardStorage::get_name().data());
+            if (!storage->binding.is_valid()) return std::unexpected("card_storage_unavailable");
+            return write_cards(json);
+        }, card_drain_ ? *card_drain_ : CardStoreDrain{});
     card_actions_ = std::make_shared<NavigationRequestQueue>();
     card_session_ = std::make_unique<CardSession>(*cards_, [this](const CardKey &key) -> std::unique_ptr<CardContent> {
         const auto apps = list_apps();
@@ -156,6 +170,18 @@ std::expected<void, std::string> System::step_card(bool left, bool inward)
 
 void System::drain_card_actions()
 {
+    if (card_store_ && card_store_->tick()) {
+        card_samples_active_ = false;
+        if (card_session_ && card_session_->visibility() == CardVisibility::Visible && shell_) {
+            const auto key = card_session_->key();
+            if (key) {
+                const auto committed = cards_->configuration();
+                const bool left = std::ranges::find(committed.left, *key) != committed.left.end();
+                const auto desired = left ? ShellSurface::LeftAppCard : ShellSurface::RightAppCard;
+                if (shell_->current_surface() != desired) (void)resume_card();
+            }
+        }
+    }
     if (!card_actions_ || !card_session_) return;
     const auto generation = card_session_->visibility() == CardVisibility::Visible && display_on_.load() &&
         !(shell_ && shell_->quick_settings_open()) &&
@@ -193,23 +219,17 @@ void System::drain_card_actions()
     }
 }
 
-std::expected<void, std::string> System::configure_cards(CardConfiguration configuration)
+std::expected<uint64_t, std::string> System::request_cards_configuration(CardConfiguration configuration)
 {
     if (!card_store_ || stopping_.load()) return std::unexpected("system_unavailable");
     if (card_session_ && card_session_->busy()) return std::unexpected("card_busy");
-    const auto saved = card_store_->apply(std::move(configuration));
-    if (!saved) return saved;
-    card_samples_active_ = false; // Explicit user configuration replaces the temporary fixture.
-    if (card_session_ && card_session_->visibility() == CardVisibility::Visible && shell_) {
-        const auto key = card_session_->key();
-        const auto committed = cards_->configuration();
-        if (key) {
-            const bool left = std::ranges::find(committed.left, *key) != committed.left.end();
-            const auto desired = left ? ShellSurface::LeftAppCard : ShellSurface::RightAppCard;
-            if (shell_->current_surface() != desired) return resume_card();
-        }
-    }
-    return {};
+    return card_store_->request_apply(std::move(configuration));
+}
+
+std::expected<CardPersistenceResult, std::string> System::observe_cards_configuration(uint64_t request)
+{
+    if (!card_store_) return std::unexpected("system_unavailable");
+    return card_store_->poll(request);
 }
 
 CardConfiguration System::card_configuration() const

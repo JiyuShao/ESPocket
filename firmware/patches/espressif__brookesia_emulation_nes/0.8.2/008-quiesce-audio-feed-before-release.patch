@@ -1,0 +1,30 @@
+--- a/src/private/nes_impl.hpp
++++ b/src/private/nes_impl.hpp
+@@ -594,6 +594,9 @@
+ 
+     bool flush_audio_queue(Nes::AudioStepStats *stats)
+     {
++        // Scheduler cancellation retires the task ID before its callback exits.
++        // Serialize the actual callback with shutdown and other flush callers.
++        std::lock_guard feed_lock(audio_feed_mutex_);
+         if (stats != nullptr) {
+             *stats = {};
+         }
+@@ -992,6 +995,9 @@
+ 
+     void stop_audio()
+     {
++        // Wait for the real HAL release before freeing its borrowed PCM span.
++        // The release callback only takes its local WaitContext mutex.
++        std::lock_guard feed_lock(audio_feed_mutex_);
+         {
+             std::lock_guard lock(audio_queue_mutex_);
+             audio_started_ = false;
+@@ -1353,6 +1359,7 @@
+     bool audio_started_ = false;
+     bool audio_error_logged_ = false;
+     bool audio_queue_drop_logged_ = false;
++    std::mutex audio_feed_mutex_;
+     mutable std::mutex audio_queue_mutex_;
+     std::vector<AudioChunk> audio_queue_;
+     HeapBuffer audio_feed_buffer_;

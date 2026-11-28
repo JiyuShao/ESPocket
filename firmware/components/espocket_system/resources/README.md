@@ -10,9 +10,9 @@ slider/switch 的 main、indicator、knob 样式必须明确可见；官方资�
 
 其他矩形 Runtime App 保留内接安全 viewport，Backend 以 App 自身背景铺满屏幕，并与 viewport 一起挂载、替换和释放；不拦截 Shell Overlay 或额外保留输入控件。通用兼容不能自动重排未知 App 的四角控制，专门布局仍须按实际 Controller 契约适配与验收。
 
-默认混合字体的行高合并 Montserrat 与中文 fallback 的 ascent／descent，避免较高的中文跨行覆盖。前台 AI Chatbot 保持亮屏，Home 后恢复普通息屏策略；输出经真实 Audio Owner 增强至最多 3.5 倍 PCM 振幅，按音频块的峰值限制统一增益，并将峰值上限设为满幅的 85%，避免削平或逐样本压缩波形。原音量／Mute 控制仍生效。满幅瞬时峰会限制同块的增益；增益上限不能代替扬声器听感验收。真机结果由 [005/16](../../../../.scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md) 持有。
+默认混合字体的行高合并 Montserrat 与中文 fallback 的 ascent／descent，避免较高的中文跨行覆盖。前台 AI Chatbot 保持亮屏，Home 后恢复普通息屏策略；输出经真实 Audio Owner 增强至最多 3.5 倍 PCM 振幅，按音频块的峰值限制统一增益，并将峰值上限设为满幅的 85%，避免削平或逐样本压缩波形。原音量／Mute 控制仍生效。满幅瞬时峰会限制同块的增益；增益上限不能代替扬声器听感验收。真机结果由 [005/16](https://github.com/JiyuShao/ESPocket/issues/62) 持有。
 
-本次修复与候选视觉门槛见 [004/05](../../../../.scratch/004-m4-device-capabilities/issues/05-fix-settings-controls-rendering.md)。
+本次修复与候选视觉门槛见 [004/05](https://github.com/JiyuShao/ESPocket/issues/41)。
 
 开发与扩展遵循[主题开发规范](../../../../docs/development/app-navigation-card-api.md#主题开发规范)。Shell 原生键盘、消息弹窗和 Back 控件在启动时从 System 提供的同一份已注册产品主题资源读取颜色；GUI Runtime 仍持有当前主题偏好，原生控件不另设配色表。当前主题切换在重启后生效。
 
@@ -25,7 +25,6 @@ Theme `styles.<name>` 的普通属性直接写在样式对象上，例如 `{"bgC
 | Surface / 控件 | 浅色与深色共用的语义 |
 | --- | --- |
 | Watch Face | 基础背景、强对比时间、蓝色主色点缀 |
-| Pokemon Companions | 保持红白素材画布；`watchPet` 颜色组负责背景、按压、英文日期、电量和红底文字，浅／深主题共用同一配色以保持表盘对比度 |
 | Launcher | 基础背景、凸起列表项、默认文字、按下时主色弱底 |
 | Quick Settings | 轻微蓝色背景、亮度黄色弱底、Wi-Fi 蓝色弱底，其余中性凸起控件 |
 | Battery Card | 绿色弱底与绿色标题 |

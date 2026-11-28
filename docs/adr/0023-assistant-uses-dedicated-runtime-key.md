@@ -12,4 +12,4 @@ PWR 保留 Home、息屏、唤醒和硬件长按关机；正常运行且亮屏�
 
 输入采集由单一 Board/输入 Owner 负责，System 解释产品意图并接入既有会话与音频路径，Shell 呈现。按键不直接绑定 Provider，不替代业务授权或触屏确认。本板 BOOT 接线仍需核实；产品选择不表示 firmware 已实现，也不承诺该键能够从关机或睡眠唤醒设备。
 
-参见 [INT-037–038](../design/product/03-interaction-model.md)、[AI Native 架构](../design/architecture/07-ai-native.md)与 [036 方案](../../.scratch/036-assistant-system-capabilities/spec.md)。
+参见 [INT-037–038](../design/product/03-interaction-model.md)、[AI Native 架构](../design/architecture/07-ai-native.md)与 [036 方案](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F036-assistant-system-capabilities%2F%22)。

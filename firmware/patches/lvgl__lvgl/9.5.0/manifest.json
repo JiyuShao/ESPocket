@@ -4824,6 +4824,18 @@
     {
       "file": "002-complete-indexed-map-for-transforms.patch",
       "sha256": "3da34bcfc835461e00aeff98a55f083bbcd3d8df1821c6c273ddd69dac49cd54"
+    },
+    {
+      "file": "003-preserve-pinned-image-cache-lifetimes.patch",
+      "sha256": "49504b756d69e743388bf03fcdf3cb1459ca17ca42191354b00f5856ca4d38c7",
+      "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/81",
+      "remove_when": "Locked upstream preserves pinned cache entry lifetime and representation-safe compact indexed-map reuse; the real decoder lifecycle, budget, pixel and allocation failure regressions pass."
+    },
+    {
+      "file": "004-cache-compact-indexed-maps.patch",
+      "sha256": "135bf7370d36664d3790eee2d318ca6bb46e72209acf9dfeefe43b4a4d711b3c",
+      "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/81",
+      "remove_when": "Locked upstream preserves pinned cache entry lifetime and representation-safe compact indexed-map reuse; the real decoder lifecycle, budget, pixel and allocation failure regressions pass."
     }
   ],
   "patched_files": {
@@ -6252,9 +6264,9 @@
     "src/draw/lv_draw_vector.c": "a0e5cac8bf8030d1d42bd7a598729f05dbbe2388f8c69905a0050ada4e637d07",
     "src/draw/lv_draw_vector.h": "98b30ffa70fe02f2b7bebe7e808b99f34c0bf2d59c0aa208cf96b62f24628fc3",
     "src/draw/lv_draw_vector_private.h": "e8d3604efeba91926491cf296349605f80273bfedaf9a8a1eefce1c0883b67a6",
-    "src/draw/lv_image_decoder.c": "184006e12dd96a548c3e4f1049cf128ff71a06cae106bd8e71b9a73ef1a142b6",
+    "src/draw/lv_image_decoder.c": "e311dc1ee718fb285e08b7386131aa5729f4bf9dc66dfeedca59a8f4561229f1",
     "src/draw/lv_image_decoder.h": "cf8cb23198e97741d52771974ea7276fd2c79b59c425a020ed4dae9f45820b04",
-    "src/draw/lv_image_decoder_private.h": "25f69338627007a8f4f231cbb84b0e7c0acfeb639f78c310e5489495d428b597",
+    "src/draw/lv_image_decoder_private.h": "68155170835bfcb16c7777c7f391bf6aac60a0923205f5e1df94983d8e9a439a",
     "src/draw/lv_image_dsc.h": "f6c5b2290a39dd8906305a5d3340a20feafbd3ce99bd458bb0ab1d58f7f6bb96",
     "src/draw/nanovg/lv_draw_nanovg.c": "38eaa834d4f71a2ff63c73ce708927fd501a06551a8677f4ebdec96fe59c93f3",
     "src/draw/nanovg/lv_draw_nanovg.h": "a06a83500f73355198ecea99d85e0442bcb6e7c3adeea7d932a19e6f23652609",
@@ -6654,7 +6666,7 @@
     "src/libs/barcode/lv_barcode.c": "a13c086d4fe4ed12398143d059321ac322b21ce2513429ac5b62aa39476ffdf6",
     "src/libs/barcode/lv_barcode.h": "578bb41368cbeaeb9423d940c7643556367371a58cb57fd0238a5d651c8151d6",
     "src/libs/barcode/lv_barcode_private.h": "6dff8ae531c7945711a71d4e77e9b4aa4867eee691d9ed95f38b0d5b464b8a40",
-    "src/libs/bin_decoder/lv_bin_decoder.c": "e9b1cb7ccd3c3f4386412d54b5e2862815b74c234662a80d32263454251b58ed",
+    "src/libs/bin_decoder/lv_bin_decoder.c": "65f290a103e99a611dafb96f5daea37e0beac6f8727d6bc8a7ca3b12480064bc",
     "src/libs/bin_decoder/lv_bin_decoder.h": "60588913df80866205d836c5592fc9f427c800a4cccf65683f6e7313a36483cd",
     "src/libs/bmp/lv_bmp.c": "52f839a5b1a4ed59947572266237f43427b3fe86601fabcb4e23bd3f7fc3f91b",
     "src/libs/bmp/lv_bmp.h": "f33aa945052d97abc55b810b41d3adcdf59ede566fdcaac7784fb3100043bcfd",
@@ -6960,12 +6972,12 @@
     "src/misc/cache/class/lv_cache_class.h": "e1efd6ce9bb28c42279dc069374d814339e252f6ebbd30adc2300db052a0f0b2",
     "src/misc/cache/class/lv_cache_lru_ll.c": "ce2477d2585f3efc16e103ecad507c4d1c8bc0b9a7e138fd87c0720c303cd24b",
     "src/misc/cache/class/lv_cache_lru_ll.h": "869ada3fc4002572b11dbb471e70e535f49eb296c15415078876a2ccae0103ce",
-    "src/misc/cache/class/lv_cache_lru_rb.c": "a24cfa05f34a7de472714de952cf4184ea9a48af57597521fb9f8095e1b80f27",
+    "src/misc/cache/class/lv_cache_lru_rb.c": "cb0aefc11c509c84892c48e0e6f76c1596dc4e3cdb3e18df322540687f9fecee",
     "src/misc/cache/class/lv_cache_lru_rb.h": "d82926b1230444c4f5e96a248238cc742b37380db17c0f8636f90857a33d37fa",
     "src/misc/cache/class/lv_cache_sc_da.c": "de59aba04e8dfff491f4550568e754331719b53bcc0cfb10b2fb571b6f955ed0",
     "src/misc/cache/class/lv_cache_sc_da.h": "d6abb87999ac79d248b1be091e41896311c7a45a4cdb8dbd3be8079db40f0c08",
     "src/misc/cache/instance/lv_cache_instance.h": "fab16d7f0d51d7acfa6593af23b03a1ee470a4d979d9454bc049a4703bd1948a",
-    "src/misc/cache/instance/lv_image_cache.c": "22006e0e596c968a6b2a8f75d32550c91352e2d4651a431debfdd34f8e8ed55d",
+    "src/misc/cache/instance/lv_image_cache.c": "06418aea77c62d7da2765b5dd7764c1611e52ca7b9e5ae2ab44cde35307942bd",
     "src/misc/cache/instance/lv_image_cache.h": "d2287b0d4cfbfeb3d422df0db32b9c95754bd33ec8042b84f56e7284fc2d4881",
     "src/misc/cache/instance/lv_image_header_cache.c": "220427fb0720e878c9d27485fc72e080b6d6bee93607f26f98dc87b73cb53ee7",
     "src/misc/cache/instance/lv_image_header_cache.h": "74a1eed9a6636c6c53f57a8f3e0bcf0cfcc8bd500b781bdbafd970028c671f08",
@@ -9639,7 +9651,7 @@
     "zephyr/Kconfig": "c17872bdfbd862220a355283cfaa94a831d79bd48e6ae9d662f35aff2fd049dd",
     "zephyr/module.yml": "03027b9eb0db43a28290dec7c51aaff0398f99671ec4833ac6706ebf31f9a3f0"
   },
-  "issue": ".scratch/031-chronos-dials-research/issues/12-unified-companion-acceptance.md",
-  "reason": "Preserve compact maps and row decoding for flat compressed indexed draws; transforming draws request a complete ARGB map to avoid invalid source sampling. Validate compressed sizes before access.",
-  "remove_when": "Remove after the locked LVGL supports compressed indexed row decoding and transformed indexed rendering with RAM_LOAD disabled; row, transform, clipping, malformed input and allocation regressions must pass."
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/172",
+  "reason": "Preserve compact maps and row decoding for flat compressed indexed draws; transforming draws request a complete ARGB map to avoid invalid source sampling. Validate compressed sizes before access. Keep partial compact maps in the existing representation-checked image cache and preserve pinned entry lifetimes across drop/resize.",
+  "remove_when": "Remove after the locked LVGL supports compressed indexed row decoding and transformed indexed rendering with RAM_LOAD disabled; row, transform, clipping, malformed input and allocation regressions must pass. Also require representation-safe compact cache reuse and pinned drop/resize/OOM regressions."
 }

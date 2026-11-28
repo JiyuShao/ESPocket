@@ -23,8 +23,6 @@ class OrbitParityTest(unittest.TestCase):
         for name in selected:
             data=(UP/name).read_bytes()
             self.assertEqual(len(data),lock[name]['bytes']);self.assertEqual(hashlib.sha256(data).hexdigest(),lock[name]['sha256'])
-            if name.startswith('main/assets/'):
-                self.assertEqual((ROOT/'resources'/name.split('/')[-1]).read_bytes(),data)
         self.assertEqual((ROOT/'LICENSE').read_bytes(),(UP/'LICENSE').read_bytes())
         self.assertEqual((ROOT/'NOTICE').read_bytes(),(UP/'NOTICE').read_bytes())
         source=(UP/'main/apps/orb.c').read_text()
@@ -39,6 +37,11 @@ class OrbitParityTest(unittest.TestCase):
 #include <cstring>
 #include "espocket/orbit_renderer.hpp"
 #include "orbit_textures.hpp"
+#include "main/assets/orb_tex_moon.h"
+#include "main/assets/orb_tex_earth.h"
+#include "main/assets/orb_tex_sun.h"
+#include "main/assets/orb_tex_jupiter.h"
+const uint16_t *raw_textures[]={ORB_TEX_MOON,ORB_TEX_EARTH,ORB_TEX_SUN,ORB_TEX_JUPITER};
 namespace original {
 constexpr int CX=233,CY=233,ORB_R=206,TEX_W=512,TEX_H=256;
 constexpr int stride=2*ORB_R+1,px=stride*stride;
@@ -53,7 +56,7 @@ uint32_t s_render_us;int64_t esp_timer_get_time(){return 0;}
 }
 int main(){using namespace espocket::orbit;std::atomic_bool cancelled{false};
  for(int k=0;k<4;++k){Renderer production;auto kind=static_cast<Kind>(k);assert(production.initialize(kind));auto f=Frame::create();
-  original::s_kind=static_cast<original::Kind>(k);original::s_tex=texture(kind);original::s_uv_ok=false;
+  original::s_kind=static_cast<original::Kind>(k);original::s_tex=raw_textures[k];original::s_uv_ok=false;
   std::memset(original::s_fb,0,466*466*2);assert(original::build_lut());
   const Attitude poses[]={ {.moving=true},{.longitude=.25f},{.longitude=.75f,.moving=true},
    {.longitude=.125f,.tilt=1.5707963f,.lean=.75f,.moving=true},
@@ -69,7 +72,7 @@ int main(){using namespace espocket::orbit;std::atomic_bool cancelled{false};
   }
  }
 }
-''',flags=('-Wno-tautological-pointer-compare',))
+''',flags=('-Wno-tautological-pointer-compare','-I',str(UP)))
 
     def test_original_drag_friction_wrap_and_final_refinement(self):
         source=(UP/'main/apps/orb.c').read_text()
@@ -99,7 +102,9 @@ int main(){using namespace espocket::orbit;Motion production;
   production.advance(33,touch);original::tick+=33;original::step(nullptr);auto pose=production.attitude();
   assert(std::fabs(pose.longitude-original::s_lon)<1e-5f);assert(std::fabs(pose.tilt-original::s_tilt)<1e-5f);assert(std::fabs(pose.lean-original::s_lean)<1e-5f);
  };
- for(auto touch:touches)compare(touch);for(int i=0;i<600;++i)compare({});assert(!production.advance(33,{}));
+ for(auto touch:touches){compare(touch);}
+ for(int i=0;i<600;++i){compare({});}
+ assert(!production.advance(33,{}));
 }
 ''',flags=('-Wno-unused-parameter',))
 

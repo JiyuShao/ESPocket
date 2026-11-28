@@ -95,7 +95,7 @@ struct Storage {
 '''
 
 
-def build(component, directory):
+def build(component, directory, dependencies=None):
     directory.mkdir()
     shims = directory / 'shims'
     files = {
@@ -113,11 +113,12 @@ def build(component, directory):
     harness, boost = directory / 'probe.cpp', directory / 'boost.cpp'
     harness.write_text(HARNESS)
     boost.write_text('#include <boost/json/src.hpp>\n')
-    components = ROOT / 'firmware/managed_components'
-    utils = components / 'espressif__brookesia_lib_utils'
+    components = Path(dependencies) if dependencies else ROOT / 'firmware/managed_components'
+    utils = components / ('brookesia_lib_utils' if dependencies else 'espressif__brookesia_lib_utils')
+    boost_include = components / ('esp-boost/src' if dependencies else 'espressif__esp-boost/src')
     command = [os.environ.get('CXX', 'clang++'), '-std=c++23', '-O2', '-DBOOST_NO_USER_CONFIG']
     for include in [shims, component / 'include', component / 'src', utils / 'include',
-                    components / 'espressif__esp-boost/src']:
+                    boost_include]:
         command.extend(['-I', str(include)])
     command.extend(str(component / 'src' / name) for name in [
         'parser.cpp', 'parser_assets.cpp', 'parser_json.cpp', 'parser_node.cpp',
@@ -194,7 +195,7 @@ class GuiParserAllocationTest(unittest.TestCase):
                 self.assertEqual(status, 0, spec)
 
     def test_product_settings_document_parses_with_product_parser(self):
-        source = ROOT / 'firmware/components/espocket_settings/package/res/root.json'
+        source = ROOT / 'firmware/native_apps/settings/package/res/root.json'
         status, _, spec = exercise(self.patched, source)
         self.assertEqual(status, 0, spec)
         paths = set()
@@ -220,12 +221,18 @@ class GuiParserAllocationTest(unittest.TestCase):
         self.assertIsNotNone(templates)
         # Match the production Shell descriptor's merge, including every
         # generated template rather than an independent synthetic image node.
-        document['assets'].extend(json.loads(templates.group(1)))
+        generated = json.loads(templates.group(1))
+        document['assets'].extend(generated)
         source = self.directory / 'shell-with-watch-faces.json'
         source.write_text(json.dumps(document))
         status, _, spec = exercise(self.patched, source)
         self.assertEqual(status, 0, spec)
-        self.assertIn('"antialias": false', spec)
+        # The explicit sampling override belonged to the removed private
+        # template. Validate the standalone template IDs through the parser.
+        expected_ids = {template['id'] for template in generated}
+        self.assertTrue(expected_ids)
+        parsed_ids = {template['id'] for template in json.loads(spec)['templates']}
+        self.assertLessEqual(expected_ids, parsed_ids)
 
     def test_image_sampling_is_typed_and_defaults_to_existing_behavior(self):
         source = self.directory / 'sampling.json'
@@ -300,6 +307,20 @@ class GuiParserAllocationTest(unittest.TestCase):
                         self.assertTrue(node['common_props']['disabled'])
                         self.assertFalse(node['common_props']['clickable'])
 
+
+
+class NativeSettingsReadonlyParserTest(unittest.TestCase):
+    """Narrow product resource check using explicitly verified existing inputs."""
+    @classmethod
+    def setUpClass(cls):
+        inputs = os.environ.get('ESPOCKET_SETTINGS_PARSER_INPUTS')
+        if not inputs:
+            raise unittest.SkipTest('set ESPOCKET_SETTINGS_PARSER_INPUTS to verified read-only dependencies')
+        temporary = tempfile.TemporaryDirectory(prefix='settings-native-parser-')
+        cls.addClassCleanup(temporary.cleanup)
+        cls.patched = build(Path(inputs)/'brookesia_gui_interface', Path(temporary.name)/'build', dependencies=inputs)
+
+    test_product_settings_document_parses_with_product_parser = GuiParserAllocationTest.test_product_settings_document_parses_with_product_parser
 
 if __name__ == '__main__':
     unittest.main()

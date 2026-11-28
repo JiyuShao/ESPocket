@@ -5,7 +5,7 @@ configure_file("${CMAKE_CURRENT_LIST_DIR}/resources/fonts/espocket_cjk.otf" "${C
 idf_component_register(
     SRCS "src/system.cpp" "src/system_lifecycle.cpp" "src/system_reset_resume.cpp" "src/system_navigation.cpp" "src/product_fonts.cpp" "src/file_access_policy.cpp"
         "src/system_display.cpp" "src/system_message_dialog.cpp" "src/system_timeout.cpp" "src/system_power.cpp" "src/power_key_monitor.cpp" "src/settings_navigation_adapter.cpp"
-        "src/native_page_installation.cpp" "src/system_test_input.cpp"
+        "src/native_page_installation.cpp" "src/system_test_input.cpp" "src/brightness_invocation.cpp" "src/brightness_tool.cpp" "src/assistant_transcript.cpp" "src/assistant_runtime.cpp" "src/system_assistant.cpp" "src/system_assistant_capabilities.cpp" "src/assistant_capability.cpp" "src/assistant_result.cpp" "src/assistant_provider.cpp" "src/assistant_acceptance.cpp"
         "src/system_runtime_navigation.cpp" "src/runtime_navigation_provider.cpp" "src/system_settings.cpp"
         "src/system_cards.cpp" "src/card_document.cpp" "src/system_package_acceptance.cpp" "src/runtime_render_probe.cpp"
     EMBED_TXTFILES "${CMAKE_CURRENT_BINARY_DIR}/espocket_dark_theme.json" "${CMAKE_CURRENT_BINARY_DIR}/espocket_light_theme.json"
@@ -14,8 +14,8 @@ idf_component_register(
     REQUIRES brookesia_system_core brookesia_service_manager espocket_navigation espocket_semantics freertos
     PRIV_REQUIRES
         hello bubble_wrap brick_breaker pinball water solar_system gravity_maze ble_remote nes_mario espocket_imu espocket_hid espocket_test_adapter shell_circular esp_lvgl_adapter lvgl
-        espocket_settings brookesia_app_store brookesia_gui_lvgl
-        brookesia_service_display brookesia_service_helper brookesia_lib_utils brookesia_hal_adaptor brookesia_emulation_nes
+        settings brookesia_app_store brookesia_gui_lvgl
+        brookesia_service_display brookesia_service_helper brookesia_lib_utils brookesia_hal_adaptor brookesia_emulation_nes brookesia_mcp_utils weather
         esp_driver_gpio esp_timer esp_app_format brookesia_runtime_manager nvs_flash
 )
 
@@ -28,7 +28,7 @@ if(CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_TEST)
     target_include_directories(${COMPONENT_LIB} PRIVATE "${CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_INPUTS}")
 endif()
 
-idf_component_get_property(espocket_settings_component_dir espocket_settings COMPONENT_DIR)
+idf_component_get_property(espocket_settings_component_dir settings COMPONENT_DIR)
 
 # Reject dependency upgrades that no longer match the Settings compatibility map.
 execute_process(

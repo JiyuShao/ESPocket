@@ -247,7 +247,7 @@
           "type": "label",
           "id": "hint",
           "labelProps": {
-            "text": "  Home"
+            "text": "\uf053  Home"
           },
           "styleRefs": [
             "shell.caption"
@@ -400,7 +400,7 @@
           "type": "label",
           "id": "hint",
           "labelProps": {
-            "text": "Home  "
+            "text": "Home  \uf054"
           },
           "styleRefs": [
             "shell.caption"
@@ -541,7 +541,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf1eb"
               },
               "styleRefs": [
                 "shell.text"
@@ -659,7 +659,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf028"
               },
               "styleRefs": [
                 "shell.text"
@@ -965,9 +965,9 @@
           "id": "settings",
           "placement": {
             "mode": "absolute",
-            "x": "153dp",
-            "y": "362dp",
-            "width": "160dp",
+            "x": "83dp",
+            "y": "358dp",
+            "width": "140dp",
             "height": "52dp"
           },
           "styleRefs": [
@@ -994,7 +994,7 @@
                 "scrollable": false
               },
               "labelProps": {
-                "text": ""
+                "text": "\uf013"
               },
               "styleRefs": [
                 "shell.text"
@@ -1048,7 +1048,7 @@
             "scrollable": false
           },
           "labelProps": {
-            "text": ""
+            "text": "\uf077"
           },
           "styleRefs": [
             "shell.hint"
@@ -1088,6 +1088,60 @@
             "width": "52dp",
             "height": "3dp"
           }
+        },
+        {
+          "type": "button",
+          "id": "assistant",
+          "placement": {
+            "mode": "absolute",
+            "x": "243dp",
+            "y": "358dp",
+            "width": "140dp",
+            "height": "52dp"
+          },
+          "styleRefs": [
+            "shell.quickSurface"
+          ],
+          "style": {
+            "padding": 0,
+            "radius": "26dp",
+            "borderWidth": 0,
+            "shadowWidth": 0
+          },
+          "events": [
+            {
+              "type": "clicked",
+              "action": "shell.open_assistant"
+            }
+          ],
+          "children": [
+            {
+              "type": "label",
+              "id": "label",
+              "commonProps": {
+                "clickable": false,
+                "scrollable": false
+              },
+              "labelProps": {
+                "text": "Assistant"
+              },
+              "styleRefs": [
+                "shell.text"
+              ],
+              "style": {
+                "fontSize": "18sp",
+                "textAlign": "center",
+                "padding": 0
+              },
+              "placement": {
+                "mode": "absolute",
+                "x": "0dp",
+                "y": "14dp",
+                "width": "140dp",
+                "height": "26dp"
+              }
+            }
+          ]
         }
       ]
     },
@@ -1977,498 +2031,226 @@
       ]
     },
     {
+      "type": "viewScreen",
+      "id": "assistant_status_closed",
+      "commonProps": {
+        "clickable": false,
+        "hidden": true,
+        "scrollable": false
+      },
+      "children": []
+    },
+    {
+      "type": "viewScreen",
+      "id": "assistant_status",
+      "commonProps": {
+        "clickable": false,
+        "scrollable": false
+      },
+      "children": [
+        {
+          "type": "label",
+          "id": "text",
+          "commonProps": {
+            "clickable": false,
+            "scrollable": false
+          },
+          "labelProps": {
+            "text": "Assistant"
+          },
+          "styleRefs": [
+            "app.notice"
+          ],
+          "style": {
+            "radius": "16dp",
+            "padding": "6dp",
+            "fontSize": "14sp",
+            "textAlign": "center"
+          },
+          "placement": {
+            "mode": "absolute",
+            "x": "108dp",
+            "y": "398dp",
+            "width": "250dp",
+            "height": "32dp"
+          }
+        }
+      ],
+      "style": {
+        "backgroundOpacity": 0,
+        "borderWidth": 0,
+        "padding": 0
+      }
+    },
+    {
+      "type": "screenFlow",
+      "id": "assistant_status_flow",
+      "screens": [
+        "assistant_status_closed",
+        "assistant_status"
+      ],
+      "initial": "assistant_status_closed",
+      "transitions": [
+        {
+          "from": [],
+          "action": "show_assistant_status",
+          "to": "assistant_status"
+        },
+        {
+          "from": [],
+          "action": "hide_assistant_status",
+          "to": "assistant_status_closed"
+        }
+      ]
+    },
+    {
       "type": "viewTemplate",
-      "id": "watch_pokemon",
+      "id": "startup_launch",
       "node": {
         "type": "container",
         "commonProps": {
-          "scrollable": false,
           "clickable": false,
-          "pivotX": 233,
-          "pivotY": 233
-        },
-        "bindings": {
-          "commonProps.zoom": "face_zoom"
+          "scrollable": false,
+          "hidden": true
         },
         "style": {
-          "borderWidth": 0,
-          "padding": 0
+          "padding": 0,
+          "borderWidth": 0
         },
         "placement": {
           "mode": "absolute",
           "x": 0,
           "y": 0,
-          "width": "466dp",
-          "height": "466dp"
+          "width": "${env.widthDp}",
+          "height": "${env.heightDp}"
+        },
+        "bindings": {
+          "commonProps.hidden": "hidden"
         },
         "children": [
           {
-            "type": "image",
-            "id": "backdrop",
+            "type": "container",
+            "id": "surface",
             "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.backdrop}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
+              "clickable": false,
+              "scrollable": false
             },
             "style": {
-              "opacity": 255
+              "padding": 0,
+              "borderWidth": 0,
+              "radius": "999dp"
             },
             "placement": {
               "mode": "absolute",
-              "x": "0dp",
-              "y": "0dp",
-              "width": "466dp",
-              "height": "466dp"
+              "x": 0,
+              "y": 0,
+              "width": "72dp",
+              "height": "72dp"
             },
             "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
+              "placement.x": "x",
+              "placement.y": "y",
+              "placement.width": "width",
+              "placement.height": "height"
+            },
+            "styleRefs": [
+              "shell.page"
+            ]
           },
           {
             "type": "container",
-            "id": "ball_press",
+            "id": "icon_box",
             "commonProps": {
-              "scrollable": false,
-              "clickable": false
+              "clickable": false,
+              "scrollable": false
             },
             "style": {
-              "opacity": 0,
-              "radius": "35dp",
-              "borderWidth": 0,
-              "padding": 0
+              "padding": 0,
+              "borderWidth": 0
             },
             "placement": {
               "mode": "absolute",
-              "x": "198dp",
-              "y": "198dp",
-              "width": "70dp",
-              "height": "70dp"
+              "x": 0,
+              "y": 0,
+              "width": "72dp",
+              "height": "72dp"
             },
             "bindings": {
-              "style.opacity": "opacity"
-            },
-            "styleRefs": [
-              "shell.petPress"
-            ]
-          },
-          {
-            "type": "image",
-            "id": "sprite",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.1_0}",
-              "antialias": false,
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0,
-              "zoom": 768
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "177dp",
-              "y": "58dp",
-              "width": "37dp",
-              "height": "38dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity",
               "placement.x": "x",
               "placement.y": "y",
               "placement.width": "width",
-              "placement.height": "height",
-              "imageProps.zoom": "zoom"
-            }
-          },
-          {
-            "type": "image",
-            "id": "colon",
-            "commonProps": {
-              "clickable": false
+              "placement.height": "height"
             },
-            "imageProps": {
-              "src": "${image.espocket.companion.colon}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "221dp",
-              "y": "294dp",
-              "width": "24dp",
-              "height": "90dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
-          },
-          {
-            "type": "image",
-            "id": "hour_tens",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.digit_0}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "121dp",
-              "y": "294dp",
-              "width": "50dp",
-              "height": "90dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
-          },
-          {
-            "type": "image",
-            "id": "hour_units",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.digit_0}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "171dp",
-              "y": "294dp",
-              "width": "50dp",
-              "height": "90dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
-          },
-          {
-            "type": "image",
-            "id": "minute_tens",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.digit_0}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "245dp",
-              "y": "294dp",
-              "width": "50dp",
-              "height": "90dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
-          },
-          {
-            "type": "image",
-            "id": "minute_units",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.digit_0}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "295dp",
-              "y": "294dp",
-              "width": "50dp",
-              "height": "90dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
-          },
-          {
-            "type": "image",
-            "id": "unknown_time",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.unknown_time}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 255
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "121dp",
-              "y": "294dp",
-              "width": "224dp",
-              "height": "90dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity"
-            }
-          },
-          {
-            "type": "label",
-            "id": "date",
-            "commonProps": {
-              "clickable": false
-            },
-            "labelProps": {
-              "text": "Date unavailable"
-            },
-            "style": {
-              "fontSize": "18sp",
-              "textAlign": "center",
-              "padding": 0
-            },
-            "bindings": {
-              "labelProps.text": "text"
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "85dp",
-              "y": "376dp",
-              "width": "296dp",
-              "height": "28dp"
-            },
-            "styleRefs": [
-              "shell.petDate"
+            "children": [
+              {
+                "type": "image",
+                "id": "image",
+                "commonProps": {
+                  "clickable": false,
+                  "scrollable": false,
+                  "hidden": true
+                },
+                "imageProps": {
+                  "innerAlign": "contain"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center",
+                  "width": "100%",
+                  "height": "100%"
+                },
+                "bindings": {
+                  "imageProps.src": "src",
+                  "commonProps.hidden": "hidden"
+                }
+              },
+              {
+                "type": "image",
+                "id": "launch_fallback",
+                "commonProps": {
+                  "clickable": false,
+                  "scrollable": false
+                },
+                "imageProps": {
+                  "src": "${image.espocket.shell.circular.launcher.fallback}",
+                  "innerAlign": "contain"
+                },
+                "placement": {
+                  "mode": "relative",
+                  "align": "center",
+                  "width": "100%",
+                  "height": "100%"
+                },
+                "bindings": {
+                  "commonProps.hidden": "hidden"
+                }
+              }
             ]
           },
           {
             "type": "label",
-            "id": "battery",
+            "id": "title",
             "commonProps": {
-              "clickable": false
-            },
-            "labelProps": {
-              "text": "--%"
-            },
-            "style": {
-              "fontSize": "14sp",
-              "textAlign": "center",
-              "padding": 0
-            },
-            "bindings": {
-              "labelProps.text": "text"
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "173dp",
-              "y": "423dp",
-              "width": "120dp",
-              "height": "24dp"
-            },
-            "styleRefs": [
-              "shell.petBattery"
-            ]
-          },
-          {
-            "type": "label",
-            "id": "rest",
-            "commonProps": {
-              "clickable": false
+              "clickable": false,
+              "scrollable": false
             },
             "labelProps": {
               "text": ""
             },
-            "style": {
-              "fontSize": "18sp",
-              "textAlign": "center",
-              "padding": 0
-            },
-            "bindings": {
-              "labelProps.text": "text"
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "85dp",
-              "y": "83dp",
-              "width": "60dp",
-              "height": "26dp"
-            },
             "styleRefs": [
-              "shell.petLightText"
-            ]
-          },
-          {
-            "type": "label",
-            "id": "day",
-            "commonProps": {
-              "clickable": false
-            },
-            "labelProps": {
-              "text": ""
-            },
+              "shell.text"
+            ],
             "style": {
-              "fontSize": "12sp",
-              "textAlign": "center",
-              "padding": 0
-            },
-            "bindings": {
-              "labelProps.text": "text"
+              "fontSize": "20sp",
+              "textAlign": "center"
             },
             "placement": {
-              "mode": "absolute",
-              "x": "14dp",
-              "y": "171dp",
-              "width": "140dp",
-              "height": "22dp"
-            },
-            "styleRefs": [
-              "shell.petLightText"
-            ]
-          },
-          {
-            "type": "image",
-            "id": "heart",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.heart}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 0
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "118dp",
-              "y": "110dp",
-              "width": "26dp",
-              "height": "24dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity",
-              "placement.x": "x",
-              "placement.y": "y",
-              "placement.width": "width",
-              "placement.height": "height",
-              "imageProps.zoom": "zoom"
-            }
-          },
-          {
-            "type": "image",
-            "id": "berry",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.berry}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 0
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "138dp",
-              "y": "216dp",
-              "width": "28dp",
-              "height": "28dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity",
-              "placement.x": "x",
-              "placement.y": "y",
-              "placement.width": "width",
-              "placement.height": "height",
-              "imageProps.zoom": "zoom"
-            }
-          },
-          {
-            "type": "image",
-            "id": "heart_day",
-            "commonProps": {
-              "clickable": false
-            },
-            "imageProps": {
-              "src": "${image.espocket.companion.heart}",
-              "innerAlign": "default",
-              "pivotX": 0,
-              "pivotY": 0
-            },
-            "style": {
-              "opacity": 0
-            },
-            "placement": {
-              "mode": "absolute",
-              "x": "315dp",
-              "y": "102dp",
-              "width": "26dp",
-              "height": "24dp"
-            },
-            "bindings": {
-              "commonProps.hidden": "hidden",
-              "imageProps.src": "frame",
-              "style.opacity": "opacity",
-              "placement.x": "x",
-              "placement.y": "y",
-              "placement.width": "width",
-              "placement.height": "height",
-              "imageProps.zoom": "zoom"
+              "mode": "relative",
+              "align": "center",
+              "x": 0,
+              "y": "96dp",
+              "width": "240dp",
+              "height": "32dp"
             }
           }
         ]

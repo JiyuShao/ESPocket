@@ -1,6 +1,5 @@
 #include "shell_internal.hpp"
 #include "watch_face_catalog.hpp"
-#include "companion_resources.hpp"
 #include "launcher_icons_generated.hpp"
 
 #include <charconv>
@@ -71,8 +70,16 @@ esp_brookesia::system::core::AppGuiDescriptor CircularShell::get_gui_descriptor(
         document.as_object().at("assets").as_array().push_back(item);
     }
     auto resources = watch_face_resources();
-    auto companions = companion_resources();
-    for (auto &image : companions.images) resources.images.push_back(std::move(image));
+#ifdef ESPOCKET_COMPOSED_WATCH_FACE
+    const auto extension = watch_face_extension_v1();
+    const auto extension_templates = boost::json::parse(extension.templates_json);
+    for (const auto &item : extension_templates.as_array()) {
+        document.as_object().at("assets").as_array().push_back(item);
+    }
+    auto extra = extension.resources();
+    for (auto &image : extra.images) resources.images.push_back(std::move(image));
+    for (auto &font : extra.fonts) resources.fonts.push_back(std::move(font));
+#endif
     auto launcher = launcher_icon_resources();
     for (auto &image : launcher.images) resources.images.push_back(std::move(image));
     return {
@@ -80,6 +87,8 @@ esp_brookesia::system::core::AppGuiDescriptor CircularShell::get_gui_descriptor(
         .root = boost::json::serialize(document),
         .resources = std::move(resources),
         .screen_flows = {
+            {.screen_flow = "assistant_status_flow", .layer = esp_brookesia::system::core::GuiAppLayer::SystemTop,
+             .mount_mode = esp_brookesia::gui::MountStackMode::Stack},
             {
                 .screen_flow = std::string(PAGE_FLOW),
                 .layer = esp_brookesia::system::core::GuiAppLayer::AppDefault,

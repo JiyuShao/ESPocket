@@ -17,7 +17,7 @@ BOOST = ROOT / 'firmware/managed_components/espressif__esp-boost/src'
 
 def exercise(source, directory):
     text = (source / 'src/task_scheduler.cpp').read_text()
-    start = text.index('size_t executed = io_context_->')
+    start = text.index('size_t executed')
     block = text[start:text.index('} catch (const boost::thread_interrupted', start)]
     code = r'''
 #include <boost/asio.hpp>

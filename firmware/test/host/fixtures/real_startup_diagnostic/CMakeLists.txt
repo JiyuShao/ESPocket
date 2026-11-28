@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+include(${REFERENCE_FIXTURE}/CMakeLists.txt)
+component(service_device 2)
+target_include_directories(service_device PUBLIC ${I}/brookesia_service_helper/include)
+target_link_libraries(service_device PUBLIC service_manager hal_interface)
+target_link_libraries(native_proof PRIVATE service_device)

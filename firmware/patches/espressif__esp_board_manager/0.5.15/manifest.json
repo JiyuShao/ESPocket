@@ -593,12 +593,12 @@
     {
       "file": "002-reset-touch-before-i2c-probe.patch",
       "sha256": "054ea0bf18b5b1b2c15c80ae8cd0793af115e91db0e73a28fae4df4f82d5a5f1",
-      "issue": ".scratch/035-035-product-settings-app/issues/02-unified-build-device-acceptance.md",
+      "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/183",
       "remove_when": "Upstream resets configured touch hardware before I2C discovery; reset/polarity/failure regressions and repeated device startup pass."
     }
   ],
-  "issue": ".scratch/004-m4-device-capabilities/issues/07-fix-audio-playback-teardown.md",
-  "upstream_report": ".scratch/004-m4-device-capabilities/records/2026-10-03-i2s-teardown.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/43",
+  "upstream_report": "https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F004-m4-device-capabilities%2F%22",
   "upstream_submission": "not submitted",
   "remove_when": "Board Manager uses actual driver enabled state at release; codec close/Home/replay and failure-retention regressions pass on the replacement version."
 }

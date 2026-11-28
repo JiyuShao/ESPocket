@@ -1,0 +1,38 @@
+--- a/include/brookesia/service_display/service_display.hpp
++++ b/include/brookesia/service_display/service_display.hpp
+@@ -200,6 +200,11 @@
+     esp_brookesia::lib_utils::connection connect_touch_gesture(
+         std::string_view output_name, const TouchGestureSignal::slot_type &slot
+     );
++
++    // Trusted cancellation is checked under the same output/state locks as
++    // ordinary power requests, immediately before changing the physical output.
++    std::expected<void,std::string> set_backlight_on_off_if_current(
++        double output_id, bool on, std::function<bool()> current);
+ 
+ private:
+     static std::string get_component_version();
+--- a/src/display_backlight.cpp
++++ b/src/display_backlight.cpp
+@@ -136,6 +136,13 @@
+     double output_id, bool on
+ )
+ {
++    return set_backlight_on_off_if_current(output_id, on, {});
++}
++
++std::expected<void,std::string> Display::set_backlight_on_off_if_current(
++    double output_id, bool on, std::function<bool()> current
++)
++{
+     BROOKESIA_LOG_TRACE_GUARD_WITH_THIS();
+     BROOKESIA_LOGD("Params: output_id(%1%), on(%2%)", output_id, on);
+ 
+@@ -158,6 +165,7 @@
+     bool old_on = false;
+     {
+         std::lock_guard lock(mutex_);
++        if (current && !current()) return std::unexpected("display_request_superseded");
+         auto output_it = outputs_.find(parsed_output_id.value());
+         if (output_it == outputs_.end()) {
+             return std::unexpected((boost::format("Display output id %1% is not available") %

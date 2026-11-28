@@ -55,10 +55,10 @@ struct Renderer::State {
     bool coarse_ = false, uv_ok_ = false, has_frame_ = false;
     Kind kind_ = Kind::Moon;
     uint16_t *fb_ = nullptr;
-    void initialize(Kind kind)
+    bool initialize(Kind kind)
     {
         kind_ = kind; uv_ok_ = false;
-        std::memcpy(texture_.data(), texture(kind), sizeof(texture_));
+        if (!load_texture(kind, texture_)) return false;
         for (int i = 0; i <= 2 * ORB_R; i++) col_x_[i] = (float)(i - ORB_R) / ORB_R;
         for (int i = 0; i <= 1024; i++) {
             float t = (float)i / 512.0f - 1.0f;
@@ -104,6 +104,7 @@ struct Renderer::State {
                 lut_z_[idx] = (int16_t)(zz * 32767.0f);
             }
         }
+        return true;
     }
     bool render_interactive(const Attitude &pose, Frame &frame, const std::atomic_bool &cancelled)
     {
@@ -281,10 +282,10 @@ struct Renderer::State {
 Renderer::~Renderer() { release(state_); }
 bool Renderer::initialize(Kind kind)
 {
-    if (state_ || !texture(kind)) return false;
+    if (state_) return false;
     state_ = allocate<State>();
     if (!state_) return false;
-    state_->initialize(kind);
+    if (!state_->initialize(kind)) { release(state_); state_ = nullptr; return false; }
     return true;
 }
 bool Renderer::paint(Attitude pose, Frame &frame, const std::atomic_bool &cancelled, RenderQuality quality)

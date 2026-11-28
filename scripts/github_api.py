@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import errno
 import json
 import os
+import re
 import socket
 import sys
 from typing import Any, Callable, Mapping, Sequence
@@ -154,6 +155,114 @@ class GitHubAPI:
     def repository(self) -> Mapping[str, Any]:
         return self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}")
 
+    def issues(self, *, state: str = "open", labels: Sequence[str] | None = None) -> list[Mapping[str, Any]]:
+        """Read repository issues, excluding pull requests at the adapter boundary.
+
+        GitHub exposes pull requests through the issues endpoint. Callers that
+        consume Matt issues must not accidentally treat a PR as a task, so the
+        filter is applied here while preserving the raw issue payload.
+        """
+        items: list[Mapping[str, Any]] = []
+        query = f"state={quote(state)}&per_page=100"
+        if labels:
+            query += f"&labels={quote(','.join(labels))}"
+        for page in range(1, 101):
+            result = self._request(
+                "GET",
+                f"repos/{quote(self.owner)}/{quote(self.repo)}/issues?{query}&page={page}",
+            )
+            if not isinstance(result, list):
+                raise GitHubAPIError("protocol", "GitHub issue response was not a list")
+            items.extend(
+                item for item in result
+                if isinstance(item, Mapping) and not isinstance(item.get("pull_request"), Mapping)
+            )
+            if len(result) < 100:
+                return items
+        raise GitHubAPIError("protocol", "issue listing exceeded pagination safety limit")
+
+    def issue(self, number: int) -> Mapping[str, Any]:
+        if type(number) is not int or number < 1:
+            raise ValueError("positive issue number required")
+        result = self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/issues/{number}")
+        if not isinstance(result, Mapping) or isinstance(result.get("pull_request"), Mapping):
+            raise GitHubAPIError("protocol", "GitHub issue response was not an issue")
+        return result
+
+    def labels(self) -> list[Mapping[str, Any]]:
+        items: list[Mapping[str, Any]] = []
+        for page in range(1, 101):
+            result = self._request(
+                "GET",
+                f"repos/{quote(self.owner)}/{quote(self.repo)}/labels?per_page=100&page={page}",
+            )
+            if not isinstance(result, list):
+                raise GitHubAPIError("protocol", "GitHub label response was not a list")
+            items.extend(item for item in result if isinstance(item, Mapping))
+            if len(result) < 100:
+                return items
+        raise GitHubAPIError("protocol", "label listing exceeded pagination safety limit")
+
+    def create_label(self, name: str, *, color: str, description: str, write: bool = False) -> Mapping[str, Any]:
+        if not name or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _-]{0,49}", name):
+            raise ValueError("label name must be 1-50 safe characters")
+        if not re.fullmatch(r"[0-9a-fA-F]{6}", color):
+            raise ValueError("label color must be a six-digit hex value")
+        existing = [item for item in self.labels() if item.get("name") == name]
+        if len(existing) > 1:
+            raise GitHubAPIError("conflict", f"multiple GitHub labels named {name!r}")
+        if existing:
+            return existing[0]
+        planned = {"planned": "create-label", "name": name, "color": color, "description": description}
+        if not write:
+            return planned
+        result = self._request(
+            "POST",
+            f"repos/{quote(self.owner)}/{quote(self.repo)}/labels",
+            {"name": name, "color": color, "description": description},
+        )
+        if not isinstance(result, Mapping) or result.get("name") != name:
+            raise GitHubAPIError("protocol", "created GitHub label did not confirm its name")
+        return result
+
+    def create_issue(
+        self, *, title: str, body: str, labels: Sequence[str], write: bool = False
+    ) -> Mapping[str, Any]:
+        if not title.strip() or len(title) > 256:
+            raise ValueError("issue title must be 1-256 characters")
+        if not body.strip():
+            raise ValueError("issue body must not be empty")
+        if any(not isinstance(label, str) or not label for label in labels):
+            raise ValueError("issue labels must be non-empty strings")
+        planned = {"planned": "create-issue", "title": title, "labels": list(labels)}
+        if not write:
+            return planned
+        result = self._request(
+            "POST",
+            f"repos/{quote(self.owner)}/{quote(self.repo)}/issues",
+            {"title": title, "body": body, "labels": list(labels)},
+        )
+        if not isinstance(result, Mapping) or not isinstance(result.get("number"), int):
+            raise GitHubAPIError("protocol", "created GitHub issue did not confirm its number")
+        return result
+
+    def update_issue(self, number: int, *, state: str | None = None, labels: Sequence[str] | None = None, write: bool = False) -> Mapping[str, Any]:
+        issue = self.issue(number)
+        payload: dict[str, Any] = {}
+        if state is not None:
+            if state not in {"open", "closed"}:
+                raise ValueError("issue state must be open or closed")
+            payload["state"] = state
+        if labels is not None:
+            payload["labels"] = list(labels)
+        planned = {"planned": "update-issue", "number": number, **payload}
+        if not write:
+            return planned
+        result = self._request("PATCH", f"repos/{quote(self.owner)}/{quote(self.repo)}/issues/{number}", payload)
+        if not isinstance(result, Mapping) or result.get("number") != number:
+            raise GitHubAPIError("protocol", "updated GitHub issue did not confirm its number")
+        return result
+
     def pull_requests(self, *, state: str = "open", head: str | None = None) -> list[Mapping[str, Any]]:
         items: list[Mapping[str, Any]] = []
         for page in range(1, 101):
@@ -210,7 +319,39 @@ class GitHubAPI:
         marker = self.batch_marker(batch)
         return [pr for pr in prs if marker in str(pr.get("body") or "")]
 
-    def protected_pr(
+    def pull_request(self, number: int) -> Mapping[str, Any]:
+        if type(number) is not int or number < 1:
+            raise ValueError("positive PR number required")
+        return self._request("GET", f"repos/{quote(self.owner)}/{quote(self.repo)}/pulls/{number}")
+
+    def release_observation(self, head: str) -> Mapping[str, Any]:
+        """Read current refs and effective protection; errors remain blockers."""
+        from datetime import datetime, timezone
+        main, release, develop = self.ref("main"), self.ref(head), self.ref("develop")
+        prefix = f"repos/{quote(self.owner)}/{quote(self.repo)}"
+        protection = self._request("GET", prefix + "/branches/main/protection")
+        rules = []
+        for page in range(1, 101):
+            items = self._request("GET", prefix + f"/rules/branches/main?per_page=100&page={page}")
+            if not isinstance(items, list):
+                raise GitHubAPIError("protocol", "Effective rules response must be a list")
+            rules.extend(items)
+            if len(items) < 100:
+                break
+        else:
+            raise GitHubAPIError("protocol", "Effective rules exceeded pagination bound")
+        return {"observed_at": datetime.now(timezone.utc).isoformat(),
+                "repository": f"{self.owner}/{self.repo}", "main": main.sha,
+                "head": release.sha, "develop": develop.sha,
+                "protection": protection, "rules": rules, "checks": self.check_runs(release.sha)}
+
+    def protected_pr(self, *, base: str, write: bool = False, **kwargs: Any) -> Mapping[str, Any]:
+        """Development PR entry. Product main writes require the release gate."""
+        if write and base.removeprefix("refs/").removeprefix("heads/") == "main":
+            raise GitHubAPIError("release_gate", "Main publication requires integration release-publish evidence gate")
+        return self._protected_pr(base=base, write=write, **kwargs)
+
+    def _protected_pr(
         self,
         *,
         base: str,
@@ -311,6 +452,11 @@ def _parser() -> argparse.ArgumentParser:
     prs = sub.add_parser("prs")
     prs.add_argument("--state", default="open")
     prs.add_argument("--head")
+    issues = sub.add_parser("issues")
+    issues.add_argument("--state", default="open")
+    issues.add_argument("--label", action="append", default=[])
+    issue = sub.add_parser("issue")
+    issue.add_argument("number", type=int)
     ref = sub.add_parser("ref")
     ref.add_argument("name")
     checks = sub.add_parser("checks")
@@ -333,6 +479,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             result = api.repository()
         elif args.command == "prs":
             result = api.pull_requests(state=args.state, head=args.head)
+        elif args.command == "issues":
+            result = api.issues(state=args.state, labels=args.label)
+        elif args.command == "issue":
+            result = api.issue(args.number)
         elif args.command == "ref":
             result = api.ref(args.name)
         elif args.command == "checks":

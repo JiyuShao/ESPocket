@@ -36,10 +36,10 @@ struct Mode {bool enabled(){return true;}};
 struct System {
  std::unique_ptr<OwnerSnapshotQueue> test_snapshots_;
  std::unique_ptr<TouchInputSequence> test_touch_input_;
- std::atomic_bool stopping_=false,display_on_=true,cancel_test_touch_=false;
+ std::atomic_bool stopping_=false,display_on_=true;
+ std::atomic_uint64_t test_touch_cancellation_epoch_=0;
  Mode mode;Mode* developer_mode_=&mode;
  std::shared_ptr<std::atomic_uint64_t> foreground_token_=std::make_shared<std::atomic_uint64_t>(0);
- uint64_t test_touch_foreground_token_=0;
  std::expected<void,std::string> tick_test_touch();
  std::expected<TestSnapshot,std::string> await_snapshot(){
 ''' + body + '\n}\n};\n' + tick + r'''
@@ -54,7 +54,8 @@ int main(){
   TestSnapshot s;s.input_busy=queue.busy();return s;});
  owner_poll=[&](){system.test_snapshots_->drain();};
  auto start=[&](){now_us=0;points=cleanups=0;cancelled=false;
-  assert(system.test_touch_input_->start({{233,230,0,true},{233,230,700,true},{233,230,900,false}},466,466,0));};
+  assert(system.test_touch_input_->start({{233,230,0,true},{233,230,700,true},{233,230,900,false}},466,466,0,
+   {system.foreground_token_->load(),system.test_touch_cancellation_epoch_.load()}));};
  start();drain_at=1700000;auto sample=system.await_snapshot();auto input=system.tick_test_touch();
  if(!sample || !input || cancelled || points!=3 || cleanups!=1 || sample->input_busy){
   fprintf(stderr,"FAIL: slow snapshot starved release; points=%u cleanups=%u cancelled=%d\n",points,cleanups,cancelled);return 1;}

@@ -14,4 +14,4 @@
 
 ## 验证
 
-`python3 -m unittest discover -s firmware/native_apps/pinball/test` 执行生产模型和 App 生命周期方法，覆盖碰撞、目标奖励、挡板、掉球/结束、固定步、输入取消、暂停恢复、启动失败、停止后旧 timer 和实例隔离。边界替身不能证明真机手感、声音或调度时延；物理验收仍归 [028/09](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。
+`python3 -m unittest discover -s firmware/native_apps/pinball/test` 执行生产模型和 App 生命周期方法，覆盖碰撞、目标奖励、挡板、掉球/结束、固定步、输入取消、暂停恢复、启动失败、停止后旧 timer 和实例隔离。边界替身不能证明真机手感、声音或调度时延；物理验收仍归 [028/09](https://github.com/JiyuShao/ESPocket/issues/153)。

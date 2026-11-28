@@ -140,7 +140,7 @@
       "sha256": "475d1e364bcf0694aa140ed0fa2731ab08e1e3e5492c7e05a253e08e5787df82"
     }
   ],
-  "issue": ".scratch/005-m5-application-ecosystem/issues/12-storage-round-display-and-runtime-usability.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/58",
   "reason": "GCC 15 performance builds reject two fixed-buffer strncpy copies; snprintf preserves bounded copying and guarantees termination.",
   "remove_when": "Equivalent upstream bounded-copy fix builds with GCC 15 at O2 and termination regressions pass.",
   "upstream_submission": "not submitted"

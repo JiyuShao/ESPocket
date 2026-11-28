@@ -1,45 +1,44 @@
-# Issue tracker：本地 Markdown
+# Issue tracker：Matt/GitHub Issue
 
-本仓库的 Spec 与 ticket 以版本化 Markdown 保存在 `.scratch/`。
+项目的任务权威是 GitHub Issue。Matt 负责需求、分诊、状态和验收信息，代码仓库负责源码、测试和文档。用户发起工作回合后，Agent 从 GitHub Issue 读取任务。
 
-## 约定
+## GitHub Issue 约定
 
-- 每个 Effort 使用一个目录：`.scratch/<NNN>-<effort>/`。
-- `<NNN>` 是按提出顺序单调分配的不可变 Sequence。标题变化时保留原号，永不复用。
-- Spec 位于 `.scratch/<NNN>-<effort>/spec.md`，分别记录 `Sequence:`、`Status:` 与 `Blocked by:`。
-- 每个可独立执行的 ticket 位于 `.scratch/<NNN>-<effort>/issues/<NN>-<slug>.md`。
-- 每个 Spec 按不可变 ticket Sequence 链接全部 tickets，用于替代本地 Markdown 缺少的 issue list UI。
-- Effort `Status:` 只能是 `planned`、`active`、`blocked`、`resolved`、`retrospective-active` 或 `retrospective-resolved`。
-- Ticket `Status:` 使用规范 triage role，或终态记录 `resolved`/`retrospective-resolved`；依赖只写在 `Blocked by:`，仓库内前置工作链接到具体 ticket，外部 blocker 说明缺少的接口、版本或人工输入。
-- 回溯材料必须说明它是在实现后重建，并链接历史证据。
-- 后续讨论追加到 `## Comments`，保留此前决定。
+每个可执行任务对应一个 GitHub Issue。仅历史迁移的 Issue 保留来源标记：
 
-## 创建 Effort
-
-使用脚手架分配下一个全局 Sequence、创建 Spec，并更新 `.scratch/README.md`：
-
-```bash
-python3 scripts/tracker/new-effort.py <slug> "<title>" \
-  --blocked-by "<dependency>" \
-  --provenance "<proposal source>"
+```text
+<!-- espocket-ticket: .scratch/001-example/issues/01-task.md -->
 ```
 
-创建后补全 Spec，再在 `issues/` 下增加 ticket 并按 Sequence 链回 Spec。
+迁移清单位于 [docs/migrations](../migrations/README.md)。标记中的 `.scratch` 路径是历史来源标识，不表示本地文件仍是任务入口。
 
-## 操作语义
+Matt 状态使用一个同名 label：
 
-- 发布 Spec 或 issue，表示写入对应 Markdown 文件。
-- 获取工作，表示完整读取被引用文件。
-- 工作 frontier 是第一个 `Blocked by` 已全部解决、且状态为 `ready-for-agent` 的 ticket。Sequence 记录来源顺序，不覆盖 blocker。
-- 解决 ticket，表示将状态设为 `Status: resolved`、勾选 acceptance criteria，并在 `## Resolution` 下记录结果。
+- `needs-triage`
+- `needs-info`
+- `ready-for-agent`
+- `ready-for-human`
+- `wontfix`
+- `resolved`
 
-## 验收与记录
+`ready-for-agent` 表示用户已授权 Agent 执行。执行前检查依赖、已有分工和适用资源。`ready-for-human` 只表示下一步需要人工或物理设备。
 
+Issue body 保存需求、范围、依赖和验收条件。后续决定写入 Issue comments。代码交付、审查和合并写入 Pull Request。构建、测试和设备原始日志保存为 artifact 或明确链接。`claim`、`owner`、`generation`、`lease` 和资源占用属于执行事实，不写成 Matt 业务状态。
 
-- Spec 定义范围、整体状态和完成条件；ticket 持有可执行步骤、具体 acceptance checklist 和结果。
-- 代码完成、构建通过和真机通过分别记录。只有 ticket 的全部条件满足时才关闭；Spec 在范围内工作全部完成时关闭。
-- 真机固定次数、单次路径与证据规则放在负责验收的 ticket；已接受结果继续有效，缺少证据的路径保持未完成。
-- 同一实现或验收条件由一张 ticket 持有，其他票通过依赖或链接引用。
-- 有日期的长期事实放在同一 Effort 的 `records/`；保留镜像 identity、测量值、失败、豁免与未验证项，由 Spec 或 ticket 链接。
-- records 只保存可读 Markdown。原始日志和中间产物保存在本地、CI 或 Release artifact；影响判定的事实先提炼，再删除临时产物。
-- 历史记录中的旧阶段名称与当时状态保留为事实；当前执行顺序由具体 ticket 依赖决定。
+## 创建和更新任务
+
+新需求先由 Matt 创建或更新 GitHub Issue，补齐标题、范围、依赖、验收条件和一个 Matt 状态 label。不得新建 `.scratch` ticket，也不得把本地 execution runtime 当作任务看板。
+
+只读观察和迁移校验使用：
+
+```bash
+python3 scripts/matt_github.py --owner JiyuShao --repo ESPocket --state all
+```
+
+迁移校验完成后，历史 `.scratch` 内容只通过 Git 历史和迁移清单追溯；当前观察器仅读取 `docs/migrations/scratch-github-issue-map.json`，不再读取本地 ticket 或运行本地 tracker。
+
+## 历史归档
+
+迁移前的 `.scratch` 内容作为历史来源保留在 Git 历史和迁移清单中。迁移校验完成后，工作树不再保留 `.scratch` 目录或本地 tracker 脚手架。
+
+历史 `records` 不再作为持续任务机制。需要保留的事实进入对应 GitHub Issue comment、Pull Request、artifact 或 ADR。迁移清单只用于审计映射，不承担当前状态。

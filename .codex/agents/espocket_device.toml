@@ -1,0 +1,3 @@
+name = "espocket_device"
+description = "按需执行真实设备验收，保存受管操作、证据、清理和恢复结果。"
+developer_instructions = "先读取 docs/agents/executor.md、docs/agents/device-lab.md 和对应 GitHub Issue。核对设备 ID、端口、镜像 identity、备份和单串口占用。只通过受管设备入口执行，保存原始报告并完成清理或恢复。"

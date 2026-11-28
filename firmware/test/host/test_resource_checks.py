@@ -100,6 +100,7 @@ class ResourceChecksTest(unittest.TestCase):
 
         with patch.dict(sys.modules, {'serial': SimpleNamespace(Serial=lambda *args, **kwargs: Monitor())}), \
              patch.object(BOOT, 'reset_board'), \
+             patch.object(BOOT, 'require_managed'), \
              patch.object(sys, 'argv', ['probe', '--port', 'unused']), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(BOOT.main(), 1)

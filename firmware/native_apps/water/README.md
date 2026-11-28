@@ -17,4 +17,4 @@
 
 `python3 -B -m unittest discover -s firmware/native_apps/water/test` 执行生产求解器、像素绘制、工作线程、输入和 App 方法。覆盖锁定原作粒子积分逐步 fingerprint 对比、100 帧搅水/长间隔/边界、每图像槽清理、真实 host 线程暂停/退出/重开、分配失败、不可变帧、输入取消、迟到 timer、缓存和图像寿命。
 
-Host Core/GUI/ESP 边界替身不证明真实 LVGL 显示、ESP 调度、PSRAM 余量、持续帧率或触摸手感。完整候选和设备条件分别见 [028 本批记录](../../../.scratch/028-badge-native-app-migration/records/2026-10-13-water-touch.md)、[IMU 票](../../../.scratch/028-badge-native-app-migration/issues/04-imu-capability.md)和[真机票](../../../.scratch/028-badge-native-app-migration/issues/09-device-acceptance.md)。
+Host Core/GUI/ESP 边界替身不证明真实 LVGL 显示、ESP 调度、PSRAM 余量、持续帧率或触摸手感。完整候选和设备条件分别见 [028 本批记录](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F028-badge-native-app-migration%2F%22)、[IMU 票](https://github.com/JiyuShao/ESPocket/issues/148)和[真机票](https://github.com/JiyuShao/ESPocket/issues/153)。

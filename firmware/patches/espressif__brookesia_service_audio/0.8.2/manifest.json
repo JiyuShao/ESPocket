@@ -68,11 +68,27 @@
     {
       "file": "001-select-idle-output-atomically.patch",
       "sha256": "bbc991a0e996312b33e88f6e9977f6d4a5ff9ca81569110bf337f274c7459f87"
+    },
+    {
+      "file": "002-bind-playback-controls-for-decoder.patch",
+      "sha256": "809688e64bc2708db331109c93114281217cb987b6449f7e4fcf07c798372b8e"
+    },
+    {
+      "file": "003-reserve-shared-output-at-owner.patch",
+      "sha256": "d518f1d5ba043cf9ff5508c3a429c3ffdce6d94d2f977f6b4458300396e5a70a"
+    },
+    {
+      "file": "004-apply-controls-before-playback-ready.patch",
+      "sha256": "e40b79f622b0375df1bfde7122a0dc275f816373e9d4663bb494809886894f6a"
+    },
+    {
+      "file": "005-avoid-successful-startup-control-reapply.patch",
+      "sha256": "2d9d6bc4ce02568d34afda0d0d615266a035506323e51e01d17e0350423147f4"
     }
   ],
-  "issue": ".scratch/028-badge-native-app-migration/issues/06-native-games-and-toys.md",
+  "issue": "https://github.com/JiyuShao/ESPocket-Private/issues/150",
   "upstream_submission": "not submitted",
-  "remove_when": "Equivalent non-preemptive selection is atomic at the Audio Owner and passes busy-source regressions.",
+  "remove_when": "Equivalent non-preemptive selection is atomic at the Audio Owner and passes busy-source regressions. Decoder output must preserve global mute/volume across service stop/start, independent of Quick Settings visibility. Default URL Playback and Decoder0/output0 must share atomic output admission and release across failure/stop, and native DataFlow must carry non-preemptive policy. Equivalent initial closed PA and final persisted/default control application before readiness must pass startup/rebind/mute regressions. Equivalent startup loading must avoid duplicate successful same-state HAL writes while preserving fallback, retry and final-failure cleanup.",
   "patched_files": {
     ".component_hash": "4e806bee23e02aa607f422aef150c9e50f5208079a22d0a5671b3fb83a7a40f7",
     "CHANGELOG.md": "05396ba03ca6a0b68c3621217736c1ceaa743eb3fd88ffadda107be175f4e00e",
@@ -85,15 +101,15 @@
     "cmake/pc_platform.cmake": "17aed1fcd49e768f8931701b0493b2f9577184700c253dd8927aeb4d0b3eed5b",
     "idf_component.yml": "27b27d8d0956a0eb6502e33807c0b16a4992bb23961f4ffcebbf7fac4026b9aa",
     "include/brookesia/service_audio/macro_configs.h": "d8250079fa416dfdfff0ead6fcc4ec5f320b7f70ef99b2f265d76015025718cb",
-    "include/brookesia/service_audio/service_audio.hpp": "f79b19735eae1c9932d796beeec36df47ff8c2348a2829ee65e07edc08940cfb",
+    "include/brookesia/service_audio/service_audio.hpp": "80f408760aa1ba2fa16a348778589fce3b665bfc07dd2801433086c8a5db899e",
     "include/brookesia/service_audio.hpp": "912db3e724fb3937911c7759875eb9d0e5bb6e49625a9e3bc23a0aa1505b4e3b",
     "license.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "src/audio_common.cpp": "0603ac40c555058ebc94e8ed35400b9fc3f1327296ec710e473ded7b28ac345f",
-    "src/audio_decoder.cpp": "57536b18993b1a41bda2e9e0e2bf978e01d4525833aa2d3f6fff30e1f6e6491d",
+    "src/audio_decoder.cpp": "36c3121edc0c73a9bc0f4100332028d7c361c8c0c30eb3e7b2ef58dc52ae5fae",
     "src/audio_encoder.cpp": "010f15b3f381a19118ffe9b18f97aeea928a3d98edbf740633ecdc9fe083ee2d",
-    "src/audio_playback.cpp": "d9d47bd8b560a4ecc97419b79dbe4780f80bde0c3f29e20863ce63328271ab09",
-    "src/audio_playback_control.cpp": "e2c01b133f4e7990c9d465b6399bce2a8a301758c7661ffd43c884999b899d20",
-    "src/dataflow_provider.cpp": "5057cfefdec28600d588f1c97509d7e6003170bbdbf43d0a1d25c2b99a577dad",
+    "src/audio_playback.cpp": "98be714e7285b6b63d95aa308946376b0b2c008f0f162e8392ae14408570fa36",
+    "src/audio_playback_control.cpp": "a91ede7fd1a5f5bff2e55c1d6bf973f814358f3fefdf83569ab35a2d9b812e8e",
+    "src/dataflow_provider.cpp": "f2d8990c6c149ece30b8b725fb6811b903b7174798d64b6eff06173119218a7e",
     "src/private/audio_impl.hpp": "da6dc2643022237deaac86e57b9610aee3472e645797bab3f1f66ad25a3e129e",
     "src/private/dataflow_provider.hpp": "14878746bf4e0f43eaea0e02c356a6bcd7e1cb6a6dc68717927c5cd32548728f",
     "src/private/utils.hpp": "0cc6aecd987785d107c20f5939e587dd5e730d04d38bca0a0b913c4dcb63cf25",
@@ -132,5 +148,12 @@
     "test_apps/sdkconfig.defaults.esp32p4": "191e47ca8a6e4259c6b700b50b0f2e512fd886e6a9eef28e68fb1efe41e8b3f5",
     "test_apps/sdkconfig.defaults.esp32s3": "191e47ca8a6e4259c6b700b50b0f2e512fd886e6a9eef28e68fb1efe41e8b3f5",
     "test_apps/sdkconfig.defaults.esp32s31": "191e47ca8a6e4259c6b700b50b0f2e512fd886e6a9eef28e68fb1efe41e8b3f5"
-  }
+  },
+  "decoder_controls_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/156",
+  "decoder_controls_reason": "Decoder binds the existing AudioPlayback control Owner for its output lifetime so persisted global mute/volume apply before codec acquisition; dependency binding failure rolls back through ServiceManager.",
+  "shared_output_reason": "The locked HAL default Playback and Decoder0/output0 use the same AudioProcessorCore. The real Playback Owner serializes both admissions, retaining URL reservations across delayed, queued and paused intents; Decoder release/unregister/start failure/stop revoke only their exact grant. Nondefault HAL mappings are not inferred.",
+  "startup_controls_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/156",
+  "startup_controls_reason": "Keep the codec PA closed during construction and apply the actual AudioPlayback Owner persisted or default controls before service readiness, including absent Storage, missing keys and auto-load disabled; close and release output on final control-application failure. Physical codec-internal GPIO transients and acoustic behavior still require separate device measurement.",
+  "startup_single_apply_issue": "https://github.com/JiyuShao/ESPocket-Private/issues/138",
+  "startup_single_apply_reason": "Skip only the duplicate successful startup HAL apply; preserve not-attempted default/cache application, failed-load retry and fail-closed cleanup after the final actual apply failure. No public readiness, thread or timeout change."
 }

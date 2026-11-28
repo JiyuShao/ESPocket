@@ -28,7 +28,7 @@ Runtime package 可以通过多个产品入口到达，也会在重启后被重�
 - 安装后验证。
 - 第二套 ESPocket package manager 或 Installer。
 
-参见 [Runtime package trust 契约](../design/product/05-runtime-package-trust.md)和 [应用生态任务与结果](../../.scratch/005-m5-application-ecosystem/spec.md)。
+参见 [Runtime package trust 契约](../design/product/05-runtime-package-trust.md)和 [应用生态任务与结果](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F005-m5-application-ecosystem%2F%22)。
 
 ## 开发者模式修订
 

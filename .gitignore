@@ -8,8 +8,9 @@
 .AppleDouble
 .LSOverride
 
-# Icon must end with two \r
-Icon
+# Finder custom icons are named Icon followed by a control character (usually CR).
+# Keep product directories named icon/icon* available on case-insensitive filesystems.
+Icon[[:cntrl:]]
 
 
 # Thumbnails
@@ -353,6 +354,7 @@ pyrightconfig.json
 .claude/*
 !.claude/settings.json
 !.claude/scheduled_tasks.json
+.loopx/
 
 ## ESP-IDF build output
 firmware/build/
@@ -361,6 +363,9 @@ firmware/sdkconfig
 firmware/sdkconfig.old
 firmware/components/gen_bmgr_codes/
 firmware/littlefs/
+
+## Generated delivery artifacts
+.archify/
 
 # License snapshots must include notices beneath upstream lib/ directories.
 !/LICENSES/**

@@ -1,0 +1,2623 @@
+{
+  "schema_version": 1,
+  "generated_from": "scratch-and-github-read-only",
+  "generated_commit": "6bfe771a",
+  "local_effort_count": 41,
+  "local_ticket_count": 201,
+  "github_issue_count": 201,
+  "mappings": [
+    {
+      "ticket": ".scratch/001-m1-system/issues/01-reproduce-platform-baseline.md",
+      "issue_number": 28,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/28",
+      "title": "01 — 复现 Platform Baseline",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "01d4be33651959530192101be203b3c948d5237dd9ff8698d922e0a215c3447d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/001-m1-system/issues/02-boot-circular-shell.md",
+      "issue_number": 29,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/29",
+      "title": "02 — 通过 System Core 启动 Circular Shell",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "49e563623603debc668cbf98982d2d665013992093dcd5e0b96c0d0ec8896e6b",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/001-m1-system/issues/03-prove-boot-stability.md",
+      "issue_number": 30,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/30",
+      "title": "03 — 证明 baseline 启动稳定性",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "acaa0dc231a5a562744415123eb4fdd1a30f7c41e2b483bce34806c847f2f945",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/002-m2-native-app/issues/01-native-app-tracer-bullet.md",
+      "issue_number": 31,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/31",
+      "title": "01 — 交付可见 Native App tracer bullet",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "9b2a54124ccdd7388576a44f7354d87a6694d8e846d7faf83ab43d4f2378da59",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/002-m2-native-app/issues/02-close-the-home-and-cleanup-loop.md",
+      "issue_number": 32,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/32",
+      "title": "02 — 闭合 Home 与 cleanup loop",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "87392dceb1e5be208c584b503e679f1a95439f0ecc1a9da707ca44af3a702bc9",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/002-m2-native-app/issues/03-run-lifecycle-heap-gate.md",
+      "issue_number": 33,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/33",
+      "title": "03 — 执行 Native lifecycle 与 heap gate",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "015da913aa8eb0a19b86e8d8d18eda5e0ef2ceb2de0b3d3e5cf131364c29598f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/003-m3-runtime-app/issues/01-build-and-stage-runtime-package.md",
+      "issue_number": 34,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/34",
+      "title": "01 — 构建并 stage Hello Runtime",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "e8972d179bd13ce42872f70f68add6bdfcf61f35492b0d594b39088dcd303b33",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/003-m3-runtime-app/issues/02-prove-runtime-lifecycle-coexistence.md",
+      "issue_number": 35,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/35",
+      "title": "02 — 证明 Runtime lifecycle 与 Native 共存",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "2f71d9da4424f664cc2e87100ff621448744540cace7bdc754c469e4e4ac09af",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/003-m3-runtime-app/issues/03-stabilize-shared-workers.md",
+      "issue_number": 36,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/36",
+      "title": "03 — 稳定 shared worker baseline",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "07fd6542ba0bcfae234d2e41e764157f3ada9b5380c3b51b7a13018245f64295",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/01-integrate-official-settings.md",
+      "issue_number": 37,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/37",
+      "title": "01 — 在圆形目标设备集成官方 Settings",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "49691c6dc6e67ebb9ec98e00af84eccc640956fdafc60cf42341d2874012cb67",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/02-prove-keyboard-wifi-and-status.md",
+      "issue_number": 38,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/38",
+      "title": "02 — 证明 keyboard、Wi-Fi 与 status capability",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "f60f6817b10b20689176b8131c5dfc18a5b17e0696496d9c0ce3a69da0418d1c",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/03-verify-storage-and-developer.md",
+      "issue_number": 39,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/39",
+      "title": "03 — 验证 Storage 与 Developer control",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "9b05f4ce4678fee22d9b32c0ea061df39948481d6923d5e606dddb4a697a20e6",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/04-adopt-playback-only-audio.md",
+      "issue_number": 40,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/40",
+      "title": "04 — 采用官方 playback-only Audio path",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "01ddc3644e5ecded91b2909efbb365279e58d7e8926f19b501ef262872089432",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/05-fix-settings-controls-rendering.md",
+      "issue_number": 41,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/41",
+      "title": "05 — 修复官方 Settings 控件渲染",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "e10d01316d45a29d379fd0f314bfa76fd0990a7f7e4ecf4499a00db1a10f8a6f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/06-support-settings-message-dialog.md",
+      "issue_number": 42,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/42",
+      "title": "06 — 接入官方 Settings 的系统确认弹窗",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "de955055eb7bf60205a1bf9cbd68bbde45820f4cbeddac50ead07f47ddfed723",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/07-fix-audio-playback-teardown.md",
+      "issue_number": 43,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/43",
+      "title": "07 — 修复 playback 退出时重复关闭 I2S",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "c51ee81fb4b9038ae20ed971a9e7f800279e5627de175fdef70fbc2b6d258b69",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/08-fix-settings-brightness-freeze.md",
+      "issue_number": 44,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/44",
+      "title": "08 — 修复 Settings 亮度滑块卡死",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "d19a671432c12ba4279b6983ecb771870209420581f6a85703faf63bae3b92d0",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/09-unify-product-theme-consumption.md",
+      "issue_number": 45,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/45",
+      "title": "09 — 核对并统一产品主题消费",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "3b426369d02430cba1cb60558b072666ad4acf19b6d73c43dcea5dc74153f705",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/004-m4-device-capabilities/issues/10-refine-shell-theme-and-dialog-layout.md",
+      "issue_number": 46,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/46",
+      "title": "10 — Home Space 主题与紧凑弹窗",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "c045490dd296ce523eb9d87bc957853470a71ee4f39376fa97242b053639ed7d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/01-integrate-official-store.md",
+      "issue_number": 47,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/47",
+      "title": "01 — 集成官方 Store",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "329d101434b231ad0427b9093dbb4d7f702d3fdd4a4cf32b6ccb2b9dfc2444db",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/02-diagnose-online-store-failure.md",
+      "issue_number": 48,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/48",
+      "title": "02 — 诊断 online Store failure",
+      "status": "resolved",
+      "source_status": "retrospective-resolved",
+      "source_sha256": "141611bbe7c4edaa944a801916e07d0805d340953d02b8e56dc8a63b8bc45d1a",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/03-enforce-core-package-trust.md",
+      "issue_number": 49,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/49",
+      "title": "03 — 执行 Core 持有的 package trust gate",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "1ce12219e4b8e19d16b9fe546bdbbbc455438732d2d854e65a9f45a0b9293d4c",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/04-project-dynamic-launcher-from-core.md",
+      "issue_number": 50,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/50",
+      "title": "04 — 从 Core 投影 dynamic Launcher entry",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "5074f0a79a7ceccb1fb37d9153d264f376f68597433255acf4c74c6f119a5619",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/05-validate-package-lifecycle.md",
+      "issue_number": 51,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/51",
+      "title": "05 — 验证 remote package lifecycle",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "5964161a45d521f120ac06923213843907e7263d7f5e5a525c4af71f072b7952",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/06-adopt-online-store-stability-fix.md",
+      "issue_number": 52,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/52",
+      "title": "06 — 采用并复验在线 Store 稳定性修复",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "0887d9bc82c2f4c967d3b516b63c0a8f93d77772a446867da8ee9e963040a902",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/07-isolate-runtime-keyboard-results.md",
+      "issue_number": 53,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/53",
+      "title": "07 — 隔离 Runtime keyboard result 与失败停止清理",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "b171a053d0dc9fd430e3d59310c439ade6e7078cd5cdb720313399a68ee45900",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/08-publish-compatible-signed-package.md",
+      "issue_number": 54,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/54",
+      "title": "08 — 取得兼容签名包与发布更新路径",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "f9a316b6a80f6ae587d4796c51bc3015ec53ee0e244b32831b9001b0923deb25",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/09-allow-unsigned-developer-installation.md",
+      "issue_number": 55,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/55",
+      "title": "09 — 开发者模式包准入与 Super 兼容运行",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "59ec55ff3d217bae9e1ff4207d782d4afe4b33672c2fdd314bc0318712a6e0cb",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/10-reduce-runtime-startup-blocking.md",
+      "issue_number": 56,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/56",
+      "title": "10 — 降低 Runtime 启动阻塞并准确测量",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "458237ae145d419e99610a519eab09d80fcd41dc8816861cab73908c692c4d17",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/11-runtime-store-gesture-regressions.md",
+      "issue_number": 57,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/57",
+      "title": "11 — Runtime 图标、Weather、Store 安装与手势误点击",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7996b3ac637cf469ade77cdfbc2f0636d131ff4d78256ec435cda5801362e48a",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/12-storage-round-display-and-runtime-usability.md",
+      "issue_number": 58,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/58",
+      "title": "12 — 存储、圆屏适配与 Runtime 可用性",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "4a57bdef8a30f46069f4e7af50e0ebfa88af826f9d5574bd3a95016e8ea5a96e",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/13-xiaozhi-and-launcher-performance.md",
+      "issue_number": 59,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/59",
+      "title": "13 — 小智配置与 Launcher 绘制",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "634f10f93881476dd6d601a5c43ed67f18e16d4b04c28640462b9749b81c0410",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/14-verify-official-microphone-capability.md",
+      "issue_number": 60,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/60",
+      "title": "14 — 验证官方小智音频能力与本机麦克风",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "f321a28f55f6e29e6d35774e24517cb4b35f105ddc4c49058550a14ad761a0cc",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/15-enable-xiaozhi-voice-conversation.md",
+      "issue_number": 61,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/61",
+      "title": "15 — 完整接通小智语音对话",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "953f3f728744073a84e80ca90ec7b76f1d96b25291b5a3848ef12b634f4f254d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/005-m5-application-ecosystem/issues/16-chat-round-display-and-audio-usability.md",
+      "issue_number": 62,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/62",
+      "title": "16 — 聊天常亮、音量与圆屏可读性",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "80e17b1972cb8b11693a36f6cb7614427715646f52611c901fac36594f880d28",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/006-m6-home-display/issues/01-implement-home-display-state.md",
+      "issue_number": 63,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/63",
+      "title": "01 — 实现 Watch Face Home 与 Display State",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "261696e30dbd63982e7c184ceab8ce0a5a63c9f8e4343039dd669a543abe475a",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/006-m6-home-display/issues/02-add-reclaim-fallback-seam.md",
+      "issue_number": 64,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/64",
+      "title": "02 — 增加可控 reclaim fallback seam",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "a4bdd5b31ef142b4d1cf7f2949a24aa1459dc5e35f01fa55a337a15d62aa3142",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/006-m6-home-display/issues/03-run-hardware-acceptance.md",
+      "issue_number": 65,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/65",
+      "title": "03 — 完成 Home 与显示真机验收",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "80f925a6df1c72a9f722fd7ac758caed9b98a04594618aeda80e88d52872729b",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/007-m7-navigation/issues/01-fix-brightness-output-identity.md",
+      "issue_number": 66,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/66",
+      "title": "01 — 修复 brightness output identity",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7275b4d45616f9b88497c40a4673127a7553bfdc46d974063b2d4fc2c99beadb",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/007-m7-navigation/issues/02-close-navigation-source-gates.md",
+      "issue_number": 67,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/67",
+      "title": "02 — 关闭系统导航源码与构建条件",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "f9d6acfca9afdc4629e23d8d84f06894c21f2370bbae5c865417678365099254",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/007-m7-navigation/issues/03-run-navigation-hardware-acceptance.md",
+      "issue_number": 68,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/68",
+      "title": "03 — 完成系统导航真机验收",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "8e3b52d93478ad7afa44f92dce3dd0b809ff70d061727d60bf63e96cc8985a64",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/008-m8-app-contract/issues/01-complete-shared-contract-source.md",
+      "issue_number": 69,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/69",
+      "title": "01 — 既有 Native/Runtime 共享契约源码基线",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "5956bb935af496a9baa33ae11a3280275c028a7dc76a8e01190bf844ad928875",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/008-m8-app-contract/issues/02-add-app-reclaim-test-seams.md",
+      "issue_number": 70,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/70",
+      "title": "02 — 增加 Native 与 Runtime reclaim test seam",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7e916646de1beddd4bd3bf1cfffd8f736fd529cec7846434cd0348c43d01ca0f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/008-m8-app-contract/issues/03-run-app-contract-hardware-acceptance.md",
+      "issue_number": 71,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/71",
+      "title": "03 — 完成 App 交互真机验收",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "3346c041dfcf9ca4e135df1d833240d36b6b838d90e5eb79bc5e087e5f58d751",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/008-m8-app-contract/issues/04-resolve-runtime-async-stack-overflow.md",
+      "issue_number": 72,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/72",
+      "title": "04 — 解决 Runtime 异步 GUI 栈溢出",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "fa660e2ccee95ace919c3ae215e85d5e264738edba7f2cb895cd9e9973af6f3a",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/01-define-semantic-registration-contract.md",
+      "issue_number": 73,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/73",
+      "title": "01 — 定义 Semantic Registration 契约",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "2588f3684e1279034556ae26e7e22a855ac59b4c9e6d14845e1bff8ab941d62f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/02-build-display-brightness-adapter.md",
+      "issue_number": 74,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/74",
+      "title": "02 — 构建 brightness semantic Adapter",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7cd1890371af6c4b56bbb9cc3f56c83ae58cf3c32edf763a3a79f221ff2ea8d7",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/03-add-local-assistant-entry.md",
+      "issue_number": 75,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/75",
+      "title": "03 — 增加本地 Assistant 入口",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "8f37b00fbcecece2e7f835592c955c072e9d0f4087aec76f90779b7a7b1a3def",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/04-enforce-user-goal-authorization.md",
+      "issue_number": 76,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/76",
+      "title": "04 — 执行 user-goal authorization",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "4b5afb115041758314f2505a897dffcdc5d56692180e1f4e5850cbd3ff874f95",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/05-verify-cancellation-and-result-semantics.md",
+      "issue_number": 77,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/77",
+      "title": "05 — 验证 cancellation 与 result 语义",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "8e5221c2731131e958a03bea5a45ebd18c07ea8c78bfdb0abec9468de4cf9903",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/06-register-native-app-capability.md",
+      "issue_number": 78,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/78",
+      "title": "06 — 注册一个 Native App capability",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "b769b7ce0fa12601efa8052545de07c6f93150cbbb70ebff13acbe015e33b26a",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/07-register-runtime-app-capability.md",
+      "issue_number": 79,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/79",
+      "title": "07 — 注册一个 Runtime App capability",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "859e3d587d2404a0b92e02e28c9ab45c899640dbbcd3ecb638a042c4d1361057",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/08-connect-a-voice-provider.md",
+      "issue_number": 80,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/80",
+      "title": "08 — 单列 Agent Manager 与 XiaoZhi 接入",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "a05a0597fc1fe90f99dd0854e454e3d714d0d71a267e1d6a8fc6871d4bfe4ed8",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/009-ai-native-foundation/issues/09-connect-accepted-system-capabilities.md",
+      "issue_number": 81,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/81",
+      "title": "09 — 接通已接受的系统能力",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "ff040d23517ebbc51525ade6505c6b058109c43ae10b2b81b8162fe05daffe50",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/01-establish-matt-repository-conventions.md",
+      "issue_number": 82,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/82",
+      "title": "01 — 建立 Matt 仓库约定",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "3d070bdc3097215976cb9cc4ae19e698306f1682d5f2f6869a0b744ecd60e368",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/02-extract-durable-decisions.md",
+      "issue_number": 83,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/83",
+      "title": "02 — 提取长期决策",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "8972b963313381a78da8992f5ffb9211d4af731e58a972d87b54629c5afb2d0e",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/03-split-design-work-and-history.md",
+      "issue_number": 84,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/84",
+      "title": "03 — 拆分设计、工作与历史",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7bdc49cbd53db989e08995d1440607ebcb4d6aceffca90f0a4d7cdce8f1d80f7",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/04-validate-documentation-system.md",
+      "issue_number": 85,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/85",
+      "title": "04 — 验证文档系统",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "5a28a545ec2cad21a5e99cea6ee5cff8f6a66c6b89dd826396b16c5d76a9580e",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/05-refine-document-semantics-and-automation.md",
+      "issue_number": 86,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/86",
+      "title": "05 — 整理文档语义与自动化",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "ae960f31d912ba34b6a623e8062659dcd3644777b28e1a25f9facb7c698f7186",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/06-purify-product-and-evidence-boundaries.md",
+      "issue_number": 87,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/87",
+      "title": "06 — 纯化产品文档与证据边界",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "41c79da612fdec35d501fcf4956a84f1471ad7625564b66a21c8d30ca2ea6cd8",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/07-converge-product-architecture-and-firmware-docs.md",
+      "issue_number": 88,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/88",
+      "title": "07 — 收敛产品、架构与 Firmware 文档",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "d253e025e574fc08b2e824afef6d0c058ed91c768757ac646a2205dfd3d2cdbf",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/010-docs-reorganization/issues/08-unify-task-acceptance-records.md",
+      "issue_number": 89,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/89",
+      "title": "08 — 统一任务、验收与历史记录",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "63ef5b2989a317292cc04a8feb804bff8b68eb7ef3c080b5a4f9e6d2636c36e6",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/011-home-space-gesture-prototype/issues/01-prototype-home-space-gestures.md",
+      "issue_number": 90,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/90",
+      "title": "01 — 构建并验证 Home Space 真机交互样机",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "93429a168b4234c1fb0a75a2e8038a229cf673af936675a4d59ba9c433f037ba",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/012-test-automation-contract/issues/01-developer-mode-usb-gate.md",
+      "issue_number": 91,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/91",
+      "title": "01 — 设备开发者模式与 USB 协议准入",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "ef43103f0cfdc2d34fc0fc639ca1c4700de7c0f5f9bb6f6739fcd13d80e00d44",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/012-test-automation-contract/issues/02-shared-input-and-snapshot.md",
+      "issue_number": 92,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/92",
+      "title": "02 — 共享输入路径与只读快照",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "40e9ad9dd06d110b3f2489bc5674adc333ffffbc12ed75e74c974372b39bdde5",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/012-test-automation-contract/issues/03-host-driver-evidence.md",
+      "issue_number": 93,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/93",
+      "title": "03 — 主机 Driver 与证据分类",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "68252495cc3803c5e81d759a7c7ade0739ae580460ee4c546fd9e2887a76f7b1",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/012-test-automation-contract/issues/04-rendered-frame-screenshot.md",
+      "issue_number": 94,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/94",
+      "title": "04 — 最终渲染画面截图",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "83fb4426fa1a96893507a56845552f618c7c4994f513fd9e5a0039a972eda601",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/013-firmware-structure-refactor/issues/01-unify-host-checks-and-test-placement.md",
+      "issue_number": 95,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/95",
+      "title": "01 — 统一 host checks 与测试位置",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "92a4399b5e939b3d4641852e7dc1f06c08061d59e1a6a44d42146811dd81de3d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/013-firmware-structure-refactor/issues/02-extract-and-verify-gui-resources.md",
+      "issue_number": 96,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/96",
+      "title": "02 — 抽离并验证 GUI 资源",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "5afd80763a221c45998f6af67fc6001f84a7c76df33678a18a9be9d23867cc33",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/013-firmware-structure-refactor/issues/03-split-circular-shell-and-shell-host.md",
+      "issue_number": 97,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/97",
+      "title": "03 — 拆分 Circular Shell 并收敛 ShellHost",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "d33876c373d3bf2d5bf5783e8af3edb6652df99cfbeb1ab23e847e35fbe5ad19",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/013-firmware-structure-refactor/issues/04-split-system-and-own-power-input.md",
+      "issue_number": 98,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/98",
+      "title": "04 — 拆分 System 并收回 PWR Owner",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "b6283b2a60752b6c9480e776946540e263f509304f78cab6f07aad65ab555e86",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/013-firmware-structure-refactor/issues/05-normalize-source-build-and-generated-layout.md",
+      "issue_number": 99,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/99",
+      "title": "05 — 收敛源码、构建与生成目录",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "bbd507c4296ad2e633057fca30cbf8d5bf142a83b85dec6191b37838e80af0c3",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/013-firmware-structure-refactor/issues/06-converge-ci-and-final-verification.md",
+      "issue_number": 100,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/100",
+      "title": "06 — 收敛 CI 并完成最终验证",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "c673ac08edfebc29a21669967a66a81b6764524a6b5d17f2f696beb3b8d24de0",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/014-app-navigation-card-contract/issues/01-page-declaration-navigator.md",
+      "issue_number": 101,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/101",
+      "title": "01 — 声明与 App Page Navigator",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "0339d27d01384960bb037fc683ee105e2d2b3c536b2500ecca93fac4e42d462d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/014-app-navigation-card-contract/issues/02-back-dispatch.md",
+      "issue_number": 102,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/102",
+      "title": "02 — 默认 Back 与待决分发",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "acff4813511a195d5ec2218b2d990c19d7aa0595e2784c6e2345d276a318e08f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/014-app-navigation-card-contract/issues/03-card-registry-lifecycle.md",
+      "issue_number": 103,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/103",
+      "title": "03 — App Card 注册与生命周期",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "9c0d356d8bb591794c4aabc064e4926bf758685fc97b487fdd68e9bb7b504d5b",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/014-app-navigation-card-contract/issues/04-samples-api-finalization.md",
+      "issue_number": 104,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/104",
+      "title": "04 — Native/Runtime 导航绑定与开发 API 定版",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "9570715df3ecf976ed2ee633aa3e0ad45094339e6a3cd2e4a54d497318f400db",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/014-app-navigation-card-contract/issues/05-card-samples-api-finalization.md",
+      "issue_number": 105,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/105",
+      "title": "05 — App Card 样例与开发 API 定版",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "5877271238fa94a2fadf7e7230452977f2121e5140fdd8fd3f51a3bd2d0346cc",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/015-test-layout-refactor/issues/01-reorganize-tests.md",
+      "issue_number": 106,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/106",
+      "title": "01 — 调整测试目录与设备执行职责",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "bd522d91ff1da8309c1fbbca86213e8747235cbfd3abb247adf39e87a2eebb75",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/016-upstream-maintenance-layout/issues/01-organize-upstream-materials.md",
+      "issue_number": 107,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/107",
+      "title": "01 — 整理上游材料与兼容目录职责",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7dbac051c77791b4d0ca1afe4722e4be115b3a1cbd48a4800097a9d97a49566a",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/017-theme-token-migration/issues/01-migrate-maintained-surfaces.md",
+      "issue_number": 108,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/108",
+      "title": "01 — 迁移现有界面并验证主题契约",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "9ac0b89cdae39252b722829007adc20faafe192f30fa9f71546fe64c005eb6fc",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/017-theme-token-migration/issues/02-deploy-and-fix-default-control-colors.md",
+      "issue_number": 109,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/109",
+      "title": "02 — 部署主题迁移并修复控件普通态",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "05803192454f230c05d84334b6562058bcfa32994bd9dc23647eb41d6616b393",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/017-theme-token-migration/issues/03-check-built-in-glyph-coverage.md",
+      "issue_number": 110,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/110",
+      "title": "03 — 校验内置字体字形覆盖",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "6deeffc34c36539eddfc84b0d77a5ba8a095bbea8f497970e9eaa5dc60c1a3ac",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/018-system-super-reference-audit/issues/01-audit-system-and-shell.md",
+      "issue_number": 111,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/111",
+      "title": "01 — 完成系统差异审计与设计访谈",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "447e79476f32b83c3338e99b761fd35a6528a9fd05d01352660b88f033d46e0b",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/01-close-initialization-cleanup-gaps.md",
+      "issue_number": 112,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/112",
+      "title": "01 — 修复初始化与失败清理",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "69391584678b3f6a9a072766659bcf1520d81db3735e915a83b4028c957b1d1a",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/02-complete-stop-and-normal-restart.md",
+      "issue_number": 113,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/113",
+      "title": "02 — 完成全量停机与正常重复生命周期",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "98ddc378904b92f08b091b9249e569cc87da56cd1190ea787d3c1735c778459c",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/03-arbitrate-overlay-input-and-deadlines.md",
+      "issue_number": 114,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/114",
+      "title": "03 — 实施 Overlay 输入与期限规则",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "3152bc06b8040eb0e0ec6f37385c001f9463779461e92495b875b6759df04dec",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/04-add-loading-and-responsive-startup.md",
+      "issue_number": 115,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/115",
+      "title": "04 — 增加 Loading 并验证启动期间 PWR",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "d247d9721e193a3eebb6efc8b2303321845142a63607b551cc4d07b4d544959c",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/05-fallback-unavailable-saved-theme.md",
+      "issue_number": 116,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/116",
+      "title": "05 — 实施保存主题临时回退",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "13cde50e7e955e0d6ac987e5dd174cc0589d35d40f683176e745198863431c39",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/06-design-status-validity-and-presentation.md",
+      "issue_number": 117,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/117",
+      "title": "06 — 简化系统状态显示",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "039433a168ae6314de1f64d02c5b0acc6d3217bc67f81581aa99c008991dd5df",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/07-design-development-diagnostics.md",
+      "issue_number": 118,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/118",
+      "title": "07 — 对齐 Super 设备调试链路",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "3f2b697ad283b75516e178b229e3aa44722aeee401e59d9232bfb351dc3e7ba0",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/08-audit-resource-staging-integrity.md",
+      "issue_number": 119,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/119",
+      "title": "08 — 核查资源与构建依赖完整性",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "a7fbcdc7e8f6bdb16340b21a178d3edcd81795be56f183e5bcbbd72973b4babc",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/09-design-language-and-font-support.md",
+      "issue_number": 120,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/120",
+      "title": "09 — 设计中文与多语言支持",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "6d35bfafb42bcbe35ab8bb768a5fd5b66e36a3a1ca274030605c9e2064461f0f",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/10-design-live-theme-switching.md",
+      "issue_number": 121,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/121",
+      "title": "10 — 设计即时主题切换",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "fa6baee33adc5236714db3459d2667ce998d1cd48ce7c2481790453ba536eaf9",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/11-design-files-integration.md",
+      "issue_number": 122,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/122",
+      "title": "11 — 对齐完整 Files 功能",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "56a92ebdfccb3764cf8d7f095cd2a255bbba96d8569880ce9f361efa5cb1863d",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/12-design-non-gui-display-sources.md",
+      "issue_number": 123,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/123",
+      "title": "12 — 设计非 GUI 显示源支持",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "a5cbf12440269924d43d6026a6c116cd4165330f986f029bcac1370331593633",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/13-evaluate-build-and-profiler-tools.md",
+      "issue_number": 124,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/124",
+      "title": "13 — 评估构建与 Profiler 工具",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "fe8d7cbee21856247306ef2010b794f1084aadd8cb5e3ed6f3a446d315c06dc9",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/14-design-phone-wifi-provisioning.md",
+      "issue_number": 125,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/125",
+      "title": "14 — 设计手机 Wi-Fi 配网入口",
+      "status": "needs-info",
+      "source_status": "needs-info",
+      "source_sha256": "81ce5a05ad1752df4ae13d5e56adfa49ee35d069c70d51b09604da6220aaced8",
+      "github_state": "open",
+      "github_labels": [
+        "needs-info"
+      ]
+    },
+    {
+      "ticket": ".scratch/019-system-shell-remediation/issues/15-design-expansion-notifications.md",
+      "issue_number": 126,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/126",
+      "title": "15 — 对齐条件性扩展模块提示",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "afb2e37f4bfe5c99d39124c6c886b27e608d56f63058b525fb23256a636b4818",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/020-local-runtime-apps/issues/01-local-app-packages.md",
+      "issue_number": 127,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/127",
+      "title": "01 — 本地 App 源码、资源与 BPK",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "a6fd821455ef96d7ecf73a871de10a930caa909015446e56995c313d0939e153",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/020-local-runtime-apps/issues/02-device-replacement.md",
+      "issue_number": 128,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/128",
+      "title": "02 — 部署与替换 Store 安装版",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "51a5e6a1a30babcb5c376ac3c378ec5da5effd7b2bf9858ca0d7c4b415337d71",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/020-local-runtime-apps/issues/03-conversation-stutter-echo.md",
+      "issue_number": 129,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/129",
+      "title": "03 — 连续聊天卡顿与回复尾音自触发",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "8405dcd0884e40889b16adcecc5d6c6d899848ee13efbabcb436cbcb571196c1",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/020-local-runtime-apps/issues/04-chat-wake-hardware-reset.md",
+      "issue_number": 130,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/130",
+      "title": "04 — 会话结束后的唤醒与实体 Reset 恢复",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "3083555abe1c6a4813d932bb795da9ebc16505ee6f3248a36d1614f726b154bb",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/020-local-runtime-apps/issues/05-aec-interruption-candidate.md",
+      "issue_number": 131,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/131",
+      "title": "05 — 离线 AEC 与唤醒词打断候选",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "fe68f44de7d6dc03b64db263a212e5d5396bb30716f53c36191d2417a0008e00",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/021-global-quick-settings/issues/01-global-pull-overlay.md",
+      "issue_number": 132,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/132",
+      "title": "01 — 全局顶部下拉与临时覆盖",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "8be5eb26082e3fcc054e2f4ae04670fdb9711a43ac1bfa8a247c263ec78570aa",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/022-loading-code-audit/issues/01-loading-presentation.md",
+      "issue_number": 133,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/133",
+      "title": "01 — Loading 呈现",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "fc7334993d991d97bb9a30690e024ce2ae41c0af6aa075dc5db5d6c5e6a58515",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/022-loading-code-audit/issues/02-code-audit.md",
+      "issue_number": 134,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/134",
+      "title": "02 — 全仓分层与硬编码审查",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "75b55a5db9f1729c36d88b2a6a5d7014d8750473f9a595ae3e8cefccd0688e16",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/023-owner-seam-remediation/issues/01-chat-theme.md",
+      "issue_number": 135,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/135",
+      "title": "01 — Chat 主题资源",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "c4c9c31b3688d68e52da974cb4c951837ee7d4e374f7811ab2cda7b91dfbcc4a",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/023-owner-seam-remediation/issues/02-image-decoding-owner.md",
+      "issue_number": 136,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/136",
+      "title": "02 — GUI 解码 Owner",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "c2ed6c965904a806d236c93d592ff839e3c64e173dec6f13da38e79d12ab3858",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/023-owner-seam-remediation/issues/03-foreground-screen-policy.md",
+      "issue_number": 137,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/137",
+      "title": "03 — 前台常亮声明",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "f57ac3ef016b29b5bca28b4e92cba2e0162942c9e76ab137d16329a73bec8793",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/023-owner-seam-remediation/issues/04-phased-app-start.md",
+      "issue_number": 138,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/138",
+      "title": "04 — Core 分阶段启动",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "49ebdf78bc1814208cefe0127c1b652cfff8d56309d052206a1355d594944103",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/024-shell-overlay-presentation/issues/01-overlay-presentation.md",
+      "issue_number": 139,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/139",
+      "title": "01 — 呈现 implementation 与真实 interface 回归",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "400ae637d45c1c93926304714b412ce15ab409b5146abebef112fe43ff0648bb",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/025-restoration-candidate-flow/issues/01-foreground-restoration.md",
+      "issue_number": 140,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/140",
+      "title": "01 — 前台恢复投影",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "e545273909c7bb5281e8fa86227703210c2ce1ad65d28439285cf39f638822f3",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/025-restoration-candidate-flow/issues/02-build-candidate.md",
+      "issue_number": 141,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/141",
+      "title": "02 — 隔离构建候选流程",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "59daddb39c637cc57201e0f963a3c7451859c63a273a8724f615cac8105b44bf",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/026-chat-operation-ownership/issues/01-chat-operation-ownership.md",
+      "issue_number": 142,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/142",
+      "title": "01 — App 异步操作归属",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "3d7b847165c378cda1b081d1f5fa8d21f282108e9e7ae085ba5e897d466150ff",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/027-reliability-closeout/issues/01-audit-and-offline-reliability.md",
+      "issue_number": 143,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/143",
+      "title": "01 — 旧票核对与离线可靠性",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7a2b2ecb9eaafe992fdd4561b60cb23e1805fffbb0786a7d3e88f82c531221ba",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/027-reliability-closeout/issues/02-unified-device-candidate.md",
+      "issue_number": 144,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/144",
+      "title": "02 — 统一真机验收候选",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "85b9f138306d07991c92ec44687f6fbb747a55f4fd62c103e887bb11a9a3ecb8",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/01-confirm-migration-contract.md",
+      "issue_number": 145,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/145",
+      "title": "01 — 迁移契约、能力核查与实施拆分",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "f2866b0c1514a53970787fd7169f8bc7a4fe0b5ba33a7cbe0844dd25595bdda0",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/02-source-and-gui-boundary.md",
+      "issue_number": 146,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/146",
+      "title": "02 — 锁定上游来源与确认公共 GUI 接入",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "a4a67d01e4180e898bf0e694cc4fbea312f19c143993d5dec1704c0eb13bea55",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/03-system-lifecycle-and-activity.md",
+      "issue_number": 147,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/147",
+      "title": "03 — 接通覆盖与息屏生命周期及活动语义",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "bedfc00674b3d6c97d2e6b71c02ecc3ed0e75772472cf11aa3ae116e1b7812dc",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/04-imu-capability.md",
+      "issue_number": 148,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/148",
+      "title": "04 — 接入板级 IMU 能力",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "723b6bf996d126087c469b2373545241ec026b0620387bf018854de67c5b8749",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/05-ble-hid-capability.md",
+      "issue_number": 149,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/149",
+      "title": "05 — 接入 BLE HID 与配对资源所有权",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "8e05602a11ee8b185aa41276ee02d2a87d797f694e4bc5efe05ef43204b6639d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/06-native-games-and-toys.md",
+      "issue_number": 150,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/150",
+      "title": "06 — 迁移六个游戏与玩具 Native App",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "aed5b932780b33b5e4741d1044e50e9bbbe6dd8616c8832b72a73bcde9999670",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/07-native-ble-remote.md",
+      "issue_number": 151,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/151",
+      "title": "07 — 迁移蓝牙遥控 Native App",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "2b5e75c122eade69f2bb36f1973ad878252c4c02fcc59fbab7d95d23fe80c5df",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/08-offline-build-candidate.md",
+      "issue_number": 152,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/152",
+      "title": "08 — 离线回归与隔离构建候选",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "57f302ca4694dd9d728b0967983e9f600955cb621a7d0f7df954ee2232b30c5b",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/09-device-acceptance.md",
+      "issue_number": 153,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/153",
+      "title": "09 — 真机玩法与无线验收",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "125418c6a85df6ea48d8fc6abee3c740372f4fee244d2ab65a10b4c71413a9b9",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/10-native-content-and-pointer-seam.md",
+      "issue_number": 154,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/154",
+      "title": "10 — App 所属自绘挂载与多点输入",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "a80cc4a5147d090a1ad659ca2f5b81242f51e55a2e5bc319c6b2f19d9b6b4599",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/11-tilt-and-frame-pacing.md",
+      "issue_number": 155,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/155",
+      "title": "11 — 倾斜坐标、物理时间步与游戏性能",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "a9af1fee13510dd027e8d900a1e36503a8de7fed5cef098e7fa92883a8fa08cf",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/12-super-mario-nes.md",
+      "issue_number": 156,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/156",
+      "title": "12 — Super Mario NES Native App",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "801c3e36affb61bf96f0846d0f548a668d48eafc3248bfa2ea2edc1677ef95ff",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/028-badge-native-app-migration/issues/13-mario-loading-watchdog-diagnostic.md",
+      "issue_number": 157,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/157",
+      "title": "13 — Mario Loading 看门狗限定诊断",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "8335e4bf67b4edd913d493ec10141028c8ada0151535f587af3c050e4f05a9e9",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/029-electronic-badge-research/issues/01-research-and-design.md",
+      "issue_number": 158,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/158",
+      "title": "01 — 开源调研与设计草案",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "92fa015396c3fcdf9f03b87a79df842f34e62a17a399f5c71fd4a75f7f6af2c8",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/030-esp-claw-integration-research/issues/01-unified-assistant-design.md",
+      "issue_number": 159,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/159",
+      "title": "01 — 核查小智与 ESP-Claw 组合接入",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "b1ffb3085b19df87229245d6987403f740bb215363fbf3cd552f51ef8f24db6f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/030-esp-claw-integration-research/issues/02-minimal-claw-plan.md",
+      "issue_number": 160,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/160",
+      "title": "02 — 制定 ESP-Claw 裁剪与分阶段接入计划",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "496bfebf826144372dcb456a6328c40622cac40eeda3dad5948faebb517b1481",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/01-chronos-dial-boundary.md",
+      "issue_number": 161,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/161",
+      "title": "01 — Chronos 表盘边界与接入方案",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "877de4eaef45e76fdf7eab6968c134b0872514d798c70b26ba7084bd574df15c",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/02-watchface-conversion-pipeline.md",
+      "issue_number": 162,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/162",
+      "title": "02 — 首波表盘输入与 466 转换流水线",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "4cde5dc07c1a6773acf936cb3651c095eef1e58dcde26beb48cb2997182fc139",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/03-watchface-selector.md",
+      "issue_number": 163,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/163",
+      "title": "03 — Watch Face 渲染与表盘选择器",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "74e8486a62e96125e35cc2dd5e184edb0bde19182ad52506a7907a149c6099d3",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/04-watchface-acceptance.md",
+      "issue_number": 164,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/164",
+      "title": "04 — 构建候选与真机验收",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "a46162bd2232f4b38ebe6b91be4cbf0efafd1c567ab0b3fd9569a4e7548073a2",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/05-bulbasaur-assets.md",
+      "issue_number": 165,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/165",
+      "title": "05 — 妙蛙种子宠物表盘素材调研",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "d5a54a6c6ed1fc725a5851c10a3aa3d444f2cd1a7ae323e1d4fb94c4416c36ae",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/06-chronoball-pet-design.md",
+      "issue_number": 166,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/166",
+      "title": "06 — ChronoBall 参考布局与宠物表盘改版",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "b03ab5a72e3794a77188f0be98f0e41bed72ce9f569f3f7221c0242bfa0cd23a",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/07-additional-watchfaces.md",
+      "issue_number": 167,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/167",
+      "title": "07 — 新增 A Clean Outline 与 BatSlap 适配",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "0416b12f621ad9319d3cdecf29965d168be1fc58ef62b048b1073b35a6b77a36",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/08-bulbasaur-interaction-design.md",
+      "issue_number": 168,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/168",
+      "title": "08 — 妙蛙种子完整交互设计",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "e0ac1933cf51d19026a44bdd0cffbcf54ef97fdabadb9b493e781996a2ab93ae",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/09-pokemon-companion-selection.md",
+      "issue_number": 169,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/169",
+      "title": "09 — 扩展精灵资源与自动轮换设计",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "731e3d98efcaed5a7820b28444e6d3f51715b7797509ed4f86a1bf5d99929f5c",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/10-watchface-refinement.md",
+      "issue_number": 170,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/170",
+      "title": "10 — 表盘精简、圆屏重排与提示统一",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "7d32378070519474b8ba41fa343a0e3aa7b7c621ad8ea35cf61563688bc555ed",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/11-pokemon-companion-implementation.md",
+      "issue_number": 171,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/171",
+      "title": "11 — 实施精灵陪伴 Watch Face",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "38b2c30a88362f053a0a34624f865e70d34d61eb90a85949049080d01382f946",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/12-unified-companion-acceptance.md",
+      "issue_number": 172,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/172",
+      "title": "12 — 精灵与静态表盘统一候选验收",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "5b34a090a66b0680c02b8cad05edff765ec40fd2660b17b428d36e374a44551d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/13-companion-audio-service-lifetime.md",
+      "issue_number": 173,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/173",
+      "title": "13 — 修复精灵互动音效的服务生命周期",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "5f87ed44987294b149be1d1ecceed90a5107d74662b34d2c73dada561ded5348",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/14-pokemon-character-voices.md",
+      "issue_number": 174,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/174",
+      "title": "14 — 核对精灵对应的动画角色配音",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "fc0c39d718e5b0bafb86834b775df4cae9de0b6bae18b02f2a08b4f70ef012c6",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/15-japanese-companion-audio.md",
+      "issue_number": 175,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/175",
+      "title": "15 — 集成已试听的日语精灵语音",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "fdc1d3760da51ce0dab67323742b30a379d87147375c37a7e97dcb06adeae9ea",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/031-chronos-dials-research/issues/16-replace-electronic-cries.md",
+      "issue_number": 176,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/176",
+      "title": "16 — 替换剩余电子叫声",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "6af005a773c7771105b1e853b1cdc328260b0afe7a1ddbf812f04f949e70dc80",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/032-resource-contract/issues/01-contract-and-resource-errors.md",
+      "issue_number": 177,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/177",
+      "title": "01 — 统一资源契约与错误验收门槛",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "79deadba7e650814c9057997f2a842a292942d7802b423fc2a040d69ae107714",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/032-resource-contract/issues/02-wifi-startup-memory.md",
+      "issue_number": 178,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/178",
+      "title": "02 — 修复 Wi-Fi 启动内部 RAM 缺口",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "9d67af8e5ed15616ecd195c835a28d426e9c2e00070e6d11c0fff097d373ccb6",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/034-radial-launcher/issues/01-radial-launcher.md",
+      "issue_number": 179,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/179",
+      "title": "01 — 固定环形 Launcher 与离线验证",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "ed53ee0d78235fee09e36a23db6b046e89152587ef33eafad0ea06071d61000f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/034-radial-launcher/issues/02-monochrome-system-ui.md",
+      "issue_number": 180,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/180",
+      "title": "02 — 黑白六宫格与系统控件统一",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "b56d9e9b83cd3b5955f76d2e8be8bd3e56f78217cde530291faddf75f6e8b518",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/034-radial-launcher/issues/03-launcher-icons.md",
+      "issue_number": 181,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/181",
+      "title": "03 — Launcher 图标与资源归属",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "2d83b8ba77c28cc48af85789cd1364b5c9f8cbd183176cb459ec463346ae90e2",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/035-035-product-settings-app/issues/01-product-settings-app.md",
+      "issue_number": 182,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/182",
+      "title": "01 — 产品 Settings App 与 P0/P1 功能",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "6464568d016624faeab8dfe42d9bfeefb916b818a907e22e4de00290ff918d3e",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/035-035-product-settings-app/issues/02-unified-build-device-acceptance.md",
+      "issue_number": 183,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/183",
+      "title": "02 — 产品 Settings 统一构建与静音设备验收",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "57d84436181f4eebbeb48e3a035e9809221140952a8e7f20cb5ee50049afcbb9",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/035-035-product-settings-app/issues/03-settings-long-text-layout.md",
+      "issue_number": 184,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/184",
+      "title": "03 — 修复 Settings 长文本与标题布局",
+      "status": "ready-for-human",
+      "source_status": "ready-for-human",
+      "source_sha256": "43ebf8b4fb98671df41342b4e762563999fc7b05537842916cb51aeed695c23f",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-human"
+      ]
+    },
+    {
+      "ticket": ".scratch/035-035-product-settings-app/issues/04-settings-native-app-and-bluetooth-pairing.md",
+      "issue_number": 185,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/185",
+      "title": "04 — 迁移 Settings Native App 并完成蓝牙配对",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "4a950cdebcd70e91faca75638da2053633321ab18e59109da58a489aaab65c4e",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/036-assistant-system-capabilities/issues/01-capability-policy-design.md",
+      "issue_number": 186,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/186",
+      "title": "01 — 收敛 AI 系统能力与执行策略设计",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "3b66857580a72f7da3e3d0e5878297a9e165c1889d5e39bec48deeda151b3754",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/036-assistant-system-capabilities/issues/02-design-invocation-contract.md",
+      "issue_number": 187,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/187",
+      "title": "02 — 设计系统能力调用契约",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "662cda79385d99163124b7bbd8ed2ed332bb5c112cd78255173462d28c7e7739",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/036-assistant-system-capabilities/issues/03-audit-brightness-invocation.md",
+      "issue_number": 188,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/188",
+      "title": "03 — 审计亮度调用契约的兼容性与执行正确性",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "36afbda7033a6d04ffecde583d1c38c6bf3acc6e96807f1b64ec44303a42ac89",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/037-bilingual-readme/issues/01-readme-and-gallery.md",
+      "issue_number": 189,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/189",
+      "title": "01 — 双语入口、来源与分类图集",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "22e22357241cca85175430d284c1dfb10db390f4f62b47d729cc7f1a26e29bde",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/037-bilingual-readme/issues/02-remaining-captures.md",
+      "issue_number": 190,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/190",
+      "title": "02 — 主要功能缺项补拍",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "39daebe67c50e6ed84ad87682adc7753809210b41cfd42b7704c4c3a9ab1a83a",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/037-bilingual-readme/issues/03-monochrome-gallery-refresh.md",
+      "issue_number": 191,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/191",
+      "title": "03 — 黑白系统样式图集更新",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "db576a1b397a001d910fba4080b075be34fe2972756ae45e5f0bb75687602508",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/037-bilingual-readme/issues/04-third-party-license-bundle.md",
+      "issue_number": 192,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/192",
+      "title": "04 — 收录第三方许可证与版权声明",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "cd180daadf73dd2469042dd44d897ffd88e59efdd7feb2a90213184cfb7e19eb",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/038-private-development-remote/issues/01-private-snapshot.md",
+      "issue_number": 193,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/193",
+      "title": "01 — 迁移远程并提交完整开发快照",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "c2c1f719b82b53ccf9855ad4234b34f19e3fa428e5c82811a49075879904607d",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/01-task-contract-and-ready-set.md",
+      "issue_number": 194,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/194",
+      "title": "01 — 任务契约与就绪集合",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "1ed97e5539698e426e729ef52ed7e9c3a434cfcbadac54e1283ab0f2fed7ef6f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/02-isolated-integration.md",
+      "issue_number": 195,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/195",
+      "title": "02 — 隔离交接与集成候选",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "633222524035bece2f7b987cc95d2849ecfaa9d18aa992dcd4d0d8acc12a80c1",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/03-observable-overview.md",
+      "issue_number": 196,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/196",
+      "title": "03 — 用户概览与事件投影",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "da9768cd23cb16496bf2bf725c5bfb5d1763fc6c1ecb55d7a6243a783f695f81",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/04-device-ownership.md",
+      "issue_number": 197,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/197",
+      "title": "04 — 设备独占入口与恢复",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "b4c6f2f5f9c6e7dd65ba699b5ec633909853b31ff117c35aa02474989b387f3e",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/05-unified-acceptance-pilot.md",
+      "issue_number": 198,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/198",
+      "title": "05 — 统一验收试运行",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "6d5a5a1f8f1a840c2b417a97f150081770202802bd6646b06da6fe8f17c6f04e",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/06-production-candidate-validation.md",
+      "issue_number": 199,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/199",
+      "title": "06 — Production 候选组合验证",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "3705638d3095e9d1e10b482552481226351dc1071c6272a148785ce32ce9285f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/07-development-release-promotion.md",
+      "issue_number": 200,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/200",
+      "title": "07 — 开发集成、发布验收与主线晋升迁移",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "5e14cceeabb6fa0b91f1bac97250a0a52a25a70ce7ee8484533ccc5ab2b895c6",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/08-continuous-loop-scheduling.md",
+      "issue_number": 201,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/201",
+      "title": "08 — 持续 loop 调度、优先级与自动补位",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "9079a06b084d6a2cb19bfce2f5f9ee7b94036c42cb7de3b7d45399686e370cc3",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/09-tech-lead-orchestrator-handoff.md",
+      "issue_number": 202,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/202",
+      "title": "09 — Tech Lead 入口与 Orchestrator 交接",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "cb2d490e7016d6fc13af9f80964393bfc13bb4755bdb7742964b61caa75ff679",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/10-autonomous-repair-and-acceptance.md",
+      "issue_number": 203,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/203",
+      "title": "10 — 自动修复与真实接续验收",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "a9ee453dde12a288e8bebf0f41d84bbe5d281055798dc66d2bba13b0bcb130f2",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/11-device-lab-chat.md",
+      "issue_number": 204,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/204",
+      "title": "11 — Device Lab 长期聊天与设备验证接入",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "54276a2a942fac2ebec600512970dfb4c7546d1f8556ce2943d5e161cfa9bde2",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/12-independent-tech-lead-supervision.md",
+      "issue_number": 205,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/205",
+      "title": "12 — Tech Lead 独立监督与故障接续",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "0894e3ac17b0d5540e4998cba2bc96415c7f970c5574eeb2ca192cc33c3dc43e",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/14-disable-paid-cloud-pr-checks.md",
+      "issue_number": 206,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/206",
+      "title": "14 — Disable paid cloud PR checks",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "d7f326e9a44e88126a9f9979e44b787c28111065f23490932501ed1f0cd35e02",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/039-parallel-delivery/issues/15-independent-native-delivery-check.md",
+      "issue_number": 207,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/207",
+      "title": "15 — 固定交付的独立原生复验接续",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "40a9ed32ce7d0d9c1ee8ba0bad739ca0e40f2217870fa76aa0fcdf5f76ab9c9f",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/01-testing-strategy-and-matrix.md",
+      "issue_number": 208,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/208",
+      "title": "01 — 发布测试策略与需求矩阵",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "33c06314b02915d491392cd087993a4cd4873175a7155e8e72671181af1e5cb9",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/02-test-orchestrator.md",
+      "issue_number": 209,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/209",
+      "title": "02 — 统一 profile 与报告编排",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "e3367962774681637b2899f7eef4cf6d1be779e16863b3cdfdaed8f123e51c0c",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/03-official-tooling-integration.md",
+      "issue_number": 210,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/210",
+      "title": "03 — 官方 C++ 与真机工具接入",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "c6f9dcdf15609dc92d63986e8d78dffccffc33710ee5c02fabee911a12bea8b4",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/04-product-and-test-images.md",
+      "issue_number": 211,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/211",
+      "title": "04 — Product Candidate 与 Test Image",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "dfb5f976c0236ead03dfe3b6c506836c63b2693f6f99910ee9415f7d241c5c87",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/05-risk-gates-and-evidence.md",
+      "issue_number": 212,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/212",
+      "title": "05 — 风险门禁与不可变证据",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "878180235276be63b867d9b00c8e15bbc420b28f47d73074cdbdae6a9f0de0a2",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/06-e2e-pilot.md",
+      "issue_number": 213,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/213",
+      "title": "06 — 分层端到端试运行",
+      "status": "needs-triage",
+      "source_status": "needs-triage",
+      "source_sha256": "e3c5c4ebba3119197c8ca110ab8522b521095c83e4d5a4b6c7dea5bec5b7597d",
+      "github_state": "open",
+      "github_labels": [
+        "needs-triage"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/07-observation-port-attribution.md",
+      "issue_number": 214,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/214",
+      "title": "07 — 042独立机制归属",
+      "status": "resolved",
+      "source_status": "resolved",
+      "source_sha256": "904010890413aa176f4d478e1e7caa4be9e71590a649711faad8a6ca6a58b14e",
+      "github_state": "closed",
+      "github_labels": [
+        "resolved"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/08-assigned-worktree-admission.md",
+      "issue_number": 215,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/215",
+      "title": "08 — 固定输入与原子准入",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "371c42b022a25204ccebba14299cacaf836eb7e295a15cbebb06f19a9d821b3c",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/09-offline-device-backup-repair.md",
+      "issue_number": 216,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/216",
+      "title": "09 — 设备备份受管入口与证据链离线修复",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "d7a913caebbe4f18e2e30f0efca8a790033444f66d7e035d32c363be15c41c8f",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/10-pr-mergeability-gate.md",
+      "issue_number": 217,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/217",
+      "title": "10 — PR 可合并性接入工作流门禁",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "3960c83028c1d34de57e9126d11fc29fd619fda7cee3a74f283e3b5523b67376",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/040-testing-strategy/issues/11-review-terminal-evidence-and-provenance.md",
+      "issue_number": 218,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/218",
+      "title": "11 — Review 终态证据、来源闭包与 reduced-assurance UNKNOWN 门禁",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "717eb234c859bed222cd47683b87c8d91b9a05398a3a8676e693affac9dd50dd",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/01-native-weather.md",
+      "issue_number": 219,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/219",
+      "title": "01 — 原包核对、Native Weather 与紧凑交互",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "5ba207dc766c14e99cfdd2047de2ca3d78427f100e99900d50f138a3995944ea",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/02-device-acceptance.md",
+      "issue_number": 220,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/220",
+      "title": "02 — 候选设备验收与迁移核对",
+      "status": "wontfix",
+      "source_status": "wontfix",
+      "source_sha256": "2d76075662c8ec170aa7f5d7ddd726d8a73bacc55d7686d24dd20667d88aaa8c",
+      "github_state": "closed",
+      "github_labels": [
+        "wontfix"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/03-native-weather-home.md",
+      "issue_number": 221,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/221",
+      "title": "03 — 原生天气首页跑通",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "9c7d2202de4094d5ac34d83397634c9615049127e0abd13980a431a5de4eecec",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/04-city-and-refresh.md",
+      "issue_number": 222,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/222",
+      "title": "04 — 城市选择与刷新闭环",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "7adb63fd2f8ae8be7da3976f644b46c5e0c2469915d0fca2c949d4650c686174",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/05-hourly-forecast.md",
+      "issue_number": 223,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/223",
+      "title": "05 — 紧凑小时预报",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "fdea618c7eb4313d5a90b568a7885513e76b365d0707b3e80c57bc1cf7f1b060",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/06-weather-details-and-paging.md",
+      "issue_number": 224,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/224",
+      "title": "06 — 天气详情与 Launcher 式翻页",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "b6caaa715379327358505e161ecc5f067b62aab772f1b7b3f147484b3d01503f",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/07-device-migration-and-performance.md",
+      "issue_number": 225,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/225",
+      "title": "07 — 设备迁移与性能验收",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "a6221961ddec295295818d1afe7d7e851546073a4d44519dc9759b8104055d5e",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/08-calculator-launcher-icon.md",
+      "issue_number": 226,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/226",
+      "title": "08 — Calculator Launcher 图标统一",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "a6c71561fa085c8d2dfb85455b7984c35c0397dbb2b3b38e8ee08742dfde4ee9",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/041-native-weather/issues/09-weather-launcher-icon.md",
+      "issue_number": 227,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/227",
+      "title": "09 — Weather Launcher 图标统一",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "00d7fe2d68fd70fc1885881163bccb1a14c7b50fa79ba8c3ddf3b152847245b8",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    },
+    {
+      "ticket": ".scratch/042-flash-path-simplification/issues/01-lightweight-default-flash-path.md",
+      "issue_number": 228,
+      "issue_url": "https://github.com/JiyuShao/ESPocket-Private/issues/228",
+      "title": "01 — 日常刷机轻量路径与高级恢复隔离",
+      "status": "ready-for-agent",
+      "source_status": "ready-for-agent",
+      "source_sha256": "50f8b9a66b75adf536088046fc5d9e8ca368621f33e4ab5042c5d72dfd2882de",
+      "github_state": "open",
+      "github_labels": [
+        "ready-for-agent"
+      ]
+    }
+  ]
+}

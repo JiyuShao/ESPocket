@@ -3,8 +3,11 @@
   "scope": "supplied legal documents, including optional and build-only dependencies; not a binary clearance report",
   "inputs": {
     "firmware/dependencies.lock": "15a1920521c3a2bba881e70f3ac13b15d9c6e9fa91b59059f0fe58ece8225490",
+    "firmware/patches/espressif__brookesia_hal_adaptor/0.8.4/audio-candidate-dependencies.json": "07ca493c21535cf7e1fe998a491aa6ded131659b2939e2a486e547a39e3f41e1",
+    "LICENSES/candidate-component-identities.json": "7f0226eb7ae07fa951463a653a4ed1bfab8f827e26be5aaed1dace98896ccedb",
     "firmware/store-app-dependencies.json": "7781330a4c9eb8b0ad04210747492bd832470949da90ef7725a52881b35478f2",
-    "firmware/runtime_apps/hello/package-lock.json": "a9c091ad3e33567ec67a5da986920e7bf0d7fb7186b38509a39611d1b6d401eb"
+    "firmware/runtime_apps/hello/package-lock.json": "a9c091ad3e33567ec67a5da986920e7bf0d7fb7186b38509a39611d1b6d401eb",
+    "LICENSES/component-source-references.json": "799f55dd0cfc96b2b367990ac432b1366bb37b4f58c2b02b5f945bc8fc36088a"
   },
   "idf_revision": "v6.0.1",
   "components": [
@@ -280,8 +283,8 @@
     },
     {
       "name": "espressif/cjson",
-      "component_hash": "e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469",
       "version": "1.7.19~2",
+      "component_hash": "e788323270d90738662d66fffa910bfe1fba019bba087f01557e70c40485b469",
       "declared_license": null,
       "documents": [
         "managed/espressif__cjson/LICENSE",
@@ -301,6 +304,22 @@
       "materialized_component_hash": "351350613ceafba240b761b4ea991e0f231ac7a9f59a9ee901f751bddc0bb18f"
     },
     {
+      "name": "espressif/dl_fft",
+      "version": "0.8.0",
+      "component_hash": "965be7152132b365061abf5fc5fc7b85e525f73b94a204cdda61cfe9572c0d77",
+      "declared_license": "MIT",
+      "documents": [
+        "managed/espressif__dl_fft/source-notices/base/dl_fft2r_fc32_ansi.c.txt",
+        "managed/espressif__dl_fft/source-notices/base/dl_fft4r_fc32_ansi.c.txt"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__dl_fft",
+        "component_manifest_sha256": "a599055ee4e8725c39bc1d02f25f02bf2e3b01732ca34a9f1d1fe6a4d9a5a992",
+        "checksum_manifest_sha256": "77d2869655a21c9ea423eacc34736c8498b26c24fd80e904d4f7a0b12e4ac374"
+      },
+      "materialized_component_hash": "965be7152132b365061abf5fc5fc7b85e525f73b94a204cdda61cfe9572c0d77"
+    },
+    {
       "name": "espressif/esp-boost",
       "component_hash": "332946a64356203e9443a3bae9cec93ef8aab6df37de2f61270c972f238f9b3f",
       "version": "0.6.0",
@@ -311,12 +330,105 @@
       "materialized_component_hash": "332946a64356203e9443a3bae9cec93ef8aab6df37de2f61270c972f238f9b3f"
     },
     {
+      "name": "espressif/esp-dsp",
+      "version": "1.8.0",
+      "component_hash": "12e44db246517a627bc0fe2b255b8335410c0215c98bfba2df5a8e3edea839ef",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp-dsp/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp-dsp",
+        "component_manifest_sha256": "bf17a34ac40d2f438cea4d69e6cf614feefb80cdaf923f227a81c323996017f8",
+        "checksum_manifest_sha256": "1ea306b6788e638222a01e2dffb78b07e2c4ee5392bbe8a694037ac61200b355"
+      },
+      "materialized_component_hash": "12e44db246517a627bc0fe2b255b8335410c0215c98bfba2df5a8e3edea839ef"
+    },
+    {
       "name": "espressif/esp-sr",
+      "version": "2.4.4",
+      "component_hash": "e89fce9c0afe1b6782a9fbc65b5fc2ba5841ed4a39704d08414aad891ccce1a3",
       "declared_license": null,
       "documents": [
         "managed/espressif__esp-sr/LICENSE"
       ],
       "materialized_component_hash": "e89fce9c0afe1b6782a9fbc65b5fc2ba5841ed4a39704d08414aad891ccce1a3"
+    },
+    {
+      "name": "espressif/esp32-camera",
+      "component_hash": "d1770097ec47996a9aba49b8d99672863c9855ea2d47e91fe31e11e58e8c7813",
+      "version": "2.1.8",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp32-camera/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp32-camera",
+        "component_manifest_sha256": "cfef3e8f875507b89340af6dd8546f08eb21e63b136733be4f665b4b991f2916",
+        "checksum_manifest_sha256": "2f6fd4b181d11ce2436e67e81edf06d58ee8ca4f363cdeec4c3b0fe6c522c2c9"
+      },
+      "materialized_component_hash": "d1770097ec47996a9aba49b8d99672863c9855ea2d47e91fe31e11e58e8c7813"
+    },
+    {
+      "name": "espressif/esp_audio_codec",
+      "version": "2.5.0",
+      "component_hash": "16e2880dbdd5a72264051f750f33a6e5a38fd25621c83e3a32a85a152d2d2643",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_audio_codec/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_audio_codec",
+        "component_manifest_sha256": "fba749aaed7749779447d0b1e7eb27988e3dee4567a172153537b1d3314321e8",
+        "checksum_manifest_sha256": "3d5015b429f7c3052b4d1d4fc5a76b78ba35fa67a4a0ec93ffdb5113f1526aeb"
+      },
+      "materialized_component_hash": "16e2880dbdd5a72264051f750f33a6e5a38fd25621c83e3a32a85a152d2d2643"
+    },
+    {
+      "name": "espressif/esp_audio_effects",
+      "version": "1.3.0~1",
+      "component_hash": "6ad72ee106e25b07c9ae5b8ec77b566ef8d697473095f1c982e13247005b9ba6",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_audio_effects/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_audio_effects",
+        "component_manifest_sha256": "23c570d7e1a6d2a31e40e440bc0e55af505c48ac6c00103ff9507f085ad1e180",
+        "checksum_manifest_sha256": "7b615966f4a05005431cc308e7875e938172d96a0add328ae904967ab480cd47"
+      },
+      "materialized_component_hash": "6ad72ee106e25b07c9ae5b8ec77b566ef8d697473095f1c982e13247005b9ba6"
+    },
+    {
+      "name": "espressif/esp_audio_render",
+      "version": "0.8.1",
+      "component_hash": "0e940c088dc4071224c08d2b798a8c923c9ebe5ac77ef7633db172a480147718",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_audio_render/LICENSE",
+        "managed/espressif__esp_audio_render/test_apps/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_audio_render",
+        "component_manifest_sha256": "09a36066f2c75ade38cca9cfb8f98f7817846185fee83287b58f68d863441e40",
+        "checksum_manifest_sha256": "fa8644d16fe47ab2c8d8e7085991a2e837a6fcf8df20a91f7d6365a222d379b5"
+      },
+      "materialized_component_hash": "0e940c088dc4071224c08d2b798a8c923c9ebe5ac77ef7633db172a480147718"
+    },
+    {
+      "name": "espressif/esp_audio_simple_player",
+      "version": "0.9.6~1",
+      "component_hash": "84d3f8a4e7a41ad33a2ed33e640cf20313422a25f697f8d4e13c1af9699735a2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_audio_simple_player/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_audio_simple_player",
+        "component_manifest_sha256": "ba4be8142297b1d7bce5ad44a3baaaf84297c6bf6dbc964fe733ffce5fb14142",
+        "checksum_manifest_sha256": "e0703b354a171579f501c68f3af831a639b6feb0be2a74bb1d4dc2bb96051dec"
+      },
+      "materialized_component_hash": "84d3f8a4e7a41ad33a2ed33e640cf20313422a25f697f8d4e13c1af9699735a2"
     },
     {
       "name": "espressif/esp_board_manager",
@@ -331,6 +443,54 @@
       "materialized_component_hash": "cd823baf12c50fb94703b5b2ee36aa7bd5a256f16744fcc63eaf3cf995e6fe3e"
     },
     {
+      "name": "espressif/esp_cam_sensor",
+      "component_hash": "0dd6634a71cc8756f0e46c961476304a23a82db4f4c4deb8aecfa30161d2185c",
+      "version": "2.6.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_cam_sensor/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_cam_sensor",
+        "component_manifest_sha256": "4fdde9eaf173ea128fc8fc133b3e98993c9e673008ced4d9eaf7b66148c4c2c6",
+        "checksum_manifest_sha256": "b50b992873b0df1af4f712cb24fcd444a55fdd131546cfda603e9727b7b82853"
+      },
+      "materialized_component_hash": "0dd6634a71cc8756f0e46c961476304a23a82db4f4c4deb8aecfa30161d2185c"
+    },
+    {
+      "name": "espressif/esp_capture",
+      "component_hash": "a4eb200170dee73e0223a922051c569267a8db8f1f6ad91321221fb35b2af5db",
+      "version": "0.8.4",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_capture/LICENSE",
+        "managed/espressif__esp_capture/examples/audio_capture/LICENSE",
+        "managed/espressif__esp_capture/test_apps/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_capture",
+        "component_manifest_sha256": "1038539fb6b49973e5c832ce740a6267d26a5580305d43fbbc229669a11aef5f",
+        "checksum_manifest_sha256": "7ce1c3320872766b7df552337eb5c704f723fc1f4293571d4bea4549341e6640"
+      },
+      "materialized_component_hash": "a4eb200170dee73e0223a922051c569267a8db8f1f6ad91321221fb35b2af5db"
+    },
+    {
+      "name": "espressif/esp_codec_dev",
+      "version": "1.5.11",
+      "component_hash": "df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_codec_dev/LICENSE",
+        "managed/espressif__esp_codec_dev/device/zl38063/LICENSE.txt"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_codec_dev",
+        "component_manifest_sha256": "9b933ca7ca16413fb771ca9bffa30afc205f81c3f7b00da4b3238a8174b3ad36",
+        "checksum_manifest_sha256": "8d6eb3a93b3de9e5363f9f637c4947469003bbc644066149556081d6dc920dc6"
+      },
+      "materialized_component_hash": "df70f10af8d7b922add7b9d07372c9c97ab356e58d72b7a892050227c2d44348"
+    },
+    {
       "name": "espressif/esp_coze",
       "component_hash": "e448e7fe42fbe8757425a14d1524fe2ee23f0ad91bea302dfdaa0edd37fd8da0",
       "version": "1.0.0",
@@ -339,6 +499,81 @@
         "managed/espressif__esp_coze/LICENSE"
       ],
       "materialized_component_hash": "e448e7fe42fbe8757425a14d1524fe2ee23f0ad91bea302dfdaa0edd37fd8da0"
+    },
+    {
+      "name": "espressif/esp_extractor",
+      "version": "1.0.7",
+      "component_hash": "d2e99ae3e45f2d3b0b35d5615e0ef32d5b813daed6f79253aab94b6e76445086",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_extractor/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_extractor",
+        "component_manifest_sha256": "bc0b97b2cfa20f847050f477492a28659b3e22934e50e6bad2d4e5d566f98bfb",
+        "checksum_manifest_sha256": "2d1ab9c4e98b285a54c682bc64f7b8246491b71c82d08871cc48e0181bca9060"
+      },
+      "materialized_component_hash": "d2e99ae3e45f2d3b0b35d5615e0ef32d5b813daed6f79253aab94b6e76445086"
+    },
+    {
+      "name": "espressif/esp_h264",
+      "component_hash": "3d60078419ceac61cd87579664ae6a5a9b9a42d6f2edf4e23d753af8d2a67da9",
+      "version": "1.4.1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_h264/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_h264",
+        "component_manifest_sha256": "8c79bc4f11b64689320024448115230ed6f39b5929c534188d541e40426dc9db",
+        "checksum_manifest_sha256": "198e3df82cad725702a9494bb5bd23e73e9dd2e458f4b0450765f539de87615e"
+      },
+      "materialized_component_hash": "3d60078419ceac61cd87579664ae6a5a9b9a42d6f2edf4e23d753af8d2a67da9"
+    },
+    {
+      "name": "espressif/esp_hls_stream",
+      "version": "1.0.2",
+      "component_hash": "b4202f5e93987ccbe82d0e22829bb42cad7c259d47e3638ea9ea5cf88916ec27",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_hls_stream/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_hls_stream",
+        "component_manifest_sha256": "0fa2ae4bf64123846c919fcf8353bdc70c015a47c168113a87116c74c19b4bdd",
+        "checksum_manifest_sha256": "670a615e237ae2ee6a8a74c2c33465f66aca516d54730319f8cc461d01e708b7"
+      },
+      "materialized_component_hash": "b4202f5e93987ccbe82d0e22829bb42cad7c259d47e3638ea9ea5cf88916ec27"
+    },
+    {
+      "name": "espressif/esp_image_effects",
+      "component_hash": "a9a9a18173dc338f94559e61ebbfc1aeff5ebb2f7703e7e3d2431c5bb3450fe6",
+      "version": "1.1.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_image_effects/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_image_effects",
+        "component_manifest_sha256": "fdbbb5aba8ced6dd078b938ba5fbe671cd2db6f5f079c7d818e274d4daec7cee",
+        "checksum_manifest_sha256": "9a4df2a94ef7b3f289fd8f1ceab1cdb35910b315255613698f210871fcec68c2"
+      },
+      "materialized_component_hash": "a9a9a18173dc338f94559e61ebbfc1aeff5ebb2f7703e7e3d2431c5bb3450fe6"
+    },
+    {
+      "name": "espressif/esp_jpeg",
+      "component_hash": "defb83669293cbf86d0fa86b475ba5517aceed04ed70db435388c151ab37b5d7",
+      "version": "1.3.1",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_jpeg/license.txt"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_jpeg",
+        "component_manifest_sha256": "e0aee999ac891551353178542fe48607cd370f3fb52b88ffe90eb08ad15b9be0",
+        "checksum_manifest_sha256": "cd8063d9026f352e5ef5b68805342c72c49edec8ff9f50d84b4ae6a91ca51ad6"
+      },
+      "materialized_component_hash": "defb83669293cbf86d0fa86b475ba5517aceed04ed70db435388c151ab37b5d7"
     },
     {
       "name": "espressif/esp_lcd_co5300",
@@ -401,6 +636,21 @@
       "materialized_component_hash": "42310c362596de2a37248c2937b1754bc29cd0356b9839e2a77cf791e6bcdde1"
     },
     {
+      "name": "espressif/esp_muxer",
+      "component_hash": "7de5d869121f8decaf4dd1dcaf0d7ffa9be0e9bd58be55dcf544eac4958a61ef",
+      "version": "1.2.3",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_muxer/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_muxer",
+        "component_manifest_sha256": "3a0116cd28c949378d5c83805eb79b7072c9a99540fa02c350e29d8d56c573b3",
+        "checksum_manifest_sha256": "0e497d778b23578202a52a9752c7f3a131fef8cb8775b52541a68bc7aa41c0b0"
+      },
+      "materialized_component_hash": "7de5d869121f8decaf4dd1dcaf0d7ffa9be0e9bd58be55dcf544eac4958a61ef"
+    },
+    {
       "name": "espressif/esp_new_jpeg",
       "component_hash": "e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c",
       "version": "1.0.2",
@@ -409,6 +659,51 @@
         "managed/espressif__esp_new_jpeg/LICENSE"
       ],
       "materialized_component_hash": "e1e7e6991193c41ed6c9fc386702aa7821433319e7aa9c3147cd3236310cd69c"
+    },
+    {
+      "name": "espressif/esp_sccb_intf",
+      "component_hash": "eb6a7d5c992f09583c163b2e3f5e95a0fdc87a2d9f8e026f3e59153935553889",
+      "version": "0.0.9",
+      "declared_license": "Apache-2.0",
+      "documents": [
+        "managed/espressif__esp_sccb_intf/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_sccb_intf",
+        "component_manifest_sha256": "a12ff531aad84adb8131cfcd1fb165100b1b68665a473ea58d9d2c6971fffc92",
+        "checksum_manifest_sha256": "a8b71054a3d64bc500a5f81176d175614729e4bb912660e8c7ba40b222dbbaf5"
+      },
+      "materialized_component_hash": "eb6a7d5c992f09583c163b2e3f5e95a0fdc87a2d9f8e026f3e59153935553889"
+    },
+    {
+      "name": "espressif/esp_video",
+      "component_hash": "5694b16c12b8bb26b56ad3f999ad10119f1314d64b2d1c518bc7dfed902df9e1",
+      "version": "2.5.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_video/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_video",
+        "component_manifest_sha256": "e5fbc02f7e26bc8b44e2ef35fbab9e4cce26966bfd6e2f8eb5dd06f643530a5f",
+        "checksum_manifest_sha256": "6d8df0ba2b1a44a6052fc67e8126e1ea5521d71947e96704ad35a7d64bd2c1a0"
+      },
+      "materialized_component_hash": "5694b16c12b8bb26b56ad3f999ad10119f1314d64b2d1c518bc7dfed902df9e1"
+    },
+    {
+      "name": "espressif/esp_video_codec",
+      "component_hash": "e717c04f9dc491a3fefd655500d7009a107391127e6903c4005bfec0bbd3c29c",
+      "version": "0.5.7",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__esp_video_codec/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__esp_video_codec",
+        "component_manifest_sha256": "40675d4a7763502b88cd800280424f0526c3587f06fe24bc0f0301ed87b6f8e6",
+        "checksum_manifest_sha256": "eca890ff2771eb0c539da8acb877ffcb4608aff21857dd2d49bf23f19aaf6b24"
+      },
+      "materialized_component_hash": "e717c04f9dc491a3fefd655500d7009a107391127e6903c4005bfec0bbd3c29c"
     },
     {
       "name": "espressif/esp_websocket_client",
@@ -448,6 +743,96 @@
       "materialized_component_hash": "aa9f7657a69b2b1c1f49044017fc424081d4e0fe6e97834cb43883548d44e3ca"
     },
     {
+      "name": "espressif/gmf_ai_audio",
+      "version": "0.8.3",
+      "component_hash": "73a3a73ce506c8d35324a557bda12270f676471c42d5159a55dfe30a436133da",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__gmf_ai_audio/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__gmf_ai_audio",
+        "component_manifest_sha256": "d615933cedbc838221c8317f939d74d8d3057c1f29d4a852701d43661744ec5c",
+        "checksum_manifest_sha256": "d03b3e912083bb0387c5675399db472209684c6146e687b80ae2325a1f08e584"
+      },
+      "materialized_component_hash": "73a3a73ce506c8d35324a557bda12270f676471c42d5159a55dfe30a436133da"
+    },
+    {
+      "name": "espressif/gmf_audio",
+      "version": "0.8.3",
+      "component_hash": "dc88b927adc66bd617aacb39fee28ff61a339f1ab603ff21dc9d0d226eea4947",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__gmf_audio/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__gmf_audio",
+        "component_manifest_sha256": "00b11b5571a118f70ff1ccf3bf70d50ebfb5f62ab46b95f8980c11f3bac000b6",
+        "checksum_manifest_sha256": "40c3bb215b7cf94dc3816542d0652bd0e6b3b3e0cf0fe089b378fcc43d0f4a6a"
+      },
+      "materialized_component_hash": "dc88b927adc66bd617aacb39fee28ff61a339f1ab603ff21dc9d0d226eea4947"
+    },
+    {
+      "name": "espressif/gmf_core",
+      "version": "0.8.4",
+      "component_hash": "6e11017fc41cdb19a8035e334c9e9caced803d67547fb0e60f69cba5fd735f6a",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__gmf_core/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__gmf_core",
+        "component_manifest_sha256": "73d70a84b15a445a6717798c16b738248d920026991af38cc0a54262bc4dfddf",
+        "checksum_manifest_sha256": "5f18fe9b4baf6e8489780ae48049752dbd937bb5877b62c8b64fcba6428d0a22"
+      },
+      "materialized_component_hash": "6e11017fc41cdb19a8035e334c9e9caced803d67547fb0e60f69cba5fd735f6a"
+    },
+    {
+      "name": "espressif/gmf_fft",
+      "version": "1.0.0",
+      "component_hash": "b59451ef2f96d22b80c27a162515b21f1b85954dda434c0b092172164028779d",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__gmf_fft/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__gmf_fft",
+        "component_manifest_sha256": "b3227657bf6977c794d2b4cf881de6c36b6bdd42c9ab07b76a0f94351daeed78",
+        "checksum_manifest_sha256": "f6ccc8a2fd5be23f3c12d23c6cf6291c597b76be83334ca74d52ed770e9b7196"
+      },
+      "materialized_component_hash": "b59451ef2f96d22b80c27a162515b21f1b85954dda434c0b092172164028779d"
+    },
+    {
+      "name": "espressif/gmf_io",
+      "version": "0.8.1",
+      "component_hash": "c6e9b6f560156dc110477214aab279c677e8746ca07a41d08da0452addac7f28",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__gmf_io/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__gmf_io",
+        "component_manifest_sha256": "eae8c6fd968ee10b9f466c468f8834c891af9f49318ddc816b3b27d1f5f2a0c4",
+        "checksum_manifest_sha256": "5aa46d038d13797bd8282b9836ffd2916b96979f085367073617038cdfe29560"
+      },
+      "materialized_component_hash": "c6e9b6f560156dc110477214aab279c677e8746ca07a41d08da0452addac7f28"
+    },
+    {
+      "name": "espressif/gmf_video",
+      "component_hash": "d0485b6ec48f47f6ef7b6424e3643a1fc90ca16dcfca4c537c1fcdcafe3a7312",
+      "version": "0.8.8",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__gmf_video/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__gmf_video",
+        "component_manifest_sha256": "e7048270021626007b8cbdd9d6f4caa46134c0f0add2edac0289452f67641ca7",
+        "checksum_manifest_sha256": "5c4a3d3bb6bdd3dc74d9264a9cc93b3b0344c41239f1ef0029689653618e6642"
+      },
+      "materialized_component_hash": "d0485b6ec48f47f6ef7b6424e3643a1fc90ca16dcfca4c537c1fcdcafe3a7312"
+    },
+    {
       "name": "espressif/knob",
       "component_hash": "b56694054cd34a683ac2a6f3661963ba00b1dab741a4f3bb59ed6666cbc9f3fb",
       "version": "1.1.0",
@@ -484,6 +869,21 @@
       "materialized_component_hash": "58252f2ca194794f11aff0ff559b6c16cc57c0838d99558011c2f95eeae87e00"
     },
     {
+      "name": "espressif/media_lib_sal",
+      "version": "0.9.3",
+      "component_hash": "ab439aa852ecde6f2510a755045eac0cad8a540f1c76096d4d08fdcf4e7753c2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__media_lib_sal/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__media_lib_sal",
+        "component_manifest_sha256": "db11579ebe635d9baf348c8f209cfd6dcba454fb98b112b4a69a6e924bb3b54d",
+        "checksum_manifest_sha256": "beac596f47a1b90acb10d46040728cdd29f68675caaf8df6aee6d4ebb44b3cda"
+      },
+      "materialized_component_hash": "ab439aa852ecde6f2510a755045eac0cad8a540f1c76096d4d08fdcf4e7753c2"
+    },
+    {
       "name": "espressif/mqtt",
       "component_hash": "fb18bc3b65aa8c94693a9811ffc322cca8a65d92d5ec84983d3e385080e3969c",
       "version": "1.1.0",
@@ -507,6 +907,36 @@
       "materialized_component_hash": "51ead31abca34af01a44df24128e9ea10331cf35beb976a18fae62a03d36d6e2"
     },
     {
+      "name": "espressif/usb",
+      "component_hash": "99eee72ea224d9117d4c342442717a1f20bf8112e2ab5d7d7038b827874f4c92",
+      "version": "1.6.0",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__usb/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__usb",
+        "component_manifest_sha256": "da59208eee4b3f5e0c666dddd589a3fced771bcbfc1da1b59366b7735298b597",
+        "checksum_manifest_sha256": "6ee717816da596f7e69eb8d00484d5a86fda39d86216c2b07ef5511cae84af4a"
+      },
+      "materialized_component_hash": "99eee72ea224d9117d4c342442717a1f20bf8112e2ab5d7d7038b827874f4c92"
+    },
+    {
+      "name": "espressif/usb_host_uvc",
+      "component_hash": "ecb2604b71cb5a65d64e5f441be54793b1838096043ad8cf1fa0d3012de18a9a",
+      "version": "2.5.2",
+      "declared_license": null,
+      "documents": [
+        "managed/espressif__usb_host_uvc/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/espressif__usb_host_uvc",
+        "component_manifest_sha256": "4d92bfe4bc4db7b78fa0963aa52dd5820f7f8e7fa304d19992107ad1401837d2",
+        "checksum_manifest_sha256": "79a4c06a5f9cd58294de67f5ac0f430c92e71d45cf1fb7a37161246e58b09e7c"
+      },
+      "materialized_component_hash": "ecb2604b71cb5a65d64e5f441be54793b1838096043ad8cf1fa0d3012de18a9a"
+    },
+    {
       "name": "espressif/zlib",
       "component_hash": "9083cada65f1c9d298ef92266232d071c6f2f335164e2799554b3eae73aedc55",
       "version": "1.3.2~1",
@@ -518,6 +948,22 @@
         "managed/espressif__zlib/zlib/contrib/minizip/LICENSE.Info-Zip"
       ],
       "materialized_component_hash": "9083cada65f1c9d298ef92266232d071c6f2f335164e2799554b3eae73aedc55"
+    },
+    {
+      "name": "jason-mao/av_processor",
+      "version": "0.6.6",
+      "component_hash": "67b9054b361f90c18bddf781bd934b735c63062217a25a53e59f4eff15f78c58",
+      "declared_license": null,
+      "documents": [
+        "managed/jason-mao__av_processor/LICENSE",
+        "managed/jason-mao__av_processor/esp_xiaozhi/components/esp_board_manager_adapter/LICENSE"
+      ],
+      "collection_source": {
+        "directory": "/private/tmp/espocket-product-c76-full-source-20261103/firmware/managed_components/jason-mao__av_processor",
+        "component_manifest_sha256": "4950db339381bb5e0bc5fa5243cf094b81b2424a5233a426efa9fb8879b77ff1",
+        "checksum_manifest_sha256": "d59d4558afae727e588a070ec66fca0d48ecd6070ad83f737789e57c03237f3e"
+      },
+      "materialized_component_hash": "67b9054b361f90c18bddf781bd934b735c63062217a25a53e59f4eff15f78c58"
     },
     {
       "name": "joltwallet/littlefs",
@@ -2080,13 +2526,6 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
-      "file": "local/firmware/components/espocket_settings/license.txt",
-      "source": "firmware/components/espocket_settings/license.txt",
-      "kind": "verbatim",
-      "bytes": 11358,
-      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
-    },
-    {
       "file": "local/firmware/components/espocket_system/resources/fonts/OFL.txt",
       "source": "firmware/components/espocket_system/resources/fonts/OFL.txt",
       "kind": "verbatim",
@@ -2127,6 +2566,13 @@
       "kind": "verbatim",
       "bytes": 1065,
       "sha256": "e2d1519dea397e0ba309431fc956ee8c70317839f1c86371288b12e8e5bb7e78"
+    },
+    {
+      "file": "local/firmware/native_apps/settings/license.txt",
+      "source": "firmware/native_apps/settings/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
       "file": "local/firmware/native_apps/solar_system/LICENSE",
@@ -2388,6 +2834,20 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
+      "file": "managed/espressif__dl_fft/source-notices/base/dl_fft2r_fc32_ansi.c.txt",
+      "source": "$COMPONENT_SOURCE/espressif__dl_fft/base/dl_fft2r_fc32_ansi.c",
+      "kind": "verbatim leading line comments",
+      "bytes": 618,
+      "sha256": "939672aa8f419800417bcf7bb1c701acfa12019a64ccd82ffe0d743f17648843"
+    },
+    {
+      "file": "managed/espressif__dl_fft/source-notices/base/dl_fft4r_fc32_ansi.c.txt",
+      "source": "$COMPONENT_SOURCE/espressif__dl_fft/base/dl_fft4r_fc32_ansi.c",
+      "kind": "verbatim leading line comments",
+      "bytes": 618,
+      "sha256": "939672aa8f419800417bcf7bb1c701acfa12019a64ccd82ffe0d743f17648843"
+    },
+    {
       "file": "managed/espressif__esp-boost/license.txt",
       "source": "firmware/managed_components/espressif__esp-boost/license.txt",
       "kind": "verbatim",
@@ -2395,11 +2855,60 @@
       "sha256": "52a01a5c3441878a186e5ff73f38b828526716b26b64dce6dc0a7a07b7183e36"
     },
     {
+      "file": "managed/espressif__esp-dsp/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp-dsp/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
       "file": "managed/espressif__esp-sr/LICENSE",
       "source": "firmware/managed_components/espressif__esp-sr/LICENSE",
       "kind": "verbatim",
       "bytes": 1187,
       "sha256": "7d916fb00bc0742c47cafb0d0144b67f826d76779730b1cb8796045ea6ba1b9a"
+    },
+    {
+      "file": "managed/espressif__esp32-camera/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp32-camera/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_audio_codec/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_audio_codec/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1163,
+      "sha256": "f9af95d73bd683a810ed8dc655b2af91258852934ba8e687ddcfaaf54ff2d755"
+    },
+    {
+      "file": "managed/espressif__esp_audio_effects/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_audio_effects/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1163,
+      "sha256": "f9af95d73bd683a810ed8dc655b2af91258852934ba8e687ddcfaaf54ff2d755"
+    },
+    {
+      "file": "managed/espressif__esp_audio_render/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_audio_render/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__esp_audio_render/test_apps/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_audio_render/test_apps/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/espressif__esp_audio_simple_player/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_audio_simple_player/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
     },
     {
       "file": "managed/espressif__esp_board_manager/LICENSE",
@@ -2423,11 +2932,88 @@
       "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
     },
     {
+      "file": "managed/espressif__esp_cam_sensor/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_cam_sensor/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_capture/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_capture/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__esp_capture/examples/audio_capture/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_capture/examples/audio_capture/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/espressif__esp_capture/test_apps/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_capture/test_apps/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/espressif__esp_codec_dev/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_codec_dev/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_codec_dev/device/zl38063/LICENSE.txt",
+      "source": "$COMPONENT_SOURCE/espressif__esp_codec_dev/device/zl38063/LICENSE.txt",
+      "kind": "verbatim",
+      "bytes": 1074,
+      "sha256": "d8023d14377b7e734064165e0ddf5961d0bfc1ab037bc63ad682cf295369964d"
+    },
+    {
       "file": "managed/espressif__esp_coze/LICENSE",
       "source": "firmware/managed_components/espressif__esp_coze/LICENSE",
       "kind": "verbatim",
       "bytes": 1169,
       "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__esp_extractor/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_extractor/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1163,
+      "sha256": "bcb685b8ddb3bcd53ae5a617024efa11236c68f43207c42aa51e84603c591cbc"
+    },
+    {
+      "file": "managed/espressif__esp_h264/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_h264/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_hls_stream/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_hls_stream/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1163,
+      "sha256": "bcb685b8ddb3bcd53ae5a617024efa11236c68f43207c42aa51e84603c591cbc"
+    },
+    {
+      "file": "managed/espressif__esp_image_effects/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_image_effects/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1186,
+      "sha256": "18f5b91101b93b6140ae0cc23bd420d0c6f9279b7266b72e60e7c380a44e1222"
+    },
+    {
+      "file": "managed/espressif__esp_jpeg/license.txt",
+      "source": "$COMPONENT_SOURCE/espressif__esp_jpeg/license.txt",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
       "file": "managed/espressif__esp_lcd_co5300/license.txt",
@@ -2472,8 +3058,36 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
+      "file": "managed/espressif__esp_muxer/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_muxer/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "24c5f24313e013f99686d6275500d5ac5f7b1ec4fba2a98073fd05d6e2a182f0"
+    },
+    {
       "file": "managed/espressif__esp_new_jpeg/LICENSE",
       "source": "firmware/managed_components/espressif__esp_new_jpeg/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1186,
+      "sha256": "0bf7f2018fffa1caff5ecbf10d79707b218eea4e26b8c705d744de4556552815"
+    },
+    {
+      "file": "managed/espressif__esp_sccb_intf/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_sccb_intf/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__esp_video/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_video/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1192,
+      "sha256": "48833e4f8afc4f34b1181cf5ccafa6fb5f56dad2491225d2f3561acd4362d8bb"
+    },
+    {
+      "file": "managed/espressif__esp_video_codec/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__esp_video_codec/LICENSE",
       "kind": "verbatim",
       "bytes": 1186,
       "sha256": "0bf7f2018fffa1caff5ecbf10d79707b218eea4e26b8c705d744de4556552815"
@@ -2549,6 +3163,48 @@
       "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566"
     },
     {
+      "file": "managed/espressif__gmf_ai_audio/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__gmf_ai_audio/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/espressif__gmf_audio/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__gmf_audio/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__gmf_core/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__gmf_core/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__gmf_fft/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__gmf_fft/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "24c5f24313e013f99686d6275500d5ac5f7b1ec4fba2a98073fd05d6e2a182f0"
+    },
+    {
+      "file": "managed/espressif__gmf_io/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__gmf_io/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
+      "file": "managed/espressif__gmf_video/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__gmf_video/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
+    },
+    {
       "file": "managed/espressif__knob/license.txt",
       "source": "firmware/managed_components/espressif__knob/license.txt",
       "kind": "verbatim",
@@ -2612,6 +3268,13 @@
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
     },
     {
+      "file": "managed/espressif__media_lib_sal/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__media_lib_sal/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1163,
+      "sha256": "f9af95d73bd683a810ed8dc655b2af91258852934ba8e687ddcfaaf54ff2d755"
+    },
+    {
       "file": "managed/espressif__mqtt/LICENSE",
       "source": "firmware/managed_components/espressif__mqtt/LICENSE",
       "kind": "verbatim",
@@ -2647,6 +3310,20 @@
       "sha256": "d87922bc69421b002ec2dc1aaffe02eabd12ca6b6212273691fb8231f238b5a1"
     },
     {
+      "file": "managed/espressif__usb/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__usb/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "file": "managed/espressif__usb_host_uvc/LICENSE",
+      "source": "$COMPONENT_SOURCE/espressif__usb_host_uvc/LICENSE",
+      "kind": "verbatim",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
       "file": "managed/espressif__zlib/LICENSE",
       "source": "firmware/managed_components/espressif__zlib/LICENSE",
       "kind": "verbatim",
@@ -2673,6 +3350,20 @@
       "kind": "verbatim",
       "bytes": 3509,
       "sha256": "fc686023047ce5ce3a18a9b8a777156f0e475929d3de06bac279f3c025d2b2ca"
+    },
+    {
+      "file": "managed/jason-mao__av_processor/LICENSE",
+      "source": "$COMPONENT_SOURCE/jason-mao__av_processor/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1185,
+      "sha256": "68f7593b39964cb750d4555453530362833791be007667cb0694ae4be73812fb"
+    },
+    {
+      "file": "managed/jason-mao__av_processor/esp_xiaozhi/components/esp_board_manager_adapter/LICENSE",
+      "source": "$COMPONENT_SOURCE/jason-mao__av_processor/esp_xiaozhi/components/esp_board_manager_adapter/LICENSE",
+      "kind": "verbatim",
+      "bytes": 1169,
+      "sha256": "32395cf1ed0b65a896c6cdd93ba06ea08e5ef2349ea80b155bb1699af61efd30"
     },
     {
       "file": "managed/joltwallet__littlefs/LICENSE",

@@ -11,4 +11,4 @@ compat 是 compatibility 的缩写。本目录保存 ESPocket 自有的兼容头
 
 每项注明影响版本、作用范围、问题来源及删除条件。CMake 只向受影响目标/翻译单元注入兼容实现，按实际约束保持告警门槛。升级依赖后复核这些条件，不把历史构建通过当作新版本适用证明。
 
-源码核查、故障原因与验收证据放在[对应 Effort](../../.scratch/README.md) 的 records，由该 Effort 的工作票引用。
+源码核查、故障原因与验收证据放在[对应 Effort](https://github.com/JiyuShao/ESPocket/issues) 的 GitHub Issue comments、Pull Request 和 artifact，由对应 Issue 引用。
