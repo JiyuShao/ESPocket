@@ -93,11 +93,11 @@ def main():
                 client.request('release')
             except Exception as error:
                 result.update(status='FAIL', cleanup_error=str(error))
-    (directory / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     result['identity_kind'] = os.environ.get('ESPOCKET_DEVICE_IDENTITY_KIND')
     result['candidate_manifest_path'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_PATH')
     result['candidate_manifest_sha256'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_SHA256')
     result['artifact_sha256'] = os.environ.get('ESPOCKET_DEVICE_ARTIFACT_SHA256')
+    (directory / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     publish_managed_report(result, port=args.port, expected_image=args.expected_image)
     print(json.dumps(result))
     return 0 if result['status'] == 'PASS' else 1

@@ -861,7 +861,6 @@ class DeviceManager:
         if report.get("device_identity") != lease["identity"]:
             raise WorkflowError("Hardware identity mismatch; recovery required")
         if (lease.get("purpose") == "acceptance" and not recovery and
-                stage in ("preflight", "deploy", "test", "screenshot", "manual") and
                 (lease.get("candidate_identity_kind") != "product-candidate" or
                  not lease.get("candidate_manifest_sha256") or
                  report.get("identity_kind") != "product-candidate" or
@@ -1400,6 +1399,7 @@ def publish_managed_report(report, *, port, expected_image=None, device_id=None,
     manifest_sha256 = report.get("candidate_manifest_sha256")
     wrapped = {"status": report.get("status"), "identity_kind": identity_kind,
                "candidate_manifest_sha256": manifest_sha256,
+               "artifact_sha256": report.get("artifact_sha256"),
                "hello_image": identity.get("image_identity"),
                "device_identity": lease["identity"], "device_identity_source": "operator-inventory",
                "physical_verified": False, "native_report": report}

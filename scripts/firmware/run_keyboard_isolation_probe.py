@@ -50,11 +50,11 @@ if __name__ == '__main__':
         report.update(status='FAIL', error=str(error))
     finally:
         report['steps'] = runner.steps if runner else []
+        report['identity_kind'] = os.environ.get('ESPOCKET_DEVICE_IDENTITY_KIND')
+        report['candidate_manifest_path'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_PATH')
+        report['candidate_manifest_sha256'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_SHA256')
+        report['artifact_sha256'] = os.environ.get('ESPOCKET_DEVICE_ARTIFACT_SHA256')
         (args.output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
-    report['identity_kind'] = os.environ.get('ESPOCKET_DEVICE_IDENTITY_KIND')
-    report['candidate_manifest_path'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_PATH')
-    report['candidate_manifest_sha256'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_SHA256')
-    report['artifact_sha256'] = os.environ.get('ESPOCKET_DEVICE_ARTIFACT_SHA256')
     publish_managed_report(report, port=args.port, expected_image=args.expected_image, device_id=args.device_id)
     print(report['status'], args.output / 'report.json')
     sys.exit(0 if report['status'] == 'PASS' else 1)

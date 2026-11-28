@@ -116,6 +116,9 @@ class ReleaseTest(unittest.TestCase):
         lease = manager.acquire(request)
         def run(stage):
             report = {'status': 'PASS', 'device_identity': request['identity'], 'hello_image': expected_image,
+                      'identity_kind': 'product-candidate',
+                      'candidate_manifest_sha256': candidate['manifest_sha256'],
+                      'artifact_sha256': request['candidate']['sha256'],
                       'physical_verified': stage == 'manual',
                       'release_acceptance': {'binding': fixed['binding'], 'candidate_manifest_sha256': candidate['manifest_sha256'],
                         'criteria': fixed['mapping'], 'observer': 'SIMULATED OBSERVER, NOT A HUMAN ACCEPTANCE',
