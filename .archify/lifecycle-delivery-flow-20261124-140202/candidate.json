@@ -1,0 +1,174 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "ESPocket 交付流程",
+    "locale": "zh-CN",
+    "subtitle": "待办是执行起点，待规划完成后进入待办",
+    "output": ".archify/lifecycle-delivery-flow-20261124-140202/delivery-flow.html",
+    "visual_preset": "editorial",
+    "quality_profile": "showcase"
+  },
+  "mainPath": [
+    "ready",
+    "develop",
+    "review",
+    "merge",
+    "verify",
+    "done"
+  ],
+  "states": [
+    {
+      "id": "plan",
+      "type": "waiting",
+      "label": "待规划",
+      "sublabel": "Tech Lead"
+    },
+    {
+      "id": "ready",
+      "type": "start",
+      "label": "待办",
+      "sublabel": "ready-for-agent"
+    },
+    {
+      "id": "develop",
+      "type": "active",
+      "label": "进行中",
+      "sublabel": "Developer"
+    },
+    {
+      "id": "review",
+      "type": "decision",
+      "label": "审核中",
+      "sublabel": "PR Reviewer"
+    },
+    {
+      "id": "merge",
+      "type": "waiting",
+      "label": "待合并",
+      "sublabel": "用户操作"
+    },
+    {
+      "id": "verify",
+      "type": "active",
+      "label": "集成验证中",
+      "sublabel": "Developer · 按需真机"
+    },
+    {
+      "id": "done",
+      "type": "success",
+      "label": "已完成",
+      "sublabel": "Tech Lead 确认"
+    },
+    {
+      "id": "blocked",
+      "type": "waiting",
+      "label": "已阻塞",
+      "sublabel": "等外部条件恢复"
+    },
+    {
+      "id": "cancelled",
+      "type": "neutral",
+      "label": "已取消",
+      "sublabel": "经明确决定终止"
+    }
+  ],
+  "transitions": [
+    {
+      "from": "plan",
+      "to": "ready",
+      "label": "就绪"
+    },
+    {
+      "from": "ready",
+      "to": "develop",
+      "label": "开工"
+    },
+    {
+      "from": "develop",
+      "to": "review",
+      "label": "提审"
+    },
+    {
+      "from": "review",
+      "to": "merge",
+      "label": "通过"
+    },
+    {
+      "from": "merge",
+      "to": "verify",
+      "label": "已合并",
+      "variant": "emphasis"
+    },
+    {
+      "from": "verify",
+      "to": "done",
+      "label": "验收通过"
+    },
+    {
+      "from": "review",
+      "to": "develop",
+      "label": "要求修改",
+      "variant": "dashed"
+    },
+    {
+      "from": "merge",
+      "to": "review",
+      "label": "合并条件变化",
+      "variant": "dashed"
+    },
+    {
+      "from": "verify",
+      "to": "develop",
+      "label": "发现代码问题，开修复 PR",
+      "variant": "dashed"
+    },
+    {
+      "from": "verify",
+      "to": "blocked",
+      "label": "例：设备不可用",
+      "variant": "dashed"
+    },
+    {
+      "from": "blocked",
+      "to": "verify",
+      "label": "例：设备可用，回原节点",
+      "variant": "dashed"
+    },
+    {
+      "from": "blocked",
+      "to": "cancelled",
+      "label": "决定终止"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "留在当前节点",
+      "items": [
+        "需求待补齐，留在待规划。",
+        "本地编译或测试失败，由 Developer 在进行中修复。",
+        "PR 已通过审查且等用户操作，留在待合并。",
+        "范围、依赖和验收条件明确后加 ready-for-agent。",
+        "本地检查通过并提交固定 commit 后开 PR；审查通过且 PR 无冲突后待合并。",
+        "用户将 PR 合入 develop 后才开始集成验证。"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "阻塞、恢复、取消",
+      "items": [
+        "任一未完成节点遇到外部阻塞，记录原因、当前负责人和恢复条件。",
+        "恢复后回到被阻塞的原节点。任一未完成节点经明确决定可以取消。"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "合并后检查",
+      "items": [
+        "Developer 基于 develop 运行适用构建和测试。",
+        "需要真机时由 Device Operator 执行，Tech Lead 核对 Issue 验收证据。"
+      ]
+    }
+  ]
+}

@@ -124,7 +124,7 @@ Driver 的 PASS 条件是目标状态由后续 `snapshot` 观察到，并且 `se
 
 默认 [466px profile](../../firmware/test/device/profiles/circular-466.json) 的坐标依据当前 GUI 资源推导，其已验证镜像与资源 identity 写在 profile 的 calibration 字段；布局变更后需要重新校准。它只包含输入轨迹与控件点击位置，不重实现导航状态。其他布局可通过 `--profile` 指定同形 JSON。Driver 通过真实 Owner 快照验证 Launcher、Card、Quick Settings、Native Root/Detail、Back 与 PWR，点击坐标不构成视觉验收。
 
-导航套件（`--suite navigation`，默认）还需要带 Native Back 确认控件的镜像（源码基线 `18a6ec0`）。profile 增加 confirm_tap、allow_back_tap、cancel_back_tap，校准结果见 profile 与独立设备记录；只具备测试 capability 的旧镜像不一定具备这些 App 控件。套件检查暂缓/重复 Back 保持 Detail、取消保留 Detail、允许回 Root；再等待待决自动解除，期间逐样本保持 App ID、Detail 和亮屏不变，最多等待 18 秒，并拒绝 backPending 与 canBack 同时为 true。迟到允许不得 pop，待决时 PWR Home 后重开必须从 Root 开始、确认开关恢复 Off。此路径验证状态结果，不精确测量 15 秒超时边界；边界由 Navigator 组件用例覆盖。
+最小导航套件（`--suite navigation`，默认）只验证冻结的离线/真机合成输入垂直切片：`Watch Face → Launcher → Native Root → Detail → Back 返回 Root → PWR Home`，随后由 runner 统一执行 `release` 和 final snapshot。每个动作都等待新的 Owner 快照序号、目标状态和 `inputBusy=false`；ACK 或固定 sleep 不能单独形成 PASS。Back 确认、超时、Brightness、Quick Settings、灭屏/唤醒和全 App 矩阵由其他套件或组件测试覆盖，不属于该最小首跑。该套件仍只产生 `synthetic-input` 证据，不能证明触摸硬件、PWR GPIO 或视觉结果。
 
 每次 CLI 调用创建新的 UUID attempt 目录，包含 `report.json` 和 `serial.log`；不覆盖既往失败。报告保存期望/实际镜像、协议版本、设备 ID、profile、步骤、递增快照、清理结果和 `synthetic-input` 证据类型。串口日志保存 TX、RX 与普通设备日志。无自动重试；再次执行是新的 attempt。
 
