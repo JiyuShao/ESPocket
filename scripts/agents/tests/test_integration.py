@@ -1147,7 +1147,7 @@ class CandidateTest(unittest.TestCase):
         self.manifest["artifacts"].pop("../escape.bin")
         self.manifest["physical_validation"] = True
         self.write_manifest()
-        with self.assertRaisesRegex(WorkflowError, "undeployed production"):
+        with self.assertRaisesRegex(WorkflowError, "Image identity kind or lifecycle status mismatch"):
             flow.candidate_manifest(self.root)
 
     def test_fingerprint_cannot_be_inherited_or_relabelled(self):
@@ -1166,8 +1166,11 @@ class CandidateTest(unittest.TestCase):
         self.manifest["reliability_fixture"] = {"mode": "lifecycle", "test_only": True,
                                                    "persistent_preferences_modified": False}
         self.write_manifest()
-        with self.assertRaisesRegex(WorkflowError, "production Build Candidate"):
+        with self.assertRaisesRegex(WorkflowError, "Test Image cannot be used as Product Candidate evidence"):
             flow.candidate_manifest(self.root)
+        self.manifest["image_kind"] = "test_image"
+        self.manifest["status"] = "built_test_image"
+        self.write_manifest()
         image = flow.test_image_manifest(self.root)
         self.assertEqual(image["identity_kind"], "test-image")
         self.manifest["reliability_fixture"] = None
