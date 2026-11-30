@@ -1,6 +1,6 @@
 # ESPocket 开发契约
 
-本目录面向 Native App、Runtime App 和设备测试工具开发者，规定 ESPocket 产品框架额外提供的声明与协议语义。这里描述目标 API；实现完成情况和可执行工作以 [本地工作项](https://github.com/JiyuShao/ESPocket-Private/issues) 为准。
+本目录面向 Native App、Runtime App 和设备测试工具开发者，规定 ESPocket 产品框架额外提供的声明与协议语义。这里描述目标 API；实现完成情况和可执行工作以 [GitHub Issues](https://github.com/JiyuShao/ESPocket/issues) 为准。
 
 - [App Page、Card 与 Back 开发 API](app-navigation-card-api.md)：App 声明、导航、Back、Card 生命周期及错误处理；包含[主题开发规范](app-navigation-card-api.md#主题开发规范)，界面优先使用主题样式与颜色变量。
 - [App 暂停与用户活动](app-suspension-and-activity.md)：同次实例、重叠暂停原因、异步完成及有效活动准入。
@@ -9,6 +9,7 @@
 - [Runtime 包发行输入](runtime-release.md)：签名包、metadata 和真实发布门槛。
 - [交互自动化测试协议](interaction-test-protocol.md)：开发者模式、USB 命令、快照和证据边界。
 - [分层测试体系](testing-strategy.md)：六层测试模型、官方工具分工、风险门禁和不可变证据。
+- [PC 端模拟器与端到端测试调研](research/pc-simulator-and-e2e-testing.md)：现有 Host、真机测试能力、ESP-Brookesia 模拟后端和后续最小可行架构。
 - [本地 GitHub REST API](github-api.md)：只读仓库／PR／CI 核对与带版本漂移保护的批次 PR 入口。
 - [内存与存储资源契约](resource-budget-contract.md)：跨模块预算归属、资源类型、变更复验与构建／设备证据要求。
 

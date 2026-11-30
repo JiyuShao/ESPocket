@@ -28,6 +28,82 @@ try:
 except ImportError:
     from state import Store, WorkflowError, new_id, now
 
+NATIVE_THREAD_ID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE)
+MAX_OBSERVATION_AGE = 300
+
+
+def instant(value):
+    if not isinstance(value, str):
+        raise WorkflowError("Evidence timestamps must be ISO strings")
+    result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if result.tzinfo is None:
+        raise WorkflowError("Evidence timestamps must include a timezone")
+    return result.astimezone(timezone.utc)
+
+
+def validate_thread_id(root, thread_id):
+    if NATIVE_THREAD_ID.fullmatch(thread_id):
+        return
+    known = set()
+    for path in (Path(root) / ".agent-runtime").glob("native-*.json"):
+        try:
+            identifier = json.loads(path.read_text()).get("snapshot", {}).get("thread", {}).get("id")
+            if isinstance(identifier, str):
+                known.add(identifier)
+        except (OSError, ValueError, TypeError):
+            continue
+    if known:
+        raise WorkflowError("thread-id must be the bound native chat ID, not an automation identifier")
+
+
+def completed_device_observer(path, report_sha256, thread_id, at=None):
+    native = observation(path, at)
+    if (native["thread"]["id"] != thread_id or native["thread"].get("status", {}).get("type") != "idle"
+            or not native.get("turn") or native["turn"].get("status") != "completed"):
+        raise WorkflowError("Device Operator must have a fresh completed idle native turn")
+    envelope = json.loads(Path(path).read_text())
+    turns = envelope["snapshot"]["turns"]
+    if any(item.get("status") == "inProgress" for item in turns):
+        raise WorkflowError("Device Operator snapshot contains an active turn")
+    turn = next(item for item in turns if item.get("id") == native["turn"]["id"])
+    marker = "ESPOCKET_DEVICE_UNKNOWN_OBSERVATION_SHA256=" + report_sha256
+    if not any(item.get("type") == "commandExecution" and item.get("status") == "completed"
+               and type(item.get("exitCode")) is int and item["exitCode"] == 0
+               and marker in (item.get("output") or {}).get("text", "").splitlines()
+               for item in turn.get("items", [])):
+        raise WorkflowError("Completed Device Operator command does not bind this report fingerprint")
+    return native
+
+
+def observation(path, at=None):
+    raw = Path(path).read_bytes()
+    evidence = json.loads(raw)
+    at = instant(at or now())
+    observed = instant(evidence["observed_at"])
+    if not -5 <= (at - observed).total_seconds() <= MAX_OBSERVATION_AGE:
+        raise WorkflowError("Refresh stale/future native evidence")
+    snapshot = evidence["snapshot"]
+    thread = snapshot["thread"]
+    if not isinstance(thread, dict):
+        raise WorkflowError("Native evidence must contain a thread object")
+    if not thread.get("id") or thread.get("hostId") != "local":
+        raise WorkflowError("Native evidence must identify a local thread")
+    turns = snapshot.get("turns", [])
+    def summary(turn):
+        return {key: turn.get(key) for key in ("id", "status", "startedAt", "completedAt", "error")}
+    latest = max(turns, key=lambda item: item.get("startedAt") or 0) if turns else None
+    turn = summary(latest) if latest else None
+    working_directories = sorted({item["cwd"] for item in (latest or {}).get("items", [])
+                                  if item.get("type") == "commandExecution" and item.get("status") == "completed"
+                                  and isinstance(item.get("cwd"), str)})
+    finished = [item for item in turns if item.get("status") in {"completed", "failed", "interrupted"}]
+    completed = summary(max(finished, key=lambda item: item.get("startedAt") or 0)) if finished else None
+    return {"thread": {key: thread.get(key) for key in ("id", "hostId", "cwd", "status")},
+            "turn": turn, "finished_turn": completed, "command_worktrees": working_directories,
+            "observed_at": evidence["observed_at"], "evidence_sha256": hashlib.sha256(raw).hexdigest(),
+            "evidence_path": str(Path(path).resolve())}
+
+
 STAGES = ("preflight", "deploy", "monitor", "security-monitor", "backup", "verify", "test", "screenshot", "manual", "restore")
 SECURITY_MONITOR_TASK = "stub-backup-once-20261107-f31185aa"
 SECURITY_MONITOR_DEVICE = "espocket-s3-a0f262e30b68"
@@ -183,13 +259,11 @@ def _process_stamp(pid):
 
 def device_status(store):
     """Project dead executors/takeovers as recovery without silently freeing them."""
-    coordinator = store.get("control", "coordinator") or {}
     result = []
     for lease in store.list("device"):
         lease = dict(lease)
         command = lease.get("command") or {}
-        stale = (lease.get("coordinator_owner"), lease.get("coordinator_generation")) != (
-            coordinator.get("owner"), coordinator.get("generation"))
+        stale = False
         inspection_unknown = False
         try:
             dead = bool(command) and _process_stamp(command.get("manager_pid")) != command.get("manager_stamp")
@@ -421,11 +495,6 @@ def _absence_probe(lease, interpreter, *, known_descendants=()):
 
 
 def _bound_thread(store, db, owner, generation, thread_id):
-    # Import lazily: control imports this module for its planner projection.
-    try:
-        from .control import validate_thread_id
-    except ImportError:
-        from control import validate_thread_id
     validate_thread_id(store.root, thread_id)
     receipts = store.rows(db, "instruction")
     bound = any(item.get("coordinator_owner") == owner and item.get("coordinator_generation") == generation
@@ -453,10 +522,6 @@ def _verified_reference(reference):
 
 def _historical_operator(store, db, lease, native_ref, report_ref, operator_thread_id,
                          *, at=None, native_observations=None):
-    try:
-        from .control import completed_device_observer, instant, validate_thread_id
-    except ImportError:
-        from control import completed_device_observer, instant, validate_thread_id
     validate_thread_id(store.root, operator_thread_id)
     report = _verified_reference(report_ref)
     _verified_reference(native_ref)
@@ -530,7 +595,6 @@ def absence_waits(store, db, owner, generation, thread_id, at=None, *, native_ob
             _immutable(receipt)
             if (receipt["owner"], receipt["coordinator_generation"], receipt["thread_id"]) != (owner, generation, thread_id):
                 continue
-            store.check_coordinator(db, owner, generation)
             _bound_thread(store, db, owner, generation, thread_id)
             clock = datetime.fromisoformat(at) if at else datetime.now(timezone.utc)
             observed = datetime.fromisoformat(receipt["observed_at"])
@@ -580,11 +644,7 @@ class DeviceManager:
     def __init__(self, store, owner, coordinator_generation):
         self.store, self.owner, self.coordinator_generation = store, owner, coordinator_generation
 
-    def _coordinator(self, db):
-        return self.store.check_coordinator(db, self.owner, self.coordinator_generation)
-
     def _lease(self, db, device_id, token, generation, *, recovery=False):
-        self._coordinator(db)
         lease = self.store.read(db, "device", device_id)
         if not lease or lease.get("token") != token or lease.get("generation") != generation:
             raise WorkflowError("Device token/generation is stale")
@@ -657,7 +717,6 @@ class DeviceManager:
         if type(seconds) is not int or not 0 < seconds <= MAX_ABSENCE_WAIT:
             raise WorkflowError("Absence wait must be between 1 and 600 seconds")
         with self._lock(device_id), self.store.transaction() as db:
-            self._coordinator(db)
             _bound_thread(self.store, db, self.owner, self.coordinator_generation, thread_id)
             lease = self.store.read(db, "device", device_id)
             if not lease or lease.get("token") != token or lease.get("generation") != generation:
@@ -680,7 +739,6 @@ class DeviceManager:
         if type(seconds) is not int or not 0 < seconds <= MAX_ABSENCE_WAIT or not reason.strip():
             raise WorkflowError("Historical unknown wait needs a reason and 1..600 second bound")
         with self._lock(device_id), self.store.transaction() as db:
-            self._coordinator(db)
             _bound_thread(self.store, db, self.owner, self.coordinator_generation, thread_id)
             lease = self.store.read(db, "device", device_id)
             if not lease or lease.get("token") != token or lease.get("generation") != generation:
@@ -785,9 +843,6 @@ class DeviceManager:
                 "backup_evidence", "verify_evidence", "diagnostic_recovery_conditions")):
             raise WorkflowError("Runtime data conditions require managed diagnostic promotion")
         with self.store.transaction() as db:
-            self._coordinator(db)
-            import work_frontier
-            work_frontier.validate_launch(self.store, db, request)
             self._pipeline(db, request)
             previous = self._inventory(db, request)
             operation = self.store.reserve_operation(db, self.owner, self.coordinator_generation,
@@ -814,11 +869,14 @@ class DeviceManager:
             yield
 
     def _prepare_recovery(self, db, device_id, token, generation, *, confirmed_stopped, stop_old):
-        self._coordinator(db)
         lease = self.store.read(db, "device", device_id)
         if (not lease or lease.get("token") != token or lease.get("generation") != generation or
                 lease.get("state") not in ("held", "recovery")):
             raise WorkflowError("Recovery requires the existing unreleased token/generation")
+        current = lease["coordinator_generation"]
+        if (self.coordinator_generation < current or
+                (self.coordinator_generation == current and self.owner != lease["coordinator_owner"])):
+            raise WorkflowError("Recovery coordinator owner/generation is stale")
         if not confirmed_stopped:
             raise WorkflowError("Confirm old executors stopped before recovery commands")
         if lease.get("purpose") == "acceptance" and lease.get("transitioned_at"):
@@ -996,8 +1054,6 @@ class DeviceManager:
                                                    confirmed_stopped=confirmed_stopped, stop_old=stop_old)
                 else:
                     lease = self._command_request(db, self._lease(db, device_id, token, generation))
-                    if self._coordinator(db).get("stopping"):
-                        raise WorkflowError("Coordinator stopped new commands; use explicit recovery cleanup")
                     if lease["command"]:
                         raise WorkflowError("Unreconciled prior command; recover before continuing")
                     self._pipeline(db, lease)
@@ -1055,8 +1111,6 @@ class DeviceManager:
                 while process.poll() is None:
                     with self.store.transaction() as db:
                         self._lease(db, device_id, token, generation, recovery=recovery)
-                        if self._coordinator(db).get("stopping") and not recovery:
-                            raise WorkflowError("Coordinator requested stop; explicit recovery required")
                     if deadline and time.monotonic() >= deadline:
                         raise WorkflowError("Command timed out; explicit recovery required")
                     time.sleep(.05)
@@ -1167,7 +1221,6 @@ class DeviceManager:
         except ImportError:
             import integration
         with self._lock(device_id), self.store.transaction() as db:
-            self._coordinator(db)
             lease = self._lease(db, device_id, token, generation, recovery=True)
             if lease.get("purpose") != "diagnostic":
                 raise WorkflowError("Only a diagnostic lease can transition to acceptance")
@@ -1256,10 +1309,11 @@ class DeviceManager:
         except ImportError:
             import integration
         with self._lock(device_id), self.store.transaction() as db:
-            self._coordinator(db)
             lease = self.store.read(db, "device", device_id)
             if not lease or lease["state"] != "recovery":
                 raise WorkflowError("A recovery lease and managed restore attempt are required")
+            if (lease["coordinator_owner"], lease["coordinator_generation"]) != (self.owner, self.coordinator_generation):
+                raise WorkflowError("Recovery coordinator owner/generation is stale")
             if lease.get("historical_execution_unknown"):
                 raise WorkflowError("Historical execution remains UNKNOWN; reconcile before finalization")
             if lease.get("command"):
@@ -1327,7 +1381,8 @@ def _candidate_backup_port(lease, command, port, observation, token, generation,
     return True
 
 
-def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False, candidate_observation=None):
+def require_managed(port, *, expected_image=None, device_id=None, profile=None, stages=None, recovery_allowed=False, candidate_observation=None,
+                    screenshot_candidate=None):
     """Fail closed before serial/esptool access; usable from existing USB CLIs."""
     try:
         root = os.environ["ESPOCKET_DEVICE_ROOT"]
@@ -1335,7 +1390,7 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
         token = os.environ["ESPOCKET_DEVICE_TOKEN"]
         generation = int(os.environ["ESPOCKET_DEVICE_GENERATION"])
     except (KeyError, ValueError) as error:
-        raise WorkflowError("Use scripts/agents/run.py device run with an active managed device lease") from error
+        raise WorkflowError("Use scripts/agents/device.py with an active managed device lease") from error
     store = Store(root)
     with store.transaction() as db:
         lease = store.read(db, "device", inventory)
@@ -1347,8 +1402,6 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
         if recovery and (not recovery_allowed or command.get("stage") not in ("restore", "backup", "verify", "monitor", "security-monitor")):
             raise WorkflowError("This serial entry point is not explicitly allowed during recovery")
         manager._lease(db, inventory, token, generation, recovery=recovery)
-        if manager._coordinator(db).get("stopping") and not recovery:
-            raise WorkflowError("Coordinator stopped new serial access; use explicit recovery cleanup")
         if not command.get("pgid") or os.getpgrp() != command["pgid"]:
             raise WorkflowError("Serial access must run inside the managed process group")
         if stages and command.get("stage") not in stages:
@@ -1367,6 +1420,17 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
             _reference(lease["profile"])
         if profile and Path(profile).resolve() != Path(lease["profile"]["path"]):
             raise WorkflowError("Profile differs from the frozen lease")
+        if screenshot_candidate is not None:
+            if (recovery or command.get("stage") != "screenshot" or lease["purpose"] != "acceptance"
+                    or not lease.get("candidate_verified")):
+                raise WorkflowError("Screenshot requires a verified acceptance deployment")
+            try:
+                from . import integration
+            except ImportError:
+                import integration
+            build = integration.immutable(store, db, "build", _required(lease, "build_id"))
+            if build.get("candidate") != screenshot_candidate:
+                raise WorkflowError("Screenshot candidate differs from the immutable build for this lease")
         # Different scripts inside one managed command can also race. Retain a
         # second connection lock until process exit; repeated checks in the same
         # thread (reset helper / report publishing) reuse their own lock.
@@ -1462,7 +1526,7 @@ def main(argv=None):
             item.add_argument("--operator-report", type=Path, required=True)
     recover = sub.add_parser("recover")
     recover.add_argument("--device-id", required=True)
-    recover.add_argument("--attempt", required=True, help="Successful immutable attempt from run --recovery --stage restore")
+    recover.add_argument("--attempt", required=True, help="Successful immutable attempt from the managed recovery command")
     recover.add_argument("--report", type=Path, help="Optional exact copy of that managed restore report; cannot replace execution")
     promote = sub.add_parser("promote", help="Upgrade a diagnostic recovery lease to acceptance after managed backup/verify")
     promote.add_argument("--device-id", required=True)

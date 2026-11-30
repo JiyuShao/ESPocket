@@ -25,15 +25,6 @@ class WorkflowError(ValueError):
     """An admission or fencing condition was not satisfied."""
 
 
-CONTROL_TYPES = {"coordinator", "policy", "budget"}
-
-
-def control_type(key):
-    """Return the explicit type assigned to a known control record key."""
-    return {"coordinator": "coordinator", "budget": "budget",
-            "managed-efforts": "policy", "admission-inputs": "policy"}.get(key)
-
-
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -79,19 +70,6 @@ class Store:
             db.execute("""CREATE TABLE IF NOT EXISTS events (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL,
                 kind TEXT NOT NULL, payload TEXT NOT NULL)""")
-            # Migrate journals written before control records carried an
-            # explicit type.  Only stable keys are used; payload shape is
-            # never inspected to guess a type.
-            for key, kind in (("coordinator", "coordinator"),
-                              ("budget", "budget"),
-                              ("managed-efforts", "policy")):
-                row = db.execute("SELECT payload FROM objects WHERE kind='control' AND id=?", (key,)).fetchone()
-                if row:
-                    payload = json.loads(row["payload"])
-                    if payload.get("type") != kind:
-                        payload["type"] = kind
-                        db.execute("UPDATE objects SET payload=? WHERE kind='control' AND id=?",
-                                   (canonical_json(payload), key))
 
     @contextmanager
     def transaction(self):
@@ -138,15 +116,7 @@ class Store:
     @staticmethod
     def put(db, kind, key, payload):
         if kind == "control":
-            expected = control_type(key)
-            if expected:
-                payload = dict(payload)
-                actual = payload.get("type", expected)
-                if actual != expected:
-                    raise WorkflowError(f"Control record {key} must have type={expected}")
-                payload["type"] = expected
-            elif payload.get("type") not in CONTROL_TYPES:
-                raise WorkflowError("Control records require type=coordinator, policy or budget")
+            raise WorkflowError("Generic control records are unsupported")
         db.execute("INSERT INTO objects VALUES(?,?,?) ON CONFLICT(kind,id) DO UPDATE SET payload=excluded.payload",
                    (kind, key, canonical_json(payload)))
 
@@ -167,16 +137,7 @@ class Store:
             return [dict(row, payload=json.loads(row["payload"])) for row in db.execute(
                 "SELECT * FROM events ORDER BY seq DESC LIMIT ?", (limit,))]
 
-    def check_coordinator(self, db, owner, generation):
-        current = self.read(db, "control", "coordinator")
-        if not current or current["owner"] != owner or current["generation"] != generation:
-            raise WorkflowError("Coordinator owner/generation is stale; reconcile before takeover")
-        return current
-
     def check_capacity(self, db, resources, *, extra_disk_mb=0):
-        budget = self.read(db, "control", "budget")
-        if not budget:
-            raise WorkflowError("Initialize coordinator and budgets first")
         allowed = {"workers", "cpu", "memory_mb", "disk_mb", "builds", "integration"}
         if not resources or set(resources) - allowed or any(
             type(value) is not int or value < 0 for value in resources.values()
@@ -199,7 +160,8 @@ class Store:
                     extra_reserved_mb += item.get("storage_admission", {}).get("extra_peak_bytes", 0) // storage.MIB
                     for key, value in item["resources"].items():
                         occupied[key] += value
-        limits = {**budget, "workers": min(budget["workers"], budget["runtime_limit"] - 1)}
+        limits = {"workers": 8, "cpu": 8, "memory_mb": 1_048_576, "disk_mb": 1_048_576,
+                  "builds": 1, "integration": 1}
         for key, value in resources.items():
             if occupied[key] + value > limits[key]:
                 raise WorkflowError(f"Capacity waiting: {key} {occupied[key]} + {value} > {limits[key]}")
@@ -220,9 +182,6 @@ class Store:
         return disk
 
     def reserve_operation(self, db, owner, generation, resources, description, *, extra_disk_mb=0):
-        current = self.check_coordinator(db, owner, generation)
-        if current.get("stopping"):
-            raise WorkflowError("Coordinator is stopping; reconcile active work before new admission")
         resources = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 256, **resources}
         if resources["workers"] < 1:
             raise WorkflowError("Every operation consumes an Agent slot")

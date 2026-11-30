@@ -10,6 +10,7 @@ from pathlib import Path
 import struct
 
 from migrate_littlefs import inventory
+from artifact_policy import assert_source_redistributable
 
 ROOT = Path(__file__).resolve().parents[2]
 APPS = ('ai_chatbot', 'calculator')
@@ -17,6 +18,8 @@ BLOCK_SIZE = 4096
 
 
 def stage(backup, output, filesystem_only=False, update_builtins=False):
+    sources = [(name, ROOT / 'firmware/runtime_apps' / name / 'src') for name in APPS]
+    manifests = {name: assert_source_redistributable(source, 'staging')['package'] for name, source in sources}
     from littlefs import LittleFS
 
     backup, output = Path(backup).resolve(), Path(output).resolve()
@@ -45,10 +48,9 @@ def stage(backup, output, filesystem_only=False, update_builtins=False):
     before = inventory(filesystem)
     expected = dict(before)
     reports = []
-    for name in APPS:
+    for name, source in sources:
         local_id, old_id = f'espocket.app.{name}', f'brookesia.general.{name}'
-        source = ROOT / 'firmware/runtime_apps' / name / 'src'
-        manifest = json.loads((source / 'manifest.json').read_text())['package']
+        manifest = manifests[name]
         if manifest['id'] != local_id or manifest['systems'] != ['espocket']:
             raise ValueError('Unexpected built-in identity')
         destination = f'/apps/{local_id}'
