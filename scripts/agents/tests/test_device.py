@@ -780,8 +780,8 @@ class DeviceTests(unittest.TestCase):
                  'project_description.json': b'{"project_name":"fixture"}', 'fixture.elf': b'offline ELF',
                  'inputs/input-snapshot.json': json.dumps(snapshot).encode(),
                  'inputs/sdkconfig.original': b'CONFIG_TEST=y', 'app.bin': b'offline firmware fixture'}
-        manifest = {'schema_version': 1, 'status': 'built_candidate', 'deployed': False,
-                    'physical_validation': False, 'reliability_fixture': None, 'input_fingerprint': fingerprint,
+        manifest = {'schema_version': 1, 'status': 'built_candidate', 'image_kind': 'product_candidate', 'deployed': False,
+                    'physical_validation': False, 'reliability_fixture': None, 'patch_set': 'production', 'input_fingerprint': fingerprint,
                     'extensions': {'profile': 'standalone', 'count': 0, 'redistributable': True},
                     'flash_files': {'0x10000': 'app.bin'}, 'artifacts': {}}
         for name, content in files.items():
@@ -789,6 +789,9 @@ class DeviceTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             manifest['artifacts'][name] = {'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
+        manifest['image_identity'] = hashlib.sha256(json.dumps(
+            {key: manifest.get(key) for key in ('image_kind', 'input_fingerprint', 'patch_set', 'reliability_fixture')},
+            sort_keys=True, separators=(',', ':')).encode()).hexdigest()
         (directory / 'manifest.json').write_text(json.dumps(manifest))
         candidate = integration.candidate_manifest(directory)
         profile = Path(self.request['profile']['path'])

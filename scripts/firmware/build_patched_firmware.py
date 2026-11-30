@@ -722,9 +722,11 @@ def archive_candidate(workspace):
     extensions = inputs['extensions']
     if extensions.get('profile') == 'private' and extensions.get('redistributable') is not False:
         raise ValueError('Private candidate must declare redistributable=false')
-    manifest = {'schema_version': 1, 'status': 'built_candidate',
-                'extensions': extensions,
-                'reliability_fixture': inputs.get('reliability_fixture'),
+    reliability_fixture = inputs.get('reliability_fixture')
+    image_kind = 'test_image' if reliability_fixture else 'product_candidate'
+    manifest = {'schema_version': 1, 'status': 'built_test_image' if reliability_fixture else 'built_candidate',
+                'image_kind': image_kind, 'extensions': extensions,
+                'reliability_fixture': reliability_fixture, 'patch_set': inputs.get('patch_set'),
                 'deployed': False, 'physical_validation': False,
                 'filesystem_role': 'fresh filesystem; not a device migration image',
                 'input_fingerprint': fingerprint, 'flash_files': images,
@@ -732,6 +734,9 @@ def archive_candidate(workspace):
                                  if line.startswith('CONFIG_') or line.startswith('# CONFIG_')],
                 'artifacts': {name: {'bytes': source.stat().st_size, 'sha256': digest(source)}
                               for name, source in sorted(artifacts.items())}}
+    manifest['image_identity'] = hashlib.sha256(json.dumps(
+        {key: manifest.get(key) for key in ('image_kind', 'input_fingerprint', 'patch_set', 'reliability_fixture')},
+        sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     pending = workspace / 'candidate.pending'
     if pending.exists():
         raise ValueError('Incomplete candidate archive exists; preserve failure evidence')
