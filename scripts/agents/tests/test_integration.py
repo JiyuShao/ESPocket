@@ -1096,8 +1096,9 @@ class CandidateTest(unittest.TestCase):
         files = {"configuration/sdkconfig": b"CONFIG_TEST=y", "configuration/dependencies.lock": b"lock",
             "flasher_args.json": b'{"flash_files":{"0x10000":"app.bin"}}', "flash_args": b"0x10000 app.bin", "project_description.json": b'{"project_name":"test"}', "test.elf": b"ELF",
             "inputs/input-snapshot.json": json.dumps(snapshot).encode(), "inputs/sdkconfig.original": b"CONFIG_TEST=y", "app.bin": b"firmware bytes"}
-        self.manifest = {"schema_version": 1, "status": "built_candidate", "deployed": False,
-            "physical_validation": False, "reliability_fixture": None, "input_fingerprint": fingerprint,
+        self.manifest = {"schema_version": 1, "status": "built_candidate", "image_kind": "product_candidate",
+            "deployed": False, "physical_validation": False, "reliability_fixture": None,
+            "patch_set": "production", "input_fingerprint": fingerprint,
             "extensions": {"profile": "standalone", "count": 0, "redistributable": True},
             "flash_files": {"0x10000": "app.bin"}, "artifacts": {}}
         for name, content in files.items():
@@ -1108,6 +1109,9 @@ class CandidateTest(unittest.TestCase):
         self.write_manifest()
 
     def write_manifest(self):
+        self.manifest['image_identity'] = hashlib.sha256(json.dumps(
+            {key: self.manifest.get(key) for key in ('image_kind', 'input_fingerprint', 'patch_set', 'reliability_fixture')},
+            sort_keys=True, separators=(',', ':')).encode()).hexdigest()
         (self.root / "manifest.json").write_text(json.dumps(self.manifest))
 
     def test_artifacts_and_fingerprint_checked(self):
@@ -1143,7 +1147,7 @@ class CandidateTest(unittest.TestCase):
         self.manifest["artifacts"].pop("../escape.bin")
         self.manifest["physical_validation"] = True
         self.write_manifest()
-        with self.assertRaisesRegex(WorkflowError, "undeployed production"):
+        with self.assertRaisesRegex(WorkflowError, "Image identity kind or lifecycle status mismatch"):
             flow.candidate_manifest(self.root)
 
     def test_fingerprint_cannot_be_inherited_or_relabelled(self):
@@ -1157,6 +1161,22 @@ class CandidateTest(unittest.TestCase):
         self.write_manifest()
         with self.assertRaisesRegex(WorkflowError, "flasher arguments"):
             flow.candidate_manifest(self.root)
+
+    def test_product_and_test_image_identities_are_not_interchangeable(self):
+        self.manifest["reliability_fixture"] = {"mode": "lifecycle", "test_only": True,
+                                                   "persistent_preferences_modified": False}
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "Test Image cannot be used as Product Candidate evidence"):
+            flow.candidate_manifest(self.root)
+        self.manifest["image_kind"] = "test_image"
+        self.manifest["status"] = "built_test_image"
+        self.write_manifest()
+        image = flow.test_image_manifest(self.root)
+        self.assertEqual(image["identity_kind"], "test-image")
+        self.manifest["reliability_fixture"] = None
+        self.write_manifest()
+        with self.assertRaisesRegex(WorkflowError, "Test Image"):
+            flow.test_image_manifest(self.root)
 
 
 if __name__ == "__main__":

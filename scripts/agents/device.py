@@ -677,8 +677,12 @@ class DeviceManager:
             raise WorkflowError("Acceptance requires the exact frozen batch and successful production build")
         integration.verify_logs(build)
         candidate = integration.candidate_manifest(build["candidate"]["directory"])
-        if candidate != build["candidate"]:
-            raise WorkflowError("Candidate manifest differs from the immutable build")
+        if candidate != build["candidate"] or candidate.get("identity_kind") != "product-candidate":
+            raise WorkflowError("Candidate manifest is not an immutable Product Candidate")
+        request["candidate_identity_kind"] = candidate["identity_kind"]
+        request["candidate_manifest_path"] = candidate["manifest_path"]
+        request["candidate_manifest_sha256"] = candidate["manifest_sha256"]
+        request["candidate_artifact_sha256"] = request["candidate"]["sha256"]
         directory = Path(candidate["directory"])
         artifacts = candidate["artifacts"]
         names = [name for name in candidate["flash_files"].values()
@@ -914,6 +918,13 @@ class DeviceManager:
             raise WorkflowError("A successful, explicit command report is required")
         if report.get("device_identity") != lease["identity"]:
             raise WorkflowError("Hardware identity mismatch; recovery required")
+        if (lease.get("purpose") == "acceptance" and not recovery and
+                (lease.get("candidate_identity_kind") != "product-candidate" or
+                 not lease.get("candidate_manifest_sha256") or
+                 report.get("identity_kind") != "product-candidate" or
+                 report.get("candidate_manifest_sha256") != lease["candidate_manifest_sha256"] or
+                 report.get("artifact_sha256") != lease.get("candidate_artifact_sha256"))):
+            raise WorkflowError("Acceptance report is not bound to the Product Candidate")
         if stage == "preflight":
             if lease.get("recovery_preflight"):
                 for key in ("bootloader_identity", "partition_table_sha256", "backup_sha256", "readback_sha256"):
@@ -1064,6 +1075,9 @@ class DeviceManager:
             result = {"id": attempt_id, "device_id": device_id, "lease_generation": generation,
                       "coordinator_generation": self.coordinator_generation, "batch": lease["batch"],
                       "expected_image": lease["expected_image"], "candidate": lease["candidate"],
+                      "candidate_identity_kind": lease.get("candidate_identity_kind"),
+                      "candidate_manifest_sha256": lease.get("candidate_manifest_sha256"),
+                      "candidate_artifact_sha256": lease.get("candidate_artifact_sha256"),
                       "profile": lease["profile"], "data_conditions": lease["data_conditions"],
                       "purpose": lease["purpose"], "recovery": recovery,
                       "acceptance_eligible": lease["purpose"] == "acceptance" and not recovery,
@@ -1080,6 +1094,10 @@ class DeviceManager:
                        "ESPOCKET_DEVICE_GENERATION": str(generation),
                        "ESPOCKET_DEVICE_PORT": lease["port"],
                        "ESPOCKET_DEVICE_IDENTITY": json.dumps(lease["identity"]),
+                       "ESPOCKET_DEVICE_IDENTITY_KIND": lease.get("candidate_identity_kind", "product-candidate"),
+                       "ESPOCKET_DEVICE_MANIFEST_PATH": lease.get("candidate_manifest_path", ""),
+                       "ESPOCKET_DEVICE_MANIFEST_SHA256": lease.get("candidate_manifest_sha256", ""),
+                       "ESPOCKET_DEVICE_ARTIFACT_SHA256": lease.get("candidate_artifact_sha256", ""),
                        "ESPOCKET_DEVICE_REPORT": str(report_path)}
                 process = subprocess.Popen([sys.executable, "-c", _GATE, str(gate), *command],
                                            env=env, start_new_session=True)
@@ -1258,6 +1276,10 @@ class DeviceManager:
             frozen_batch = integration.immutable(self.store, db, "batch", request["batch"])
             lease.update({"state": "held", "purpose": "acceptance", "build_id": request["build_id"],
                           "batch": request["batch"], "candidate": request["candidate"],
+                          "candidate_identity_kind": request.get("candidate_identity_kind"),
+                          "candidate_manifest_path": request.get("candidate_manifest_path"),
+                          "candidate_manifest_sha256": request.get("candidate_manifest_sha256"),
+                          "candidate_artifact_sha256": request.get("candidate_artifact_sha256"),
                           "profile": request["profile"], "expected_image": request["expected_image"],
                           "partition": request["partition"], "data_conditions": frozen_batch["data"],
                           "diagnostic_recovery_conditions": lease.get("recovery_conditions"),
@@ -1427,14 +1449,22 @@ def require_managed(port, *, expected_image=None, device_id=None, profile=None, 
 
 
 def publish_managed_report(report, *, port, expected_image=None, device_id=None, profile=None):
-    """Bridge existing native reports without upgrading their evidence type.
-
-    USB hello does not expose board MAC/serial. Inventory identity remains an
-    operator declaration; it is not inferred from a serial-port filename.
-    """
+    """Bridge a native report only when its image identity is explicit."""
     lease = require_managed(port, expected_image=expected_image, device_id=device_id, profile=profile)
     identity = report.get("identity") or {}
-    wrapped = {"status": report.get("status"), "hello_image": identity.get("image_identity"),
+    if lease.get("purpose") == "acceptance":
+        if (not isinstance(report, dict) or report.get("identity_kind") != "product-candidate" or
+                report.get("candidate_manifest_sha256") != lease.get("candidate_manifest_sha256") or
+                report.get("artifact_sha256") != lease.get("candidate_artifact_sha256")):
+            raise WorkflowError("Managed report requires the exact Product Candidate identity")
+    elif not isinstance(report, dict):
+        raise WorkflowError("Managed report must be an object")
+    identity_kind = report.get("identity_kind")
+    manifest_sha256 = report.get("candidate_manifest_sha256")
+    wrapped = {"status": report.get("status"), "identity_kind": identity_kind,
+               "candidate_manifest_sha256": manifest_sha256,
+               "artifact_sha256": report.get("artifact_sha256"),
+               "hello_image": identity.get("image_identity"),
                "device_identity": lease["identity"], "device_identity_source": "operator-inventory",
                "physical_verified": False, "native_report": report}
     path = Path(os.environ["ESPOCKET_DEVICE_REPORT"])

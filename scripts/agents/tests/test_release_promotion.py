@@ -33,9 +33,10 @@ files={'configuration/sdkconfig':b'prepared', 'configuration/dependencies.lock':
  'flash_args':b'0x10000 app.bin', 'project_description.json':b'{"project_name":"app"}',
  'inputs/input-snapshot.json':json.dumps(snapshot).encode(),
  'inputs/sdkconfig.original':Path(a.sdkconfig).read_bytes(), 'app.elf':b'SIMULATED ELF', 'app.bin':b'SIMULATED BIN'}
-manifest={'schema_version':1,'status':'built_candidate','deployed':False,'physical_validation':False,
+manifest={'schema_version':1,'status':'built_candidate','image_kind':'product_candidate','deployed':False,'physical_validation':False,
  'extensions':{'profile':'standalone','count':0,'redistributable':True},
- 'reliability_fixture':None,'input_fingerprint':fingerprint,'flash_files':{'0x10000':'app.bin'},'artifacts':{}}
+ 'reliability_fixture':None,'patch_set':'production','input_fingerprint':fingerprint,'flash_files':{'0x10000':'app.bin'},'artifacts':{}}
+manifest['image_identity']=hashlib.sha256(json.dumps({key:manifest.get(key) for key in ('image_kind','input_fingerprint','patch_set','reliability_fixture')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
 for name,content in files.items():
  path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(content)
  manifest['artifacts'][name]={'bytes':len(content),'sha256':hashlib.sha256(content).hexdigest()}
@@ -117,6 +118,9 @@ class ReleaseTest(unittest.TestCase):
         lease = manager.acquire(request)
         def run(stage):
             report = {'status': 'PASS', 'device_identity': request['identity'], 'hello_image': expected_image,
+                      'identity_kind': 'product-candidate',
+                      'candidate_manifest_sha256': candidate['manifest_sha256'],
+                      'artifact_sha256': request['candidate']['sha256'],
                       'physical_verified': stage == 'manual',
                       'release_acceptance': {'binding': fixed['binding'], 'candidate_manifest_sha256': candidate['manifest_sha256'],
                         'criteria': fixed['mapping'], 'observer': 'SIMULATED OBSERVER, NOT A HUMAN ACCEPTANCE',
