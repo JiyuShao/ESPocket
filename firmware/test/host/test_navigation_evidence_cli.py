@@ -37,7 +37,18 @@ class NavigationEvidenceCliTest(unittest.TestCase):
             self.assertTrue(all(item['ranOneTest'] and not item['skipped']
                                 for item in report['layers']['L4']['negativePaths']))
 
-    def test_existing_output_is_not_overwritten(self):
+    def test_dirty_source_tree_is_rejected(self):
+        marker = ROOT / '.offline-evidence-dirty-test'
+        try:
+            marker.write_text('intentional dirty-tree probe\n')
+            result = subprocess.run(
+                [sys.executable, '-B', str(ENTRY)],
+                cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('source tree is dirty', result.stderr)
+        finally:
+            marker.unlink(missing_ok=True)
+
         with tempfile.TemporaryDirectory() as directory:
             report_path = Path(directory) / 'nav-min-01.json'
             original = b'previous immutable report\n'
