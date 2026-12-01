@@ -54,10 +54,10 @@ class NavigationEvidenceCliTest(unittest.TestCase):
         import runpy
         module = runpy.run_path(str(ENTRY), run_name='offline_evidence_test')
         original_runner = module['run_unittest']
+        module['l3_report'].__globals__['run_unittest'] = lambda modules: (
+            ['python3', '-m', 'unittest', *modules],
+            SimpleNamespace(returncode=0, stdout='Ran 1 test in 0.001s\nOK\n', stderr=''))
         try:
-            module['run_unittest'] = lambda modules: (
-                ['python3', '-m', 'unittest', *modules],
-                SimpleNamespace(returncode=0, stdout='Ran 1 test in 0.001s\nOK\n', stderr=''))
             layer = module['l3_report']()
             self.assertEqual(layer['status'], 'NOT_RUN')
             self.assertEqual(module['exit_code']('NOT_RUN'), 1)
