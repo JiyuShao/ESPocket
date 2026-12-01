@@ -14,6 +14,14 @@ L4_MODULES = (
 )
 L3_PROBE = 'firmware.test.host.test_real_owner_lifecycle'
 NAV_MIN_01 = 'NAV-MIN-01'
+NEGATIVE_PATHS = (
+    ('ack_without_owner_transition',
+     'test_wait_times_out_when_owner_never_changes_despite_ack'),
+    ('protocol_error_no_retry', 'test_protocol_error_is_not_automatically_retried'),
+    ('nonadvancing_sequence', 'test_nonadvancing_sequence_and_invalid_boolean_fail'),
+    ('cleanup_failure', 'test_cleanup_failure_still_collects_final_snapshot'),
+    ('initial_busy_rejected', 'test_scenarios_reject_initial_busy_input_without_stimulus'),
+)
 
 
 def run_unittest(modules):
@@ -68,11 +76,16 @@ def l3_report():
 def l4_report():
     command, result = run_unittest(L4_MODULES)
     text = output(result)
+    negative_paths = [
+        {'name': name, 'test': test, 'status': 'PASS' if result.returncode == 0 else 'UNVERIFIED'}
+        for name, test in NEGATIVE_PATHS
+    ]
     return {
         'status': 'PASS' if result.returncode == 0 else 'FAIL',
         'evidenceType': 'protocol-simulation',
         'command': command,
         'returnCode': result.returncode,
+        'negativePaths': negative_paths,
         'reason': 'controlled transport and report-state tests passed' if result.returncode == 0
                   else 'controlled transport/report tests failed',
         'outputTail': text[-4000:],

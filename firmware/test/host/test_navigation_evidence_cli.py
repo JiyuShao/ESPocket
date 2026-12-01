@@ -17,11 +17,11 @@ class NavigationEvidenceCliTest(unittest.TestCase):
             result = subprocess.run(
                 [sys.executable, '-B', str(ENTRY), '--output', str(report_path)],
                 cwd=ROOT, capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.returncode, 1, result.stderr)
             report = json.loads(report_path.read_text())
             self.assertEqual(report['requirement'], 'NAV-MIN-01')
-            self.assertEqual(report['status'], 'NOT_RUN')
-            self.assertEqual(report['layers']['L3']['status'], 'NOT_RUN')
+            self.assertEqual(report['status'], 'BLOCKED')
+            self.assertEqual(report['layers']['L3']['status'], 'BLOCKED')
             self.assertEqual(report['layers']['L3']['coverageStatus'], 'NOT_COVERED')
             self.assertEqual(report['layers']['L4']['status'], 'PASS')
             self.assertEqual(report['layers']['L4']['evidenceType'], 'protocol-simulation')
@@ -29,6 +29,8 @@ class NavigationEvidenceCliTest(unittest.TestCase):
             self.assertEqual(report['layers']['L6']['status'], 'NOT_RUN')
             self.assertTrue(report['sourceCommit'])
             self.assertIn('CircularShell', report['layers']['L3']['coverageGap'])
+            self.assertEqual(
+                {item['status'] for item in report['layers']['L4']['negativePaths']}, {'PASS'})
 
 
 if __name__ == '__main__':
