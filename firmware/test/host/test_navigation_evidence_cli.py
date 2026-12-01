@@ -49,6 +49,7 @@ class NavigationEvidenceCliTest(unittest.TestCase):
         finally:
             marker.unlink(missing_ok=True)
 
+    def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             report_path = Path(directory) / 'nav-min-01.json'
             original = b'previous immutable report\n'
