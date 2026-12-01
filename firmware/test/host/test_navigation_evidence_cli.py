@@ -50,26 +50,19 @@ class NavigationEvidenceCliTest(unittest.TestCase):
             marker.unlink(missing_ok=True)
 
     def test_not_run_layers_never_return_success(self):
+        from types import SimpleNamespace
         import runpy
         module = runpy.run_path(str(ENTRY), run_name='offline_evidence_test')
-        source = {'commit': 'fixture', 'tree': 'fixture', 'status': 'clean', 'statusSha256': '0' * 64}
-        original = module['l3_report']
-        original_l4 = module['l4_report']
+        original_runner = module['run_unittest']
         try:
-            module['l3_report'] = lambda: {
-                'status': 'NOT_RUN', 'coverageStatus': 'NOT_COVERED',
-                'evidenceType': 'host-business-owner-chain',
-            }
-            module['l4_report'] = lambda: {
-                'status': 'PASS', 'evidenceType': 'protocol-simulation',
-                'negativePaths': [],
-            }
-            report = module['build_report'](source)
-            self.assertEqual(report['status'], 'NOT_RUN')
-            self.assertEqual(module['exit_code'](report['status']), 1)
+            module['run_unittest'] = lambda modules: (
+                ['python3', '-m', 'unittest', *modules],
+                SimpleNamespace(returncode=0, stdout='Ran 1 test in 0.001s\nOK\n', stderr=''))
+            layer = module['l3_report']()
+            self.assertEqual(layer['status'], 'NOT_RUN')
+            self.assertEqual(module['exit_code']('NOT_RUN'), 1)
         finally:
-            module['l3_report'] = original
-            module['l4_report'] = original_l4
+            module['run_unittest'] = original_runner
 
     def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
