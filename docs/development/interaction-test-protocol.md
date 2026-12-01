@@ -132,6 +132,8 @@ Driver 的 PASS 条件是目标状态由后续 `snapshot` 观察到，并且 `se
 
 主机测试使用可控协议响应验证 Driver 行为，不把假 transport 的输出保存为设备 PASS。源码、主机和设备条件见 [012/03](https://github.com/JiyuShao/ESPocket/issues/93)。
 
+离线导航证据入口 `python3 scripts/firmware/run_navigation_evidence.py --output <report.json>` 会在输出文件已存在时拒绝覆盖，并在执行前要求产品源工作树干净；报告保存唯一 `attempt`、源码 commit/tree 与 status hash。它为 `NAV-MIN-01` 独立运行现有受控 transport/runner 的 L4 protocol-simulation，并逐项运行、记录 ACK 不产生 Owner 转移、协议错误不重试、序号不递增、初始 busy 拒绝和 cleanup 失败等负面路径；报告分别记录 L3/L4/L5/L6 的 `PASS`、`FAIL`、`NOT_RUN` 或 `BLOCKED`。L3 若缺少锁定 Host 依赖会是 `BLOCKED`，即使可用 fixture 通过也不升级为 NAV-MIN-01 PASS。离线入口只有在所有报告层均为完整 `PASS` 时返回 0；`NOT_RUN`、`BLOCKED` 或 `FAIL` 均返回非零，避免调用方仅凭退出码误判未完成的硬件/物理验收。它不会连接设备，也不会把现有 Core/Runtime 生命周期 fixture 或 L4 回放冒充完整的 Shell → System → PageNavigator → HelloApp 导航链路。
+
 ## 验收边界
 
 | 证据类型 | 可证明 | 不能单独证明 |
