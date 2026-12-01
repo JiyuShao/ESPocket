@@ -145,6 +145,10 @@ def build_report(source):
     }
 
 
+def exit_code(status):
+    return 0 if status == 'PASS' else 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, help='write the report to this path')
@@ -163,7 +167,7 @@ def main(argv=None):
             parser.error(f'output already exists; refusing to overwrite: {args.output}')
     else:
         print(text, end='')
-    return 0 if report['status'] in ('PASS', 'NOT_RUN') else 1
+    return exit_code(report['status'])
 
 
 if __name__ == '__main__':

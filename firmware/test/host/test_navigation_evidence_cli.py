@@ -49,7 +49,22 @@ class NavigationEvidenceCliTest(unittest.TestCase):
         finally:
             marker.unlink(missing_ok=True)
 
-    def test_existing_output_is_not_overwritten(self):
+    def test_not_run_layers_never_return_success(self):
+        import runpy
+        module = runpy.run_path(str(ENTRY), run_name='offline_evidence_test')
+        source = {'commit': 'fixture', 'tree': 'fixture', 'status': 'clean', 'statusSha256': '0' * 64}
+        original = module['l3_report']
+        try:
+            module['l3_report'] = lambda: {
+                'status': 'NOT_RUN', 'coverageStatus': 'NOT_COVERED',
+                'evidenceType': 'host-business-owner-chain',
+            }
+            report = module['build_report'](source)
+            self.assertEqual(report['status'], 'NOT_RUN')
+            self.assertEqual(module['exit_code'](report['status']), 1)
+        finally:
+            module['l3_report'] = original
+
         with tempfile.TemporaryDirectory() as directory:
             report_path = Path(directory) / 'nav-min-01.json'
             original = b'previous immutable report\n'
