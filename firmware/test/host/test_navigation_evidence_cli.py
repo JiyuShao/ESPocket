@@ -54,17 +54,24 @@ class NavigationEvidenceCliTest(unittest.TestCase):
         module = runpy.run_path(str(ENTRY), run_name='offline_evidence_test')
         source = {'commit': 'fixture', 'tree': 'fixture', 'status': 'clean', 'statusSha256': '0' * 64}
         original = module['l3_report']
+        original_l4 = module['l4_report']
         try:
             module['l3_report'] = lambda: {
                 'status': 'NOT_RUN', 'coverageStatus': 'NOT_COVERED',
                 'evidenceType': 'host-business-owner-chain',
+            }
+            module['l4_report'] = lambda: {
+                'status': 'PASS', 'evidenceType': 'protocol-simulation',
+                'negativePaths': [],
             }
             report = module['build_report'](source)
             self.assertEqual(report['status'], 'NOT_RUN')
             self.assertEqual(module['exit_code'](report['status']), 1)
         finally:
             module['l3_report'] = original
+            module['l4_report'] = original_l4
 
+    def test_existing_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:
             report_path = Path(directory) / 'nav-min-01.json'
             original = b'previous immutable report\n'
