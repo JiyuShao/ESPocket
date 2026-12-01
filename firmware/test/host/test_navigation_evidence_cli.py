@@ -27,10 +27,27 @@ class NavigationEvidenceCliTest(unittest.TestCase):
             self.assertEqual(report['layers']['L4']['evidenceType'], 'protocol-simulation')
             self.assertEqual(report['layers']['L5']['status'], 'NOT_RUN')
             self.assertEqual(report['layers']['L6']['status'], 'NOT_RUN')
+            self.assertEqual(report['sourceTree']['status'], 'clean')
             self.assertTrue(report['sourceCommit'])
+            self.assertTrue(report['sourceTree']['tree'])
+            self.assertEqual(len(report['sourceTree']['statusSha256']), 64)
             self.assertIn('CircularShell', report['layers']['L3']['coverageGap'])
             self.assertEqual(
                 {item['status'] for item in report['layers']['L4']['negativePaths']}, {'PASS'})
+            self.assertTrue(all(item['ranOneTest'] and not item['skipped']
+                                for item in report['layers']['L4']['negativePaths']))
+
+    def test_existing_output_is_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report_path = Path(directory) / 'nav-min-01.json'
+            original = b'previous immutable report\n'
+            report_path.write_bytes(original)
+            second = subprocess.run(
+                [sys.executable, '-B', str(ENTRY), '--output', str(report_path)],
+                cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(second.returncode, 0)
+            self.assertIn('refusing to overwrite', second.stderr)
+            self.assertEqual(report_path.read_bytes(), original)
 
 
 if __name__ == '__main__':
