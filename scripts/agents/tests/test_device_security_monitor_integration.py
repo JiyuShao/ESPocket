@@ -41,8 +41,6 @@ class StoreRecovery(unittest.TestCase):
   from scripts.agents import device
   with tempfile.TemporaryDirectory() as td:
    root=Path(td); subprocess.run(['git','init','-q',str(root)],check=True); store=device.Store(root)
-   with store.transaction() as db:
-    store.put(db,'control','coordinator',{'owner':'main','generation':1});store.put(db,'control','budget',dict(workers=2,runtime_limit=9,cpu=2,memory_mb=512,disk_mb=512,builds=1,integration=1))
    def ref(n):
     p=root/n;p.write_text('{}\n');return {'path':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
    req={'purpose':'diagnostic','diagnostic_reason':'security monitor test','device_id':'board-01','identity':{'usb_serial':'unit-a'},'port':'/dev/offline-a','holder':'h','batch':'b','expected_image':'image-a','candidate':ref('c'),'profile':ref('p'),'data_conditions':{'mode':'preserve','backup':'b','rollback':'r'},'recovery_conditions':{'final_image':'image-a'}}

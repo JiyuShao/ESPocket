@@ -2,10 +2,9 @@
 
 - Status: `accepted`
 - Recorded: 2026-11-18
-- Extends: [ADR-0030](0030-agent-workflow-engine.md)
 - Origin: 用户确认 Tech Lead 与 Orchestrator 使用同一个 `develop` checkout，只有子任务进入独立 worktree。
 
-ESPocket 需要让 Tech Lead 和 Orchestrator 观察同一份集成代码，同时保留并行子任务之间的文件隔离。原有“组合交付使用独立 integration worktree”的规则增加了入口切换和状态可见性成本，与当前单一 Scheduler Loop 的职责边界不一致。
+ESPocket 需要让 Tech Lead 和 Orchestrator 观察同一份集成代码，同时保留并行子任务之间的文件隔离。原有“组合交付使用独立 integration worktree”的规则增加了入口切换和状态可见性成本，与当前单一集成写入者的职责边界不一致。
 
 ## Decision
 

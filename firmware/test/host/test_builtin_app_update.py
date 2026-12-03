@@ -5,9 +5,11 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
+import stage_local_runtime_apps
 from stage_local_runtime_apps import stage
 from migrate_littlefs import inventory
 
@@ -16,8 +18,18 @@ from migrate_littlefs import inventory
 class BuiltinUpdateTest(unittest.TestCase):
     def test_preservation_and_revalidation(self):
         from littlefs import LittleFS
-        with tempfile.TemporaryDirectory() as directory:
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(stage_local_runtime_apps, 'ROOT', Path(directory)), \
+                patch.object(stage_local_runtime_apps, 'APPS', ('ai_chatbot',)):
             directory = Path(directory)
+            source = directory / 'firmware/runtime_apps/ai_chatbot/src'
+            source.mkdir(parents=True)
+            (source / 'manifest.json').write_text(json.dumps({
+                'package': {'id': 'espocket.app.ai_chatbot', 'systems': ['espocket'], 'version': '0.0.1'},
+                'redistributable': True, 'license': 'LICENSE', 'provenance': 'PROVENANCE.md',
+            }))
+            (source / 'LICENSE').write_text('Synthetic test license for this fixture only.')
+            (source / 'PROVENANCE.md').write_text('Synthetic fixture created by this test.')
             filesystem = LittleFS(block_size=4096, block_count=256, name_max=64)
             prefix = '/apps/espocket.app.ai_chatbot/'
             contents = {

@@ -29,4 +29,4 @@ Assistant 是跨页面的系统能力，Assistant Session 不随前台页面或 
 - 为保持会话让 Chat App 永久运行：把系统能力错误绑定到页面执行模型。
 - 新增并行 AI Manager 和后台会话：重复既有 Service、协议会话与授权职责。
 
-参见 [产品要求](../design/product/02-ai-native.md)、[架构视图](../design/architecture/07-ai-native.md)和 [036 方案](https://github.com/JiyuShao/ESPocket-Private/issues?q=is%3Aissue%20%22.scratch%2F036-assistant-system-capabilities%2F%22)。
+参见 [产品要求](../design/product/02-ai-native.md)、[架构视图](../design/architecture/07-ai-native.md)和 [036 方案](https://github.com/JiyuShao/ESPocket/issues?q=is%3Aissue%20%22.scratch%2F036-assistant-system-capabilities%2F%22)。

@@ -91,8 +91,8 @@ class UsbTestClient:
         if any(marker in line for marker in markers):
             raise DeviceTestError('device error observed; see serial.log')
 
-    def hello(self, expected_image=None):
-        reply = self.request('hello')
+    def hello(self, expected_image=None, *, image_proof=None):
+        reply = self.request('hello', image_proof=True) if image_proof is not None else self.request('hello')
         identity = reply.get('image_identity')
         capabilities = reply.get('capabilities')
         if not isinstance(identity, str) or not identity or not isinstance(capabilities, list) or \
@@ -102,6 +102,11 @@ class UsbTestClient:
                          'capabilities': capabilities}
         if expected_image is not None and identity != expected_image:
             raise DeviceTestError(f'image mismatch: expected {expected_image}, received {identity}')
+        if image_proof is not None:
+            for field in ('elf_sha256', 'image_sha256'):
+                if not image_proof.get(field) or reply.get(field) != image_proof[field]:
+                    raise DeviceTestError(f'running firmware {field} differs from the archived candidate')
+                self.identity[field] = reply[field]
         if not CAPABILITIES.issubset(capabilities):
             raise DeviceTestError('firmware lacks required capabilities; do not infer support from source')
         return self.identity
