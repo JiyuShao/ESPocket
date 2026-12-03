@@ -410,4 +410,33 @@ write("interaction-test-seam", 1200, 620, "ESPocket 交互自动化 Seam", "USB 
   band(45, 500, 1105, 68, "证据边界", "SYNTHETIC INPUT ≠ PHYSICAL INPUT ≠ VISUAL PROOF", "platform"),
 ].join(""), "主机经 USB Test Adapter 在开发者模式准入后驱动 Display、Shell 和 System，并从 App Navigator 读取 Page 状态；合成输入与物理、视觉证据分开。"),
 
-console.log(`generated 11 architecture SVGs in ${OUT}`);
+// 09 · Host 产品组合：真实产品代码与 Host Platform 的边界。
+write("native-host-simulator", 1200, 760, "ESPocket 原生 Host 模拟器", "真实产品代码 + Host Platform + 可复现 GUI 证据", [
+  band(40, 112, 1120, 72, "Host 产品入口", "ESPocket Host Product Composition", "neutral"),
+  node(70, 230, 210, 100, "Host Supervisor", ["attempt · timeout", "JSONL commands"], "neutral", "TEST DRIVER"),
+  node(345, 205, 230, 150, "espocket_sim", ["headless / SDL", "protocol · lifecycle"], "focus-product", "NATIVE HOST"),
+  band(640, 170, 470, 230, "真实 ESPocket 产品代码", "SHARED PRODUCT COMPOSITION", "product"),
+  chip(670, 225, 190, "ESPocket System", "Home · PWR · lifecycle", "product"),
+  chip(875, 225, 200, "Circular Shell", "Surface · gesture", "product"),
+  chip(670, 295, 190, "Native App", "shared App contract", "product"),
+  chip(875, 295, 200, "Runtime App", "package · App contract", "product"),
+  band(345, 455, 230, 180, "Host Platform", "CONTROLLED REPLACEMENTS", "platform"),
+  chip(365, 500, 90, "Display", "LVGL", "platform"),
+  chip(465, 500, 90, "Touch", "input", "platform"),
+  chip(365, 555, 90, "Clock", "virtual", "platform"),
+  chip(465, 555, 90, "Storage", "attempt", "platform"),
+  band(640, 455, 470, 180, "Framebuffer 与证据", "REAL RENDERED OUTPUT", "framework"),
+  chip(670, 500, 140, "HostDisplay", "466×466 RGB565", "framework"),
+  chip(825, 500, 140, "FrameCapture", "freeze · hash", "framework"),
+  chip(980, 500, 100, "Attempt", "PNG · raw", "framework"),
+  edge("M280 280H345", "JSONL", 296, 269, "strong"),
+  edge("M575 280H640", "compose", 586, 269, "strong"),
+  edge("M460 355V455", "platform seams", 472, 410, "safe"),
+  edge("M875 400V455", "LVGL output", 887, 439, "safe"),
+  edge("M810 540H825", "", 0, 0, "direct"),
+  edge("M965 540H980", "", 0, 0, "safe"),
+  label(70, 695, "Headless 在 Linux CI 提供确定性状态和像素基线；SDL 在本地提供窗口观察。", "caption-strong"),
+  label(70, 719, "Host 证据覆盖软件产品链路和渲染输出，不替代 Physical Acceptance。", "caption"),
+].join(""), "Host Supervisor 通过 JSONL 驱动原生 espocket_sim；模拟器复用真实 ESPocket 产品代码，只在 Host Platform 替换设备能力，并从真实 LVGL framebuffer 生成可复现证据。"),
+
+console.log(`generated 12 architecture SVGs in ${OUT}`);

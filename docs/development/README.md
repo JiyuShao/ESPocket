@@ -9,6 +9,9 @@
 - [Runtime 包发行输入](runtime-release.md)：签名包、metadata 和真实发布门槛。
 - [交互自动化测试协议](interaction-test-protocol.md)：开发者模式、USB 命令、快照和证据边界。
 - [分层测试体系](testing-strategy.md)：六层测试模型、官方工具分工、风险门禁和不可变证据。
+- [The-Badge PC 模拟器核查](research/the-badge-simulator-analysis.md)：共享产品代码、Host 适配层、GUI 控制和 ESPocket 方案比较。
+- [原生 Host 模拟器规范](host-simulator-spec.md)：`espocket_sim` 的构建、平台、协议、截图、证据和验收契约。
+- [Host 依赖审计](host-dependency-audit.md)：直接依赖矩阵、真实 production fixture 边界、风险和验证基线。
 - [PC 端模拟器与端到端测试调研](research/pc-simulator-and-e2e-testing.md)：现有 Host、真机测试能力、ESP-Brookesia 模拟后端和后续最小可行架构。
 - [NAV-MIN-01 分层证据索引与收口报告](nav-min-01-closure-report.md)：ESPO-6～ESPO-10 的状态、identity、限制和 attempt 保留规则。
 - [本地 GitHub REST API](github-api.md)：只读仓库／PR／CI 核对与带版本漂移保护的批次 PR 入口。
