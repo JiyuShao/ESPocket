@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import uuid
 from ..e2e import navigation, cards, surfaces, apps, runtime_confirm, reclaim, resources, settings_brightness, audio_playback, store_online
+from ...shared import native_hello
 from .usb_test_client import UsbTestClient, DeviceTestError
 
 LIMITS = 'Synthetic input does not verify touch hardware, PWR GPIO, or visual feedback.'
@@ -99,6 +100,16 @@ class DeviceTestRunner(UsbTestClient):
             raise
         step.update(status='PASS', afterSeq=self.last_seq, samples=count)
 
+    def native_hello(self, profile):
+        native_hello.run_native_hello(self, profile)
+
+    def release(self):
+        return self.request('release')
+
+    def stop(self):
+        """DeviceSupervisor closes the device lease; no device protocol op is sent."""
+        return None
+
     def suite(self, profile):
         navigation.run(self, profile)
 
@@ -118,6 +129,8 @@ class DeviceTestRunner(UsbTestClient):
             self.hello(expected_image)
             if suite == 'navigation':
                 self.suite(profile)
+            elif suite == 'native-hello':
+                self.native_hello(profile)
             elif suite == 'cards':
                 self.card_suite(profile)
             elif suite == 'surfaces':
