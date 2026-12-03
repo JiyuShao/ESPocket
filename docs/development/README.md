@@ -11,6 +11,7 @@
 - [分层测试体系](testing-strategy.md)：六层测试模型、官方工具分工、风险门禁和不可变证据。
 - [The-Badge PC 模拟器核查](research/the-badge-simulator-analysis.md)：共享产品代码、Host 适配层、GUI 控制和 ESPocket 方案比较。
 - [原生 Host 模拟器规范](host-simulator-spec.md)：`espocket_sim` 的构建、平台、协议、截图、证据和验收契约。
+- [Host 依赖审计](host-dependency-audit.md)：直接依赖矩阵、真实 production fixture 边界、风险和验证基线。
 - [本地 GitHub REST API](github-api.md)：只读仓库／PR／CI 核对与带版本漂移保护的批次 PR 入口。
 - [内存与存储资源契约](resource-budget-contract.md)：跨模块预算归属、资源类型、变更复验与构建／设备证据要求。
 
