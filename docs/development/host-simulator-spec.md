@@ -152,7 +152,7 @@ public:
 
 ### 6.2 Touch
 
-HostTouch 必须通过正式协议操作 `stimulus.touch` 支持：
+必须支持：
 
 - tap
 - swipe
@@ -167,7 +167,7 @@ HostTouch 必须通过正式协议操作 `stimulus.touch` 支持：
 
 必须支持：
 
-- 正式协议操作 `stimulus.powerShort`
+- `stimulus.powerShort`
 - screen off
 - wake
 - Home
@@ -209,21 +209,21 @@ attempt/storage/cache
 
 ## 7. Protocol v1
 
-Host Transport 复用设备 Test Protocol 的正式操作语义。除下表明确标注的 Host-only extension 外，Host 和 Device 必须使用相同的操作名和参数语义。
+Host Transport 复用设备 Test Protocol 的正式操作名；只有 `input_tick` 和 Host 进程生命周期属于 Host 控制面。
 
-| 操作 | 范围 | 目的 |
+| 操作 | 归属 | 目的 |
 |---|---|---|
-| `hello` | Host + Device | 返回版本、identity、分辨率和 capabilities |
-| `snapshot` | Host + Device | 读取产品状态 |
-| `stimulus.touch` | Host + Device | 注入正式触摸序列 |
-| `stimulus.powerShort` | Host + Device | 注入语义 PWR 短按 |
-| `input_tick` | **Host-only extension** | 推进 HostClock 并执行待处理任务；不加入设备 Test Protocol capabilities，也不改变 Device 操作名 |
-| `screenshot` | Host + Device（按 capabilities） | 创建冻结截图 |
-| `screenshot.read` | Host + Device（按 capabilities） | 分块读取 RGB565 |
-| `release` | Host + Device | 清除输入和截图资源 |
-| `stop` | Host process lifecycle | 停止模拟器；不是设备导航语义 |
+| `hello` | 共用协议 | 返回版本、identity、分辨率和 capabilities |
+| `snapshot` | 共用协议 | 读取产品状态 |
+| `stimulus.touch` | 共用协议 | 注入正式触摸序列 |
+| `stimulus.powerShort` | 共用协议 | 注入语义 PWR 短按 |
+| `input_tick` | Host 控制 | 推进 HostClock 并执行待处理任务；不发送到设备 |
+| `screenshot` | 共用协议 | 创建冻结截图 |
+| `screenshot.read` | 共用协议 | 分块读取 RGB565 |
+| `release` | 共用协议 | 清除输入和截图资源，重复调用安全 |
+| `stop` | Host 生命周期 | 停止 `espocket_sim`；设备侧由 DeviceSupervisor 关闭连接 |
 
-正式触摸和 PWR 操作必须分别保持为 `stimulus.touch` 与 `stimulus.powerShort`。Host 场景调用 `input_tick` 时，必须将其记录为 Host transport 控制步骤，不得把它转发为设备命令或要求 Device Supervisor 实现该操作。
+Host 不接受旧的 `touch`、`power_short` 或把 `stop` 当作设备 Test Protocol 操作。旧 Host 调用必须在 transport seam 映射到正式操作名，不能让场景层携带两套命名。
 
 请求格式：
 
@@ -257,79 +257,40 @@ Host 测试可以默认开启开发者能力，但协议版本、能力协商和
 
 ## 8. Snapshot 契约
 
-Host 的 transport 证据字段采用 snake_case；Device Test Protocol 当前正式 snapshot 字段保持既有 camelCase。两者是同一 Owner 语义的明确映射，不是两套导航契约：
-
-| Host transport / evidence | Device Test Protocol | 含义 |
-|---|---|---|
-| `observation_seq` | `seq` | 对外观察序号 |
-| `state_revision` | （当前未提供） | 产品状态提交版本；Host 证据字段，不能伪造为 Device 字段 |
-| `frame_revision` | （当前未提供） | framebuffer 提交版本；Host 证据字段，不能伪造为 Device 字段 |
-| `surface` | `surface` | 当前 Shell Surface |
-| `display_state` | `display` | 显示开关状态；Host 使用字符串 `on`/`off`，Device 使用 boolean |
-| `foreground_app_id` | `foregroundAppId` | 当前前台 App |
-| `page_id` | `pageId` | 当前 App Page |
-| `can_back` | `canBack` | 当前是否允许 Back |
-| `back_pending` | `backPending` | Back 是否等待 App 结果 |
-| `input_busy` | `inputBusy` | 输入或 System 操作是否仍占用资源 |
-| `navigation_available` | `navigationAvailable` | 导航能力是否真实接入 |
-
-`state_revision` 和 `frame_revision` 是 Host 证据层字段；Device 当前只提供 `seq` 以及现有状态字段，不应为了名称对称而虚构对应的 Device 字段。
-
-Host JSON 示例：
+Snapshot 至少包含设备协议的正式字段；Host 证据记录在此基础上增加关联字段：
 
 ```json
 {
-  "observation_seq": 14,
-  "state_revision": 9,
-  "frame_revision": 12,
+  "seq": 14,
+  "observationSeq": 14,
+  "stateRevision": 9,
+  "frameRevision": 12,
   "surface": "watch_face",
-  "display_state": "on",
-  "foreground_app_id": "",
-  "page_id": "",
-  "can_back": false,
-  "back_pending": false,
-  "input_busy": false,
-  "navigation_available": true
+  "display": true,
+  "foregroundAppId": "",
+  "pageId": "",
+  "canBack": false,
+  "backPending": false,
+  "inputBusy": false
 }
 ```
 
-字段来源和兼容规则：
-
-- `observation_seq` 是 Host 对外观察序号；在 Device 侧对应既有 `seq`，不会把 Host 的 `state_revision` 或 `frame_revision` 映射成设备字段。
-- Host Runner 只在 Host transport 中使用 snake_case；Device Supervisor 保持设备返回的 camelCase 原样，场景语义层通过映射访问同一字段含义。
-- `display_state` 的 `on`/`off` 映射到 Device 的 `display: true`/`false`；其余字符串、布尔值和 identity 字段按上表一一映射。
-- 兼容旧快照时，Host 适配层可读取 Device camelCase 字段后生成 snake_case 证据，但不得同时定义第二套导航状态。
-
-Snapshot 至少包含：
-
-```json
-{
-  "observation_seq": 14,
-  "state_revision": 9,
-  "frame_revision": 12,
-  "surface": "watch_face",
-  "display_state": "on",
-  "foreground_app_id": "",
-  "page_id": "",
-  "can_back": false,
-  "back_pending": false,
-  "input_busy": false
-}
-```
+Host 兼容层可读取早期设计中的 `observation_seq`、`state_revision`、`frame_revision`、`display_state` 和 `foreground_app_id`，但对外只生成本节正式字段。设备 `snapshot` 的单调序号仍是 `seq`；Host 证据报告将其复制为 `observationSeq`，而不是改写设备响应。
 
 字段含义：
 
 | 字段 | 含义 |
 |---|---|
-| `observation_seq` | 对外观察序号 |
-| `state_revision` | 产品状态提交版本 |
-| `frame_revision` | framebuffer 提交版本 |
+| `observationSeq` | Host 证据中的观察序号，来源是设备 `snapshot.seq` 或 Host 采样器自己的单调序列 |
+| `stateRevision` | 产品状态提交版本，由 System/Shell Owner 递增；不由 `observationSeq` 推导 |
+| `frameRevision` | framebuffer 提交版本，由 Display Owner 递增；不由状态序号推导 |
 | `surface` | 当前 Shell Surface |
-| `foreground_app_id` | 当前前台 App |
-| `page_id` | 当前 App Page |
-| `can_back` | 当前是否允许 Back |
-| `back_pending` | Back 是否等待 App 结果 |
-| `input_busy` | 输入或 System 操作是否仍占用资源 |
+| `display` | 当前显示开关状态 |
+| `foregroundAppId` | 当前前台 App |
+| `pageId` | 当前 App Page |
+| `canBack` | 当前是否允许 Back |
+| `backPending` | Back 是否等待 App 结果 |
+| `inputBusy` | 输入或 System 操作是否仍占用资源 |
 
 测试必须等待目标状态和序号变化。输入响应成功本身不能作为业务 PASS。
 
@@ -348,7 +309,7 @@ pixel_format: rgb565
 ```text
 screenshot begin
   -> freeze framebuffer
-  -> return capture_id
+  -> return captureId
   -> screenshot.read by offset
   -> verify byte length
   -> verify SHA-256
@@ -357,9 +318,9 @@ screenshot begin
 
 截图必须记录：
 
-- `capture_id`
-- `state_revision`
-- `frame_revision`
+- `captureId`
+- `stateRevision`
+- `frameRevision`
 - width
 - height
 - pixel format
@@ -374,18 +335,24 @@ screenshot begin
 
 ```text
 InteractionClient
-  共享协议和场景语义
+  共用协议字段、输入和场景语义
 
 HostSupervisor
-  Host 进程生命周期
+  Host 进程生命周期、input_tick 和 Host 证据适配
 
 DeviceSupervisor
-  设备 lease、烧录、USB 和恢复
+  设备 lease、烧录、USB 和恢复；调用正式设备协议
 ```
 
-场景不直接访问 C++ 对象，也不复制导航逻辑。
+`firmware/test/shared/native_hello.py` 的 `run_native_hello` 是首条场景入口。它只依赖 `InteractionClient`，因此 Host 与 Device 都调用同一组步骤；Supervisor 只负责 transport、生命周期和证据边界，不复制导航逻辑。
 
-第一批场景：
+场景不直接访问 C++ 对象，也不复制导航规则。Native Hello 首条路径固定为：
+
+```text
+Watch Face → Launcher → Native Hello Root → Detail → Back → Home → release → stop
+```
+
+Host 结果只能标为 `Host` 或 `rendered-frame`，不能宣称 `Physical Acceptance`。
 
 ```text
 firmware/test/host_sim/scenarios/

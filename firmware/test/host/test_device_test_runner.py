@@ -333,6 +333,39 @@ class DeviceTestRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(DeviceTestError, 'partial request write'):
             driver.request('release')
 
+    def test_malformed_snapshot_is_a_device_error(self):
+        for malformed in (None, 'snapshot', 42, []):
+            with self.subTest(malformed=malformed):
+                driver, _, _ = self.make(lambda _: {'snapshot': malformed})
+                with self.assertRaisesRegex(DeviceTestError, 'missing snapshot object'):
+                    driver.snapshot()
+
+    def test_release_failure_still_collects_final_evidence_and_stops(self):
+        class Empty(MODULE.DeviceTestRunner):
+            def suite(self, profile):
+                pass
+
+            def stop(self):
+                self.stopped = True
+
+        def respond(request):
+            if request['op'] == 'hello':
+                return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
+            if request['op'] == 'release':
+                return {'ok': False, 'error_code': 'internal'}
+            return {'snapshot': snapshot(1)}
+
+        driver, transport, _ = self.make(respond, Empty)
+        driver.stopped = False
+        report = driver.attempt({}, device_id='board-1')
+        self.assertEqual(report['status'], 'FAIL')
+        self.assertIn('releaseError', report['cleanup'])
+        self.assertIn('finalSnapshot', report['cleanup'])
+        self.assertEqual(report['cleanup']['stop'], 'ok')
+        self.assertTrue(driver.stopped)
+        self.assertEqual([request['op'] for request in transport.requests],
+                         ['hello', 'release', 'snapshot'])
+
     def test_minimal_navigation_runs_through_controlled_protocol_owner(self):
         profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
         states = iter([

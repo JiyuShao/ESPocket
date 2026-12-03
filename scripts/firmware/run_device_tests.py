@@ -14,15 +14,19 @@ from scripts.agents.device import require_managed, publish_managed_report
 from firmware.test.device.support.device_test_runner import DeviceTestRunner, LIMITS
 
 
-def main():
+def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--suite', choices=('navigation', 'cards', 'surfaces', 'apps', 'runtime-confirm', 'reclaim-native', 'reclaim-runtime', 'resources', 'settings-brightness', 'audio-playback', 'store-online'), default='navigation')
+    parser.add_argument('--suite', choices=('navigation', 'native-hello', 'cards', 'surfaces', 'apps', 'runtime-confirm', 'reclaim-native', 'reclaim-runtime', 'resources', 'settings-brightness', 'audio-playback', 'store-online'), default='navigation')
     parser.add_argument('--port', required=True)
     parser.add_argument('--device-id', required=True, help='board identity from inventory, not the serial port name')
     parser.add_argument('--expected-image', required=True, help='exact hello image_identity for this build')
     parser.add_argument('--profile', type=Path, default=ROOT / 'firmware/test/device/profiles/circular-466.json')
     parser.add_argument('--output', type=Path, default=Path('/private/tmp/espocket-interaction'))
-    args = parser.parse_args()
+    return parser
+
+
+def main():
+    args = build_parser().parse_args()
     require_managed(args.port, expected_image=args.expected_image, device_id=args.device_id, profile=args.profile, stages=("test",))
     profile = json.loads(args.profile.read_text())
     directory = args.output.resolve() / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + str(uuid.uuid4()))
