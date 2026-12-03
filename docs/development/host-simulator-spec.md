@@ -152,7 +152,7 @@ public:
 
 ### 6.2 Touch
 
-必须支持：
+HostTouch 必须通过正式协议操作 `stimulus.touch` 支持：
 
 - tap
 - swipe
@@ -167,7 +167,7 @@ public:
 
 必须支持：
 
-- `power_short`
+- 正式协议操作 `stimulus.powerShort`
 - screen off
 - wake
 - Home
@@ -209,19 +209,21 @@ attempt/storage/cache
 
 ## 7. Protocol v1
 
-Host Transport 复用设备 Test Protocol 的操作语义。
+Host Transport 复用设备 Test Protocol 的正式操作语义。除下表明确标注的 Host-only extension 外，Host 和 Device 必须使用相同的操作名和参数语义。
 
-| 操作 | 目的 |
-|---|---|
-| `hello` | 返回版本、identity、分辨率和 capabilities |
-| `snapshot` | 读取产品状态 |
-| `touch` | 注入正式触摸序列 |
-| `power_short` | 注入语义 PWR 短按 |
-| `input_tick` | 推进 HostClock 并执行待处理任务 |
-| `screenshot` | 创建冻结截图 |
-| `screenshot.read` | 分块读取 RGB565 |
-| `release` | 清除输入和截图资源 |
-| `stop` | 停止模拟器 |
+| 操作 | 范围 | 目的 |
+|---|---|---|
+| `hello` | Host + Device | 返回版本、identity、分辨率和 capabilities |
+| `snapshot` | Host + Device | 读取产品状态 |
+| `stimulus.touch` | Host + Device | 注入正式触摸序列 |
+| `stimulus.powerShort` | Host + Device | 注入语义 PWR 短按 |
+| `input_tick` | **Host-only extension** | 推进 HostClock 并执行待处理任务；不加入设备 Test Protocol capabilities，也不改变 Device 操作名 |
+| `screenshot` | Host + Device（按 capabilities） | 创建冻结截图 |
+| `screenshot.read` | Host + Device（按 capabilities） | 分块读取 RGB565 |
+| `release` | Host + Device | 清除输入和截图资源 |
+| `stop` | Host process lifecycle | 停止模拟器；不是设备导航语义 |
+
+正式触摸和 PWR 操作必须分别保持为 `stimulus.touch` 与 `stimulus.powerShort`。Host 场景调用 `input_tick` 时，必须将其记录为 Host transport 控制步骤，不得把它转发为设备命令或要求 Device Supervisor 实现该操作。
 
 请求格式：
 
@@ -254,6 +256,49 @@ internal
 Host 测试可以默认开启开发者能力，但协议版本、能力协商和错误语义必须保持一致。
 
 ## 8. Snapshot 契约
+
+Host 的 transport 证据字段采用 snake_case；Device Test Protocol 当前正式 snapshot 字段保持既有 camelCase。两者是同一 Owner 语义的明确映射，不是两套导航契约：
+
+| Host transport / evidence | Device Test Protocol | 含义 |
+|---|---|---|
+| `observation_seq` | `seq` | 对外观察序号 |
+| `state_revision` | （当前未提供） | 产品状态提交版本；Host 证据字段，不能伪造为 Device 字段 |
+| `frame_revision` | （当前未提供） | framebuffer 提交版本；Host 证据字段，不能伪造为 Device 字段 |
+| `surface` | `surface` | 当前 Shell Surface |
+| `display_state` | `display` | 显示开关状态；Host 使用字符串 `on`/`off`，Device 使用 boolean |
+| `foreground_app_id` | `foregroundAppId` | 当前前台 App |
+| `page_id` | `pageId` | 当前 App Page |
+| `can_back` | `canBack` | 当前是否允许 Back |
+| `back_pending` | `backPending` | Back 是否等待 App 结果 |
+| `input_busy` | `inputBusy` | 输入或 System 操作是否仍占用资源 |
+| `navigation_available` | `navigationAvailable` | 导航能力是否真实接入 |
+
+`state_revision` 和 `frame_revision` 是 Host 证据层字段；Device 当前只提供 `seq` 以及现有状态字段，不应为了名称对称而虚构对应的 Device 字段。
+
+Host JSON 示例：
+
+```json
+{
+  "observation_seq": 14,
+  "state_revision": 9,
+  "frame_revision": 12,
+  "surface": "watch_face",
+  "display_state": "on",
+  "foreground_app_id": "",
+  "page_id": "",
+  "can_back": false,
+  "back_pending": false,
+  "input_busy": false,
+  "navigation_available": true
+}
+```
+
+字段来源和兼容规则：
+
+- `observation_seq` 是 Host 对外观察序号；在 Device 侧对应既有 `seq`，不会把 Host 的 `state_revision` 或 `frame_revision` 映射成设备字段。
+- Host Runner 只在 Host transport 中使用 snake_case；Device Supervisor 保持设备返回的 camelCase 原样，场景语义层通过映射访问同一字段含义。
+- `display_state` 的 `on`/`off` 映射到 Device 的 `display: true`/`false`；其余字符串、布尔值和 identity 字段按上表一一映射。
+- 兼容旧快照时，Host 适配层可读取 Device camelCase 字段后生成 snake_case 证据，但不得同时定义第二套导航状态。
 
 Snapshot 至少包含：
 
