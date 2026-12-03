@@ -49,9 +49,12 @@ class SharedContractTests(unittest.TestCase):
             'foreground_app_id': 'legacy', 'page_id': 'root',
             'can_back': False,
         }), {
-            'seq': 3, 'display': 'on', 'foregroundAppId': 'legacy',
+            'seq': 3, 'display': True, 'foregroundAppId': 'legacy',
             'pageId': 'root', 'canBack': False,
         })
+        self.assertEqual(normalize_snapshot({'display_state': 'off'})['display'], False)
+        self.assertEqual(normalize_snapshot({'display_state': True})['display'], True)
+        self.assertEqual(normalize_snapshot({'display_state': 'invalid'})['display'], 'invalid')
         self.assertEqual(normalize_evidence({
             'observation_seq': 3, 'state_revision': 4,
             'observationSeq': 9,
@@ -73,7 +76,7 @@ class SharedContractTests(unittest.TestCase):
         }
         run_native_hello(client, profile)
         self.assertEqual([call[0] for call in client.calls], [
-            'snapshot', 'touch', 'touch', 'touch', 'touch', 'power', 'release', 'stop',
+            'snapshot', 'touch', 'touch', 'touch', 'touch', 'power', 'release',
         ])
         self.assertEqual(client.calls[1][2]['surface'], 'launcher')
         self.assertEqual(client.calls[2][2]['foregroundAppId'], 'espocket.app.hello')
@@ -87,6 +90,17 @@ class SharedContractTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'occupied input'):
             run_native_hello(client, {})
         self.assertEqual(client.calls, [('snapshot',)])
+
+    def test_native_hello_leaves_stop_to_attempt_cleanup_when_release_fails(self):
+        client = Client()
+        client.release = lambda: (_ for _ in ()).throw(RuntimeError('release failed'))
+        with self.assertRaisesRegex(RuntimeError, 'release failed'):
+            run_native_hello(client, {
+                'up': ([1, 1], [1, 2]), 'native_tap': [1, 1],
+                'detail_tap': [2, 2], 'edge_back': ([3, 3], [3, 4]),
+            })
+        self.assertNotIn(('stop',), client.calls)
+
 
 
 if __name__ == '__main__':

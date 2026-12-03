@@ -1,5 +1,6 @@
 """USB test protocol client; transport is supplied by the caller."""
 from __future__ import annotations
+from collections.abc import Mapping
 import json
 import secrets
 import time
@@ -106,7 +107,13 @@ class UsbTestClient:
         return self.identity
 
     def snapshot(self):
-        value = normalize_snapshot(self.request('snapshot').get('snapshot', {}))
+        raw = self.request('snapshot').get('snapshot')
+        if not isinstance(raw, Mapping):
+            raise DeviceTestError('missing snapshot object')
+        try:
+            value = normalize_snapshot(raw)
+        except (TypeError, ValueError) as error:
+            raise DeviceTestError(f'invalid snapshot: {error}') from error
         if not isinstance(value, dict):
             raise DeviceTestError('missing snapshot')
         if type(value.get('seq')) is not int or value['seq'] <= self.last_seq:

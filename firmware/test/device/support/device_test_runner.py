@@ -180,6 +180,12 @@ class DeviceTestRunner(UsbTestClient):
         except (Exception, KeyboardInterrupt) as error:
             cleanup['tailLogError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'device error after final snapshot'
+        try:
+            self.stop()
+            cleanup['stop'] = 'ok'
+        except (Exception, KeyboardInterrupt) as error:
+            cleanup['stopError'] = f'{type(error).__name__}: {error}'
+            failed = failed or 'stop failed'
         report.update(identity=self.identity, status='FAIL' if failed else 'PASS', error=failed,
                       steps=self.steps, snapshots=self.snapshots, cleanup=cleanup,
                       finishedAt=datetime.now(timezone.utc).isoformat())

@@ -5,7 +5,8 @@ metadata stay outside the device command namespace.
 """
 from __future__ import annotations
 
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 DEVICE_OPERATIONS = frozenset({
     'hello',
@@ -43,11 +44,15 @@ EVIDENCE_FIELD_ALIASES = {
 
 def _rename(fields: Mapping[str, Any], aliases: Mapping[str, str]) -> dict[str, Any]:
     """Return canonical fields without allowing a legacy key to overwrite one."""
+    if not isinstance(fields, Mapping):
+        raise TypeError('snapshot/evidence fields must be an object')
     result = dict(fields)
     for legacy, canonical in aliases.items():
         if canonical not in result and legacy in result:
             result[canonical] = result[legacy]
         result.pop(legacy, None)
+    if 'display' in result and isinstance(result['display'], str):
+        result['display'] = {'on': True, 'off': False}.get(result['display'], result['display'])
     return result
 
 

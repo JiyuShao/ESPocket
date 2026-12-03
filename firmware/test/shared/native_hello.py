@@ -14,7 +14,6 @@ class InteractionClient(Protocol):
     def touch(self, name: str, expected: Mapping[str, Any], start: Any, end: Any = None) -> Any: ...
     def power(self, name: str, expected: Mapping[str, Any], *, quiet_window: float = 0) -> Any: ...
     def release(self) -> Any: ...
-    def stop(self) -> Any: ...
 
 
 HOME = {
@@ -33,7 +32,7 @@ def run_native_hello(client: InteractionClient, profile: Mapping[str, Any]) -> N
     if initial.get('foregroundAppId') or initial.get('surface') != 'watch_face':
         client.power('initial Home', HOME)
 
-    root = {**HOME, 'foregroundAppId': 'espocket.app.hello', 'pageId': 'root'}
+    root = {**HOME, 'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello', 'pageId': 'root'}
     detail = {**root, 'pageId': 'detail', 'canBack': True}
     client.touch('Watch Face to Launcher', {**HOME, 'surface': 'launcher'}, *profile['up'])
     client.touch('Launcher to Native Hello Root', root, profile['native_tap'])
@@ -41,4 +40,3 @@ def run_native_hello(client: InteractionClient, profile: Mapping[str, Any]) -> N
     client.touch('Native Hello Detail Back to Root', root, *profile['edge_back'])
     client.power('Native Hello Home', HOME)
     client.release()
-    client.stop()
