@@ -21,9 +21,21 @@ class DeviceTestCliTest(unittest.TestCase):
                         cwd=directory, capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('--expected-image', result.stdout)
-                    self.assertIn('--suite {navigation,cards,surfaces,apps,runtime-confirm,reclaim-native,reclaim-runtime,resources,settings-brightness,audio-playback,store-online}', result.stdout)
+                    self.assertIn('--suite {navigation,native-hello,cards,surfaces,apps,runtime-confirm,reclaim-native,reclaim-runtime,resources,settings-brightness,audio-playback,store-online}', result.stdout)
 
-    def test_transport_failure_keeps_evidence_and_legacy_entry_behavior(self):
+    def test_suite_choice_accepts_native_hello_and_rejects_unknown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for entry in ENTRIES:
+                with self.subTest(entry=entry):
+                    command = [sys.executable, '-B', str(ROOT / 'scripts/firmware' / entry)]
+                    valid = subprocess.run(command + ['--suite', 'native-hello', '--help'],
+                                           cwd=directory, capture_output=True, text=True)
+                    self.assertEqual(valid.returncode, 0, valid.stderr)
+                    invalid = subprocess.run(command + ['--suite', 'not-a-suite', '--help'],
+                                             cwd=directory, capture_output=True, text=True)
+                    self.assertEqual(invalid.returncode, 2)
+                    self.assertIn('invalid choice', invalid.stderr)
+
         with tempfile.TemporaryDirectory() as directory:
             temporary = Path(directory)
             (temporary / 'serial.py').write_text(
