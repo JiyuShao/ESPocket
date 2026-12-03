@@ -3,6 +3,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 from pathlib import Path
 import sys
 import uuid
@@ -40,6 +41,10 @@ def main():
                       'error': f'{type(error).__name__}: {error}', 'cleanup': 'transport unavailable'}
     report['port'] = args.port
     report['expectedImage'] = args.expected_image
+    report['identity_kind'] = os.environ.get('ESPOCKET_DEVICE_IDENTITY_KIND')
+    report['candidate_manifest_path'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_PATH')
+    report['candidate_manifest_sha256'] = os.environ.get('ESPOCKET_DEVICE_MANIFEST_SHA256')
+    report['artifact_sha256'] = os.environ.get('ESPOCKET_DEVICE_ARTIFACT_SHA256')
     (directory / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     publish_managed_report(report, port=args.port, expected_image=args.expected_image, device_id=args.device_id, profile=args.profile)
     print(f"{report['status']}: {directory / 'report.json'}")

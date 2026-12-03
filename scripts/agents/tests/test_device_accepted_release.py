@@ -35,13 +35,6 @@ class AcceptedReleaseTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         self.store = device.Store(self.root)
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 2})
-            self.store.put(db, 'control', 'budget', dict(workers=4, runtime_limit=5, cpu=4,
-                memory_mb=2048, disk_mb=2048, builds=1, integration=1))
-            for thread in ('coordinator', 'operator'):
-                self.store.put(db, 'instruction', thread, {'coordinator_owner': 'main',
-                    'coordinator_generation': 2, 'instruction': {'target_thread_id': thread}})
         self.manager = device.DeviceManager(self.store, 'main', 2)
         self.candidate = self.root / 'candidate';self.candidate.write_text('test candidate')
         self.profile = self.root / 'profile';self.profile.write_text('test profile')
@@ -53,6 +46,12 @@ class AcceptedReleaseTests(unittest.TestCase):
             data_conditions={'mode': 'preserve', 'backup': 'fixture', 'rollback': 'fixture'},
             recovery_conditions={'final_image': 'fixture-image'})
         self.lease = self.manager.acquire(self.request)
+        with self.store.transaction() as db:
+            for identifier, thread_id in (("bound-coordinator", "coordinator"), ("bound-operator", "operator")):
+                self.store.put(db, "instruction", identifier, {
+                    "id": identifier, "coordinator_owner": "main", "coordinator_generation": 2,
+                    "instruction": {"target_thread_id": thread_id},
+                })
         self.backup = self.root / 'backup';self.backup.write_bytes(b'offline-backup-bytes')
         self.evidence = {}
         # Exercise the existing real managed runner; reports remain isolated.

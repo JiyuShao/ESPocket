@@ -5,6 +5,21 @@
 #include <limits>
 
 namespace espocket {
+namespace {
+unsigned hit_region(const ShellGestureState &state, int x, int y)
+{
+    for (size_t i = 0; i < state.face_regions.size(); ++i) {
+        const auto &r = state.face_regions[i];
+        if (r.radius > 0) {
+            const int64_t dx = int64_t(x) - (int64_t(r.left) + r.right) / 2;
+            const int64_t dy = int64_t(y) - (int64_t(r.top) + r.bottom) / 2;
+            if (std::abs(dx) <= r.radius && std::abs(dy) <= r.radius &&
+                dx * dx + dy * dy <= int64_t(r.radius) * r.radius) return i + 1;
+        } else if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) return i + 1;
+    }
+    return 0;
+}
+} // namespace
 
 std::optional<uint64_t> native_pointer_access_epoch(
     const ShellGestureState &state, bool display_on, bool app_visible)
@@ -26,8 +41,11 @@ void reset_shell_gesture(ShellGestureState &state, bool discard_pending)
     state.launcher_pull_distance.store(0, std::memory_order_release);
     state.watch_face_pressed_ms = -1;
     state.pointer_held.store(false);
-    state.companion_press.store(0);
-    if (discard_pending) { state.pending_gesture.store(0, std::memory_order_release); }
+    state.face_pressed_region = 0;
+    if (discard_pending) {
+        state.face_pending_region = 0;
+        state.pending_gesture.store(0, std::memory_order_release);
+    }
 }
 
 ShellGestureEvent ShellTouchTracker::sample(int32_t x, int32_t y, bool pressed, bool first)
@@ -69,7 +87,6 @@ void process_shell_gesture(ShellGestureState &state, const ShellGestureEvent &ev
     if (event.phase == ShellGesturePhase::Press) state.pointer_held.store(true);
     if (event.phase == ShellGesturePhase::Release) {
         state.pointer_held.store(false);
-        state.companion_press.store(0);
     }
     if (event.phase == ShellGesturePhase::Press) {
         state.consumed.store(false, std::memory_order_release);
@@ -79,14 +96,9 @@ void process_shell_gesture(ShellGestureState &state, const ShellGestureEvent &ev
             state.surface.load() == ShellSurface::WatchFace && state.watch_face_available.load() &&
             !state.modal_active.load() && !state.keyboard_active.load() && !state.watch_face_selecting.load() ?
             event.time_ms : -1;
+        state.face_pressed_region = state.watch_face_pressed_ms >= 0 ?
+            hit_region(state, event.start_x, event.start_y) : 0;
         state.launcher_pull_distance.store(0, std::memory_order_release);
-        state.companion_press.store(0);
-        if (state.watch_face_pressed_ms >= 0 && state.companion_active.load()) {
-            const auto x = event.start_x, y = event.start_y;
-            if (x >= state.companion_left.load() && x < state.companion_right.load() &&
-                y >= state.companion_top.load() && y < state.companion_bottom.load()) state.companion_press.store(1);
-            else if ((x-233)*(x-233)+(y-233)*(y-233) <= 48*48) state.companion_press.store(2);
-        }
         if (!context.display_on) {
             reset_shell_gesture(state, true);
             return;
@@ -103,7 +115,7 @@ void process_shell_gesture(ShellGestureState &state, const ShellGestureEvent &ev
         return;
     }
     if (event.distance_px > 10) {
-        state.companion_press.store(0);
+        state.face_pressed_region = 0;
         state.click_suppressed.store(true, std::memory_order_release);
         state.watch_face_pressed_ms = -1;
     }
@@ -153,7 +165,7 @@ void process_shell_gesture(ShellGestureState &state, const ShellGestureEvent &ev
         }
         if (event.phase == ShellGesturePhase::Release) state.watch_face_pressed_ms = -1;
         if (watch_intent != GestureIntent::None) {
-            state.companion_press.store(0);
+            state.face_pressed_region = 0;
             state.consumed.store(true);
             state.click_suppressed.store(true);
             state.input_epoch.fetch_add(1);
@@ -161,23 +173,15 @@ void process_shell_gesture(ShellGestureState &state, const ShellGestureEvent &ev
             state.pending_gesture.store(static_cast<uint8_t>(watch_intent));
             return;
         }
-        if (!state.watch_face_selecting.load() && state.companion_active.load() &&
-            event.phase == ShellGesturePhase::Release && !state.click_suppressed.load() && event.distance_px <= 10) {
-            const auto pet = [&state](int x, int y) {
-                return x >= state.companion_left.load() && x < state.companion_right.load() &&
-                    y >= state.companion_top.load() && y < state.companion_bottom.load();
-            };
-            const auto ball = [](int x, int y) { return (x-233)*(x-233)+(y-233)*(y-233) <= 48*48; };
-            const auto action = pet(event.start_x,event.start_y) && pet(event.stop_x,event.stop_y) ? GestureIntent::CompanionPet :
-                ball(event.start_x,event.start_y) && ball(event.stop_x,event.stop_y) ? GestureIntent::CompanionFeed : GestureIntent::None;
-            if (action != GestureIntent::None) {
-                state.consumed.store(true);
-                state.click_suppressed.store(true);
-                state.pending_gesture.store(static_cast<uint8_t>(action));
-                return;
-            }
+        if (event.phase == ShellGesturePhase::Release && !state.click_suppressed.load() &&
+                state.face_pressed_region && state.face_pressed_region == hit_region(state, event.stop_x, event.stop_y)) {
+            state.face_pending_region = state.face_pressed_region;
+            state.consumed.store(true);
+            state.click_suppressed.store(true);
+            state.pending_gesture.store(static_cast<uint8_t>(GestureIntent::WatchFaceExtensionTap));
         }
     } else state.watch_face_pressed_ms = -1;
+    if (event.phase == ShellGesturePhase::Release) state.face_pressed_region = 0;
     if (state.modal_active.load(std::memory_order_acquire)) {
         state.consumed.store(true, std::memory_order_release);
         state.pending_gesture.store(0, std::memory_order_release);

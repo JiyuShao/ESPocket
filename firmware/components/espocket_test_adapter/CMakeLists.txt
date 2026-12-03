@@ -4,7 +4,7 @@ idf_component_register(
          "src/owner_snapshot_queue.cpp" "src/screenshot.cpp" "src/display_screenshot.cpp"
     INCLUDE_DIRS "include"
     REQUIRES freertos
-    PRIV_REQUIRES espressif__brookesia_service_helper esp_driver_usb_serial_jtag esp_app_format espressif__esp-boost
+    PRIV_REQUIRES espressif__brookesia_service_helper esp_driver_usb_serial_jtag esp_app_format app_update esp_partition espressif__esp-boost
         lvgl esp_lvgl_adapter mbedtls
 )
 

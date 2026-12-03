@@ -1,6 +1,7 @@
 """The patch build must isolate component-manager mutations from the checkout."""
 import importlib.util
 import json
+import os
 import shutil
 from pathlib import Path
 import sys
@@ -184,6 +185,26 @@ class PatchedFirmwareStageTest(unittest.TestCase):
         self.config = self.base / 'sdkconfig'
         self.config.write_text('CONFIG_EXISTING=y\nCONFIG_BROOKESIA_RUNTIME_JS_ASYNC_STACK_SIZE=8192\n')
         self.workspace = self.base / 'work'
+
+    def test_standalone_rejects_extension_settings_before_staging(self):
+        for suffix in ('PROFILE', 'ROOT', 'LOCK'):
+            key = f'ESPOCKET_EXTENSION_{suffix}'
+            with self.subTest(key=key), patch.dict(os.environ, {key: ''}):
+                with self.assertRaisesRegex(ValueError, key):
+                    BUILDER.stage(self.root, self.workspace, self.config, 'baseline')
+                self.assertFalse(self.workspace.exists())
+
+    @unittest.skipUnless(shutil.which('cmake'), 'CMake required')
+    def test_idf_project_rejects_extension_settings_before_loading_sdk(self):
+        for suffix in ('PROFILE', 'ROOT', 'LOCK'):
+            key = f'ESPOCKET_EXTENSION_{suffix}'
+            for settings, arguments in (({}, [f'-D{key}=']), ({key: ''}, [])):
+                with self.subTest(key=key, arguments=arguments):
+                    result = subprocess.run(
+                        ['cmake', *arguments, '-P', str(ROOT / 'firmware/CMakeLists.txt')],
+                        env={**os.environ, **settings}, capture_output=True, text=True, check=False)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f'{key} is not accepted', result.stderr)
 
     def test_stage_isolates_lock_cache_and_config(self):
         before = BUILDER.inventory(self.firmware)
@@ -384,13 +405,10 @@ class PatchedFirmwareStageTest(unittest.TestCase):
         with self.assertRaises(ValueError):BUILDER.archive_candidate(self.workspace)
 
     def test_configure_resource_generator_is_isolated_frozen_and_archived(self):
-        verifier = self.firmware / 'components/shell_circular/tools/verify_companions.py'
-        verifier.parent.mkdir(parents=True)
-        verifier.write_text('# resource verifier\n')
-        relative = Path('scripts/firmware/watchfaces/companions.py')
+        relative = Path('scripts/firmware/icons/manifest.json')
         generator = self.root / relative
         generator.parent.mkdir(parents=True)
-        generator.write_text('# exact generator input\n')
+        generator.write_text('{}\n')
         self.prepare_candidate_fixture()
         isolated = self.workspace / relative
         self.assertEqual(isolated.read_bytes(), generator.read_bytes())

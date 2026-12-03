@@ -8,4 +8,4 @@ App 使用 [设备输入 API](../../../docs/development/device-input-api.md) 和
 
 IMU 不可用时显示原因并可切回触控板；蓝牙启动／发送失败提供可操作的设置与重试。停止、主机切换、失去触点、取消与迟到 timer 均清理本地持键。通知入队只能证明本地受理，不能证明电脑收到释放。
 
-Host 测试覆盖实际模型、App 生命周期、按键释放、取消、长按、双指分批抬起、旧 session、校准、主机管理和确认。标准 GATT profile 与异步 endpoint 另有实际生产代码回归。macOS/Windows 配对、真实鼠标输入、轴向、延迟、显示与无线共存仍归 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)。
+Host 测试覆盖实际模型、App 生命周期、按键释放、取消、长按、双指分批抬起、旧 session、校准、主机管理和确认。标准 GATT profile 与异步 endpoint 另有实际生产代码回归。macOS/Windows 配对、真实鼠标输入、轴向、延迟、显示与无线共存仍归 [028/09](https://github.com/JiyuShao/ESPocket/issues/153)。

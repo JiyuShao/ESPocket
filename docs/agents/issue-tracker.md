@@ -32,20 +32,13 @@ Issue body 保存需求、范围、依赖和验收条件。后续决定写入 Is
 只读观察和迁移校验使用：
 
 ```bash
-python3 scripts/matt_github.py --owner JiyuShao --repo ESPocket-Private --state all
+python3 scripts/matt_github.py --owner JiyuShao --repo ESPocket --state all
 ```
 
-需要导入历史 ticket 时使用迁移工具。默认只生成计划，只有明确的迁移操作才使用 `--write`：
-
-```bash
-python3 scripts/matt_github_migrate.py \
-  --owner JiyuShao --repo ESPocket-Private --write
-```
-
-网络、认证或权限失败时保持 fail closed。失败不能被解释为任务不存在、迁移完成或状态已改变。
+迁移校验完成后，历史 `.scratch` 内容只通过 Git 历史和迁移清单追溯；当前观察器仅读取 `docs/migrations/scratch-github-issue-map.json`，不再读取本地 ticket 或运行本地 tracker。
 
 ## 历史归档
 
-迁移前的 `.scratch` 内容作为历史来源保留在 Git 历史和迁移清单中。迁移期间禁止修改旧 ticket 来伪造 GitHub 状态。完成链接迁移、归档核验和恢复演练后，才可以删除工作树中的 `.scratch` 目录和本地 tracker 脚手架。
+迁移前的 `.scratch` 内容作为历史来源保留在 Git 历史和迁移清单中。迁移校验完成后，工作树不再保留 `.scratch` 目录或本地 tracker 脚手架。
 
 历史 `records` 不再作为持续任务机制。需要保留的事实进入对应 GitHub Issue comment、Pull Request、artifact 或 ADR。迁移清单只用于审计映射，不承担当前状态。
