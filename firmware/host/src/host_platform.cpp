@@ -355,7 +355,7 @@ Reply Platform::screenshot_read(std::string_view line)
     const auto id = number(line, "capture_id");
     const auto offset = number(line, "offset");
     const auto length = number(line, "length");
-    if (!id || !offset || !length) return fail("bad_request");
+    if (!id || !offset || !length || *id == 0) return fail("bad_request");
     if (!capture_valid() || *id != capture_id_) return fail("invalid_state");
     if (!*length || *length > 512 || *offset >= frame_.size() || *length > frame_.size() - *offset)
         return fail("bad_request");

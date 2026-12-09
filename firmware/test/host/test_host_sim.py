@@ -114,6 +114,22 @@ class HostSimulatorTests(unittest.TestCase):
         self.assertEqual(meta['size'], len(raw))
         self.assertEqual(len(raw), 466 * 466 * 2)
 
+    def test_screenshot_expires_and_display_off_rejects_capture(self):
+        result, replies, _, _ = self.run_sim([
+            {'version': 1, 'request_id': 1, 'op': 'screenshot'},
+            {'version': 1, 'request_id': 2, 'op': 'input_tick', 'advance_ms': 60000},
+            {'version': 1, 'request_id': 3, 'op': 'screenshot.read', 'capture_id': 1, 'offset': 0, 'length': 1},
+            {'version': 1, 'request_id': 4, 'op': 'stimulus.powerShort'},
+            {'version': 1, 'request_id': 5, 'op': 'screenshot'},
+            {'version': 1, 'request_id': 6, 'op': 'stimulus.powerShort'},
+            {'version': 1, 'request_id': 7, 'op': 'screenshot'},
+            {'version': 1, 'request_id': 8, 'op': 'stop'},
+        ])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(replies[2]['error_code'], 'invalid_state')
+        self.assertEqual(replies[4]['error_code'], 'invalid_state')
+        self.assertTrue(replies[6]['ok'])
+
     def test_timed_touch_reservation_and_release(self):
         result, replies, _, _ = self.run_sim([
             {'version': 1, 'request_id': 1, 'op': 'stimulus.touch', 'points': [
