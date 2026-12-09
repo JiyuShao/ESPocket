@@ -39,13 +39,6 @@ std::string trim(std::string_view value)
     return std::string(value.substr(first, last - first + 1));
 }
 
-struct TouchPoint {
-    int x = 0;
-    int y = 0;
-    uint64_t elapsed_ms = 0;
-    bool pressed = false;
-};
-
 bool parse_integer(std::string_view value, int& result)
 {
     const auto text = trim(value);
@@ -277,6 +270,16 @@ Reply Platform::touch(std::string_view line)
     }
     if (snapshot_.input_busy) return fail("busy");
     snapshot_.input_busy = true;
+    touch_points_ = std::move(points);
+    next_touch_point_ = 0;
+    touch_started_at_ms_ = now_ms_;
+    touch_due_at_ms_ = now_ms_;
+    return advance_touch();
+}
+
+void Platform::apply_touch_point(const TouchPoint& point)
+{
+    if (point.pressed) return;
     if (snapshot_.surface == "watch_face") {
         snapshot_.surface = "launcher";
         snapshot_.foreground_app_id.clear(); snapshot_.page_id.clear(); snapshot_.can_back = false;
@@ -287,8 +290,23 @@ Reply Platform::touch(std::string_view line)
     } else if (snapshot_.page_id == "detail") {
         snapshot_.page_id = "root"; snapshot_.can_back = false;
     }
-    snapshot_.input_busy = false;
     ++snapshot_.state_revision; ++snapshot_.frame_revision;
+}
+
+Reply Platform::advance_touch()
+{
+    while (!touch_points_.empty() && now_ms_ >= touch_due_at_ms_) {
+        apply_touch_point(touch_points_[next_touch_point_]);
+        ++next_touch_point_;
+        if (next_touch_point_ == touch_points_.size()) {
+            touch_points_.clear();
+            next_touch_point_ = 0;
+            snapshot_.input_busy = false;
+            touch_due_at_ms_ = 0;
+            break;
+        }
+        touch_due_at_ms_ = touch_started_at_ms_ + touch_points_[next_touch_point_].elapsed_ms;
+    }
     return success();
 }
 
@@ -309,18 +327,27 @@ Reply Platform::input_tick(std::string_view line)
     if (!delta) delta = number(line, "elapsedMs");
     if (!delta || *delta > 60'000) return fail("bad_request");
     now_ms_ += *delta;
+    const auto touch = advance_touch();
+    if (!touch.ok) return touch;
     return success("{\"nowMs\":" + std::to_string(now_ms_) + "}");
 }
 
 Reply Platform::screenshot()
 {
+    if (!snapshot_.display) return fail("invalid_state");
     frame_.assign(466u * 466u * 2u, static_cast<uint8_t>(snapshot_.frame_revision & 0xff));
     ++capture_id_;
+    capture_expires_at_ms_ = now_ms_ + 60'000;
     frame_sha256_ = sha256(frame_);
     write_frame_evidence();
     return success("{\"screenshot\":{\"capture_id\":" + std::to_string(capture_id_) +
-                   ",\"width\":466,\"height\":466,\"size\":433552,\"format\":\"rgb565le\",\"sha256\":\"" + frame_sha256_ +
+                   ",\"width\":466,\"height\":466,\"size\":" + std::to_string(frame_.size()) + ",\"format\":\"rgb565le\",\"sha256\":\"" + frame_sha256_ +
                    "\",\"source\":\"host-synthetic-framebuffer\",\"stateRevision\":" + std::to_string(snapshot_.state_revision) + ",\"frameRevision\":" + std::to_string(snapshot_.frame_revision) + "}}");
+}
+
+bool Platform::capture_valid() const
+{
+    return !frame_.empty() && now_ms_ < capture_expires_at_ms_ && snapshot_.display;
 }
 
 Reply Platform::screenshot_read(std::string_view line)
@@ -328,8 +355,10 @@ Reply Platform::screenshot_read(std::string_view line)
     const auto id = number(line, "capture_id");
     const auto offset = number(line, "offset");
     const auto length = number(line, "length");
-    if (!id || !offset || !length || *id != capture_id_ || !length || *length > 512 || *offset >= frame_.size() || *length > frame_.size() - *offset)
-        return fail(*id != capture_id_ ? "invalid_state" : "bad_request");
+    if (!id || !offset || !length) return fail("bad_request");
+    if (!capture_valid() || *id != capture_id_) return fail("invalid_state");
+    if (!*length || *length > 512 || *offset >= frame_.size() || *length > frame_.size() - *offset)
+        return fail("bad_request");
     constexpr char hex[] = "0123456789abcdef";
     std::string pixels;
     pixels.reserve(*length * 2);
@@ -344,7 +373,7 @@ Reply Platform::release()
     if (std::getenv("ESPOCKET_HOST_FAIL_RELEASE")) {
         release_failed_ = true; return fail("cleanup_failed");
     }
-    snapshot_.input_busy = false; frame_.clear(); released_ = true;
+    snapshot_.input_busy = false; frame_.clear(); frame_sha256_.clear(); capture_expires_at_ms_ = 0; touch_points_.clear(); next_touch_point_ = 0; released_ = true;
     return success();
 }
 

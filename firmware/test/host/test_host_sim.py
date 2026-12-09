@@ -1,6 +1,7 @@
 """Headless Host smoke and failure-path checks."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,11 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 BUILD = ROOT / 'build/host-sim'
 BINARY = BUILD / 'espocket_sim'
+
+SCREENSHOT = importlib.util.spec_from_file_location(
+    'capture_device_screen', ROOT / 'scripts/firmware/capture_device_screen.py')
+SCREENSHOT_DRIVER = importlib.util.module_from_spec(SCREENSHOT)
+SCREENSHOT.loader.exec_module(SCREENSHOT_DRIVER)
 
 
 class HostSimulatorTests(unittest.TestCase):
@@ -37,19 +43,20 @@ class HostSimulatorTests(unittest.TestCase):
             {'version': 1, 'request_id': 3, 'op': 'stimulus.touch',
              'points': [{'x': 1, 'y': 1, 'elapsedMs': 0, 'pressed': True},
                         {'x': 1, 'y': 1, 'elapsedMs': 40, 'pressed': False}]},
-            {'version': 1, 'request_id': 4, 'op': 'snapshot'},
-            {'version': 1, 'request_id': 5, 'op': 'screenshot'},
-            {'version': 1, 'request_id': 6, 'op': 'screenshot.read', 'capture_id': 1, 'offset': 0, 'length': 2},
-            {'version': 1, 'request_id': 7, 'op': 'release'},
-            {'version': 1, 'request_id': 8, 'op': 'stop'},
+            {'version': 1, 'request_id': 4, 'op': 'input_tick', 'advance_ms': 40},
+            {'version': 1, 'request_id': 5, 'op': 'snapshot'},
+            {'version': 1, 'request_id': 6, 'op': 'screenshot'},
+            {'version': 1, 'request_id': 7, 'op': 'screenshot.read', 'capture_id': 1, 'offset': 0, 'length': 2},
+            {'version': 1, 'request_id': 8, 'op': 'release'},
+            {'version': 1, 'request_id': 9, 'op': 'stop'},
         ])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(all(reply['ok'] for reply in replies))
-        self.assertEqual(replies[3]['snapshot']['surface'], 'launcher')
-        self.assertEqual(replies[5]['capture_id'], 1)
-        self.assertEqual(replies[5]['pixel_hex'], '0101')
-        self.assertEqual(replies[5]['sha256'], replies[4]['screenshot']['sha256'])
-        self.assertEqual(replies[4]['screenshot']['source'], 'host-synthetic-framebuffer')
+        self.assertEqual(replies[4]['snapshot']['surface'], 'launcher')
+        self.assertEqual(replies[6]['capture_id'], 1)
+        self.assertEqual(replies[6]['pixel_hex'], '0101')
+        self.assertEqual(replies[6]['sha256'], replies[5]['screenshot']['sha256'])
+        self.assertEqual(replies[5]['screenshot']['source'], 'host-synthetic-framebuffer')
         self.assertEqual(report['status'], 'PASS')
         self.assertIn('snapshot.initial.json', snapshots)
         self.assertIn('snapshot.final.json', snapshots)
@@ -76,7 +83,56 @@ class HostSimulatorTests(unittest.TestCase):
         self.assertTrue(all(reply['error_code'] == 'bad_request' for reply in replies[:-2]))
         self.assertTrue(replies[-2]['ok'])
 
-    def test_release_failure_is_recorded(self):
+    def test_screenshot_lifecycle_and_downloader_contract(self):
+        result, replies, _, _ = self.run_sim([
+            {'version': 1, 'request_id': 1, 'op': 'screenshot'},
+            {'version': 1, 'request_id': 2, 'op': 'screenshot.read', 'offset': 0, 'length': 1},
+            {'version': 1, 'request_id': 3, 'op': 'screenshot.read', 'capture_id': 1, 'offset': 0, 'length': 0},
+            {'version': 1, 'request_id': 4, 'op': 'release'},
+            {'version': 1, 'request_id': 5, 'op': 'screenshot.read', 'capture_id': 1, 'offset': 0, 'length': 1},
+            {'version': 1, 'request_id': 6, 'op': 'stop'},
+        ])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(replies[1]['error_code'], 'bad_request')
+        self.assertEqual(replies[2]['error_code'], 'bad_request')
+        self.assertEqual(replies[4]['error_code'], 'invalid_state')
+
+        class Client:
+            def __init__(self, response, raw):
+                self.response = response
+                self.raw = raw
+            def request(self, op, **kwargs):
+                if op == 'screenshot':
+                    return {'screenshot': self.response['screenshot']}
+                offset, length = kwargs['offset'], kwargs['length']
+                return {'capture_id': self.response['screenshot']['capture_id'],
+                        'offset': offset, 'pixel_hex': self.raw[offset:offset + length].hex()}
+
+        frame = bytes([0]) * (466 * 466 * 2)
+        response = {'screenshot': replies[0]['screenshot']}
+        meta, raw = SCREENSHOT_DRIVER.download_frame(Client(response, frame), chunk_size=512)
+        self.assertEqual(meta['size'], len(raw))
+        self.assertEqual(len(raw), 466 * 466 * 2)
+
+    def test_timed_touch_reservation_and_release(self):
+        result, replies, _, _ = self.run_sim([
+            {'version': 1, 'request_id': 1, 'op': 'stimulus.touch', 'points': [
+                {'x': 1, 'y': 1, 'elapsedMs': 0, 'pressed': True},
+                {'x': 1, 'y': 1, 'elapsedMs': 80, 'pressed': False}]},
+            {'version': 1, 'request_id': 2, 'op': 'stimulus.touch', 'points': [
+                {'x': 1, 'y': 1, 'elapsedMs': 0, 'pressed': True},
+                {'x': 1, 'y': 1, 'elapsedMs': 80, 'pressed': False}]},
+            {'version': 1, 'request_id': 3, 'op': 'snapshot'},
+            {'version': 1, 'request_id': 4, 'op': 'input_tick', 'advance_ms': 80},
+            {'version': 1, 'request_id': 5, 'op': 'snapshot'},
+            {'version': 1, 'request_id': 6, 'op': 'stop'},
+        ])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(replies[1]['error_code'], 'busy')
+        self.assertTrue(replies[2]['snapshot']['inputBusy'])
+        self.assertFalse(replies[4]['snapshot']['inputBusy'])
+        self.assertEqual(replies[4]['snapshot']['surface'], 'launcher')
+
         env = dict(os.environ, ESPOCKET_HOST_FAIL_RELEASE='1')
         result, replies, report, _ = self.run_sim([
             {'version': 1, 'request_id': 1, 'op': 'release'},
