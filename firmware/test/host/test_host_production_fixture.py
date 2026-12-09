@@ -22,12 +22,11 @@ class HostProductionFixtureTests(unittest.TestCase):
 
     def test_real_fixture_target_is_declared_and_uses_existing_production_fixture(self):
         cmake = (ROOT / 'firmware/host/CMakeLists.txt').read_text()
-        fixture = ROOT / 'firmware/test/host/fixtures/real_owner_lifecycle/CMakeLists.txt'
-        self.assertIn('ESPOCKET_HOST_ENABLE_REAL_FIXTURE', cmake)
-        self.assertIn('espocket_host_production_fixture', cmake)
-        self.assertIn('real_owner_lifecycle', cmake)
-        self.assertIn('file(GLOB_RECURSE sources', fixture.read_text())
-        self.assertIn('target_link_libraries(native_proof PRIVATE system_core runtime_js)', fixture.read_text())
+        self.assertIn('ESPOCKET_HOST_ENABLE_REAL_PRODUCT_FIXTURE', cmake)
+        self.assertIn('espocket_host_real_product_fixture', cmake)
+        self.assertIn('real_product_assembly_failure', cmake)
+        self.assertIn('espocket::System product', (ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure/lifecycle.cpp').read_text())
+        self.assertIn('shell_circular/src/*.cpp', (ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure/CMakeLists.txt').read_text())
 
 
 if __name__ == '__main__':

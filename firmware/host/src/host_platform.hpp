@@ -51,6 +51,7 @@ private:
     uint64_t now_ms_ = 0;
     uint64_t capture_id_ = 0;
     std::vector<uint8_t> frame_;
+    std::string frame_sha256_;
     bool released_ = false;
     bool stopped_ = false;
     bool failed_ = false;
