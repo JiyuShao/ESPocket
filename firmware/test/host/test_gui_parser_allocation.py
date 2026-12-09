@@ -221,12 +221,18 @@ class GuiParserAllocationTest(unittest.TestCase):
         self.assertIsNotNone(templates)
         # Match the production Shell descriptor's merge, including every
         # generated template rather than an independent synthetic image node.
-        document['assets'].extend(json.loads(templates.group(1)))
+        generated = json.loads(templates.group(1))
+        document['assets'].extend(generated)
         source = self.directory / 'shell-with-watch-faces.json'
         source.write_text(json.dumps(document))
         status, _, spec = exercise(self.patched, source)
         self.assertEqual(status, 0, spec)
-        self.assertIn('"antialias": false', spec)
+        # The explicit sampling override belonged to the removed private
+        # template. Validate the standalone template IDs through the parser.
+        expected_ids = {template['id'] for template in generated}
+        self.assertTrue(expected_ids)
+        parsed_ids = {template['id'] for template in json.loads(spec)['templates']}
+        self.assertLessEqual(expected_ids, parsed_ids)
 
     def test_image_sampling_is_typed_and_defaults_to_existing_behavior(self):
         source = self.directory / 'sampling.json'

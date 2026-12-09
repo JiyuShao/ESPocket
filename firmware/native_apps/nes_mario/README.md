@@ -12,6 +12,6 @@ NES 保留完整 256×224 原生像素和 8:7 比例，置于 466×466 圆屏的
 
 LittleFS 读取和写入都会关闭 Flash cache，不能在 Core 的 PSRAM 回调栈上直接执行。App 的文件检查、NES 加载和存档保存在临时 12 KiB 内部栈上执行并等待结束；返回前回收线程与栈，正常逐帧运行不持有这部分内部 RAM。线程配置或分配失败会返回错误，不回退到不安全的调用栈。
 
-产品构建将 CPU interpreter 及其高频内存访问函数放入 IRAM，NES 的两个 8 KiB worker 栈保留在 PSRAM，避免挤占音频与显示 DMA 内存。NES worker priority=7；低于后台服务的优先级实测会明显拖慢模拟，不能仅按显示优先的推断调整。严重帧超时只钳制期限到当前时刻，不额外空等一个完整帧周期。性能日志分别记录模拟帧、producer 绘制和 Panel 完成；功能可启动不等于达到可玩速度。验收与失败候选见 [028/12](https://github.com/JiyuShao/ESPocket-Private/issues/156)。
+产品构建将 CPU interpreter 及其高频内存访问函数放入 IRAM，NES 的两个 8 KiB worker 栈保留在 PSRAM，避免挤占音频与显示 DMA 内存。NES worker priority=7；低于后台服务的优先级实测会明显拖慢模拟，不能仅按显示优先的推断调整。严重帧超时只钳制期限到当前时刻，不额外空等一个完整帧周期。性能日志分别记录模拟帧、producer 绘制和 Panel 完成；功能可启动不等于达到可玩速度。验收与失败候选见 [028/12](https://github.com/JiyuShao/ESPocket/issues/156)。
 
 产品 NES 直接生成 16 kHz mono PCM，与实际 Audio Owner 的 16 kHz I²S 播放／录音时钟匹配；不改变共享音频硬件配置。此前 22.05 kHz 需要在 Audio feeder 中实时转换为 16 kHz，设备回溯在该转换任务中触发 Idle 看门狗，队列持续积压。此产品配置的收益与稳定性须绑定实际候选验收。

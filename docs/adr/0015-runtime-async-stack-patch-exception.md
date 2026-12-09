@@ -6,7 +6,7 @@
 
 ## Context
 
-Runtime JS 0.8.3 的异步完成任务固定使用 8 KiB 栈。真实 Promise continuation 调用 GUI 更新发生栈溢出；删掉确认与待决反馈不能满足产品契约。上游锁定版没有预算配置能力，故障与提案见 [008/04](https://github.com/JiyuShao/ESPocket-Private/issues/72)。
+Runtime JS 0.8.3 的异步完成任务固定使用 8 KiB 栈。真实 Promise continuation 调用 GUI 更新发生栈溢出；删掉确认与待决反馈不能满足产品契约。上游锁定版没有预算配置能力，故障与提案见 [008/04](https://github.com/JiyuShao/ESPocket/issues/72)。
 
 ## Decision
 

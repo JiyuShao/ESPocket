@@ -19,6 +19,63 @@ ESPocket 的测试体系同时服务于两件事：让 Pull Request 快速发现
 
 前四层在设备不在时应持续运行。后两层只在固定的 Build Candidate、配置、资源、数据条件、测试版本和设备身份下运行。
 
+## NAV-MIN-01：最小导航试运行基线
+
+`NAV-MIN-01` 只冻结一条可追溯的导航闭环，不把场景调用链、测试层和证据约束混为一层。首跑路径固定为：
+
+```text
+hello → Watch Face/Launcher → Native Root → Detail → Back 返回 Root
+      → PWR Home → release → final snapshot
+```
+
+- **测试层**回答“这层能证明什么”；仍是下表的六层。
+- **场景调用链**回答“本次只观察哪条产品语义”；System/PWR、Shell、Native/Runtime App 是 Owner 边界，不是额外测试层。
+- **证据约束**回答“输入、设备、报告如何绑定”；Product Candidate、Test Image、attempt 和报告身份不能互换。
+
+### 六层边界、状态和证据矩阵
+
+状态只允许使用 `PASS`、`FAIL`、`NOT_RUN`、`BLOCKED`。它们描述该层在本次基线中的结论，不把未执行层折算成通过：
+
+- `PASS`：该层的必需断言和证据齐全，且结论没有超出“可证明范围”。
+- `FAIL`：已执行并观察到断言失败、协议/状态错误、清理失败或证据自相矛盾。
+- `NOT_RUN`：本次没有执行该层，且没有声称拥有该层结果；无设备时第五、六层默认使用此状态。
+- `BLOCKED`：有明确前置条件未满足（例如候选身份、设备 lease、profile 或数据条件缺失），因此不能安全执行；不得用它代替已观察到的失败。
+
+| 层 | NAV-MIN-01 的可证明范围 | 必需证据 | 限制与非结论 |
+| --- | --- | --- | --- |
+| 1. 静态检查 | 文档链接、声明的命令和现有契约结构可检查 | `python3 scripts/docs/check.py --markdown` 输出或等价 CI 记录、提交标识 | 不证明运行时导航或设备行为 |
+| 2. 单元/组件 | 已覆盖的导航/输入/生命周期组件断言 | 相关 Host/组件测试命令及其原始结果 | 不证明跨 Owner 调度或硬件 |
+| 3. Host 业务链路 | 在受控替身上的 hello、Root/Detail/Back/PWR/cleanup 业务语义 | `python3 scripts/check.py` 中相关测试结果，或独立 Host 测试结果 | 不证明真实固件、屏幕、触摸或 GPIO |
+| 4. 协议模拟 | Driver/Adapter 的请求匹配、错误、序号、`inputBusy` 和清理处理 | 受控 transport 的协议测试结果；ACK 不得单独作为通过证据 | 不证明设备真的执行请求 |
+| 5. 真机合成输入 | 固定镜像上由 Test Adapter 注入的同一条软件导航闭环 | 独立 attempt 的 `hello` identity、步骤快照、原始串口日志、release 和 final snapshot | 不证明实体触摸、PWR GPIO、视觉、声学；无设备只能 `NOT_RUN`/`BLOCKED` |
+| 6. 物理硬件验收 | 真实触摸、PWR GPIO、显示观感及其他明确人工/仪器项目 | 独立人工或仪器记录，并标明设备和候选身份 | 不由 Host、协议模拟或 synthetic-input 替代；本基线不执行 |
+
+### 基线排除项
+
+本票不覆盖 Brightness、Quick Settings、Back 超时/确认分支、灭屏唤醒、全 App 矩阵、性能、在线 Store、资源压力、物理触摸、物理 PWR/GPIO、视觉、声学或其他硬件验收。它们可以在后续票据中单独建基线；把这些路径的结果写进本基线会扩大范围。
+
+### 证据模板与当前字段边界
+
+每个层级记录一条不可变结果，至少填写：
+
+```text
+baseline: NAV-MIN-01
+layer: L1 | L2 | L3 | L4 | L5 | L6
+scenario: hello | launcher | native-root | detail | back-to-root | pwr-home | cleanup
+status: PASS | FAIL | NOT_RUN | BLOCKED
+evidence_type: static | component | host | protocol-simulation | synthetic-input | physical-input
+command: <实际执行的命令>
+started_at: <RFC3339>
+finished_at: <RFC3339>
+result: <可观察断言和结果>
+limitations: <不能证明的内容>
+artifacts: <报告、日志、快照或人工记录的引用>
+```
+
+上述是记录模板，不是对 runner 已有 JSON schema 的新增承诺。当前设备 runner 实际报告已有 `attempt`、`startedAt`、`finishedAt`、`deviceId`、`deviceIdentitySource`、`transport`、`inputType`、`physicalInputVerified`、`visualVerified`、`limitations`、`profile`、`testSuite`、`status`、`identity`、`error`、`steps`、`snapshots` 和 `cleanup`；CLI 失败报告另有 `expectedImage`。现有 runner 的 `status` 只产生 `RUNNING`、`PASS`、`FAIL`，不产生本矩阵的 `NOT_RUN`/`BLOCKED`，也不自动产生 `baseline`、层级、场景 ID、源码 commit、候选产物 hash、配置/资源/数据 fingerprint 或人工证据引用。
+
+因此，缺少上述外部绑定信息时只能把证据标为 `BLOCKED` 或 `NOT_RUN`，不能臆造字段或把已有 `PASS` 升格为完整基线通过。每次重试仍须新建 attempt；失败报告、原始日志和清理结果不得覆盖。
+
 ## 工具分工
 
 官方工具提供执行基础设施，ESPocket 保留产品语义和证据判断：

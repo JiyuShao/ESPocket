@@ -1,6 +1,6 @@
 # ESPocket 开发契约
 
-本目录面向 Native App、Runtime App 和设备测试工具开发者，规定 ESPocket 产品框架额外提供的声明与协议语义。这里描述目标 API；实现完成情况和可执行工作以 [本地工作项](https://github.com/JiyuShao/ESPocket-Private/issues) 为准。
+本目录面向 Native App、Runtime App 和设备测试工具开发者，规定 ESPocket 产品框架额外提供的声明与协议语义。这里描述目标 API；实现完成情况和可执行工作以 [GitHub Issues](https://github.com/JiyuShao/ESPocket/issues) 为准。
 
 - [App Page、Card 与 Back 开发 API](app-navigation-card-api.md)：App 声明、导航、Back、Card 生命周期及错误处理；包含[主题开发规范](app-navigation-card-api.md#主题开发规范)，界面优先使用主题样式与颜色变量。
 - [App 暂停与用户活动](app-suspension-and-activity.md)：同次实例、重叠暂停原因、异步完成及有效活动准入。
@@ -11,6 +11,9 @@
 - [分层测试体系](testing-strategy.md)：六层测试模型、官方工具分工、风险门禁和不可变证据。
 - [The-Badge PC 模拟器核查](research/the-badge-simulator-analysis.md)：共享产品代码、Host 适配层、GUI 控制和 ESPocket 方案比较。
 - [原生 Host 模拟器规范](host-simulator-spec.md)：`espocket_sim` 的构建、平台、协议、截图、证据和验收契约。
+- [Host 依赖审计](host-dependency-audit.md)：直接依赖矩阵、真实 production fixture 边界、风险和验证基线。
+- [PC 端模拟器与端到端测试调研](research/pc-simulator-and-e2e-testing.md)：现有 Host、真机测试能力、ESP-Brookesia 模拟后端和后续最小可行架构。
+- [NAV-MIN-01 分层证据索引与收口报告](nav-min-01-closure-report.md)：ESPO-6～ESPO-10 的状态、identity、限制和 attempt 保留规则。
 - [本地 GitHub REST API](github-api.md)：只读仓库／PR／CI 核对与带版本漂移保护的批次 PR 入口。
 - [内存与存储资源契约](resource-budget-contract.md)：跨模块预算归属、资源类型、变更复验与构建／设备证据要求。
 
