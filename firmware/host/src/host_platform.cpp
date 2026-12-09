@@ -196,9 +196,12 @@ Reply Platform::dispatch(std::string_view line)
         reply.operation = field(line, "op");
         return reply;
     };
-    if (line.size() < 2 || line.front() != '{' || line.back() != '}' || field(line, "op").empty()) return reply_for(fail("bad_request"));
+    const auto version = number(line, "version");
+    const auto request_id = number(line, "request_id");
+    const auto operation = field(line, "op");
+    if (!version || *version != 1 || !request_id || operation.empty()) return reply_for(fail("bad_request"));
     if (stopped_) return reply_for(fail("invalid_state"));
-    const auto op = field(line, "op");
+    const auto op = operation;
     if (op == "hello") return reply_for(hello());
     if (op == "snapshot") return reply_for(snapshot_reply());
     if (op == "stimulus.touch") return reply_for(touch(line));
