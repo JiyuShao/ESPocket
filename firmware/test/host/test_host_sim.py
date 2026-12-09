@@ -45,7 +45,7 @@ class HostSimulatorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(all(reply['ok'] for reply in replies))
         self.assertEqual(replies[3]['snapshot']['surface'], 'launcher')
-        self.assertEqual(replies[5]['pixelHex'], '0000')
+        self.assertEqual(replies[5]['pixelHex'], '0101')
         self.assertEqual(report['status'], 'PASS')
         self.assertIn('snapshot.initial.json', snapshots)
         self.assertIn('snapshot.final.json', snapshots)

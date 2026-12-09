@@ -13,7 +13,9 @@ namespace espocket::host {
 struct Reply {
     bool ok = false;
     std::string error;
-    std::string body;
+    std::string body = "{}";
+    uint64_t request_id = 0;
+    std::string operation;
 };
 
 class Platform {
@@ -66,6 +68,7 @@ private:
     Reply release();
     Reply stop();
     void write_snapshot(std::string_view name);
+    void write_frame_evidence() const;
     void write_report(std::string_view status, std::string_view cleanup) const;
     static std::string json_escape(std::string_view value);
 };

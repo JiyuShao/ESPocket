@@ -62,15 +62,19 @@ Platform::Platform(std::filesystem::path evidence_root)
 
 Platform::~Platform()
 {
-    if (!stopped_) write_report("FAIL", "not_stopped");
+    if (!stopped_) {
+        (void)release();
+        write_snapshot("snapshot.final.json");
+        write_report("FAIL", "eof_or_exception");
+    }
 }
 
 Reply Platform::fail(std::string_view error) const
 {
-    return {false, std::string(error), "{}"};
+    return {false, std::string(error), "{}", 0, {}};
 }
 
-Reply Platform::success(std::string body) const { return {true, {}, std::move(body)}; }
+Reply Platform::success(std::string body) const { return {true, {}, std::move(body), 0, {}}; }
 
 Reply Platform::hello() const
 {
@@ -131,7 +135,8 @@ Reply Platform::power_short()
 
 Reply Platform::input_tick(std::string_view line)
 {
-    const auto delta = number(line, "elapsedMs");
+    auto delta = number(line, "advance_ms");
+    if (!delta) delta = number(line, "elapsedMs");
     if (!delta || *delta > 60'000) return fail("bad_request");
     now_ms_ += *delta;
     return success("{\"nowMs\":" + std::to_string(now_ms_) + "}");
@@ -139,10 +144,11 @@ Reply Platform::input_tick(std::string_view line)
 
 Reply Platform::screenshot()
 {
-    frame_.assign(466u * 466u * 2u, 0);
+    frame_.assign(466u * 466u * 2u, static_cast<uint8_t>(snapshot_.frame_revision & 0xff));
     ++capture_id_;
+    write_frame_evidence();
     return success("{\"screenshot\":{\"captureId\":" + std::to_string(capture_id_) +
-                   ",\"width\":466,\"height\":466,\"size\":433552,\"format\":\"rgb565le\"}}");
+                   ",\"width\":466,\"height\":466,\"size\":433552,\"format\":\"rgb565le\",\"stateRevision\":" + std::to_string(snapshot_.state_revision) + ",\"frameRevision\":" + std::to_string(snapshot_.frame_revision) + "}}");
 }
 
 Reply Platform::screenshot_read(std::string_view line)
@@ -185,25 +191,37 @@ Reply Platform::stop()
 Reply Platform::dispatch(std::string_view line)
 {
     commands_ << line << '\n';
-    if (line.size() < 2 || line.front() != '{' || line.back() != '}' || field(line, "op").empty()) return fail("bad_request");
-    if (stopped_) return fail("invalid_state");
+    auto reply_for = [&](Reply reply) {
+        reply.request_id = number(line, "request_id").value_or(0);
+        reply.operation = field(line, "op");
+        return reply;
+    };
+    if (line.size() < 2 || line.front() != '{' || line.back() != '}' || field(line, "op").empty()) return reply_for(fail("bad_request"));
+    if (stopped_) return reply_for(fail("invalid_state"));
     const auto op = field(line, "op");
-    if (op == "hello") return hello();
-    if (op == "snapshot") return snapshot_reply();
-    if (op == "stimulus.touch") return touch(line);
-    if (op == "stimulus.powerShort") return power_short();
-    if (op == "input_tick") return input_tick(line);
-    if (op == "screenshot") return screenshot();
-    if (op == "screenshot.read") return screenshot_read(line);
-    if (op == "release") return release();
-    if (op == "stop") return stop();
-    return fail("unsupported");
+    if (op == "hello") return reply_for(hello());
+    if (op == "snapshot") return reply_for(snapshot_reply());
+    if (op == "stimulus.touch") return reply_for(touch(line));
+    if (op == "stimulus.powerShort") return reply_for(power_short());
+    if (op == "input_tick") return reply_for(input_tick(line));
+    if (op == "screenshot") return reply_for(screenshot());
+    if (op == "screenshot.read") return reply_for(screenshot_read(line));
+    if (op == "release") return reply_for(release());
+    if (op == "stop") return reply_for(stop());
+    return reply_for(fail("unsupported"));
 }
 
 void Platform::write_snapshot(std::string_view name)
 {
     std::ofstream out(attempt_root_ / name);
     out << snapshot_reply().body << '\n';
+}
+
+void Platform::write_frame_evidence() const
+{
+    std::filesystem::create_directories(attempt_root_ / "frames");
+    std::ofstream output(attempt_root_ / "frames" / ("frame-" + std::to_string(capture_id_) + ".rgb565"), std::ios::binary);
+    output.write(reinterpret_cast<const char*>(frame_.data()), static_cast<std::streamsize>(frame_.size()));
 }
 
 void Platform::write_report(std::string_view status, std::string_view cleanup) const
