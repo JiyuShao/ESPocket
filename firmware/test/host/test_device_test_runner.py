@@ -333,6 +333,71 @@ class DeviceTestRunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(DeviceTestError, 'partial request write'):
             driver.request('release')
 
+    def test_malformed_snapshot_is_a_device_error(self):
+        for malformed in (None, 'snapshot', 42, []):
+            with self.subTest(malformed=malformed):
+                driver, _, _ = self.make(lambda _: {'snapshot': malformed})
+                with self.assertRaisesRegex(DeviceTestError, 'missing snapshot object'):
+                    driver.snapshot()
+
+    def test_release_failure_still_collects_final_evidence_and_stops(self):
+        class Empty(MODULE.DeviceTestRunner):
+            def suite(self, profile):
+                pass
+
+            def stop(self):
+                self.stopped = True
+
+        def respond(request):
+            if request['op'] == 'hello':
+                return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
+            if request['op'] == 'release':
+                return {'ok': False, 'error_code': 'internal'}
+            return {'snapshot': snapshot(1)}
+
+        driver, transport, _ = self.make(respond, Empty)
+        driver.stopped = False
+        report = driver.attempt({}, device_id='board-1')
+        self.assertEqual(report['status'], 'FAIL')
+        self.assertIn('releaseError', report['cleanup'])
+        self.assertIn('finalSnapshot', report['cleanup'])
+        self.assertEqual(report['cleanup']['stop'], 'ok')
+        self.assertTrue(driver.stopped)
+        self.assertEqual([request['op'] for request in transport.requests],
+                         ['hello', 'release', 'snapshot'])
+
+    def test_minimal_navigation_runs_through_controlled_protocol_owner(self):
+        profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
+        states = iter([
+            {'surface': 'launcher'},
+            {'foregroundAppId': 'espocket.app.hello', 'pageId': 'root'},
+            {'foregroundAppId': 'espocket.app.hello', 'pageId': 'detail', 'canBack': True},
+            {'foregroundAppId': 'espocket.app.hello', 'pageId': 'root', 'canBack': False},
+            {},
+        ])
+        current = snapshot(0)
+
+        def respond(request):
+            nonlocal current
+            if request['op'] == 'snapshot':
+                current = {**current, 'seq': current['seq'] + 1}
+                return {'snapshot': current}
+            if request['op'] in ('stimulus.touch', 'stimulus.powerShort'):
+                current = {**snapshot(current['seq']), **next(states)}
+                if request['op'] == 'stimulus.powerShort':
+                    current.update({'surface': 'watch_face', 'display': True,
+                                    'foregroundAppId': '', 'pageId': '',
+                                    'canBack': False, 'backPending': False,
+                                    'inputBusy': False})
+            return {}
+
+        driver, transport, _ = self.make(respond)
+        MODULE.navigation.run(driver, profile)
+        self.assertEqual([step['status'] for step in driver.steps], ['PASS'] * 5)
+        self.assertEqual([request['op'] for request in transport.requests].count('stimulus.touch'), 4)
+        self.assertEqual([request['op'] for request in transport.requests].count('stimulus.powerShort'), 1)
+        self.assertEqual(driver.last_seq, 18)
+
     def test_suite_contains_required_semantic_paths(self):
         class Recording(MODULE.DeviceTestRunner):
             def snapshot(self):
@@ -350,21 +415,15 @@ class DeviceTestRunnerTests(unittest.TestCase):
         profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
         driver.suite(profile)
         by_name = {step['name']: step['expected'] for step in driver.steps}
+        self.assertEqual([step['name'] for step in driver.steps], [
+            'Watch Face to Launcher', 'Open Native Root', 'Open Detail',
+            'Detail Edge Back to Root', 'PWR Home',
+        ])
         self.assertEqual(by_name['Watch Face to Launcher']['surface'], 'launcher')
-        self.assertEqual(by_name['Watch Face to Brightness Card']['surface'], 'shell.brightness')
+        self.assertEqual(by_name['Open Native Root']['pageId'], 'root')
+        self.assertTrue(by_name['Open Detail']['canBack'])
         self.assertEqual(by_name['Detail Edge Back to Root']['pageId'], 'root')
-        self.assertFalse(by_name['Root has no Back']['canBack'])
         self.assertEqual(by_name['PWR Home']['surface'], 'watch_face')
-        self.assertFalse(by_name['PWR screen off']['display'])
-        self.assertTrue(by_name['PWR wake']['display'])
-        self.assertTrue(by_name['Back awaits App confirmation']['backPending'])
-        self.assertFalse(by_name['Repeated pending Back stays Detail']['canBack'])
-        self.assertEqual(by_name['Cancel Back preserves Detail']['pageId'], 'detail')
-        self.assertEqual(by_name['Allow Back returns Root']['pageId'], 'root')
-        self.assertFalse(by_name['Back timeout cancels on Detail']['backPending'])
-        self.assertEqual(by_name['Expired confirmation cannot pop']['pageId'], 'detail')
-        self.assertEqual(by_name['Reopen Native starts Root']['pageId'], 'root')
-        self.assertEqual(by_name['Reopened Back confirmation defaults Off']['pageId'], 'root')
 
 
 if __name__ == '__main__':

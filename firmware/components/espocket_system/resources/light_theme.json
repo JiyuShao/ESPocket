@@ -65,12 +65,6 @@
             "text": "#F2F4F8",
             "muted": "#A4ACB8",
             "canvas": "#000000"
-          },
-          "watchPet": {
-            "ink": "#181e1c",
-            "caption": "#758079",
-            "battery": "#297348",
-            "onRed": "#f6f5ef"
           }
         }
       }
@@ -327,18 +321,6 @@
           "bgColor": "${color.surface.pressed}"
         }
       }
-    },
-    "shell.petPress": {
-      "bgColor": "${color.watchPet.ink}"
-    },
-    "shell.petDate": {
-      "textColor": "${color.watchPet.caption}"
-    },
-    "shell.petBattery": {
-      "textColor": "${color.watchPet.battery}"
-    },
-    "shell.petLightText": {
-      "textColor": "${color.watchPet.onRed}"
     },
     "shell.separator": {
       "bgColor": "${color.border.default}"

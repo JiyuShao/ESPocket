@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -35,8 +36,7 @@ enum class GestureIntent : uint8_t {
     WatchFaceNext,
     WatchFacePrevious,
     WatchFaceConfirm,
-    CompanionPet,
-    CompanionFeed,
+    WatchFaceExtensionTap,
 };
 
 enum class ShellGesturePhase { Press, Pressing, Release };
@@ -62,7 +62,17 @@ struct ShellGestureContext {
     bool edge_back_reserved = false;
 };
 
+// Fixed bounds keep input admission on the Display lane independent of extension code.
+struct WatchFaceHitRegion {
+    int left = 0, top = 0, right = 0, bottom = 0;
+    int radius = 0; // A circle centered in the rectangle when positive.
+    bool operator==(const WatchFaceHitRegion &) const = default;
+};
+
 struct ShellGestureState {
+    // Protected by input_mutex. Changing regions disarms a previously admitted tap.
+    std::array<WatchFaceHitRegion, 4> face_regions{};
+    unsigned face_pressed_region = 0, face_pending_region = 0;
     std::mutex input_mutex;
     std::atomic_bool synthetic_input_active = false;
     std::atomic_bool consumed = false;
@@ -76,10 +86,7 @@ struct ShellGestureState {
     std::atomic_bool keyboard_active = false;
     std::atomic_bool watch_face_available = false;
     std::atomic_bool watch_face_selecting = false;
-    std::atomic_bool companion_active = false;
     std::atomic_bool pointer_held = false;
-    std::atomic<uint8_t> companion_press = 0; // 1 = pet, 2 = ball; visual feedback only.
-    std::atomic<int32_t> companion_left = 0, companion_top = 0, companion_right = 0, companion_bottom = 0;
     // Protected by input_mutex, like the rest of a pointer sequence.
     int64_t watch_face_pressed_ms = -1;
     std::atomic<int32_t> quick_settings_top_edge = 37;

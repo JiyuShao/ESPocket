@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import uuid
 from ..e2e import navigation, cards, surfaces, apps, runtime_confirm, reclaim, resources, settings_brightness, audio_playback, store_online
+from ...shared import native_hello
 from .usb_test_client import UsbTestClient, DeviceTestError
 
 LIMITS = 'Synthetic input does not verify touch hardware, PWR GPIO, or visual feedback.'
@@ -99,6 +100,16 @@ class DeviceTestRunner(UsbTestClient):
             raise
         step.update(status='PASS', afterSeq=self.last_seq, samples=count)
 
+    def native_hello(self, profile):
+        native_hello.run_native_hello(self, profile)
+
+    def release(self):
+        return self.request('release')
+
+    def stop(self):
+        """DeviceSupervisor closes the device lease; no device protocol op is sent."""
+        return None
+
     def suite(self, profile):
         navigation.run(self, profile)
 
@@ -118,6 +129,8 @@ class DeviceTestRunner(UsbTestClient):
             self.hello(expected_image)
             if suite == 'navigation':
                 self.suite(profile)
+            elif suite == 'native-hello':
+                self.native_hello(profile)
             elif suite == 'cards':
                 self.card_suite(profile)
             elif suite == 'surfaces':
@@ -167,6 +180,12 @@ class DeviceTestRunner(UsbTestClient):
         except (Exception, KeyboardInterrupt) as error:
             cleanup['tailLogError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'device error after final snapshot'
+        try:
+            self.stop()
+            cleanup['stop'] = 'ok'
+        except (Exception, KeyboardInterrupt) as error:
+            cleanup['stopError'] = f'{type(error).__name__}: {error}'
+            failed = failed or 'stop failed'
         report.update(identity=self.identity, status='FAIL' if failed else 'PASS', error=failed,
                       steps=self.steps, snapshots=self.snapshots, cleanup=cleanup,
                       finishedAt=datetime.now(timezone.utc).isoformat())

@@ -32,10 +32,6 @@ class StorageTest(unittest.TestCase):
         git(self.root, 'commit', '-qm', 'fixture')
         self.commit = git(self.root, 'rev-parse', 'HEAD')
         self.store = Store(self.root)
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1})
-            self.store.put(db, 'control', 'budget', {'workers': 3, 'runtime_limit': 4,
-                'cpu': 3, 'memory_mb': 4096, 'disk_mb': 100000, 'builds': 1, 'integration': 1})
 
     def check(self, extra=None, **kwargs):
         commands = ([extra] if extra else []) + [[sys.executable, 'scripts/check.py']]
