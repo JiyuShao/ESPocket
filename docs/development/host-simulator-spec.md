@@ -2,7 +2,31 @@
 
 ## 状态
 
-设计已确认，代码尚未实现。本文是 `espocket_sim` 的实施规范，实施范围、Issue、状态和验收结果以 GitHub Issue 与 Pull Request 为准。
+已实现无窗口 Native Hello 产品切片。以下各节仍描述完整目标；Runtime Hello、帧导出、SDL 和 CI 不属于当前切片。
+
+### Native Hello 复跑
+
+在仓库根目录使用 Python 3.11+、`idf-component-manager==3.0.3`、Node/npm、CMake 3.20+ 和支持 C++23 的 Clang/libc++。第一次准备依赖需要组件注册表和锁定的 crypto 输入。
+
+```bash
+python3 scripts/firmware/prepare_host_dependencies.py
+python3 scripts/firmware/build_host_sim.py --product-fixture
+python3 -m firmware.test.host.native_hello
+ESPOCKET_NATIVE_BUILD=build/native python3 -m unittest firmware.test.host.test_native_hello_host
+```
+
+产品构建需要新目录（默认 `build/native`）。另用 `--build-dir build/other` 时，运行时指定 `--binary build/other/espocket_sim`，测试时指定对应的 `ESPOCKET_NATIVE_BUILD`。不带 `--product-fixture` 的默认构建只测试合成协议，不能作产品验收。设备使用受管 `run_device_tests.py --suite native-hello`，不发送 Host 的 `input_tick` 或 `stop`。
+
+JSONL 进程复用真实 Test Adapter、System、Shell、Native App 和 LVGL。Host 通过独立存储预置开发者模式，`input_tick` 仅推进合成触摸序列；Owner 超时、手势和显示任务仍使用单调实时时钟。当前使用替代字体，只记录 `Host` 观察，不生成帧或虚构 revision，不是 Physical Acceptance。
+
+每次启动在 `build/native-evidence/<attempt>/` 独立准备资源，`report.json` 用 `beforeSeq`、`afterSeq` 关联 `snapshots[].seq`，`observationSeq` 来自同一快照，`requestId` 对应 `command.jsonl` 和 `stdout.log` 的 `request_id`。例如注入清理失败后，使用打印出来的失败 ID 关联重试：
+
+```bash
+ESPOCKET_HOST_FAIL_RELEASE=1 ESPOCKET_HOST_FAIL_STOP=1 python3 -m firmware.test.host.native_hello
+python3 -m firmware.test.host.native_hello --retry-of FAILED_ATTEMPT_ID
+```
+
+第一条应非零退出并同时记录 `cleanup.releaseError`、`cleanup.stopError` 和最终快照；第二条另建目录，不修改第一条的 `FAIL`。
 
 ## 1. 范围
 
@@ -65,7 +89,7 @@ scripts/firmware/run_host_sim.py
 espocket_sim
 ```
 
-建议命令：
+以下是后续完整 Runner 的目标命令，不是当前切片的复跑入口：
 
 ```bash
 python3 scripts/firmware/build_host_sim.py \

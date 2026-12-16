@@ -83,6 +83,18 @@ target_link_libraries(native_proof PRIVATE actual_gui emulation_nes service_devi
 target_compile_definitions(actual_product PRIVATE BROOKESIA_APP_SETTINGS_VER_MAJOR=0 BROOKESIA_APP_SETTINGS_VER_MINOR=8 BROOKESIA_APP_SETTINGS_VER_PATCH=3 CONFIG_ESPOCKET_RUNTIME_IMAGE_CACHE_BYTES=1048576)
 target_compile_definitions(actual_product PRIVATE SETTINGS_VER_MAJOR=0 SETTINGS_VER_MINOR=8 SETTINGS_VER_PATCH=3)
 
+if(HOST_PRODUCT_MAIN)
+ # Keep the fault fixture and the headless process on the same production graph.
+ add_executable(espocket_sim ${HOST_PRODUCT_MAIN} hardware.cpp ${CMAKE_BINARY_DIR}/generated/resources.cpp)
+ set_target_properties(espocket_sim PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+ target_include_directories(espocket_sim PRIVATE ${P}/components/espocket_test_adapter/src)
+ target_link_libraries(espocket_sim PRIVATE actual_product service_audio)
+ target_compile_definitions(espocket_sim PRIVATE ESPOCKET_HOST_JSONL=1)
+ # Only synthetic trace scheduling uses virtual time. Owner waits retain their real deadlines.
+ set_source_files_properties(${P}/components/espocket_system/src/system_test_input.cpp
+     PROPERTIES COMPILE_DEFINITIONS "esp_timer_get_time=host_input_time_us")
+endif()
+
 # Separately admitted opt-in BLE business chain. Normal five scenarios keep the
 # same graph and assertions; only the named hardware transport is supplied here.
 if(NOT ESPOCKET_BLE_CHAIN_FIXTURE AND DEFINED ENV{ESPOCKET_BLE_CHAIN_FIXTURE})

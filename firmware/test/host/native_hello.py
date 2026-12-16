@@ -1,0 +1,140 @@
+"""Run only the shared Native Hello scenario against a real product build."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import os
+import select
+import subprocess
+import sys
+import uuid
+
+from firmware.test.device.support.device_test_runner import DeviceTestRunner
+from firmware.test.device.support.usb_test_client import PREFIX
+from firmware.test.shared.native_hello import HOME
+
+ROOT = Path(__file__).resolve().parents[3]
+FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
+PROFILE = ROOT / 'firmware/test/device/profiles/circular-466.json'
+
+
+class JsonLines:
+    """Adapt the existing framed client to the Host process, one request at a time."""
+    def __init__(self, process, commands, responses):
+        self.process = process
+        self.commands = commands
+        self.responses = responses
+        self.pending = bytearray()
+
+    def write(self, frame):
+        line = frame.removeprefix(PREFIX)
+        self.commands.write(line)
+        self.commands.flush()
+        self.process.stdin.write(line)
+        self.process.stdin.flush()
+        return len(frame)
+
+    def readline(self, limit):
+        if not select.select([self.process.stdout], [], [], 0.05)[0]:
+            return b''
+        chunk = os.read(self.process.stdout.fileno(), limit)
+        if not chunk:
+            raise RuntimeError('unexpected Host EOF')
+        self.responses.write(chunk)
+        self.responses.flush()
+        self.pending.extend(chunk)
+        if len(self.pending) > limit:
+            raise RuntimeError('oversized Host reply')
+        if not self.pending.endswith(b'\n'):
+            return b''
+        line = PREFIX + self.pending
+        self.pending.clear()
+        return line
+
+
+class HostClient(DeviceTestRunner):
+    def snapshot(self):
+        state = super().snapshot()
+        state.update(observationSeq=state['seq'], requestId=self.request_id)
+        return state
+
+    def native_hello(self, profile):
+        initial = self.snapshot()
+        if initial['inputBusy'] or any(initial[k] != v for k, v in HOME.items()):
+            raise RuntimeError('Host must boot idle on Watch Face')
+        super().native_hello(profile)
+
+    def stop(self):
+        self.request('stop')
+
+
+def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None):
+    attempt_id = str(uuid.uuid4())
+    path = evidence.resolve() / attempt_id
+    path.mkdir(parents=True)
+    report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': 'native-hello',
+              'status': 'FAIL', 'physicalInputVerified': False, 'visualVerified': False,
+              'limitations': 'Owner snapshots only; no rendered frame or physical acceptance.'}
+    (path / 'attempt.json').write_text(json.dumps({**report, 'status': 'RUNNING'}, indent=2) + '\n')
+    try:
+        profile_bytes = profile.read_bytes()
+        profile_data = json.loads(profile_bytes)
+        report['profile'] = profile.name
+        report['profileSha256'] = hashlib.sha256(profile_bytes).hexdigest()
+        with binary.open('rb') as executable:
+            report['binarySha256'] = hashlib.file_digest(executable, 'sha256').hexdigest()
+        build = json.loads((binary.parent / 'product-build.json').read_text())
+        if build['binarySha256'] != report['binarySha256']:
+            raise ValueError('product build identity mismatch')
+        report.update(commit=build['commit'], trackedChanges=build['trackedChanges'])
+        storage = path / 'storage'
+        with (path / 'stderr.log').open('wb') as stderr, (path / 'command.jsonl').open('wb') as commands, \
+                (path / 'stdout.log').open('wb') as responses, (path / 'protocol.log').open('wb') as raw:
+            subprocess.run([sys.executable, FIXTURE / 'prepare_case.py', ROOT, binary.resolve().parent / 'inputs', storage],
+                           stdout=stderr, stderr=stderr, check=True, timeout=60)
+            with subprocess.Popen([binary.resolve(), storage], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=stderr) as process:
+                try:
+                    client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0)
+                    client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
+                    result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
+                                            attempt_id=attempt_id, suite='native-hello')
+                    for key in ('identity', 'status', 'error', 'steps', 'snapshots', 'cleanup', 'startedAt', 'finishedAt'):
+                        report[key] = result[key]
+                finally:
+                    try:
+                        process.stdin.close()
+                    except BrokenPipeError:
+                        pass
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        report['cleanupTimeout'] = True
+                        process.kill()
+                        process.wait()
+                    report['exitCode'] = process.returncode
+                if process.returncode or report.get('cleanupTimeout'):
+                    report['status'] = 'FAIL'
+                    report['error'] = report.get('error') or f'Host exit {process.returncode}'
+        with (path / 'stderr.log').open('rb') as log:
+            for line in log:
+                client.check_log(line)
+    except (Exception, KeyboardInterrupt) as error:
+        report.update(status='FAIL', error=report.get('error') or f'{type(error).__name__}: {error}')
+    if report.get('snapshots'):
+        (path / 'snapshot.initial.json').write_text(json.dumps(report['snapshots'][0]) + '\n')
+    if final := report.get('cleanup', {}).get('finalSnapshot'):
+        (path / 'snapshot.final.json').write_text(json.dumps(final) + '\n')
+    (path / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    return report
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--binary', type=Path, default=ROOT / 'build/native/espocket_sim')
+    parser.add_argument('--evidence', type=Path, default=ROOT / 'build/native-evidence')
+    parser.add_argument('--profile', type=Path, default=PROFILE)
+    parser.add_argument('--retry-of')
+    result = run_attempt(**vars(parser.parse_args()))
+    print(result['attempt'], result['status'], result.get('error') or '')
+    sys.exit(result['status'] != 'PASS')
