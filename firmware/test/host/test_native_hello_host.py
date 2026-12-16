@@ -1,7 +1,9 @@
 """Black-box checks against the opt-in product build, never the smoke simulator."""
+import io
 import json
 import os
 import sys
+from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
 import subprocess
@@ -10,11 +12,56 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from firmware.test.host.native_hello import PROFILE, run_attempt
+from firmware.test.device.support.usb_test_client import PREFIX
+from firmware.test.host.native_hello import HostClient, JsonLines, PROFILE, run_attempt
 
 BUILD = Path(os.environ.get('ESPOCKET_NATIVE_BUILD', ROOT / 'build/native'))
 BINARY = BUILD / 'espocket_sim'
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
+
+
+class HostReplyTests(unittest.TestCase):
+    def setUp(self):
+        read, write = os.pipe()
+        self.writer = self.enterContext(os.fdopen(write, 'wb', buffering=0))
+        self.process = SimpleNamespace(stdout=self.enterContext(os.fdopen(read, 'rb')), stdin=io.BytesIO())
+        self.responses = io.BytesIO()
+        self.wire = JsonLines(self.process, io.BytesIO(), self.responses)
+
+    def test_timeout_then_late_reply_and_release_in_one_read(self):
+        late = b'{"version":1,"request_id":1,"ok":false,"error_code":"late"}\n'
+        release = b'{"version":1,"request_id":2,"ok":true}\n'
+        snapshot = (b'{"version":1,"request_id":3,"ok":true,"snapshot":{"seq":1,"display":true,'
+                    b'"surface":"watch_face","foregroundAppId":"","pageId":"","canBack":false,'
+                    b'"backPending":false,"inputBusy":false}}\n')
+        stop = b'{"version":1,"request_id":4,"ok":true}\n'
+
+        def respond(line):
+            # Hold hello until release is sent. The old reply cannot satisfy cleanup.
+            replies = {'hello': b'', 'release': late + release, 'snapshot': snapshot, 'stop': stop}
+            self.writer.write(replies[json.loads(line)['op']])
+            return len(line)
+
+        self.process.stdin = SimpleNamespace(write=respond, flush=lambda: None)
+        client = HostClient(self.wire, io.BytesIO(), request_seed=0, timeout=0.1)
+        report = client.attempt({}, device_id=None, suite='native-hello')
+        self.assertEqual(report['status'], 'FAIL')
+        self.assertIn('hello: response timeout', report['error'])
+        self.assertEqual(report['cleanup']['release'], 'ok')
+        self.assertEqual(report['cleanup']['finalSnapshot']['requestId'], 3)
+        self.assertEqual(report['cleanup']['stop'], 'ok')
+        self.assertEqual(self.responses.getvalue(), late + release + snapshot + stop)
+
+    def test_fragmented_line_and_partial_next_reply_keep_per_line_limit(self):
+        self.writer.write(b'{"a":')
+        self.assertEqual(self.wire.readline(8), b'')
+        self.writer.write(b'1}\n{"b":')
+        self.assertEqual(self.wire.readline(8), PREFIX + b'{"a":1}\n')
+        self.writer.write(b'2}\n')
+        self.assertEqual(self.wire.readline(8), PREFIX + b'{"b":2}\n')
+        self.writer.write(b'123456789\n')
+        with self.assertRaisesRegex(RuntimeError, 'oversized Host reply'):
+            self.wire.readline(8)
 
 
 @unittest.skipUnless('ESPOCKET_NATIVE_BUILD' in os.environ or BINARY.exists(), 'build the native product simulator first')
@@ -57,6 +104,33 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertNotEqual(retry['attempt'], failed['attempt'])
             self.assertEqual(retry['retryOf'], failed['attempt'])
             self.assertEqual(previous.read_bytes(), original)
+
+    def test_owner_stop_error_fails_even_with_balanced_resources(self):
+        for owner, release_error in [('app', False), ('shell', False), ('shell', True)]:
+            message = 'Managed App stop failed:' if owner == 'app' else 'Circular Shell stop failed:'
+            faults = {'ESPOCKET_HOST_OWNER_STOP_LOG': owner}
+            if release_error:
+                faults['ESPOCKET_HOST_FAIL_RELEASE'] = '1'
+            with self.subTest(faults=faults), tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, faults):
+                report = run_attempt(BINARY, Path(directory))
+                path = Path(directory) / report['attempt']
+                self.assertIn('exitCode', report, report.get('error'))
+                self.assertIn(message, (path / 'stderr.log').read_text())
+                self.assertEqual(report['status'], 'FAIL')
+                self.assertEqual(report['exitCode'], 1)
+                stop = json.loads((path / 'stdout.log').read_bytes().splitlines()[-1])
+                self.assertTrue(stop['resourcesClean'])
+                self.assertFalse(stop['ok'])
+                self.assertEqual(stop['error_code'], 'stop_failed')
+                self.assertNotIn('stop', report['cleanup'])
+                self.assertIn(message, report['cleanup']['stopError'])
+                if release_error:
+                    self.assertIn('cleanup_failed', report['error'])
+                    self.assertIn('cleanup_failed', report['cleanup']['releaseError'])
+                else:
+                    self.assertIn(message, report['error'])
+                    self.assertEqual(report['cleanup']['release'], 'ok')
+                self.assertFalse(report['cleanup']['finalSnapshot']['inputBusy'])
 
     def test_independent_cleanup_failures_never_pass(self):
         for release, stop in ((True, False), (False, True), (True, True)):

@@ -10,7 +10,7 @@ import sys
 import uuid
 
 from firmware.test.device.support.device_test_runner import DeviceTestRunner
-from firmware.test.device.support.usb_test_client import PREFIX
+from firmware.test.device.support.usb_test_client import DeviceTestError, PREFIX
 from firmware.test.shared.native_hello import HOME
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -35,21 +35,26 @@ class JsonLines:
         return len(frame)
 
     def readline(self, limit):
-        if not select.select([self.process.stdout], [], [], 0.05)[0]:
+        # A delayed response can share a pipe read with the next cleanup reply.
+        if b'\n' not in self.pending:
+            if not select.select([self.process.stdout], [], [], 0.05)[0]:
+                return b''
+            chunk = os.read(self.process.stdout.fileno(), limit)
+            if not chunk:
+                raise RuntimeError('unexpected Host EOF')
+            self.responses.write(chunk)
+            self.responses.flush()
+            self.pending.extend(chunk)
+        end = self.pending.find(b'\n') + 1
+        if not end:
+            if len(self.pending) >= limit:
+                raise RuntimeError('oversized Host reply')
             return b''
-        chunk = os.read(self.process.stdout.fileno(), limit)
-        if not chunk:
-            raise RuntimeError('unexpected Host EOF')
-        self.responses.write(chunk)
-        self.responses.flush()
-        self.pending.extend(chunk)
-        if len(self.pending) > limit:
+        line = self.pending[:end]
+        del self.pending[:end]
+        if end > limit:
             raise RuntimeError('oversized Host reply')
-        if not self.pending.endswith(b'\n'):
-            return b''
-        line = PREFIX + self.pending
-        self.pending.clear()
-        return line
+        return PREFIX + line
 
 
 class HostClient(DeviceTestRunner):
@@ -118,7 +123,20 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None):
                     report['error'] = report.get('error') or f'Host exit {process.returncode}'
         with (path / 'stderr.log').open('rb') as log:
             for line in log:
-                client.check_log(line)
+                # Preserve the Owner diagnostic even if stop returned a generic error or a stale OK.
+                if b'Managed App stop failed:' in line or b'Circular Shell stop failed:' in line:
+                    cleanup = report['cleanup']
+                    cleanup.pop('stop', None)
+                    detail = line.decode(errors='replace').strip()
+                    cleanup['stopError'] = f"{cleanup.get('stopError', 'stop failed')}: {detail}"
+                    if report.get('error') in (None, 'stop failed'):
+                        report['error'] = cleanup['stopError']
+                    report['status'] = 'FAIL'
+                try:
+                    client.check_log(line)
+                except DeviceTestError as error:
+                    report['status'] = 'FAIL'
+                    report['error'] = report.get('error') or f'{type(error).__name__}: {error}'
     except (Exception, KeyboardInterrupt) as error:
         report.update(status='FAIL', error=report.get('error') or f'{type(error).__name__}: {error}')
     if report.get('snapshots'):

@@ -6,6 +6,7 @@
 #include "brookesia/service_device/service_device.hpp"
 #include "driver/usb_serial_jtag.h"
 #include "usb_frame.hpp"
+#include "esp_log.h"
 #include <boost/json.hpp>
 #include <algorithm>
 #include <atomic>
@@ -14,6 +15,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
+#include <mutex>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <unistd.h>
@@ -24,6 +27,8 @@ void register_storage_device(std::string);
 void join_tasks();
 extern std::atomic<unsigned> tasks_live, queues_live, semaphores_live;
 extern unsigned fonts_acquired, fonts_released;
+extern std::mutex log_mutex;
+extern std::string logs;
 }
 
 namespace {
@@ -150,15 +155,28 @@ int main(int argc, char **argv)
             std::cerr << "espocket_sim: " << error.what() << '\n';
         }
         product.stop();
+        // Replay only the System diagnostic, without forcing the stop verdict or leaking resources.
+        if (const char *fault = std::getenv("ESPOCKET_HOST_OWNER_STOP_LOG")) {
+            if (std::string_view(fault) == "app")
+                ESP_LOGE("ESPocket.System", "Managed App stop failed: espocket.app.hello: injected");
+            if (std::string_view(fault) == "shell")
+                ESP_LOGE("ESPocket.System", "Circular Shell stop failed: injected");
+        }
         product.deinit();
     }
     services.deinit();
     join_tasks();
     esp_brookesia::runtime::RuntimeBackendRegistry::remove_all_plugins();
-    const bool clean = !tasks_live && !queues_live && !semaphores_live && fonts_acquired == fonts_released &&
-                       !std::getenv("ESPOCKET_HOST_FAIL_STOP");
+    const bool resources_clean = !tasks_live && !queues_live && !semaphores_live && fonts_acquired == fonts_released;
+    // System::stop() returns void. An owner can fail before deinit reclaims its resources.
+    const bool owners_clean = [] {
+        std::lock_guard lock(log_mutex);
+        return logs.find("E ESPocket.System: Managed App stop failed:") == std::string::npos &&
+               logs.find("E ESPocket.System: Circular Shell stop failed:") == std::string::npos;
+    }();
+    const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP");
     if (stopped) {
-        json::object reply{{"version", 1}, {"request_id", stop_id}, {"ok", clean}};
+        json::object reply{{"version", 1}, {"request_id", stop_id}, {"ok", clean}, {"resourcesClean", resources_clean}};
         if (!clean) reply["error_code"] = "stop_failed";
         std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
     }
