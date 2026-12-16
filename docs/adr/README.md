@@ -49,3 +49,4 @@ ADR 记录替代方案代价显著、需要长期保持可追溯的 ESPocket 决
 | [0032](0032-disabled-workflow-engine-manual-matt-github.md) | superseded by 0034 | 暂停本地 Workflow Engine，恢复手动 Matt/GitHub 流程；自动派工入口 fail closed。 |
 | [0033](0033-read-only-github-issue-migration.md) | accepted | 先以只读适配器观察 GitHub Issue 映射，再切换任务权威。 |
 | [0034](0034-github-issues-authoritative-local-tracker-retired.md) | accepted | GitHub Issue 成为唯一任务权威，退役本地 tracker 与调度引擎。 |
+| [0035](0035-native-host-simulator-for-product-e2e.md) | accepted | 使用 The-Badge 风格的原生 Host 产品组合承载 PC 端到端测试。 |
