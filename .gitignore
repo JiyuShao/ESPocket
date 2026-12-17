@@ -364,5 +364,8 @@ firmware/sdkconfig.old
 firmware/components/gen_bmgr_codes/
 firmware/littlefs/
 
+## Generated delivery artifacts
+.archify/
+
 # License snapshots must include notices beneath upstream lib/ directories.
 !/LICENSES/**

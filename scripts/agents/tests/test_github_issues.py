@@ -44,19 +44,24 @@ class GitHubIssueProjectionTests(unittest.TestCase):
             self.assertEqual(local[".scratch/001-demo/issues/01-task.md"]["title"], "Task")
             self.assertEqual(local[".scratch/001-demo/issues/01-task.md"]["status"], "resolved")
 
-    def test_report_identifies_missing_duplicate_and_field_differences(self):
+    def test_report_uses_manifest_without_local_tickets(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            issue_dir = root / ".scratch/001-demo/issues"
-            issue_dir.mkdir(parents=True)
-            (root / ".scratch/README.md").write_text("# Scratch\n")
-            (root / ".scratch/001-demo/spec.md").write_text("# Demo\n\nSequence: 001\nStatus: active\nBlocked by: None\n")
-            (issue_dir / "01-task.md").write_text(
-                "# Task\n\nStatus: ready-for-agent\nBlocked by: None\n"
-            )
-            (issue_dir / "02-missing.md").write_text(
-                "# Missing\n\nStatus: needs-info\nBlocked by: None\n"
-            )
+            scratch = root / ".scratch/001-demo/issues"
+            scratch.mkdir(parents=True)
+            (scratch / "01-task.md").write_text("# Stale local ticket\n")
+            self.assertEqual(_load_local_source(root), {})
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifest = root / "docs/migrations/scratch-github-issue-map.json"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({"mappings": [
+                {"ticket": ".scratch/001-demo/issues/01-task.md", "title": "Task",
+                 "source_status": "ready-for-agent", "source_sha256": "a" * 64},
+                {"ticket": ".scratch/001-demo/issues/02-missing.md", "title": "Missing",
+                 "source_status": "needs-info", "source_sha256": "b" * 64},
+            ]}))
             marker = ticket_marker(".scratch/001-demo/issues/01-task.md")
             report = consistency_report(root, [
                 {"number": 10, "title": "Renamed", "state": "open",
@@ -67,10 +72,8 @@ class GitHubIssueProjectionTests(unittest.TestCase):
             ])
             self.assertEqual(report["state"], "OBSERVED")
             self.assertEqual(report["summary"], {
-                "missing_on_github": 1,
-                "duplicate_on_github": 1,
-                "title_mismatch": 1,
-                "status_mismatch": 1,
+                "missing_on_github": 1, "duplicate_on_github": 1,
+                "title_mismatch": 1, "status_mismatch": 1,
             })
             self.assertEqual(report["github"]["unmarked_issue_numbers"], [12])
             self.assertEqual(report["github"]["duplicate_ticket_markers"], [".scratch/001-demo/issues/01-task.md"])

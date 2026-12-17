@@ -26,11 +26,11 @@ int main(){
  finish(true);assert(persisted=="blue_arctic" && owner->observe(newer)->state==WatchFacePreference::State::Succeeded);
  const auto failed=owner->request("tiger").value();finish(false);assert(owner->observe(failed)->state!=WatchFacePreference::State::Succeeded && persisted=="blue_arctic");
  const auto retry=owner->request("tiger").value();finish(true);assert(owner->observe(retry)->state==WatchFacePreference::State::Succeeded);
- owner->request("blue_arctic");owner->request("pokemon_companions");owner.reset(); // GUI/session cannot drop newer queued preference.
+ owner->request("blue_arctic");owner->request("a_clean_outline");owner.reset(); // GUI/session cannot drop newer queued preference.
  auto replacement=std::make_unique<WatchFacePreference>([&](auto id,auto done){saves.push_back({id,done});return true;});
  replacement->request("blue_arctic"); // new Shell selection shares the same physical sequence.
  finish(true);assert(saves.size()==1 && saves.front().id=="blue_arctic");finish(true);assert(persisted=="blue_arctic");
- replacement->request("tiger");auto latest=replacement->request("pokemon_companions").value();finish(true);finish(false);
+ replacement->request("tiger");auto latest=replacement->request("a_clean_outline").value();finish(true);finish(false);
  assert(persisted=="tiger" && replacement->observe(latest)->state==WatchFacePreference::State::Uncertain);
  assert(saves.empty());replacement.reset();
  WatchFacePreference unavailable([](auto,auto){return false;});auto rejected=unavailable.request("tiger").value();assert(unavailable.observe(rejected)->state==WatchFacePreference::State::Uncertain && unavailable.observe(rejected)->detail=="storage_submission_failed");

@@ -1,5 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Extension inputs belong to the explicit composition tool, not IDF variables.
+foreach(key IN ITEMS ESPOCKET_EXTENSION_PROFILE ESPOCKET_EXTENSION_ROOT ESPOCKET_EXTENSION_LOCK)
+    if(DEFINED ${key} OR DEFINED ENV{${key}})
+        message(FATAL_ERROR "${key} is not accepted by the ESPocket firmware project")
+    endif()
+endforeach()
+
 set(PROJECT_VER "0.3.0")
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/native_apps")
 
