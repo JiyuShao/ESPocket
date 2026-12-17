@@ -29,19 +29,10 @@ from interruption_control import run_controls
 sys.path.insert(0, str(REFERENCE))
 sys.path.insert(0, str(ROOT / 'scripts/firmware'))
 import input_preparation
-from prepare_patched_component import prepare, inventory
+from prepare_patched_component import inventory
+from prepare_host_product import prepare_inputs, prepare_overlay
 import prepare_host_crypto_dependencies as crypto_dependencies
 
-COMPONENTS = (
-    'quickjs-ng', 'esp-boost', 'brookesia_lib_utils', 'brookesia_service_manager',
-    'brookesia_service_helper', 'brookesia_runtime_manager', 'brookesia_runtime_js',
-    'brookesia_gui_interface', 'brookesia_gui_lvgl', 'brookesia_hal_interface',
-    'brookesia_hal_adaptor', 'brookesia_system_core', 'brookesia_service_storage',
-    'brookesia_service_display', 'brookesia_service_device', 'brookesia_service_audio',
-    'brookesia_emulation_nes', 'brookesia_app_store', 'brookesia_mcp_utils',
-    'brookesia_agent_manager', 'brookesia_agent_coze', 'brookesia_agent_xiaozhi',
-    'mcp-c-sdk', 'esp_mmap_assets',
-)
 PRODUCT_COMPONENTS = (
     'espocket_system', 'espocket_navigation', 'espocket_semantics',
     'espocket_test_adapter', 'shell_circular',
@@ -276,27 +267,11 @@ class RealProductAssemblyFailureTest(unittest.TestCase):
         for name in ('check_resources.py', 'CMakeLists.txt'):
             shutil.copy2(ROOT/'firmware/main'/name, firmware/'main'/name)
         inputs = attempt/'inputs'; patches = attempt/'patches'
-        raw_identity = {}
-        names = [(name, 'espressif__'+name) for name in COMPONENTS] + [('lvgl__lvgl', 'lvgl__lvgl')]
-        for short, name in names:
-            source = pristine/name
-            self.assertTrue(source.is_dir(), name)
-            raw_identity[name] = inventory(source)
-            manifests = list((ROOT/'firmware/patches'/name).glob('*/manifest.json'))
-            if manifests:
-                self.assertEqual(len(manifests), 1)
-                shutil.copytree(manifests[0].parent, patches/short)
-                prepare(source, patches/short/'manifest.json', inputs/short)
-            else:
-                shutil.copytree(source, inputs/short)
-            guard_disk()
+        raw_identity = prepare_inputs(ROOT, pristine, inputs, patches, guard_disk)
         crypto = attempt/'crypto'; shutil.copytree(crypto_source, crypto)
         crypto_lock = crypto_dependencies.load_lock(ROOT)
         crypto_dependencies.verify_files(crypto, crypto_lock['crypto']['files'])
-        overlay = attempt/'build/crypto-overlay/mbedtls'; overlay.mkdir(parents=True)
-        (overlay.parent/'sdkconfig.h').write_text('#pragma once\n')
-        for header in (crypto/'tf-psa-crypto/drivers/builtin/include/mbedtls/private').glob('*.h'):
-            (overlay/header.name).symlink_to(header)
+        overlay = prepare_overlay(attempt/'build', crypto)
         frozen = {name: inventory(path) for name, path in
                   (('fixture', fixture), ('reference', reference), ('product', product),
                    ('inputs', inputs), ('patches', patches), ('crypto', crypto))}
