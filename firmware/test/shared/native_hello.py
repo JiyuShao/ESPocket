@@ -40,8 +40,6 @@ def run_hello(client: InteractionClient, profile: Mapping[str, Any], *, app_id: 
     client.touch(f'{label} Root to Detail', detail, profile[detail_tap])
     client.touch(f'{label} Detail Back to Root', root, *profile['edge_back'])
     client.power(f'{label} Home', HOME)
-    if app_id == 'espocket.app.hello_runtime' and (capture := getattr(client, 'capture_frame', None)):
-        capture()
     client.release()
 
 

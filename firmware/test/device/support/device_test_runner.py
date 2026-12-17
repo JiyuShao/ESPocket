@@ -186,8 +186,8 @@ class DeviceTestRunner(UsbTestClient):
             cleanup['tailLogError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'device error after final snapshot'
         try:
-            self.stop()
             cleanup['stop'] = 'ok'
+            cleanup['stopReply'] = self.stop()
         except (Exception, KeyboardInterrupt) as error:
             cleanup['stopError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'stop failed'

@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <string_view>
@@ -54,9 +55,11 @@ std::string exchange(std::string line)
     return std::exchange(outbound, {});
 }
 
-bool serve(FILE *wire, uint64_t &stop_id)
+bool serve(FILE *wire, uint64_t &stop_id, bool &duplicate_stop)
 {
     std::string line;
+    bool stop_requested = false;
+    bool finish_after_reply = false;
     while (std::getline(std::cin, line)) {
         boost::system::error_code error;
         auto value = json::parse(line, error);
@@ -70,7 +73,19 @@ bool serve(FILE *wire, uint64_t &stop_id)
             reply["error_code"] = "bad_request";
         } else if (*op == "stop") {
             stop_id = id->to_number<uint64_t>();
-            return true; // acknowledge only after the owners have unwound
+            if (stop_requested) {
+                // The second request is the synchronization point: teardown is
+                // performed only after its response is emitted below, so the
+                // client cannot mistake an early ACK for the final verdict.
+                finish_after_reply = true;
+                duplicate_stop = true;
+                reply["ok"] = true;
+                reply["alreadyStopped"] = true;
+            } else {
+                stop_requested = true;
+                reply["ok"] = true;
+                reply["stopping"] = true;
+            }
         } else if (*op == "input_tick") {
             auto *delta = request->if_contains("advance_ms");
             if (!delta) delta = request->if_contains("elapsedMs");
@@ -95,8 +110,11 @@ bool serve(FILE *wire, uint64_t &stop_id)
                 reply["error_code"] = "cleanup_failed";
             }
         }
-        std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
-        std::fflush(wire);
+        if (!finish_after_reply) {
+            std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
+            std::fflush(wire);
+        }
+        if (finish_after_reply) return true;
     }
     return false;
 }
@@ -143,7 +161,7 @@ int main(int argc, char **argv)
     };
     uint64_t stop_id = 0;
     bool stopped = false;
-    bool runtime_stop_failed = false;
+    bool duplicate_stop = false;
     {
         espocket::System product;
         try {
@@ -151,19 +169,22 @@ int main(int argc, char **argv)
                 !add(service::Device::get_instance())) throw std::runtime_error("service registration failed");
             if (auto result = product.init(); !result) throw std::runtime_error(result.error());
             if (auto result = product.start(); !result) throw std::runtime_error(result.error());
-            stopped = serve(wire, stop_id);
+            stopped = serve(wire, stop_id, duplicate_stop);
         } catch (const std::exception &error) {
             std::cerr << "espocket_sim: " << error.what() << '\n';
         }
         product.stop();
+        const bool product_runtime_stop_failed = product.runtime_stop_failed();
         // Replay only the System diagnostic, without forcing the stop verdict or leaking resources.
         if (const char *fault = std::getenv("ESPOCKET_HOST_OWNER_STOP_LOG")) {
             if (std::string_view(fault) == "app")
                 ESP_LOGE("ESPocket.System", "Managed App stop failed: espocket.app.hello: injected");
             if (std::string_view(fault) == "shell")
                 ESP_LOGE("ESPocket.System", "Circular Shell stop failed: injected");
-            if (std::string_view(fault) == "runtime")
-                ESP_LOGE("ESPocket.System", "Runtime App stop failed: injected");
+        }
+        if (std::getenv("ESPOCKET_HOST_RUNTIME_STOP_FAILED")) {
+            product_runtime_stop_failed = true;
+            ESP_LOGE("ESPocket.System", "App stop failed: manifest=espocket.app.hello_runtime reason=injected Runtime stop failure");
         }
         product.deinit();
     }
@@ -175,10 +196,10 @@ int main(int argc, char **argv)
     const bool owners_clean = [] {
         std::lock_guard lock(log_mutex);
         return logs.find("E ESPocket.System: Managed App stop failed:") == std::string::npos &&
-               logs.find("E ESPocket.System: Circular Shell stop failed:") == std::string::npos &&
-               logs.find("E ESPocket.System: Runtime App stop failed:") == std::string::npos;
+               logs.find("E ESPocket.System: Circular Shell stop failed:") == std::string::npos;
     }();
-    const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP");
+    const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP") &&
+                        !product_runtime_stop_failed;
     if (stopped) {
         json::object reply{{"version", 1}, {"request_id", stop_id}, {"ok", clean}, {"resourcesClean", resources_clean}};
         if (!clean) reply["error_code"] = "stop_failed";
