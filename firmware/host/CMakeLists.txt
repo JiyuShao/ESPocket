@@ -16,8 +16,10 @@ if(ESPOCKET_HOST_ENABLE_REAL_FIXTURE AND ESPOCKET_HOST_ENABLE_REAL_PRODUCT_FIXTU
     message(FATAL_ERROR "Select only one real Host fixture")
 endif()
 
-add_executable(espocket_sim src/main.cpp src/host_platform.cpp)
-target_compile_options(espocket_sim PRIVATE -Wall -Wextra -Wpedantic)
+if(NOT ESPOCKET_HOST_ENABLE_REAL_PRODUCT_FIXTURE)
+    add_executable(espocket_sim src/main.cpp src/host_platform.cpp)
+    target_compile_options(espocket_sim PRIVATE -Wall -Wextra -Wpedantic)
+endif()
 
 if(ESPOCKET_HOST_ENABLE_REAL_FIXTURE)
     if(NOT INPUT_ROOT OR NOT CRYPTO_ROOT)
@@ -40,6 +42,7 @@ elseif(ESPOCKET_HOST_ENABLE_REAL_PRODUCT_FIXTURE)
                 "use scripts/firmware/build_host_sim.py --product-fixture")
         endif()
     endforeach()
+    set(HOST_PRODUCT_MAIN "${CMAKE_CURRENT_SOURCE_DIR}/src/product_main.cpp")
     # This target reuses the complete, audited product fixture: System::init/
     # start, CircularShell, Watch Face and Launcher TUs plus host hardware.
     # It is opt-in because its prepared product/dependency inputs are large and
@@ -47,5 +50,5 @@ elseif(ESPOCKET_HOST_ENABLE_REAL_PRODUCT_FIXTURE)
     add_subdirectory(
         "${CMAKE_CURRENT_LIST_DIR}/../test/host/fixtures/real_product_assembly_failure"
         "${CMAKE_BINARY_DIR}/real-product-assembly")
-    add_custom_target(espocket_host_real_product_fixture DEPENDS native_proof)
+    add_custom_target(espocket_host_real_product_fixture DEPENDS native_proof espocket_sim)
 endif()

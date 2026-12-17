@@ -366,6 +366,33 @@ class DeviceTestRunnerTests(unittest.TestCase):
         self.assertEqual([request['op'] for request in transport.requests],
                          ['hello', 'release', 'snapshot'])
 
+    def test_native_hello_device_attempt_uses_only_device_commands(self):
+        profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
+        seq = 0
+        current = {}
+        states = iter([{'surface': 'launcher'},
+                       {'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello', 'pageId': 'root'},
+                       {'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello', 'pageId': 'detail', 'canBack': True},
+                       {'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello', 'pageId': 'root'}, {}])
+
+        def respond(request):
+            nonlocal seq, current
+            if request['op'] == 'hello':
+                return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
+            if request['op'] == 'snapshot':
+                seq += 1
+                return {'snapshot': snapshot(seq, **current)}
+            if request['op'] in ('stimulus.touch', 'stimulus.powerShort'):
+                current = next(states)
+            return {}
+
+        driver, transport, _ = self.make(respond)
+        report = driver.attempt(profile, device_id='board-1', suite='native-hello')
+        self.assertEqual(report['status'], 'PASS', report['error'])
+        self.assertEqual(len(report['steps']), 5)
+        self.assertEqual(report['cleanup']['finalSnapshot']['surface'], 'watch_face')
+        self.assertTrue(all(request['op'] in CAPABILITIES for request in transport.requests))
+
     def test_minimal_navigation_runs_through_controlled_protocol_owner(self):
         profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
         states = iter([
