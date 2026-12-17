@@ -103,6 +103,9 @@ class DeviceTestRunner(UsbTestClient):
     def native_hello(self, profile):
         native_hello.run_native_hello(self, profile)
 
+    def runtime_hello(self, profile):
+        native_hello.run_runtime_hello(self, profile)
+
     def release(self):
         return self.request('release')
 
@@ -131,6 +134,8 @@ class DeviceTestRunner(UsbTestClient):
                 self.suite(profile)
             elif suite == 'native-hello':
                 self.native_hello(profile)
+            elif suite == 'runtime-hello':
+                self.runtime_hello(profile)
             elif suite == 'cards':
                 self.card_suite(profile)
             elif suite == 'surfaces':

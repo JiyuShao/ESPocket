@@ -11,7 +11,7 @@ import uuid
 
 from firmware.test.device.support.device_test_runner import DeviceTestRunner
 from firmware.test.device.support.usb_test_client import DeviceTestError, PREFIX
-from firmware.test.shared.native_hello import HOME
+from firmware.test.shared.native_hello import HOME, run_runtime_hello
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
@@ -69,15 +69,35 @@ class HostClient(DeviceTestRunner):
             raise RuntimeError('Host must boot idle on Watch Face')
         super().native_hello(profile)
 
+    def runtime_hello(self, profile):
+        initial = self.snapshot()
+        if initial['inputBusy'] or any(initial[k] != v for k, v in HOME.items()):
+            raise RuntimeError('Host must boot idle on Watch Face')
+        run_runtime_hello(self, profile)
+        runtime_snapshots = [sample for sample in self.snapshots
+                             if sample.get('foregroundAppId') == 'espocket.app.hello_runtime']
+        if not runtime_snapshots:
+            raise RuntimeError('Runtime Hello produced no foreground package snapshot')
+        identity = {(sample.get('packageId'), sample.get('packageVersion'),
+                     sample.get('packageSha256'), sample.get('runtimeInstance'))
+                    for sample in runtime_snapshots}
+        if len(identity) != 1:
+            raise RuntimeError(f'Runtime package identity changed during attempt: {identity}')
+        package_id, version, digest, instance = next(iter(identity))
+        if not package_id or not version or not digest or not instance:
+            raise RuntimeError('Runtime snapshot omitted Core admission identity')
+        self.runtime_package_identity = {'id': package_id, 'version': version,
+                                         'artifactSha256': digest, 'instance': instance}
+
     def stop(self):
         self.request('stop')
 
 
-def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None):
+def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
     attempt_id = str(uuid.uuid4())
     path = evidence.resolve() / attempt_id
     path.mkdir(parents=True)
-    report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': 'native-hello',
+    report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': suite,
               'status': 'FAIL', 'physicalInputVerified': False, 'visualVerified': False,
               'limitations': 'Owner snapshots only; no rendered frame or physical acceptance.'}
     (path / 'attempt.json').write_text(json.dumps({**report, 'status': 'RUNNING'}, indent=2) + '\n')
@@ -103,9 +123,11 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None):
                     client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0)
                     client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
                     result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
-                                            attempt_id=attempt_id, suite='native-hello')
+                                            attempt_id=attempt_id, suite=suite)
                     for key in ('identity', 'status', 'error', 'steps', 'snapshots', 'cleanup', 'startedAt', 'finishedAt'):
                         report[key] = result[key]
+                    if getattr(client, 'runtime_package_identity', None):
+                        report['runtimePackage'] = client.runtime_package_identity
                 finally:
                     try:
                         process.stdin.close()
@@ -152,7 +174,7 @@ if __name__ == '__main__':
     parser.add_argument('--binary', type=Path, default=ROOT / 'build/native/espocket_sim')
     parser.add_argument('--evidence', type=Path, default=ROOT / 'build/native-evidence')
     parser.add_argument('--profile', type=Path, default=PROFILE)
-    parser.add_argument('--retry-of')
+    parser.add_argument('--suite', choices=('native-hello', 'runtime-hello'), default='native-hello')
     result = run_attempt(**vars(parser.parse_args()))
     print(result['attempt'], result['status'], result.get('error') or '')
     sys.exit(result['status'] != 'PASS')

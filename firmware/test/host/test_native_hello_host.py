@@ -86,7 +86,18 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertEqual(report['cleanup']['stop'], 'ok')
             self.assertEqual(report['exitCode'], 0)
 
-    def test_non_edge_back_times_out_and_successful_retry_preserves_failure(self):
+    def test_runtime_hello_reports_admitted_package_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = run_attempt(BINARY, Path(directory), suite='runtime-hello')
+            self.assertEqual(report['status'], 'PASS', report.get('error'))
+            package = report['runtimePackage']
+            self.assertEqual(package['id'], 'espocket.app.hello_runtime')
+            self.assertTrue(package['version'])
+            self.assertEqual(len(package['artifactSha256']), 64)
+            self.assertGreater(package['instance'], 0)
+            self.assertEqual(report['testSuite'], 'runtime-hello')
+            self.assertEqual(report['cleanup']['stop'], 'ok')
+
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             profile = root / 'non-edge.json'

@@ -21,7 +21,7 @@ class DeviceTestCliTest(unittest.TestCase):
                         cwd=directory, capture_output=True, text=True)
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertIn('--expected-image', result.stdout)
-                    self.assertIn('--suite {navigation,native-hello,cards,surfaces,apps,runtime-confirm,reclaim-native,reclaim-runtime,resources,settings-brightness,audio-playback,store-online}', result.stdout)
+                    self.assertIn('--suite {navigation,native-hello,runtime-hello,cards,surfaces,apps,runtime-confirm,reclaim-native,reclaim-runtime,resources,settings-brightness,audio-playback,store-online}', result.stdout)
 
     def test_suite_choice_accepts_native_hello_and_rejects_unknown(self):
         with tempfile.TemporaryDirectory() as directory:
