@@ -26,12 +26,11 @@ std::expected<TestSnapshot, std::string> System::read_test_snapshot() const
         auto page = foreground_page_snapshot();
         const auto app = get_app(foreground_app_id_.load(std::memory_order_acquire));
         if (app && app->manifest.kind == esp_brookesia::system::core::AppKind::Runtime) {
-            const auto admission = validate_installed_runtime_package(
-                app->manifest.app_path, get_system_type(), runtime_package_policy(), false);
-            if (!admission) return std::unexpected("runtime_admission_failed: " + admission.error());
-            snapshot.package_id = admission->manifest.id;
-            snapshot.package_version = admission->manifest.version;
-            snapshot.package_sha256 = admission->artifact_sha256;
+            const auto admission = launcher_admissions_.find(app->app_id);
+            if (admission == launcher_admissions_.end()) return std::unexpected("runtime_admission_missing");
+            snapshot.package_id = admission->second.manifest_id;
+            snapshot.package_version = admission->second.version;
+            snapshot.package_sha256 = admission->second.artifact_sha256;
             if (const auto execution = app_execution_state(app->app_id))
                 snapshot.runtime_instance = execution->instance;
         }

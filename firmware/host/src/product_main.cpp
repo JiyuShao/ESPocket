@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <string_view>
@@ -143,6 +144,7 @@ int main(int argc, char **argv)
     };
     uint64_t stop_id = 0;
     bool stopped = false;
+    bool product_runtime_stop_failed = false;
     {
         espocket::System product;
         try {
@@ -155,12 +157,17 @@ int main(int argc, char **argv)
             std::cerr << "espocket_sim: " << error.what() << '\n';
         }
         product.stop();
+        product_runtime_stop_failed = product.runtime_stop_failed();
         // Replay only the System diagnostic, without forcing the stop verdict or leaking resources.
         if (const char *fault = std::getenv("ESPOCKET_HOST_OWNER_STOP_LOG")) {
             if (std::string_view(fault) == "app")
                 ESP_LOGE("ESPocket.System", "Managed App stop failed: espocket.app.hello: injected");
             if (std::string_view(fault) == "shell")
                 ESP_LOGE("ESPocket.System", "Circular Shell stop failed: injected");
+        }
+        if (std::getenv("ESPOCKET_HOST_RUNTIME_STOP_FAILED")) {
+            product_runtime_stop_failed = true;
+            ESP_LOGE("ESPocket.System", "App stop failed: manifest=espocket.app.hello_runtime reason=injected Runtime stop failure");
         }
         product.deinit();
     }
@@ -174,7 +181,8 @@ int main(int argc, char **argv)
         return logs.find("E ESPocket.System: Managed App stop failed:") == std::string::npos &&
                logs.find("E ESPocket.System: Circular Shell stop failed:") == std::string::npos;
     }();
-    const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP");
+    const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP") &&
+                        !product_runtime_stop_failed;
     if (stopped) {
         json::object reply{{"version", 1}, {"request_id", stop_id}, {"ok", clean}, {"resourcesClean", resources_clean}};
         if (!clean) reply["error_code"] = "stop_failed";

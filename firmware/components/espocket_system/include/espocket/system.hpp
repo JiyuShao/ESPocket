@@ -60,6 +60,7 @@ public:
     ~System() override;
     std::expected<void, std::string> init();
     void report_startup_failure(std::string_view reason);
+    bool runtime_stop_failed() const { return runtime_stop_failed_.load(std::memory_order_acquire); }
     std::expected<PageSnapshot, std::string> foreground_page_snapshot() const;
     std::expected<InstalledPageApp, std::string> install_navigated_app(
         std::shared_ptr<esp_brookesia::system::core::IApp> app,
@@ -267,6 +268,7 @@ private:
     struct LauncherAdmission {
         std::string manifest_id;
         std::string version;
+        std::string artifact_sha256;
         bool requires_developer = false;
     };
     // Admission is cached only from Core install/discovery hooks. Core still

@@ -58,9 +58,47 @@ class JsonLines:
 
 
 class HostClient(DeviceTestRunner):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.runtime_frame = None
+        self._runtime_frame_captured = False
+
+    def _capture_runtime_frame(self, state):
+        meta = self.request('screenshot').get('screenshot')
+        if not isinstance(meta, dict) or meta.get('format') != 'rgb565le':
+            raise DeviceTestError('invalid Runtime screenshot metadata')
+        width, height, size, capture_id = (meta.get(key) for key in ('width', 'height', 'size', 'capture_id'))
+        if any(type(value) is not int for value in (width, height, size, capture_id)) or \
+                not 0 < width <= 1024 or not 0 < height <= 1024 or size != width * height * 2 or capture_id <= 0:
+            raise DeviceTestError('invalid Runtime screenshot dimensions or identity')
+        raw = bytearray()
+        while len(raw) < size:
+            offset = len(raw)
+            length = min(512, size - offset)
+            reply = self.request('screenshot.read', capture_id=capture_id, offset=offset, length=length)
+            if reply.get('capture_id') != capture_id or reply.get('offset') != offset:
+                raise DeviceTestError('Runtime screenshot chunk identity mismatch')
+            try:
+                chunk = bytes.fromhex(reply['pixel_hex'])
+            except (KeyError, TypeError, ValueError) as error:
+                raise DeviceTestError('invalid Runtime screenshot pixels') from error
+            if len(chunk) != length:
+                raise DeviceTestError('truncated Runtime screenshot chunk')
+            raw.extend(chunk)
+        digest = hashlib.sha256(raw).hexdigest()
+        if digest != meta.get('sha256'):
+            raise DeviceTestError('Runtime screenshot digest mismatch')
+        self.runtime_frame = {'captureId': capture_id, 'width': width, 'height': height,
+                              'sha256': digest, 'format': meta['format'], 'bytes': bytes(raw),
+                              'packageId': state.get('packageId'), 'packageVersion': state.get('packageVersion'),
+                              'packageSha256': state.get('packageSha256'), 'runtimeInstance': state.get('runtimeInstance')}
+
     def snapshot(self):
         state = super().snapshot()
         state.update(observationSeq=state['seq'], requestId=self.request_id)
+        if state.get('foregroundAppId') == 'espocket.app.hello_runtime' and not self._runtime_frame_captured:
+            self._capture_runtime_frame(state)
+            self._runtime_frame_captured = True
         return state
 
     def native_hello(self, profile):
@@ -99,7 +137,8 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
     path.mkdir(parents=True)
     report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': suite,
               'status': 'FAIL', 'physicalInputVerified': False, 'visualVerified': False,
-              'limitations': 'Owner snapshots only; no rendered frame or physical acceptance.'}
+              'evidenceType': 'rendered-frame' if suite == 'runtime-hello' else 'Host',
+              'limitations': 'Rendered RGB565 frame is Host evidence; no physical acceptance.' if suite == 'runtime-hello' else 'Owner snapshots only; no rendered frame or physical acceptance.'}
     (path / 'attempt.json').write_text(json.dumps({**report, 'status': 'RUNNING'}, indent=2) + '\n')
     try:
         profile_bytes = profile.read_bytes()
@@ -128,6 +167,13 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                         report[key] = result[key]
                     if getattr(client, 'runtime_package_identity', None):
                         report['runtimePackage'] = client.runtime_package_identity
+                    if getattr(client, 'runtime_frame', None):
+                        frame = {key: value for key, value in client.runtime_frame.items() if key != 'bytes'}
+                        frame_path = path / 'runtime.rgb565'
+                        frame_path.write_bytes(client.runtime_frame['bytes'])
+                        frame['path'] = frame_path.name
+                        report['runtimeFrame'] = frame
+                        report['visualVerified'] = True
                 finally:
                     try:
                         process.stdin.close()
@@ -165,6 +211,7 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
         (path / 'snapshot.initial.json').write_text(json.dumps(report['snapshots'][0]) + '\n')
     if final := report.get('cleanup', {}).get('finalSnapshot'):
         (path / 'snapshot.final.json').write_text(json.dumps(final) + '\n')
+    (path / 'attempt.json').write_text(json.dumps({**report, 'status': report['status']}, indent=2, default=str) + '\n')
     (path / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
     return report
 

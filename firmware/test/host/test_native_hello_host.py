@@ -97,6 +97,12 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertGreater(package['instance'], 0)
             self.assertEqual(report['testSuite'], 'runtime-hello')
             self.assertEqual(report['cleanup']['stop'], 'ok')
+            self.assertTrue(report['runtimeFrame']['sha256'])
+            self.assertEqual(report['runtimeFrame']['packageId'], package['id'])
+            self.assertEqual(report['runtimeFrame']['packageSha256'], package['artifactSha256'])
+            self.assertEqual(report['runtimeFrame']['runtimeInstance'], package['instance'])
+            self.assertTrue(report['visualVerified'])
+            self.assertEqual(report['evidenceType'], 'rendered-frame')
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
