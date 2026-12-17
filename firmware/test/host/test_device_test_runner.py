@@ -393,6 +393,47 @@ class DeviceTestRunnerTests(unittest.TestCase):
         self.assertEqual(report['cleanup']['finalSnapshot']['surface'], 'watch_face')
         self.assertTrue(all(request['op'] in CAPABILITIES for request in transport.requests))
 
+    def test_runtime_hello_device_attempt_reports_admission_identity(self):
+        profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
+        current = snapshot(0)
+        transitions = iter([
+            {'surface': 'launcher'},
+            {'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello_runtime', 'pageId': 'root',
+             'packageId': 'espocket.app.hello_runtime', 'packageVersion': '0.1.0',
+             'packageSha256': 'a' * 64, 'runtimeInstance': 7},
+            {'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello_runtime', 'pageId': 'detail', 'canBack': True,
+             'packageId': 'espocket.app.hello_runtime', 'packageVersion': '0.1.0',
+             'packageSha256': 'a' * 64, 'runtimeInstance': 7},
+            {'surface': 'launcher', 'foregroundAppId': 'espocket.app.hello_runtime', 'pageId': 'root',
+             'packageId': 'espocket.app.hello_runtime', 'packageVersion': '0.1.0',
+             'packageSha256': 'a' * 64, 'runtimeInstance': 7},
+            {'surface': 'watch_face'},
+        ])
+        actions = 0
+        sequence = 0
+
+        def respond(request):
+            nonlocal sequence, current, actions
+            if request['op'] == 'hello':
+                return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
+            if request['op'] == 'snapshot':
+                sequence += 1
+                current = {**current, 'seq': sequence}
+                return {'snapshot': current}
+            if request['op'] in ('stimulus.touch', 'stimulus.powerShort'):
+                current = {**snapshot(sequence), **next(transitions)}
+                actions += 1
+            return {}
+
+        driver, transport, _ = self.make(respond)
+        report = driver.attempt(profile, device_id='board-1', suite='runtime-hello')
+        self.assertEqual(report['status'], 'PASS', report['error'])
+        runtime_states = [item for item in report['snapshots'] if item.get('packageId')]
+        self.assertTrue(runtime_states)
+        self.assertEqual(runtime_states[0]['packageId'], 'espocket.app.hello_runtime')
+        self.assertEqual(runtime_states[0]['runtimeInstance'], 7)
+        self.assertEqual(len([request for request in transport.requests if request['op'] == 'stimulus.touch']), 4)
+
     def test_minimal_navigation_runs_through_controlled_protocol_owner(self):
         profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())
         states = iter([

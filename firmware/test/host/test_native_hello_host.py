@@ -50,7 +50,7 @@ class HostReplyTests(unittest.TestCase):
         self.assertEqual(report['cleanup']['release'], 'ok')
         self.assertEqual(report['cleanup']['finalSnapshot']['requestId'], 3)
         self.assertEqual(report['cleanup']['stop'], 'ok')
-        self.assertEqual(self.responses.getvalue(), late + release + snapshot + stop)
+        self.assertEqual(self.responses.getvalue(), late + release + snapshot + stop + stop)
 
     def test_fragmented_line_and_partial_next_reply_keep_per_line_limit(self):
         self.writer.write(b'{"a":')
@@ -177,7 +177,7 @@ class NativeHelloHostTests(unittest.TestCase):
                 {'x': 233, 'y': 233, 'pressed': False, 'elapsedMs': 80}]},
                 {'op': 'snapshot'}, {'op': 'stimulus.powerShort'},
                 *[{'op': 'input_tick', 'advance_ms': 40} for _ in range(7)],
-                {'op': 'snapshot'}, {'op': 'release'}, {'op': 'release'}, {'op': 'stop'}]
+                {'op': 'snapshot'}, {'op': 'release'}, {'op': 'release'}, {'op': 'stop'}, {'op': 'stop'}]
             payload = ''.join(json.dumps(dict(command, version=1, request_id=i)) + '\n'
                               for i, command in enumerate(commands))
             process = subprocess.run([BINARY, storage], input=payload, text=True, capture_output=True, timeout=20)
@@ -189,3 +189,16 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertFalse(replies[-4]['snapshot']['inputBusy'])
             self.assertEqual(replies[-4]['snapshot']['surface'], 'watch_face')
             self.assertTrue(all(reply['ok'] for reply in replies[-3:]))
+            self.assertTrue(replies[-1].get('alreadyStopped'))
+
+    def test_admission_rejection_keeps_failed_attempt_evidence(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'ESPOCKET_HOST_REJECT_RUNTIME': '1'}):
+            report = run_attempt(BINARY, Path(directory), suite='runtime-hello')
+            self.assertEqual(report['status'], 'FAIL')
+            self.assertIn('admission', report.get('error', '').lower())
+            attempt = Path(directory) / report['attempt']
+            self.assertEqual(json.loads((attempt / 'attempt.json').read_text())['status'], 'FAIL')
+            original = (attempt / 'report.json').read_bytes()
+            retry = run_attempt(BINARY, Path(directory), suite='runtime-hello', retry_of=report['attempt'])
+            self.assertNotEqual(retry['attempt'], report['attempt'])
+            self.assertEqual((attempt / 'report.json').read_bytes(), original)

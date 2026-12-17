@@ -27,8 +27,15 @@ for root, name, runtime in packages:
     shutil.copytree(root, stage / name)
     checker.check_package(root, stage / name, runtime=runtime)
 
-# Keep one controlled malformed Runtime package in the staged store. Core must
-# reject it during admission; it is never exposed by the launcher.
+if os.environ.get('ESPOCKET_HOST_REJECT_RUNTIME'):
+    rejected = stage / 'espocket.app.hello_runtime'
+    (rejected / 'manifest.json').write_text(json.dumps({
+        'package': {'id': 'espocket.app.hello_runtime', 'version': '0.1.0', 'systems': ['incompatible']},
+        'runtime': {'type': 'JavaScript', 'entry': 'app/main.js', 'resource_dir': 'res'},
+    }))
+
+# Keep one controlled malformed Runtime package in the staged store for direct
+# fixture inspection; normal attempts do not include it.
 if os.environ.get('ESPOCKET_HOST_INCLUDE_INVALID_RUNTIME'):
     invalid = stage / 'espocket.app.invalid_runtime'
     invalid.mkdir()

@@ -128,7 +128,11 @@ class HostClient(DeviceTestRunner):
                                          'artifactSha256': digest, 'instance': instance}
 
     def stop(self):
-        self.request('stop')
+        first = self.request('stop')
+        second = self.request('stop')
+        if not second.get('alreadyStopped'):
+            raise DeviceTestError('duplicate stop was not idempotent')
+        return second
 
 
 def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
