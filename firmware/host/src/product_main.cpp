@@ -107,11 +107,18 @@ bool serve(FILE *wire, uint64_t &stop_id)
                 reply["error_code"] = "cleanup_failed";
             }
         }
-        std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
-        std::fflush(wire);
+        // The first stop is only an acknowledgement.  Do not emit the second
+        // stop's early idempotency reply: main() emits its final verdict after
+        // System and all Owners have torn down.
+        if (!finish_after_reply) {
+            std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
+            std::fflush(wire);
+        }
         if (finish_after_reply) return true;
     }
-    return false;
+    // A one-shot protocol client may close stdin after its stop request.  It
+    // still needs the post-teardown verdict, keyed by that request.
+    return stop_requested;
 }
 } // namespace
 
