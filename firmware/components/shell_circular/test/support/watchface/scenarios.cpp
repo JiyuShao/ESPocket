@@ -1,6 +1,5 @@
 #include "shell_overlay_internal.hpp"
 #include "watch_face_catalog.hpp"
-#include "companion_resources.hpp"
 #include "brookesia/service_helper/system/storage.hpp"
 
 using namespace espocket;
@@ -11,8 +10,6 @@ std::array<std::string_view, 10> frames = {"0","1","2","3","4","5","6","7","8","
 std::array<WatchFaceLayer, 1> layers = {{{"digit", WatchFaceField::Hour, 1, frames}}};
 std::vector<WatchFaceDescriptor> faces = {{"tiger", "TIGER", "watch_tiger", layers}, {"blue_arctic", "Blue Arctic", "watch_blue_arctic", layers}};
 std::span<const WatchFaceDescriptor> watch_face_catalog() { return faces; }
-std::span<const CompanionAsset> companion_assets() { return {}; }
-WatchFaceDescriptor companion_face_descriptor() { return {}; }
 }
 
 int main()
@@ -88,6 +85,25 @@ int main()
     event.direction = ShellGestureDirection::Down;
     process_shell_gesture(gesture, event, {});
     assert(gesture.pending_gesture.exchange(0) == static_cast<uint8_t>(GestureIntent::QuickSettings));
+
+    reset_shell_gesture(gesture, true);
+    gesture.watch_face_selecting = false;
+    gesture.face_regions[0] = {185, 185, 281, 281, 48};
+    event = {.start_y = 233, .stop_y = 233, .time_ms = 6000, .start_x = 233, .stop_x = 233};
+    process_shell_gesture(gesture, event, {});
+    assert(gesture.face_pressed_region == 1);
+    event.phase = ShellGesturePhase::Release;
+    process_shell_gesture(gesture, event, {});
+    assert(gesture.face_pending_region == 1);
+    assert(gesture.pending_gesture.exchange(0) == static_cast<uint8_t>(GestureIntent::WatchFaceExtensionTap));
+    reset_shell_gesture(gesture, true);
+    event.phase = ShellGesturePhase::Press;
+    process_shell_gesture(gesture, event, {});
+    event.phase = ShellGesturePhase::Pressing; event.distance_px = 11;
+    process_shell_gesture(gesture, event, {});
+    event.phase = ShellGesturePhase::Release; event.distance_px = 0;
+    process_shell_gesture(gesture, event, {});
+    assert(!gesture.face_pending_region && !gesture.pending_gesture.load());
 
     bool display = true, app = false;
     ShellHost host;
@@ -179,10 +195,12 @@ int main()
     assert(shell.watch_face_selection_.current()->id == "blue_arctic");
     assert(shell.on_stop(context));
     assert(Storage::pending_saves.empty());
-    Storage::stored = "space"; // Removed production ID falls back without rewriting NVS.
+    Storage::stored = "external_face"; // Removed production ID falls back without rewriting NVS.
     assert(shell.on_start(context));
     shell.poll_watch_face();
     assert(shell.watch_face_selection_.current()->id == "tiger");
+    assert(!shell.request_watch_face_id("external_face"));
+    assert(Storage::stored == "external_face" && Storage::pending_saves.empty());
     assert(shell.on_stop(context));
 
     // Hold the GUI consumer while mounting a real-sized (17-layer) face.

@@ -86,14 +86,24 @@ void vSemaphoreDelete(SemaphoreHandle_t s){assert(s);delete s;--host_hardware::s
 esp_err_t gpio_config(const gpio_config_t*){return ESP_OK;}
 int gpio_get_level(gpio_num_t){return 1;}
 bool usb_serial_jtag_is_driver_installed(){return false;}
+#ifndef ESPOCKET_HOST_JSONL
+bool usb_serial_jtag_is_connected(){return false;}
+int64_t host_input_time_us(){return esp_timer_get_time();}
 esp_err_t usb_serial_jtag_driver_install(const usb_serial_jtag_driver_config_t*){return ESP_ERR_NOT_SUPPORTED;}
 esp_err_t usb_serial_jtag_driver_uninstall(){return ESP_OK;}
 int usb_serial_jtag_read_bytes(void*,size_t,TickType_t ticks){vTaskDelay(ticks);return 0;}
 int usb_serial_jtag_write_bytes(const void*,size_t bytes,TickType_t){return bytes;}
+#endif
 void usb_serial_jtag_vfs_use_driver(){}
 void usb_serial_jtag_vfs_use_nonblocking(){}
 const esp_app_desc_t *esp_app_get_description(){static const esp_app_desc_t d{"host-assembly-proof"};return &d;}
-int esp_app_get_elf_sha256(char *out,size_t bytes){if(bytes)out[0]=0;return 0;}
+int esp_app_get_elf_sha256(char *out,size_t bytes){
+#ifdef ESPOCKET_HOST_JSONL
+ return std::snprintf(out,bytes,"espocket-host-product");
+#else
+ if(bytes)out[0]=0;return 0;
+#endif
+}
 esp_reset_reason_t esp_reset_reason(){return ESP_RST_POWERON;}
 void esp_restart(){std::abort();}
 esp_err_t esp_lv_adapter_lock(int){if(host_hardware::refuse_gui_lock())return ESP_FAIL;esp_brookesia::gui::lvgl::lock_thread();return ESP_OK;}
@@ -194,7 +204,14 @@ public:FileSystem(){info_list_.push_back({.fs_type=FileSystemType::LittleFS,.med
 };
 class KeyValue final:public esp_brookesia::hal::storage::KeyValueIface {
  std::map<std::string,KeyValueMap> data_;std::mutex mutex_;
-public:bool init()override{return true;}void deinit()override{}
+public:
+ bool init()override{
+#ifdef ESPOCKET_HOST_JSONL
+  data_["espocket"]["dev_mode"]=true;
+#endif
+  return true;
+ }
+ void deinit()override{}
  bool list(const std::string &ns,std::vector<EntryInfo>&entries)override{std::lock_guard lock(mutex_);entries.clear();for(auto &[key,value]:data_[ns])entries.push_back({ns,key,static_cast<ValueType>(value.index())});return true;}
  bool set(const std::string &ns,const KeyValueMap &values)override{std::lock_guard lock(mutex_);for(auto &[k,v]:values)data_[ns][k]=v;return true;}
  bool get(const std::string &ns,const std::vector<std::string>&keys,KeyValueMap &values)override{std::lock_guard lock(mutex_);values.clear();for(auto &[k,v]:data_[ns])if(keys.empty()||std::find(keys.begin(),keys.end(),k)!=keys.end())values[k]=v;return true;}

@@ -84,6 +84,12 @@ jobs:
           locked_inputs="$RUNNER_TEMP/espocket-locked-inputs"
           python3 scripts/firmware/prepare_host_dependencies.py --destination "$locked_inputs"
           python3 scripts/firmware/build_patched_firmware.py --workspace "$RUNNER_TEMP/espocket-patched-build" --sdkconfig firmware/sdkconfig --managed-components "$locked_inputs"
+          python3 - <<'PYALLOW'
+          import os
+          from pathlib import Path
+          from scripts.firmware.artifact_policy import assert_public_candidate_file
+          assert_public_candidate_file(Path(os.environ['RUNNER_TEMP']) / 'espocket-patched-build/candidate/manifest.json', 'upload')
+          PYALLOW
       - name: Preserve Kconfig diagnosis whitelist
         if: always()
         run: |

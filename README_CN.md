@@ -12,7 +12,7 @@ ESPocket 将表盘、系统导航、应用和设备服务整合到小型触摸�
 
 项目基于 [ESP-Brookesia](https://github.com/espressif/esp-brookesia)：ESPocket 负责产品体验与系统装配，Brookesia 提供应用框架、Runtime、GUI、Service 和硬件抽象。首个实现是面向 Waveshare ESP32-S3-Touch-AMOLED-1.75C 的 **Circular Shell**。
 
-**开发状态：** V0.x 正在持续开发，硬件适配、应用行为和真机验收以[Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues)为准。部分内置应用与表盘素材的再发行权尚未确认，公开源码包或固件前请阅读[第三方来源与许可说明](THIRD_PARTY_NOTICES.md)。
+**开发状态：** V0.x 正在持续开发，硬件适配、应用行为和真机验收以[Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket/issues)为准。部分内置应用与表盘素材的再发行权尚未确认，公开源码包或固件前请阅读[第三方来源与许可说明](THIRD_PARTY_NOTICES.md)。
 
 [快速开始](#快速开始) · [应用](#应用) · [应用开发](#应用开发) · [文档](#文档) · [第三方许可](THIRD_PARTY_NOTICES.md)
 
@@ -20,13 +20,9 @@ ESPocket 将表盘、系统导航、应用和设备服务整合到小型触摸�
 
 黑白系统界面，搭配保留原色的 App 图标与表盘。下列画面来自运行中的开发版设备，按 466 × 466 圆屏边界裁切，点击可查看原尺寸；私人 Wi-Fi 名称已遮盖。
 
-[Home Space](#home-space) · [表盘](#表盘) · [陪伴交互](#陪伴交互) · [控制中心与设置](#控制中心与设置) · [应用商店与开发示例](#应用商店与开发示例) · [游戏](#游戏) · [工具与互动玩具](#工具与互动玩具)
+[Home Space](#home-space) · [表盘](#表盘) · [控制中心与设置](#控制中心与设置) · [应用商店与开发示例](#应用商店与开发示例) · [游戏](#游戏) · [工具与互动玩具](#工具与互动玩具)
 
 ### Home Space
-
-| 宝可梦陪伴 | 表盘选择器 | 控制中心 · Quick Settings |
-| :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-home.png" alt="宝可梦陪伴" width="220">](docs/assets/readme/companion-home.png) | [<img src="docs/assets/readme/watch-face-selector.png" alt="表盘选择器" width="220">](docs/assets/readme/watch-face-selector.png) | [<img src="docs/assets/readme/quick-settings.png" alt="控制中心 · Quick Settings" width="220">](docs/assets/readme/quick-settings.png) |
 
 | Launcher · 系统与 Runtime | Launcher · 游戏与工具 | Launcher · 更多应用 |
 | :---: | :---: | :---: |
@@ -41,27 +37,6 @@ Launcher 每页采用三列两行的六宫格，左右滑动翻页，点击底�
 | [TIGER](https://chronos.ke/dials?share=0b2a257d5bc9e29403bb796d830acbd7) | [Blue Arctic](https://chronos.ke/dials?share=30390c0cbf27afd72c599e05d235485a) | [A Clean Outline](https://chronos.ke/dials?share=81137bc0581740d17aa68a1ec1cbaed8) | [BatSlap](https://chronos.ke/dials?share=0c5731999ed4308c631b42f951b7d3d7) |
 | :---: | :---: | :---: | :---: |
 | [<img src="docs/assets/readme/watch-face-tiger.png" alt="TIGER" width="220">](docs/assets/readme/watch-face-tiger.png) | [<img src="docs/assets/readme/watch-face-blue-arctic.png" alt="Blue Arctic" width="220">](docs/assets/readme/watch-face-blue-arctic.png) | [<img src="docs/assets/readme/watch-face-clean-outline.png" alt="A Clean Outline" width="220">](docs/assets/readme/watch-face-clean-outline.png) | [<img src="docs/assets/readme/watch-face-batslap.png" alt="BatSlap" width="220">](docs/assets/readme/watch-face-batslap.png) |
-
-### 陪伴交互
-
-| 摸摸 · 爱心回应 | 投喂 · 树果回应 |
-| :---: | :---: |
-| [<img src="docs/assets/readme/companion-pet.png" alt="摸摸 · 爱心回应" width="220">](docs/assets/readme/companion-pet.png) | [<img src="docs/assets/readme/companion-feed.png" alt="投喂 · 树果回应" width="220">](docs/assets/readme/companion-feed.png) |
-
-<details>
-<summary>查看全部八只陪伴角色</summary>
-
-| 伊布 | 卡比兽 | 妙蛙种子 | 小火龙 |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-eevee.png" alt="伊布" width="220">](docs/assets/readme/companion-eevee.png) | [<img src="docs/assets/readme/companion-snorlax.png" alt="卡比兽" width="220">](docs/assets/readme/companion-snorlax.png) | [<img src="docs/assets/readme/companion-bulbasaur.png" alt="妙蛙种子" width="220">](docs/assets/readme/companion-bulbasaur.png) | [<img src="docs/assets/readme/companion-charmander.png" alt="小火龙" width="220">](docs/assets/readme/companion-charmander.png) |
-
-| 杰尼龟 | 皮卡丘 | 可达鸭 | 耿鬼 |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-squirtle.png" alt="杰尼龟" width="220">](docs/assets/readme/companion-squirtle.png) | [<img src="docs/assets/readme/companion-pikachu.png" alt="皮卡丘" width="220">](docs/assets/readme/companion-pikachu.png) | [<img src="docs/assets/readme/companion-psyduck.png" alt="可达鸭" width="220">](docs/assets/readme/companion-psyduck.png) | [<img src="docs/assets/readme/companion-gengar.png" alt="耿鬼" width="220">](docs/assets/readme/companion-gengar.png) |
-
-</details>
-
-陪伴交互与八角色样例沿用较早开发版本的设备截图。Pokémon 是实验性第三方角色素材，来源与权利边界见[第三方说明](THIRD_PARTY_NOTICES.md#pokémon-companions)；展示或致谢不代表获得再发行授权。
 
 ### 控制中心与设置
 
@@ -101,7 +76,7 @@ App Store 展示应用目录；两个 Hello Reference App 分别演示 Native �
 
 ### AI Native 方向
 
-ESPocket 的 [AI Native 设计](docs/design/product/02-ai-native.md)规定 Assistant 如何通过已注册的 Context、Action 与 Event 使用产品能力，并遵守与 UI 相同的所有权和授权边界。这部分设计与集成仍在推进。内置 AI Chatbot 使用 Brookesia 的 Agent 服务，在线功能需要配置所选服务及其凭据。
+ESPocket 的 [AI Native 设计](docs/design/product/02-ai-native.md)规定 Assistant 如何通过已注册的 Context、Action 与 Event 使用产品能力，并遵守与 UI 相同的所有权和授权边界。这部分设计与集成仍在推进。本地 AI Chatbot 源码使用 Brookesia 的 Agent 服务，在线功能需要配置所选服务及其凭据。
 
 ## 应用
 
@@ -111,7 +86,7 @@ ESPocket 的 [AI Native 设计](docs/design/product/02-ai-native.md)规定 Assis
 | 游戏 | [泡泡纸](firmware/native_apps/bubble_wrap/README.md)、[打砖块](firmware/native_apps/brick_breaker/README.md)、[弹球](firmware/native_apps/pinball/README.md)、[重力迷宫](firmware/native_apps/gravity_maze/README.md) |
 | 互动玩具 | [水池](firmware/native_apps/water/README.md)、[太阳系](firmware/native_apps/solar_system/README.md) |
 | 设备输入 | [蓝牙遥控](firmware/native_apps/ble_remote/README.md)，包含触控板与 IMU 空中鼠标模式 |
-| Runtime App | Hello、[计算器](firmware/runtime_apps/calculator/README.md)、[AI Chatbot](firmware/runtime_apps/ai_chatbot/README.md) |
+| Runtime App | 默认仅含 [Hello](firmware/runtime_apps/hello/src/PROVENANCE.md)；[计算器](firmware/runtime_apps/calculator/README.md)、[AI Chatbot](firmware/runtime_apps/ai_chatbot/README.md) 仅为本地开发源码 |
 
 各应用的 README 说明具体行为、来源及验证边界。多个游戏和玩具改编自 [The-Badge](https://github.com/curisama/The-Badge)，Settings 与 App Store 基于 Espressif 的工作。项目代码与第三方内容的许可区别见[开源致谢与许可](#开源致谢与许可)。
 
@@ -162,6 +137,13 @@ python3 scripts/firmware/build_patched_firmware.py \
 
 烧录、升级已有设备，以及保留应用和用户数据的步骤见 [Firmware 指南](firmware/README.md)。构建生成的 LittleFS 镜像是全新文件系统，已有设备需按指南进行备份与迁移。
 
+### 发行 profile
+
+- **Standalone（默认）：** 构建核心仓库时不传扩展根目录或扩展锁。候选 manifest 记录 `extensions.profile=standalone`、`extensions.count=0`、`extensions.redistributable=true`。这是公共交付使用的 profile，不代表其他第三方内容已获再发行授权。
+- **Private（显式启用）：** 单独检出私有 [ESPocket-Extentions](https://github.com/JiyuShao/ESPocket-Extentions)，按 [Firmware 指南](firmware/README.md#构建-profile-与私有扩展)使用 `scripts/firmware/build_private_watch_face.py` 与核心组合。manifest 记录 `extensions.profile=private`、`extensions.count>0`、`extensions.redistributable=false`。
+
+私有构建仅用于本地开发和受控测试，不得进入 upload、Catalog、BPK、release 或截图交付。私有扩展中的 Pokémon 图像、角色名称、录音、商标、生成媒体及截图不得进入公开源码包、固件、包目录、发行物或公开截图。ESPocket 的 Apache-2.0 许可不涵盖这些素材，详见[第三方来源与许可说明](THIRD_PARTY_NOTICES.md)。
+
 ### 基本操作
 
 - 从表盘上滑打开 Launcher，点击底部分页控件循环切组，左右滑动切换相邻组。
@@ -178,16 +160,7 @@ python3 scripts/firmware/build_patched_firmware.py \
 
 **Runtime App** 位于 [`firmware/runtime_apps/`](firmware/runtime_apps/)。每个维护中的应用持有自己的 JavaScript、声明式 GUI 资源和导航声明；布局修改在应用资源内完成。第三方矩形应用在圆屏上使用通用安全 viewport。
 
-打包本地维护的 Chatbot 与 Calculator 前，先安装锁定 SDK：
-
-```bash
-cd firmware/runtime_apps/hello
-npm ci
-cd ../../..
-python3 scripts/firmware/prepare_local_runtime_apps.py
-```
-
-输出位于各应用的 `dist/`。这些是未签名开发包，通过 Core 安装时需要开启开发者模式；公开发行还需取得相应再发行权，并满足[发行输入要求](docs/development/runtime-release.md)。
+Runtime 打包请从 [Hello Runtime 示例](firmware/runtime_apps/hello/)入手。Calculator 和 AI Chatbot 不进入默认 LittleFS 镜像；在再发行权可核验前，打包工具会拒绝这两份源码。详见 [Firmware 指南](firmware/README.md#本地-runtime-app-包)和 [Runtime 发行要求](docs/development/runtime-release.md)。
 
 导航、Card、暂停、自绘、设备输入及资源预算从[开发契约](docs/development/README.md)开始阅读。
 
@@ -204,12 +177,12 @@ python3 scripts/firmware/prepare_local_runtime_apps.py
 | [开发契约](docs/development/README.md) | 应用 API 与设备测试协议 |
 | [Firmware 指南](firmware/README.md) | 环境、构建、升级与测试 |
 | [项目词汇](GLOSSARY.md) | 统一术语 |
-| [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues) | Spec、ticket、依赖与验收证据 |
+| [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket/issues) | Spec、ticket、依赖与验收证据 |
 | [仓库脚本](scripts/README.md) | 检查、诊断与维护工具 |
 
 ## 参与贡献
 
-欢迎改进应用、设备支持、测试、文档和翻译。修改前先阅读相关设计与[工作项](https://github.com/JiyuShao/ESPocket-Private/issues)，协作约定从 [AGENTS.md](AGENTS.md) 进入。
+欢迎改进应用、设备支持、测试、文档和翻译。修改前先阅读相关设计与[工作项](https://github.com/JiyuShao/ESPocket/issues)，协作约定从 [AGENTS.md](AGENTS.md) 进入。
 
 修改文档后运行：
 

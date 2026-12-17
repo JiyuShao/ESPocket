@@ -442,7 +442,10 @@ def patch_manifest(root, component, version, patch_set):
     return root / 'firmware/patches' / component / version / filename
 
 
-def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_height=40, display_single_buffer=False, reliability_fixture=None, managed_components=None):
+def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_height=40, display_single_buffer=False, reliability_fixture=None, managed_components=None, compose=None):
+    for key in ('ESPOCKET_EXTENSION_PROFILE', 'ESPOCKET_EXTENSION_ROOT', 'ESPOCKET_EXTENSION_LOCK'):
+        if key in os.environ:
+            raise ValueError(f'{key} is not accepted by the standalone firmware build')
     if reliability_fixture:
         if patch_set != 'production' or reliability_fixture not in RELIABILITY_MODES:
             raise ValueError('Reliability fixture requires the production patch set and a known mode')
@@ -456,6 +459,8 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     root = root.resolve()
     source = root / 'firmware'
     workspace = workspace.resolve()
+    if (source / 'components/shell_circular/.composed_watch_face').exists():
+        raise ValueError('Composed watch face files are only allowed in a staged build')
     if workspace.exists():
         raise ValueError('Workspace must be new; preserve previous build evidence')
     if workspace == root or root in workspace.parents or workspace in root.parents:
@@ -498,20 +503,17 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
         if inventory(firmware / 'managed_components') != registry_input['source_files']:
             raise ValueError('Pristine managed component input changed while copying')
     generate_board_manager_config(firmware)
-    # Configure-time resource verification reads this generator's exact bytes.
-    # Keep it beside the isolated project and include it in frozen evidence.
-    if (source / 'components/shell_circular/tools/verify_companions.py').is_file():
-        support = Path('scripts/firmware/watchfaces/companions.py')
-        target = workspace / support
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(root / support, target)
-        converter = Path('scripts/firmware/watchfaces/convert_companion_cries.cjs')
-        if (root / converter).is_file():
-            shutil.copyfile(root / converter, workspace / converter)
+    # Preserve the product CMake staging gate in isolated builds and input evidence.
+    policy = Path('scripts/firmware/artifact_policy.py')
+    if (root / policy).is_file():
+        (workspace / policy.parent).mkdir(parents=True)
+        shutil.copyfile(root / policy, workspace / policy)
+    # Freeze icon generator inputs beside the isolated project.
     icon_support = Path('scripts/firmware/icons')
     if (root / icon_support / 'manifest.json').is_file():
         shutil.copytree(root / icon_support, workspace / icon_support)
     fixture = inject_reliability_fixture(root, firmware, reliability_fixture) if reliability_fixture else None
+
     # Board Manager emits absolute component paths. Keep the copied board input
     # inside this workspace, rather than selecting a component from the checkout.
     generated_board = firmware / 'components/gen_bmgr_codes'
@@ -578,7 +580,16 @@ def stage(root, workspace, sdkconfig, patch_set='production', *, display_buffer_
     lines = [line for line in config.read_text().splitlines()
              if 'CONFIG_BROOKESIA_RUNTIME_JS_ASYNC_STACK_SIZE' not in line]
     config.write_text('\n'.join(lines) + '\nCONFIG_BROOKESIA_RUNTIME_JS_ASYNC_STACK_SIZE=16384\n')
+    extensions = compose(firmware) if compose else {'profile': 'standalone', 'count': 0, 'redistributable': True}
+    if not compose and (root / '.git').exists():
+        revision = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=False)
+        if revision.returncode == 0:
+            extensions['core_commit'] = revision.stdout.strip()
+            extensions['core_tracked_clean'] = subprocess.run(
+                ['git', '-C', str(root), 'diff', '--quiet', 'HEAD', '--', 'firmware', 'scripts/firmware'], check=False
+            ).returncode == 0
     (workspace / 'patch-inputs.json').write_text(json.dumps({
+        'extensions': extensions,
         'patch_set': patch_set,
         'reliability_fixture': fixture,
         'voice_enabled': patch_set in VOICE_PATCH_SETS,
@@ -707,8 +718,15 @@ def archive_candidate(workspace):
     # Archive patch bytes as well as their source and resulting inventories.
     for name in inventory(firmware / 'patches'):
         add(firmware / 'patches' / name, 'patches/' + name)
-    manifest = {'schema_version': 1, 'status': 'built_candidate',
-                'reliability_fixture': json.loads((workspace / 'patch-inputs.json').read_text()).get('reliability_fixture'),
+    inputs = json.loads((workspace / 'patch-inputs.json').read_text())
+    extensions = inputs['extensions']
+    if extensions.get('profile') == 'private' and extensions.get('redistributable') is not False:
+        raise ValueError('Private candidate must declare redistributable=false')
+    reliability_fixture = inputs.get('reliability_fixture')
+    image_kind = 'test_image' if reliability_fixture else 'product_candidate'
+    manifest = {'schema_version': 1, 'status': 'built_test_image' if reliability_fixture else 'built_candidate',
+                'image_kind': image_kind, 'extensions': extensions,
+                'reliability_fixture': reliability_fixture, 'patch_set': inputs.get('patch_set'),
                 'deployed': False, 'physical_validation': False,
                 'filesystem_role': 'fresh filesystem; not a device migration image',
                 'input_fingerprint': fingerprint, 'flash_files': images,
@@ -716,6 +734,9 @@ def archive_candidate(workspace):
                                  if line.startswith('CONFIG_') or line.startswith('# CONFIG_')],
                 'artifacts': {name: {'bytes': source.stat().st_size, 'sha256': digest(source)}
                               for name, source in sorted(artifacts.items())}}
+    manifest['image_identity'] = hashlib.sha256(json.dumps(
+        {key: manifest.get(key) for key in ('image_kind', 'input_fingerprint', 'patch_set', 'reliability_fixture')},
+        sort_keys=True, separators=(',', ':')).encode()).hexdigest()
     pending = workspace / 'candidate.pending'
     if pending.exists():
         raise ValueError('Incomplete candidate archive exists; preserve failure evidence')
@@ -729,6 +750,34 @@ def archive_candidate(workspace):
     (pending / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
     pending.rename(candidate)
     return candidate
+
+
+def build_prepared(workspace, patch_set, display_buffer_height=40):
+    workspace = workspace.resolve()
+    firmware = workspace / 'firmware'
+    subprocess.run(['idf.py', '-C', str(firmware), 'reconfigure'], check=True)
+    verify_registry_lock(workspace / 'inputs/dependencies.original.lock', firmware / 'dependencies.lock', patch_set, root=workspace)
+    if patch_set == 'production':
+        verify_storage_config((firmware / 'sdkconfig').read_text())
+        verify_hid_config((firmware / 'sdkconfig').read_text())
+        verify_performance_config((firmware / 'sdkconfig').read_text())
+    if patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate'):
+        verify_audio_config((firmware / 'sdkconfig').read_text(), display_buffer_height=display_buffer_height,
+                            voice=patch_set in VOICE_PATCH_SETS)
+    if patch_set in VOICE_PATCH_SETS:
+        generated_audio = firmware / 'components/gen_bmgr_codes/gen_board_device_config.c'
+        configured_audio = generated_audio.read_text()
+        if configure_voice_input(configured_audio) != configured_audio:
+            raise ValueError('Configured product microphone channels changed after reconfigure')
+    glyph_errors = check_glyphs(workspace, (firmware / 'sdkconfig').read_text())
+    if glyph_errors:
+        raise ValueError('Configured glyph coverage failed: ' + '\n'.join(glyph_errors))
+    verify_inputs(workspace)
+    verify_selected_components(workspace, patch_set)
+    subprocess.run(['idf.py', '-C', str(firmware), 'build'], check=True)
+    verify_registry_lock(workspace / 'inputs/dependencies.original.lock', firmware / 'dependencies.lock', patch_set, root=workspace)
+    verify_selected_components(workspace, patch_set)
+    return archive_candidate(workspace)
 
 
 def main():
@@ -750,29 +799,7 @@ def main():
         firmware = stage(ROOT, args.workspace, args.sdkconfig.resolve(), args.patch_set, display_buffer_height=args.display_buffer_height, display_single_buffer=args.display_single_buffer, reliability_fixture=args.reliability_fixture, managed_components=args.managed_components)
         print(f'Prepared firmware: {firmware}', flush=True)
         if not args.prepare_only:
-            subprocess.run(['idf.py', '-C', str(firmware), 'reconfigure'], check=True)
-            verify_registry_lock(args.workspace.resolve() / 'inputs/dependencies.original.lock', firmware / 'dependencies.lock', args.patch_set, root=args.workspace.resolve())
-            if args.patch_set == 'production':
-                verify_storage_config((firmware / 'sdkconfig').read_text())
-                verify_hid_config((firmware / 'sdkconfig').read_text())
-                verify_performance_config((firmware / 'sdkconfig').read_text())
-            if args.patch_set in ('production', 'audio-candidate', 'display-candidate', 'store-candidate', 'gui-candidate', 'scheduler-candidate'):
-                verify_audio_config((firmware / 'sdkconfig').read_text(), display_buffer_height=args.display_buffer_height,
-                                    voice=args.patch_set in VOICE_PATCH_SETS)
-            if args.patch_set in VOICE_PATCH_SETS:
-                generated_audio = firmware / 'components/gen_bmgr_codes/gen_board_device_config.c'
-                configured_audio = generated_audio.read_text()
-                if configure_voice_input(configured_audio) != configured_audio:
-                    raise ValueError('Configured product microphone channels changed after reconfigure')
-            glyph_errors = check_glyphs(args.workspace.resolve(), (firmware / 'sdkconfig').read_text())
-            if glyph_errors:
-                raise ValueError('Configured glyph coverage failed: ' + '\n'.join(glyph_errors))
-            verify_inputs(args.workspace.resolve())
-            verify_selected_components(args.workspace.resolve(), args.patch_set)
-            subprocess.run(['idf.py', '-C', str(firmware), 'build'], check=True)
-            verify_registry_lock(args.workspace.resolve() / 'inputs/dependencies.original.lock', firmware / 'dependencies.lock', args.patch_set, root=args.workspace.resolve())
-            verify_selected_components(args.workspace.resolve(), args.patch_set)
-            candidate = archive_candidate(args.workspace.resolve())
+            candidate = build_prepared(args.workspace, args.patch_set, args.display_buffer_height)
             print(f'Built candidate: {candidate}', flush=True)
             print(f'Verified patched components: {[item[0] for item in patches_for(args.workspace, args.patch_set)]}', flush=True)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:

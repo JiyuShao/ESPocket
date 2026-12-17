@@ -79,9 +79,6 @@ def freeze(store, owner, generation, batch_id, build_id, worktree, branch, repos
     if not branch.startswith('release/') or branch == 'release/':
         raise WorkflowError('A dedicated release/<batch> branch is required')
     with flow.integration_writer(store), store.transaction() as db:
-        current = store.check_coordinator(db, owner, generation)
-        if current.get('stopping'):
-            raise WorkflowError('Coordinator stopping')
         batch, build, candidate = validated_inputs(store, db, batch_id, build_id)
         source, commit = flow.clean_worktree(store, worktree, batch['commit'], branch)
         flow.commit_id(source, main_base)
@@ -277,9 +274,6 @@ def plan(store, owner, generation, release_id, references, api):
               'ci_passed': False, 'merge': 'user_only'}
     try:
         with store.transaction() as db:
-            current = store.check_coordinator(db, owner, generation)
-            if current.get('stopping'):
-                raise WorkflowError('Coordinator stopping')
             release = flow.immutable(store, db, 'release', release_id)
             batch, build, candidate = validated_inputs(store, db, release['batch_id'], release['build_id'])
             if (batch['record_sha256'] != release['batch_sha256'] or build['record_sha256'] != release['build_sha256']
@@ -322,9 +316,6 @@ def publish(store, owner, generation, release_id, references, api, title, body):
         if decision['status'] != 'ready':
             return decision
         with store.transaction() as db:
-            current = store.check_coordinator(db, owner, generation)
-            if current.get('stopping'):
-                raise WorkflowError('Coordinator stopping')
             release = flow.immutable(store, db, 'release', release_id)
             operation = store.reserve_operation(db, owner, generation, {'integration': 1}, 'Publish product release ' + release_id)
         pr, error = None, None
@@ -337,7 +328,6 @@ def publish(store, owner, generation, release_id, references, api, title, body):
         except (WorkflowError, OSError, ValueError, KeyError, TypeError, RuntimeError) as failure:
             error = str(failure)
         with store.transaction() as db:
-            store.check_coordinator(db, owner, generation)
             record = store.save_record(db, 'release-publication', new_id('release-publication'), {
                 'release_id': release_id, 'created_at': now(), 'status': 'failed' if error else 'published',
                 'error': error, 'decision': decision, 'pull_request': pr, 'merge_sha': None,
@@ -350,9 +340,6 @@ def observe_merge(store, owner, generation, publication_id, api):
     """Record a user merge only after its real Git parents/tree are available."""
     with flow.integration_writer(store):
         with store.transaction() as db:
-            current = store.check_coordinator(db, owner, generation)
-            if current.get('stopping'):
-                raise WorkflowError('Coordinator stopping')
             publication = flow.immutable(store, db, 'release-publication', publication_id)
             if publication['status'] != 'published':
                 raise WorkflowError('A confirmed gate publication is required')
@@ -375,9 +362,6 @@ def observe_merge(store, owner, generation, publication_id, api):
             raise WorkflowError('Actual user merge parents or content differ; original release evidence cannot be reused')
         flow.ancestor(store.root, commit, api.ref('main').sha)
         with store.transaction() as db:
-            current = store.check_coordinator(db, owner, generation)
-            if current.get('stopping'):
-                raise WorkflowError('Coordinator stopping')
             return store.save_record(db, 'release-merge', new_id('release-merge'), {
                 'release_id': fixed['id'], 'publication_id': publication_id,
                 'publication_sha256': publication['record_sha256'], 'observed_at': now(),

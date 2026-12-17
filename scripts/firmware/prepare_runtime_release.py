@@ -8,15 +8,16 @@ import re
 import subprocess
 import zipfile
 
+from artifact_policy import assert_source_redistributable
 ROOT = Path(__file__).resolve().parents[2]
 
 def prepare(source, signing_directory, output, artifact_url, node='node'):
     source, signing_directory, output = (Path(p).resolve() for p in (source, signing_directory, output))
+    manifest = assert_source_redistributable(source, 'release')['package']
     if output.exists(): raise ValueError('output must be new')
     if not artifact_url.startswith('https://'): raise ValueError('artifact URL must use HTTPS')
     for name in ('private.pem', 'public.pem'):
         if not (signing_directory / name).is_file(): raise ValueError('publisher signing directory must contain existing private.pem and public.pem')
-    manifest = json.loads((source / 'manifest.json').read_text())['package']
     if 'espocket' not in manifest.get('systems', []): raise ValueError('release must explicitly support espocket')
     package_id, version = manifest['id'], manifest['version']
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}', package_id): raise ValueError('invalid package identity')

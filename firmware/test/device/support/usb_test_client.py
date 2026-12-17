@@ -1,9 +1,11 @@
 """USB test protocol client; transport is supplied by the caller."""
 from __future__ import annotations
+from collections.abc import Mapping
 import json
 import secrets
 import time
 from .resource_checks import resource_failure
+from ...shared.protocol import DEVICE_OPERATION_ALIASES, normalize_snapshot
 
 PREFIX = b'@ESPTEST '
 VERSION = 1
@@ -28,6 +30,7 @@ class UsbTestClient:
         self.identity = None
 
     def request(self, op, **parameters):
+        op = DEVICE_OPERATION_ALIASES.get(op, op)
         self.request_id += 1
         request = {'version': VERSION, 'request_id': self.request_id, 'op': op, **parameters}
         frame = PREFIX + json.dumps(request, separators=(',', ':')).encode() + b'\n'
@@ -88,8 +91,8 @@ class UsbTestClient:
         if any(marker in line for marker in markers):
             raise DeviceTestError('device error observed; see serial.log')
 
-    def hello(self, expected_image=None):
-        reply = self.request('hello')
+    def hello(self, expected_image=None, *, image_proof=None):
+        reply = self.request('hello', image_proof=True) if image_proof is not None else self.request('hello')
         identity = reply.get('image_identity')
         capabilities = reply.get('capabilities')
         if not isinstance(identity, str) or not identity or not isinstance(capabilities, list) or \
@@ -99,12 +102,23 @@ class UsbTestClient:
                          'capabilities': capabilities}
         if expected_image is not None and identity != expected_image:
             raise DeviceTestError(f'image mismatch: expected {expected_image}, received {identity}')
+        if image_proof is not None:
+            for field in ('elf_sha256', 'image_sha256'):
+                if not image_proof.get(field) or reply.get(field) != image_proof[field]:
+                    raise DeviceTestError(f'running firmware {field} differs from the archived candidate')
+                self.identity[field] = reply[field]
         if not CAPABILITIES.issubset(capabilities):
             raise DeviceTestError('firmware lacks required capabilities; do not infer support from source')
         return self.identity
 
     def snapshot(self):
-        value = self.request('snapshot').get('snapshot')
+        raw = self.request('snapshot').get('snapshot')
+        if not isinstance(raw, Mapping):
+            raise DeviceTestError('missing snapshot object')
+        try:
+            value = normalize_snapshot(raw)
+        except (TypeError, ValueError) as error:
+            raise DeviceTestError(f'invalid snapshot: {error}') from error
         if not isinstance(value, dict):
             raise DeviceTestError('missing snapshot')
         if type(value.get('seq')) is not int or value['seq'] <= self.last_seq:

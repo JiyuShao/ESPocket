@@ -27,7 +27,7 @@
 
 3. 检查各张 466×466 PNG 的圆内位置、数字顺序、色彩、黑色、透明边缘和清晰度。同时审查全屏与 `_selector.png` 小尺寸视图，通过后把产物 manifest 中该张的 `preview_sha256` 与 `selector_preview_sha256` 写回输入清单。未审查的资源只输出预览，状态为 `needs_review`，不进入固件。
 4. 再生成到另一新目录。核对 `manifest.json` 中的成功项、失败原因、连续成功序号和预算，将该目录完整替换 `firmware/components/shell_circular/src/generated/`，避免遗留旧资源。空 catalog 也必须生成，不能复用上次成功结果。
-5. 运行 `python3 scripts/check.py`。准备交付固件时再执行完整隔离构建和 [031 验收](https://github.com/JiyuShao/ESPocket-Private/issues/164)；仅适配资源不表示已构建或通过设备检查。CMake 检查输入清单摘要、逐资源摘要及已接受预览；资源或输入变化后必须重新生成。
+5. 运行 `python3 scripts/check.py`。准备交付固件时再执行完整隔离构建和 [031 验收](https://github.com/JiyuShao/ESPocket/issues/164)；仅适配资源不表示已构建或通过设备检查。CMake 检查输入清单摘要、逐资源摘要及已接受预览；资源或输入变化后必须重新生成。
 
 输出包含 `watch_face_catalog.cpp`、像素 `.inc`、PNG 与 manifest，复用公共 [C++ descriptor](../../../firmware/components/shell_circular/include/espocket/watch_face.hpp)，不为每张表盘生成私有控制器。只有选择中的动态视图实例被创建；GUI 创建/销毁由 Shell 的既有 AppContext 管理。
 
