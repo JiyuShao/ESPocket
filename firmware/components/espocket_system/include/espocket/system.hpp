@@ -72,6 +72,7 @@ public:
     std::expected<CardPersistenceResult, std::string> observe_cards_configuration(uint64_t request);
     CardConfiguration card_configuration() const;
     std::vector<CardKey> available_cards() const;
+    bool runtime_stop_failed() const { return runtime_stop_failed_.load(std::memory_order_acquire); }
     std::expected<void, std::string> update_navigated_declaration(
         esp_brookesia::system::core::AppId id, PageDeclaration declaration);
 
@@ -267,6 +268,7 @@ private:
     struct LauncherAdmission {
         std::string manifest_id;
         std::string version;
+        std::string artifact_sha256;
         bool requires_developer = false;
     };
     // Admission is cached only from Core install/discovery hooks. Core still

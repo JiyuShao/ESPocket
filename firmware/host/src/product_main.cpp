@@ -143,6 +143,7 @@ int main(int argc, char **argv)
     };
     uint64_t stop_id = 0;
     bool stopped = false;
+    bool runtime_stop_failed = false;
     {
         espocket::System product;
         try {
@@ -161,6 +162,8 @@ int main(int argc, char **argv)
                 ESP_LOGE("ESPocket.System", "Managed App stop failed: espocket.app.hello: injected");
             if (std::string_view(fault) == "shell")
                 ESP_LOGE("ESPocket.System", "Circular Shell stop failed: injected");
+            if (std::string_view(fault) == "runtime")
+                ESP_LOGE("ESPocket.System", "Runtime App stop failed: injected");
         }
         product.deinit();
     }
@@ -172,7 +175,8 @@ int main(int argc, char **argv)
     const bool owners_clean = [] {
         std::lock_guard lock(log_mutex);
         return logs.find("E ESPocket.System: Managed App stop failed:") == std::string::npos &&
-               logs.find("E ESPocket.System: Circular Shell stop failed:") == std::string::npos;
+               logs.find("E ESPocket.System: Circular Shell stop failed:") == std::string::npos &&
+               logs.find("E ESPocket.System: Runtime App stop failed:") == std::string::npos;
     }();
     const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP");
     if (stopped) {

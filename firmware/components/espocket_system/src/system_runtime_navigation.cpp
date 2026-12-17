@@ -85,7 +85,8 @@ std::expected<void, std::string> System::on_app_installed(
     auto package = validate_installed_runtime_package(app.manifest.app_path, get_system_type(),
         runtime_package_policy(), false, pending_receipt->exists);
     if (!package) return std::unexpected(package.error());
-    launcher_admissions_[app.app_id] = {app.manifest.id, app.manifest.version, package->requires_developer()};
+    launcher_admissions_[app.app_id] = {app.manifest.id, app.manifest.version,
+        package->artifact_sha256, package->requires_developer()};
     launcher_generation_.fetch_add(1, std::memory_order_release);
     const auto path = std::filesystem::path(app.manifest.app_path) / app.manifest.resource_dir / "navigation.json";
     auto status = esp_brookesia::service::helper::Storage::fs_stat(path.generic_string(), 5000);

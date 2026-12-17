@@ -24,19 +24,19 @@ std::expected<TestSnapshot, std::string> System::read_test_snapshot() const
     }
     if (token != 0) {
         auto page = foreground_page_snapshot();
-        const auto app = get_app(foreground_app_id_.load(std::memory_order_acquire));
+        const auto admitted = app ? launcher_admissions_.find(app->app_id) : launcher_admissions_.end();
         if (app && app->manifest.kind == esp_brookesia::system::core::AppKind::Runtime) {
-            const auto admission = validate_installed_runtime_package(
-                app->manifest.app_path, get_system_type(), runtime_package_policy(), false);
-            if (!admission) return std::unexpected("runtime_admission_failed: " + admission.error());
-            snapshot.package_id = admission->manifest.id;
-            snapshot.package_version = admission->manifest.version;
-            snapshot.package_sha256 = admission->artifact_sha256;
+            if (admitted == launcher_admissions_.end() || admitted->second.manifest_id != app->manifest.id ||
+                    admitted->second.version != app->manifest.version || admitted->second.artifact_sha256.empty()) {
+                return std::unexpected("runtime_admission_receipt_unavailable");
+            }
+            snapshot.package_id = admitted->second.manifest_id;
+            snapshot.package_version = admitted->second.version;
+            snapshot.package_sha256 = admitted->second.artifact_sha256;
             if (const auto execution = app_execution_state(app->app_id))
                 snapshot.runtime_instance = execution->instance;
         }
         if (!page) {
-            const auto admitted = app ? launcher_admissions_.find(app->app_id) : launcher_admissions_.end();
             if (page.error() != "page_adapter_unavailable" || !app || admitted == launcher_admissions_.end() ||
                     !admitted->second.requires_developer || !developer_mode_->enabled())
                 return std::unexpected(page.error());
