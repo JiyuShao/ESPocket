@@ -12,7 +12,7 @@ idf_component_register(
     EMBED_FILES "${CMAKE_CURRENT_BINARY_DIR}/espocket_cjk.otf"
     INCLUDE_DIRS "include"
     REQUIRES brookesia_system_core brookesia_service_manager espocket_navigation espocket_semantics freertos
-    PRIV_REQUIRES
+    PRIV_REQUIRES mbedtls
         hello bubble_wrap brick_breaker pinball water solar_system gravity_maze ble_remote nes_mario espocket_imu espocket_hid espocket_test_adapter shell_circular esp_lvgl_adapter lvgl
         settings brookesia_app_store brookesia_gui_lvgl
         brookesia_service_display brookesia_service_helper brookesia_lib_utils brookesia_hal_adaptor brookesia_emulation_nes brookesia_mcp_utils weather

@@ -58,8 +58,10 @@ class JsonLines:
 
 
 class HostClient(DeviceTestRunner):
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, startup_log=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.startup_log = startup_log
+        self.admission_diagnostic = None
         self.runtime_frame = None
         self._runtime_frame_captured = False
 
@@ -108,6 +110,14 @@ class HostClient(DeviceTestRunner):
         super().native_hello(profile)
 
     def runtime_hello(self, profile):
+        # Core discovers the fixture's single Runtime package before hello.
+        # Fail here, not after tapping a missing app and timing out.
+        if self.startup_log is not None:
+            with self.startup_log.open(errors='replace') as log:
+                for line in log:
+                    if 'Package discovery rejected:' in line:
+                        self.admission_diagnostic = line.strip()
+                        raise DeviceTestError(f'admission discovery failed: {self.admission_diagnostic}')
         initial = self.snapshot()
         if initial['inputBusy'] or any(initial[k] != v for k, v in HOME.items()):
             raise RuntimeError('Host must boot idle on Watch Face')
@@ -129,10 +139,14 @@ class HostClient(DeviceTestRunner):
 
     def stop(self):
         first = self.request('stop')
-        second = self.request('stop')
-        if not second.get('alreadyStopped'):
-            raise DeviceTestError('duplicate stop was not idempotent')
-        return second
+        if not first.get('stopping'):
+            raise DeviceTestError('initial stop did not start teardown')
+        # The second response is delayed until product.stop() has completed;
+        # this is the verdict that belongs in attempt cleanup evidence.
+        verdict = self.request('stop')
+        if verdict.get('alreadyStopped') is not True or verdict.get('resourcesClean') is not True:
+            raise DeviceTestError('missing or unclean teardown verdict')
+        return verdict
 
 
 def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
@@ -163,7 +177,8 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
             with subprocess.Popen([binary.resolve(), storage], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=stderr) as process:
                 try:
-                    client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0)
+                    client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0,
+                                        startup_log=path / 'stderr.log')
                     client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
                     result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
                                             attempt_id=attempt_id, suite=suite)
@@ -193,10 +208,13 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                 if process.returncode or report.get('cleanupTimeout'):
                     report['status'] = 'FAIL'
                     report['error'] = report.get('error') or f'Host exit {process.returncode}'
+        if client.admission_diagnostic:
+            report.update(admissionPhase='discovery', admissionDiagnostic=client.admission_diagnostic)
         with (path / 'stderr.log').open('rb') as log:
             for line in log:
                 # Preserve the Owner diagnostic even if stop returned a generic error or a stale OK.
-                if b'Managed App stop failed:' in line or b'Circular Shell stop failed:' in line:
+                if (b'Managed App stop failed:' in line or b'Circular Shell stop failed:' in line or
+                        b'App stop failed: manifest=espocket.app.hello_runtime ' in line):
                     cleanup = report['cleanup']
                     cleanup.pop('stop', None)
                     detail = line.decode(errors='replace').strip()

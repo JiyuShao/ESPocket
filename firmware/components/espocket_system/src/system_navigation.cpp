@@ -2,7 +2,7 @@
 
 namespace espocket {
 
-std::expected<TestSnapshot, std::string> System::read_test_snapshot() const
+std::expected<TestSnapshot, std::string> System::read_test_snapshot()
 {
     if (stopping_.load(std::memory_order_acquire) || !shell_) {
         return std::unexpected("system_unavailable");

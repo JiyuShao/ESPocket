@@ -186,8 +186,11 @@ class DeviceTestRunner(UsbTestClient):
             cleanup['tailLogError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'device error after final snapshot'
         try:
+            stop_reply = self.stop()
+            if stop_reply is not None and stop_reply.get('ok') is not True:
+                raise DeviceTestError(f"stop failed: {stop_reply.get('error_code', 'unknown')}")
+            cleanup['stopReply'] = stop_reply
             cleanup['stop'] = 'ok'
-            cleanup['stopReply'] = self.stop()
         except (Exception, KeyboardInterrupt) as error:
             cleanup['stopError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'stop failed'

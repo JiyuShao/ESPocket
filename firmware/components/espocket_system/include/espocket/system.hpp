@@ -156,7 +156,7 @@ private:
     void drain_runtime_navigation();
     std::shared_ptr<RuntimePageAdapter> runtime_adapter_for(esp_brookesia::system::core::AppId id) const;
     bool runtime_page_matches(esp_brookesia::system::core::AppId id) const;
-    std::expected<TestSnapshot, std::string> read_test_snapshot() const;
+    std::expected<TestSnapshot, std::string> read_test_snapshot();
     std::expected<void, std::string> start_display();
     void stop_display();
     std::expected<void, std::string> start_test_touch(std::vector<TouchInputStep> steps);

@@ -59,7 +59,6 @@ bool serve(FILE *wire, uint64_t &stop_id)
 {
     std::string line;
     bool stop_requested = false;
-    bool finish_after_reply = false;
     while (std::getline(std::cin, line)) {
         boost::system::error_code error;
         auto value = json::parse(line, error);
@@ -72,17 +71,14 @@ bool serve(FILE *wire, uint64_t &stop_id)
             request->at("version") != 1 || line.size() + prefix.size() > 1024) {
             reply["error_code"] = "bad_request";
         } else if (*op == "stop") {
-            if (stop_requested) {
-                stop_id = id->to_number<uint64_t>();
-                finish_after_reply = true;
-                reply["ok"] = true;
-                reply["alreadyStopped"] = true;
-            } else {
-                stop_requested = true;
-                stop_id = id->to_number<uint64_t>();
-                reply["ok"] = true;
-                reply["stopping"] = true;
-            }
+            stop_id = id->to_number<uint64_t>();
+            // Only main can answer the duplicate, once teardown has finished.
+            if (stop_requested) return true;
+            stop_requested = true;
+            reply["ok"] = true;
+            reply["stopping"] = true;
+        } else if (stop_requested) {
+            reply["error_code"] = "invalid_state";
         } else if (*op == "input_tick") {
             auto *delta = request->if_contains("advance_ms");
             if (!delta) delta = request->if_contains("elapsedMs");
@@ -107,14 +103,8 @@ bool serve(FILE *wire, uint64_t &stop_id)
                 reply["error_code"] = "cleanup_failed";
             }
         }
-        // The first stop is only an acknowledgement.  Do not emit the second
-        // stop's early idempotency reply: main() emits its final verdict after
-        // System and all Owners have torn down.
-        if (!finish_after_reply) {
-            std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
-            std::fflush(wire);
-        }
-        if (finish_after_reply) return true;
+        std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
+        std::fflush(wire);
     }
     // A one-shot protocol client may close stdin after its stop request.  It
     // still needs the post-teardown verdict, keyed by that request.
@@ -172,10 +162,6 @@ int main(int argc, char **argv)
             if (auto result = product.init(); !result) throw std::runtime_error(result.error());
             if (auto result = product.start(); !result) throw std::runtime_error(result.error());
             stopped = serve(wire, stop_id);
-            if (stopped) {
-                // serve() returns after the explicit stop acknowledgement; the
-                // second stop is accepted before owner teardown for idempotence.
-            }
         } catch (const std::exception &error) {
             std::cerr << "espocket_sim: " << error.what() << '\n';
         }
@@ -207,7 +193,8 @@ int main(int argc, char **argv)
     const bool clean = resources_clean && owners_clean && !std::getenv("ESPOCKET_HOST_FAIL_STOP") &&
                         !product_runtime_stop_failed;
     if (stopped) {
-        json::object reply{{"version", 1}, {"request_id", stop_id}, {"ok", clean}, {"resourcesClean", resources_clean}};
+        json::object reply{{"version", 1}, {"request_id", stop_id}, {"ok", clean},
+                           {"resourcesClean", resources_clean}, {"alreadyStopped", true}};
         if (!clean) reply["error_code"] = "stop_failed";
         std::fprintf(wire, "%s\n", json::serialize(reply).c_str());
     }

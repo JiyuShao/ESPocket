@@ -28,11 +28,10 @@ for root, name, runtime in packages:
     checker.check_package(root, stage / name, runtime=runtime)
 
 if os.environ.get('ESPOCKET_HOST_REJECT_RUNTIME'):
-    rejected = stage / 'espocket.app.hello_runtime'
-    (rejected / 'manifest.json').write_text(json.dumps({
-        'package': {'id': 'espocket.app.hello_runtime', 'version': '0.1.0', 'systems': ['incompatible']},
-        'runtime': {'type': 'JavaScript', 'entry': 'app/main.js', 'resource_dir': 'res'},
-    }))
+    manifest = stage / 'espocket.app.hello_runtime/manifest.json'
+    rejected = json.loads(manifest.read_text())
+    rejected['package']['systems'] = ['incompatible']
+    manifest.write_text(json.dumps(rejected))
 
 # Keep one controlled malformed Runtime package in the staged store for direct
 # fixture inspection; normal attempts do not include it.
