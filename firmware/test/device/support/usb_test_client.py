@@ -129,6 +129,11 @@ class UsbTestClient:
         for field in ('surface', 'foregroundAppId', 'pageId'):
             if not isinstance(value.get(field), str):
                 raise DeviceTestError(f'invalid snapshot {field}')
+        for field in ('packageId', 'packageVersion', 'packageSha256'):
+            if field in value and not isinstance(value[field], str):
+                raise DeviceTestError(f'invalid snapshot {field}')
+        if 'runtimeInstance' in value and (type(value['runtimeInstance']) is not int or value['runtimeInstance'] < 0):
+            raise DeviceTestError('invalid snapshot runtimeInstance')
         navigation_available = value.get('navigationAvailable', True)
         if type(navigation_available) is not bool:
             raise DeviceTestError('invalid snapshot navigationAvailable')

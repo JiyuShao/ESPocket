@@ -369,6 +369,10 @@ void InteractionTestAdapter::handle_line(std::string_view line)
                 {"canBack", state.can_back}, {"backPending", state.back_pending},
                 {"inputBusy", state.input_busy},
                 {"navigationAvailable", state.navigation_available},
+                {"packageId", state.package_id},
+                {"packageVersion", state.package_version},
+                {"packageSha256", state.package_sha256},
+                {"runtimeInstance", state.runtime_instance},
             };
         } else if (!reply.image_identity.empty()) {
             response["image_identity"] = reply.image_identity;

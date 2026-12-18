@@ -1,4 +1,5 @@
 """Black-box checks against the opt-in product build, never the smoke simulator."""
+import hashlib
 import io
 import json
 import os
@@ -34,12 +35,15 @@ class HostReplyTests(unittest.TestCase):
         snapshot = (b'{"version":1,"request_id":3,"ok":true,"snapshot":{"seq":1,"display":true,'
                     b'"surface":"watch_face","foregroundAppId":"","pageId":"","canBack":false,'
                     b'"backPending":false,"inputBusy":false}}\n')
-        stop = b'{"version":1,"request_id":4,"ok":true}\n'
+        ack = b'{"version":1,"request_id":4,"ok":true,"stopping":true}\n'
+        verdict = b'{"version":1,"request_id":5,"ok":true,"alreadyStopped":true,"resourcesClean":true}\n'
+        stop_replies = iter((ack, verdict))
 
         def respond(line):
             # Hold hello until release is sent. The old reply cannot satisfy cleanup.
-            replies = {'hello': b'', 'release': late + release, 'snapshot': snapshot, 'stop': stop}
-            self.writer.write(replies[json.loads(line)['op']])
+            op = json.loads(line)['op']
+            replies = {'hello': b'', 'release': late + release, 'snapshot': snapshot}
+            self.writer.write(next(stop_replies) if op == 'stop' else replies[op])
             return len(line)
 
         self.process.stdin = SimpleNamespace(write=respond, flush=lambda: None)
@@ -50,7 +54,15 @@ class HostReplyTests(unittest.TestCase):
         self.assertEqual(report['cleanup']['release'], 'ok')
         self.assertEqual(report['cleanup']['finalSnapshot']['requestId'], 3)
         self.assertEqual(report['cleanup']['stop'], 'ok')
-        self.assertEqual(self.responses.getvalue(), late + release + snapshot + stop)
+        self.assertEqual(report['cleanup']['stopReply'], json.loads(verdict))
+        self.assertEqual(self.responses.getvalue(), late + release + snapshot + ack + verdict)
+
+    def test_early_duplicate_ack_cannot_confirm_teardown(self):
+        client = HostClient(self.wire, io.BytesIO(), request_seed=0)
+        self.writer.write(b'{"version":1,"request_id":1,"ok":true,"stopping":true}\n'
+                          b'{"version":1,"request_id":2,"ok":true,"alreadyStopped":true}\n')
+        with self.assertRaisesRegex(RuntimeError, 'teardown verdict'):
+            client.stop()
 
     def test_fragmented_line_and_partial_next_reply_keep_per_line_limit(self):
         self.writer.write(b'{"a":')
@@ -64,8 +76,17 @@ class HostReplyTests(unittest.TestCase):
             self.wire.readline(8)
 
 
-@unittest.skipUnless('ESPOCKET_NATIVE_BUILD' in os.environ or BINARY.exists(), 'build the native product simulator first')
 class NativeHelloHostTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not BINARY.exists():
+            subprocess.run([
+                sys.executable, ROOT / 'scripts/firmware/build_host_sim.py',
+                '--product-fixture', '--build-dir', BUILD,
+            ], check=True)
+        if not BINARY.is_file() or not (BUILD / 'product-build.json').is_file():
+            raise AssertionError('product Host simulator build did not produce its identity receipt')
+
     def test_shared_scenario_observes_product_navigation(self):
         with tempfile.TemporaryDirectory() as directory:
             report = run_attempt(BINARY, Path(directory))
@@ -86,7 +107,34 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertEqual(report['cleanup']['stop'], 'ok')
             self.assertEqual(report['exitCode'], 0)
 
-    def test_non_edge_back_times_out_and_successful_retry_preserves_failure(self):
+    def test_runtime_hello_reports_admitted_package_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            report = run_attempt(BINARY, Path(directory), suite='runtime-hello')
+            self.assertEqual(report['status'], 'PASS', report.get('error'))
+            package = report['runtimePackage']
+            self.assertEqual(package['id'], 'espocket.app.hello_runtime')
+            self.assertEqual(package['version'], '0.1.0')
+            path = Path(directory) / report['attempt']
+            staged = json.loads((path / 'storage/staged-inputs.json').read_text())
+            prefix = f"apps/{package['id']}/"
+            digest = hashlib.sha256()
+            for name, sha in sorted(staged.items()):
+                if name.startswith(prefix):
+                    digest.update(name.removeprefix(prefix).encode() + b'\0' + sha.encode())
+            self.assertEqual(package['artifactSha256'], digest.hexdigest())
+            self.assertGreater(package['instance'], 0)
+            self.assertEqual(report['testSuite'], 'runtime-hello')
+            self.assertEqual(report['cleanup']['stop'], 'ok')
+            self.assertEqual(report['cleanup']['stopReply'], json.loads((path / 'stdout.log').read_bytes().splitlines()[-1]))
+            self.assertTrue(report['cleanup']['stopReply']['resourcesClean'])
+            self.assertEqual(report['runtimeFrame']['sha256'], hashlib.sha256((path / 'runtime.rgb565').read_bytes()).hexdigest())
+            self.assertEqual(report['runtimeFrame']['packageVersion'], package['version'])
+            self.assertEqual(report['runtimeFrame']['packageId'], package['id'])
+            self.assertEqual(report['runtimeFrame']['packageSha256'], package['artifactSha256'])
+            self.assertEqual(report['runtimeFrame']['runtimeInstance'], package['instance'])
+            self.assertTrue(report['visualVerified'])
+            self.assertEqual(report['evidenceType'], 'rendered-frame')
+
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             profile = root / 'non-edge.json'
@@ -132,6 +180,22 @@ class NativeHelloHostTests(unittest.TestCase):
                     self.assertEqual(report['cleanup']['release'], 'ok')
                 self.assertFalse(report['cleanup']['finalSnapshot']['inputBusy'])
 
+    def test_runtime_stop_failure_preserves_teardown_verdict(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'ESPOCKET_HOST_RUNTIME_STOP_FAILED': '1'}):
+            report = run_attempt(BINARY, Path(directory), suite='runtime-hello')
+            self.assertEqual(report['status'], 'FAIL')
+            self.assertEqual(report['exitCode'], 1)
+            self.assertEqual([s['status'] for s in report['steps']], ['PASS'] * 5)
+            path = Path(directory) / report['attempt']
+            verdict = json.loads((path / 'stdout.log').read_bytes().splitlines()[-1])
+            self.assertTrue(verdict['resourcesClean'])
+            self.assertTrue(verdict['alreadyStopped'])
+            self.assertFalse(verdict['ok'])
+            self.assertEqual(verdict['error_code'], 'stop_failed')
+            self.assertNotIn('stop', report['cleanup'])
+            self.assertIn('stop_failed', report['cleanup']['stopError'])
+            self.assertIn('injected Runtime stop failure', report['cleanup']['stopError'])
+
     def test_independent_cleanup_failures_never_pass(self):
         for release, stop in ((True, False), (False, True), (True, True)):
             faults = {f'ESPOCKET_HOST_FAIL_{k}': '1' for k, enabled in [('RELEASE', release), ('STOP', stop)] if enabled}
@@ -160,7 +224,7 @@ class NativeHelloHostTests(unittest.TestCase):
                 {'x': 233, 'y': 233, 'pressed': False, 'elapsedMs': 80}]},
                 {'op': 'snapshot'}, {'op': 'stimulus.powerShort'},
                 *[{'op': 'input_tick', 'advance_ms': 40} for _ in range(7)],
-                {'op': 'snapshot'}, {'op': 'release'}, {'op': 'release'}, {'op': 'stop'}]
+                {'op': 'snapshot'}, {'op': 'release'}, {'op': 'release'}, {'op': 'stop'}, {'op': 'stop'}]
             payload = ''.join(json.dumps(dict(command, version=1, request_id=i)) + '\n'
                               for i, command in enumerate(commands))
             process = subprocess.run([BINARY, storage], input=payload, text=True, capture_output=True, timeout=20)
@@ -169,6 +233,36 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertEqual(replies[0]['image_identity'], 'espocket-host-product')
             self.assertTrue(replies[2]['snapshot']['inputBusy'])
             self.assertEqual(replies[3]['error_code'], 'busy')
-            self.assertFalse(replies[-4]['snapshot']['inputBusy'])
-            self.assertEqual(replies[-4]['snapshot']['surface'], 'watch_face')
-            self.assertTrue(all(reply['ok'] for reply in replies[-3:]))
+            self.assertEqual([r['request_id'] for r in replies], list(range(len(commands))))
+            self.assertFalse(replies[-5]['snapshot']['inputBusy'])
+            self.assertEqual(replies[-5]['snapshot']['surface'], 'watch_face')
+            self.assertTrue(all(r['ok'] for r in replies[-4:]))
+            self.assertTrue(replies[-2]['stopping'])
+            self.assertTrue(replies[-1]['alreadyStopped'])
+            self.assertTrue(replies[-1]['resourcesClean'])
+
+    def test_admission_rejection_keeps_failed_attempt_evidence(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.dict(os.environ, {'ESPOCKET_HOST_REJECT_RUNTIME': '1'}):
+                report = run_attempt(BINARY, root, suite='runtime-hello')
+            self.assertEqual(report['status'], 'FAIL')
+            self.assertEqual(report.get('admissionPhase'), 'discovery')
+            self.assertIn('Package discovery rejected: builtin_system_mismatch', report['admissionDiagnostic'])
+            self.assertEqual(report['steps'], [])
+            self.assertEqual(report['cleanup']['release'], 'ok')
+            self.assertTrue(report['cleanup']['stopReply']['resourcesClean'])
+            self.assertNotIn('runtimePackage', report)
+            self.assertNotIn('runtimeFrame', report)
+            self.assertIn('admission', report.get('error', '').lower())
+            attempt = root / report['attempt']
+            self.assertEqual(json.loads((attempt / 'attempt.json').read_text())['status'], 'FAIL')
+            original_attempt = (attempt / 'attempt.json').read_bytes()
+            original_report = (attempt / 'report.json').read_bytes()
+            retry = run_attempt(BINARY, root, suite='runtime-hello', retry_of=report['attempt'])
+            self.assertEqual(retry['status'], 'PASS', retry.get('error'))
+            self.assertEqual(retry['retryOf'], report['attempt'])
+            self.assertEqual(retry['runtimePackage']['id'], 'espocket.app.hello_runtime')
+            self.assertNotEqual(retry['attempt'], report['attempt'])
+            self.assertEqual((attempt / 'attempt.json').read_bytes(), original_attempt)
+            self.assertEqual((attempt / 'report.json').read_bytes(), original_report)
