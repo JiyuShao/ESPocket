@@ -50,5 +50,9 @@ elseif(ESPOCKET_HOST_ENABLE_REAL_PRODUCT_FIXTURE)
     add_subdirectory(
         "${CMAKE_CURRENT_LIST_DIR}/../test/host/fixtures/real_product_assembly_failure"
         "${CMAKE_BINARY_DIR}/real-product-assembly")
+    # Enable Core's real mbedTLS digest only for the ESP-gated package TU.
+    set_source_files_properties("${INPUT_ROOT}/brookesia_system_core/src/app/package.cpp"
+        TARGET_DIRECTORY system_core PROPERTIES COMPILE_OPTIONS
+        "-include;${CMAKE_CURRENT_LIST_DIR}/../test/host/fixtures/real_owner_package_lifecycle/native_package_platform.hpp")
     add_custom_target(espocket_host_real_product_fixture DEPENDS native_proof espocket_sim)
 endif()

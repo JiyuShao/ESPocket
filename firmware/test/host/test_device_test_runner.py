@@ -409,11 +409,10 @@ class DeviceTestRunnerTests(unittest.TestCase):
              'packageSha256': 'a' * 64, 'runtimeInstance': 7},
             {'surface': 'watch_face'},
         ])
-        actions = 0
         sequence = 0
 
         def respond(request):
-            nonlocal sequence, current, actions
+            nonlocal sequence, current
             if request['op'] == 'hello':
                 return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
             if request['op'] == 'snapshot':
@@ -422,17 +421,51 @@ class DeviceTestRunnerTests(unittest.TestCase):
                 return {'snapshot': current}
             if request['op'] in ('stimulus.touch', 'stimulus.powerShort'):
                 current = {**snapshot(sequence), **next(transitions)}
-                actions += 1
             return {}
 
-        driver, transport, _ = self.make(respond)
+        # Observe the local stop hook without adding a Host op to the Device wire.
+        class DeviceStop(MODULE.DeviceTestRunner):
+            def stop(self):
+                return {'version': 1, 'request_id': 999, 'ok': True,
+                        'alreadyStopped': True, 'resourcesClean': True}
+
+        driver, transport, _ = self.make(respond, DeviceStop)
         report = driver.attempt(profile, device_id='board-1', suite='runtime-hello')
         self.assertEqual(report['status'], 'PASS', report['error'])
-        runtime_states = [item for item in report['snapshots'] if item.get('packageId')]
-        self.assertTrue(runtime_states)
-        self.assertEqual(runtime_states[0]['packageId'], 'espocket.app.hello_runtime')
-        self.assertEqual(runtime_states[0]['runtimeInstance'], 7)
+        runtime_states = [s for s in report['snapshots'] if s['foregroundAppId'] == 'espocket.app.hello_runtime']
+        self.assertEqual({s['pageId'] for s in runtime_states}, {'root', 'detail'})
+        for state in runtime_states:
+            self.assertEqual(state['packageId'], 'espocket.app.hello_runtime')
+            self.assertEqual(state['packageVersion'], '0.1.0')
+            self.assertEqual(state['packageSha256'], 'a' * 64)
+            self.assertEqual(state['runtimeInstance'], 7)
+        self.assertTrue(all(r['op'] in CAPABILITIES for r in transport.requests))
+        self.assertEqual(report['cleanup']['stop'], 'ok')
+        self.assertEqual(report['cleanup']['stopReply'], {
+            'version': 1, 'request_id': 999, 'ok': True,
+            'alreadyStopped': True, 'resourcesClean': True})
         self.assertEqual(len([request for request in transport.requests if request['op'] == 'stimulus.touch']), 4)
+
+    def test_stop_failure_is_not_recorded_as_success(self):
+        class FailedStop(MODULE.DeviceTestRunner):
+            def suite(self, profile):
+                pass
+
+            def stop(self):
+                return {'ok': False, 'error_code': 'stop_failed', 'resourcesClean': False}
+
+        def respond(request):
+            if request['op'] == 'hello':
+                return {'image_identity': 'image', 'capabilities': sorted(CAPABILITIES)}
+            return {'snapshot': snapshot(1)} if request['op'] == 'snapshot' else {}
+
+        driver, _, _ = self.make(respond, FailedStop)
+        report = driver.attempt({}, device_id='board-1')
+        self.assertEqual(report['status'], 'FAIL')
+        self.assertEqual(report['error'], 'stop failed')
+        self.assertNotIn('stop', report['cleanup'])
+        self.assertNotIn('stopReply', report['cleanup'])
+        self.assertIn('stop_failed', report['cleanup']['stopError'])
 
     def test_minimal_navigation_runs_through_controlled_protocol_owner(self):
         profile = json.loads((ROOT / 'firmware/test/device/profiles/circular-466.json').read_text())

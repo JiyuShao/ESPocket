@@ -4,6 +4,7 @@
 #include "espocket/runtime_page_adapter.hpp"
 #include "espocket/declarative_card.hpp"
 #include "brookesia/service_helper/system/storage.hpp"
+#include "mbedtls/md.h"
 #include <filesystem>
 #if CONFIG_ESPOCKET_PACKAGE_ACCEPTANCE_TEST
 #include "esp_system.h"
@@ -85,8 +86,25 @@ std::expected<void, std::string> System::on_app_installed(
     auto package = validate_installed_runtime_package(app.manifest.app_path, get_system_type(),
         runtime_package_policy(), false, pending_receipt->exists);
     if (!package) return std::unexpected(package.error());
-    launcher_admissions_[app.app_id] = {app.manifest.id, app.manifest.version, package->artifact_sha256,
-                                         package->requires_developer()};
+    auto digest = package->artifact_sha256;
+    if (digest.empty() && !package->members.empty()) {
+        // Built-ins have no archive. Hash Core's verified, path-sorted receipt once,
+        // not the files: UTF-8 relative path, NUL, 64 hex digest bytes per member.
+        std::string inventory;
+        for (const auto &[name, sha] : package->members) {
+            inventory.append(name).push_back('\0');
+            inventory.append(sha);
+        }
+        unsigned char hash[32];
+        const auto *algorithm = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+        if (!algorithm || mbedtls_md(algorithm, reinterpret_cast<const unsigned char *>(inventory.data()),
+                                     inventory.size(), hash) != 0)
+            return std::unexpected("package_digest_unavailable");
+        constexpr char hex[] = "0123456789abcdef";
+        for (auto byte : hash) { digest += hex[byte >> 4]; digest += hex[byte & 15]; }
+    }
+    launcher_admissions_[app.app_id] = {app.manifest.id, app.manifest.version, std::move(digest),
+                                        package->requires_developer()};
     launcher_generation_.fetch_add(1, std::memory_order_release);
     const auto path = std::filesystem::path(app.manifest.app_path) / app.manifest.resource_dir / "navigation.json";
     auto status = esp_brookesia::service::helper::Storage::fs_stat(path.generic_string(), 5000);
