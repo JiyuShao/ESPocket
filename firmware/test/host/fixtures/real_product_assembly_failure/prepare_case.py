@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import importlib.util
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -25,6 +26,26 @@ for app in apps:
 for root, name, runtime in packages:
     shutil.copytree(root, stage / name)
     checker.check_package(root, stage / name, runtime=runtime)
+
+if os.environ.get('ESPOCKET_HOST_REJECT_RUNTIME'):
+    manifest = stage / 'espocket.app.hello_runtime/manifest.json'
+    rejected = json.loads(manifest.read_text())
+    rejected['package']['systems'] = ['incompatible']
+    manifest.write_text(json.dumps(rejected))
+
+# Keep one controlled malformed Runtime package in the staged store for direct
+# fixture inspection; normal attempts do not include it.
+if os.environ.get('ESPOCKET_HOST_INCLUDE_INVALID_RUNTIME'):
+    invalid = stage / 'espocket.app.invalid_runtime'
+    invalid.mkdir()
+    (invalid / 'manifest.json').write_text(json.dumps({
+        'package': {'id': 'espocket.app.invalid_runtime', 'version': '0.0.1', 'systems': ['other']},
+        'runtime': {'type': 'JavaScript', 'entry': 'app/main.js', 'resource_dir': 'res'},
+    }))
+    (invalid / 'app').mkdir()
+    (invalid / 'res').mkdir()
+    (invalid / 'app/main.js').write_text('')
+
 for root in sorted((firmware / 'native_apps').glob('*/resources/launcher')):
     name = json.loads((root / 'resource-package.json').read_text())['app_id']
     shutil.copytree(root / 'res', stage / name / 'res')

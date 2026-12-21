@@ -6,7 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from firmware.test.shared.native_hello import run_native_hello
+from firmware.test.shared.native_hello import run_native_hello, run_runtime_hello
 from firmware.test.shared.protocol import (
     DEVICE_OPERATIONS,
     DEVICE_OPERATION_ALIASES,
@@ -84,7 +84,20 @@ class SharedContractTests(unittest.TestCase):
         self.assertEqual(client.calls[4][2]['pageId'], 'root')
         self.assertEqual(client.calls[5][2]['surface'], 'watch_face')
 
-    def test_native_hello_does_not_stimulate_when_input_is_busy(self):
+    def test_runtime_hello_uses_same_path_with_runtime_identity(self):
+        client = Client()
+        profile = {
+            'up': ([233, 350], [233, 130]),
+            'runtime_tap': [233, 233],
+            'runtime_detail_tap': [300, 300],
+            'edge_back': ([100, 100], [100, 300]),
+        }
+        run_runtime_hello(client, profile)
+        self.assertEqual([call[0] for call in client.calls], [
+            'snapshot', 'touch', 'touch', 'touch', 'touch', 'power', 'release',
+        ])
+        self.assertEqual(client.calls[2][2]['foregroundAppId'], 'espocket.app.hello_runtime')
+
         client = Client({'surface': 'watch_face', 'display': True,
                          'foregroundAppId': '', 'inputBusy': True})
         with self.assertRaisesRegex(RuntimeError, 'occupied input'):
