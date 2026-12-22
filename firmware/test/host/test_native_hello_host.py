@@ -74,10 +74,32 @@ class HostReplyTests(unittest.TestCase):
         self.writer.write(b'123456789\n')
         with self.assertRaisesRegex(RuntimeError, 'oversized Host reply'):
             self.wire.readline(8)
-    def test_golden_mismatch_is_reported(self):
-        frame = {'suite': 'runtime-hello', 'step': 'Runtime Hello', 'rawSha256': 'actual'}
-        self.assertEqual(compare_golden([frame], {'frames': {'runtime-hello': {'Runtime Hello': 'wrong'}}}),
-                         ['Runtime Hello: expected wrong, got actual'])
+    def test_golden_mismatch_reports_hash_and_missing_extra_keys(self):
+        golden = {'frames': {'runtime-hello': {'Runtime Hello': 'wrong', 'Missing': 'hash'}}}
+        frames = [{'suite': 'runtime-hello', 'step': 'Runtime Hello', 'rawSha256': 'actual'},
+                  {'suite': 'runtime-hello', 'step': 'Extra', 'rawSha256': 'extra'}]
+        mismatches = compare_golden(frames, golden, 'runtime-hello')
+        self.assertIn('missing frames: Missing', mismatches)
+        self.assertIn('unexpected frames: Extra', mismatches)
+        self.assertIn('Runtime Hello: expected wrong, got actual', mismatches)
+
+    def test_golden_empty_result_fails(self):
+        self.assertEqual(compare_golden([], {'frames': {'runtime-hello': {'Runtime Hello': 'hash'}}}, 'runtime-hello'),
+                         ['runtime-hello: no rendered frames', 'runtime-hello: missing frames: Runtime Hello'])
+    def test_golden_cli_mismatch_returns_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            golden = root / 'wrong-golden.json'
+            golden.write_text(json.dumps({'frames': {
+                'native-hello': {'Watch Face to Launcher (Native Hello)': 'wrong'},
+            }}))
+            result = subprocess.run([
+                sys.executable, '-m', 'firmware.test.host.native_hello',
+                '--binary', str(BINARY), '--evidence', str(root / 'evidence'),
+                '--suite', 'native-hello', '--golden', str(golden),
+            ], cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('golden mismatch', result.stdout)
 
 
 class NativeHelloHostTests(unittest.TestCase):

@@ -20,15 +20,26 @@ PROFILE = ROOT / 'firmware/test/device/profiles/circular-466.json'
 GOLDEN = ROOT / 'firmware/test/host/golden/host-frames.json'
 
 
-def compare_golden(frames, golden):
-    """Return stable-page frame mismatches against a SHA-256 golden manifest."""
-    expected = golden.get('frames', {})
+def compare_golden(frames, golden, suite):
+    """Return frame-key and SHA-256 mismatches for one stable-page suite."""
+    expected = golden.get('frames', {}).get(suite, {})
+    actual_frames = [frame for frame in frames if frame.get('suite') == suite]
+    expected_keys = set(expected)
+    actual_keys = [frame.get('step') for frame in actual_frames]
+    actual_key_set = set(actual_keys)
     mismatches = []
-    for frame in frames:
-        suite = expected.get(frame.get('suite', ''))
-        if suite is None:
-            continue
-        wanted = suite.get(frame['step'])
+    if not actual_frames:
+        mismatches.append(f'{suite}: no rendered frames')
+    missing = sorted(expected_keys - actual_key_set)
+    extra = sorted(actual_key_set - expected_keys)
+    if missing:
+        mismatches.append(f'{suite}: missing frames: {", ".join(missing)}')
+    if extra:
+        mismatches.append(f'{suite}: unexpected frames: {", ".join(extra)}')
+    if len(actual_keys) != len(actual_key_set):
+        mismatches.append(f'{suite}: duplicate frame keys')
+    for frame in actual_frames:
+        wanted = expected.get(frame.get('step'))
         if wanted is not None and wanted != frame['rawSha256']:
             mismatches.append(f"{frame['step']}: expected {wanted}, got {frame['rawSha256']}")
     return mismatches
@@ -285,16 +296,21 @@ if __name__ == '__main__':
     run_args = {key: value for key, value in vars(args).items()
                 if key not in ('golden', 'update_golden')}
     result = run_attempt(**run_args)
-    if result['status'] == 'PASS' and result.get('frames'):
+    if result['status'] == 'PASS':
         if args.update_golden:
-            update_golden(args.golden, result['frames'])
+            if not result.get('frames'):
+                result['status'] = 'FAIL'
+                result['error'] = f'{args.suite}: no rendered frames'
+            else:
+                update_golden(args.golden, result['frames'])
         elif args.golden.is_file():
-            mismatches = compare_golden(result['frames'], json.loads(args.golden.read_text()))
+            mismatches = compare_golden(result.get('frames', []), json.loads(args.golden.read_text()), args.suite)
             if mismatches:
                 result['status'] = 'FAIL'
                 result['error'] = 'golden mismatch: ' + '; '.join(mismatches)
-                attempt_path = args.evidence / result['attempt']
-                for report_name in ('attempt.json', 'report.json'):
-                    (attempt_path / report_name).write_text(json.dumps(result, indent=2, default=str) + '\n')
+        if result['status'] != 'PASS':
+            attempt_path = args.evidence / result['attempt']
+            for report_name in ('attempt.json', 'report.json'):
+                (attempt_path / report_name).write_text(json.dumps(result, indent=2, default=str) + '\n')
     print(result['attempt'], result['status'], result.get('error') or '')
     sys.exit(result['status'] != 'PASS')

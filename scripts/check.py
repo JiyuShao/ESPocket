@@ -90,8 +90,6 @@ def main():
     test_directories = sorted((ROOT / 'firmware/components').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/native_apps').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/runtime_apps').glob('*/test'))
-    host_tests = ROOT / 'firmware/test/host'
-    test_directories.append(host_tests)
     for directory in test_directories:
         commands.append((str(directory.relative_to(ROOT)), [
             sys.executable, '-B', '-m', 'unittest', 'discover',
@@ -100,10 +98,13 @@ def main():
     if args.diagrams:
         commands.append(('Architecture diagrams', [sys.executable, '-B',
                                                    'scripts/docs/check.py', '--diagrams']))
+    host_tests = ROOT / 'firmware/test/host'
     if args.host:
         commands.extend([
             ('Host build', [sys.executable, '-B', 'scripts/firmware/build_host_sim.py', '--product-fixture',
                             '--build-dir', 'build/host-profile']),
+            ('Host unit', [sys.executable, '-B', '-m', 'unittest', 'discover',
+                           '-s', str(host_tests), '-p', 'test_*.py']),
             ('Host Native Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
                                    '--binary', 'build/host-profile/espocket_sim', '--evidence', 'build/host-evidence',
                                    '--suite', 'native-hello']),
@@ -112,6 +113,8 @@ def main():
                                     '--suite', 'runtime-hello']),
         ])
     environment = host_environment()
+    if args.host:
+        environment['ESPOCKET_NATIVE_BUILD'] = str(ROOT / 'build/host-profile')
     failed = []
     for name, command in commands:
         print(f'Checking {name}', flush=True)
