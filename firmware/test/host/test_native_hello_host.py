@@ -79,8 +79,8 @@ class HostReplyTests(unittest.TestCase):
         frames = [{'suite': 'runtime-hello', 'step': 'Runtime Hello', 'rawSha256': 'actual'},
                   {'suite': 'runtime-hello', 'step': 'Extra', 'rawSha256': 'extra'}]
         mismatches = compare_golden(frames, golden, 'runtime-hello')
-        self.assertIn('missing frames: Missing', mismatches)
-        self.assertIn('unexpected frames: Extra', mismatches)
+        self.assertIn('runtime-hello: missing frames: Missing', mismatches)
+        self.assertIn('runtime-hello: unexpected frames: Extra', mismatches)
         self.assertIn('Runtime Hello: expected wrong, got actual', mismatches)
 
     def test_golden_empty_result_fails(self):
