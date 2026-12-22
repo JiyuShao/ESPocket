@@ -91,8 +91,7 @@ def main():
     test_directories += sorted((ROOT / 'firmware/native_apps').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/runtime_apps').glob('*/test'))
     host_tests = ROOT / 'firmware/test/host'
-    if not args.host:
-        test_directories.append(host_tests)
+    test_directories.append(host_tests)
     for directory in test_directories:
         commands.append((str(directory.relative_to(ROOT)), [
             sys.executable, '-B', '-m', 'unittest', 'discover',
