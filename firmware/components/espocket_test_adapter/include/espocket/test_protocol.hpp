@@ -24,6 +24,10 @@ struct TestSnapshot {
     bool back_pending = false;
     bool input_busy = false;
     bool navigation_available = true;
+    std::string package_id;
+    std::string package_version;
+    std::string package_sha256;
+    uint64_t runtime_instance = 0;
 };
 
 struct TestReply {

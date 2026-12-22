@@ -60,6 +60,7 @@ public:
     ~System() override;
     std::expected<void, std::string> init();
     void report_startup_failure(std::string_view reason);
+    bool runtime_stop_failed() const { return runtime_stop_failed_.load(std::memory_order_acquire); }
     std::expected<PageSnapshot, std::string> foreground_page_snapshot() const;
     std::expected<InstalledPageApp, std::string> install_navigated_app(
         std::shared_ptr<esp_brookesia::system::core::IApp> app,
@@ -155,7 +156,7 @@ private:
     void drain_runtime_navigation();
     std::shared_ptr<RuntimePageAdapter> runtime_adapter_for(esp_brookesia::system::core::AppId id) const;
     bool runtime_page_matches(esp_brookesia::system::core::AppId id) const;
-    std::expected<TestSnapshot, std::string> read_test_snapshot() const;
+    std::expected<TestSnapshot, std::string> read_test_snapshot();
     std::expected<void, std::string> start_display();
     void stop_display();
     std::expected<void, std::string> start_test_touch(std::vector<TouchInputStep> steps);
@@ -267,6 +268,7 @@ private:
     struct LauncherAdmission {
         std::string manifest_id;
         std::string version;
+        std::string artifact_sha256;
         bool requires_developer = false;
     };
     // Admission is cached only from Core install/discovery hooks. Core still
