@@ -12,8 +12,7 @@ import uuid
 from firmware.test.device.support.device_test_runner import DeviceTestRunner
 from firmware.test.device.support.usb_test_client import DeviceTestError, PREFIX
 from scripts.firmware.capture_device_screen import download_frame, encode_png, rgb565_to_rgb
-from firmware.test.device.e2e import runtime_confirm
-from firmware.test.shared.native_hello import HOME
+from firmware.test.shared.native_hello import HOME, run_runtime_hello
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
@@ -60,38 +59,52 @@ class JsonLines:
 
 
 class HostClient(DeviceTestRunner):
-    def __init__(self, *args, evidence_path=None, **kwargs):
+    def __init__(self, *args, startup_log=None, evidence_path=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.startup_log = startup_log
+        self.admission_diagnostic = None
         self.evidence_path = evidence_path
         self.frame_records = []
+        self.runtime_frame = None
+        self._runtime_frame_captured = False
+
+    def _capture_frame(self, state, name):
+        meta, raw = download_frame(self, chunk_size=512)
+        if self.evidence_path is None:
+            return
+        frame_dir = self.evidence_path / 'frames'
+        frame_dir.mkdir(exist_ok=True)
+        index = len(self.frame_records) + 1
+        rgb565 = frame_dir / f'frame-{index:03d}.rgb565'
+        png = frame_dir / f'frame-{index:03d}.png'
+        rgb565.write_bytes(raw)
+        png.write_bytes(encode_png(meta['width'], meta['height'], rgb565_to_rgb(raw)))
+        self.frame_records.append({**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
+                                   'rgb565': str(rgb565.relative_to(self.evidence_path)),
+                                   'png': str(png.relative_to(self.evidence_path)),
+                                   'step': name, 'seq': state['seq']})
+
+    def _capture_runtime_frame(self, state):
+        self._capture_frame(state, 'Runtime Hello')
+        if self.frame_records:
+            latest = self.frame_records[-1]
+            self.runtime_frame = {**latest, 'packageId': state.get('packageId'),
+                                  'packageVersion': state.get('packageVersion'),
+                                  'packageSha256': state.get('packageSha256'),
+                                  'runtimeInstance': state.get('runtimeInstance')}
 
     def stimulate(self, name, op, expected, *, quiet_window=0, **parameters):
         state = super().stimulate(name, op, expected, quiet_window=quiet_window, **parameters)
-        if self.evidence_path is not None:
-            frame_dir = self.evidence_path / 'frames'
-            frame_dir.mkdir(exist_ok=True)
-            index = len(self.frame_records) + 1
-            meta, raw = download_frame(self, chunk_size=512)
-            rgb565 = frame_dir / f'frame-{index:03d}.rgb565'
-            png = frame_dir / f'frame-{index:03d}.png'
-            rgb565.write_bytes(raw)
-            png.write_bytes(encode_png(meta['width'], meta['height'], rgb565_to_rgb(raw)))
-            self.frame_records.append({**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
-                                       'rgb565': str(rgb565.relative_to(self.evidence_path)),
-                                       'png': str(png.relative_to(self.evidence_path)),
-                                       'step': name, 'seq': state['seq']})
+        if state.get('foregroundAppId') != 'espocket.app.hello_runtime' or not self._runtime_frame_captured:
+            self._capture_frame(state, name)
         return state
-
-    def capture_frame(self, path):
-        meta, raw = download_frame(self, chunk_size=512)
-        (path / 'frame.rgb565').write_bytes(raw)
-        (path / 'frame.png').write_bytes(encode_png(meta['width'], meta['height'], rgb565_to_rgb(raw)))
-        return {**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
-                'rgb565': 'frame.rgb565', 'png': 'frame.png'}
 
     def snapshot(self):
         state = super().snapshot()
         state.update(observationSeq=state['seq'], requestId=self.request_id)
+        if state.get('foregroundAppId') == 'espocket.app.hello_runtime' and not self._runtime_frame_captured:
+            self._capture_runtime_frame(state)
+            self._runtime_frame_captured = True
         return state
 
     def native_hello(self, profile):
@@ -101,10 +114,43 @@ class HostClient(DeviceTestRunner):
         super().native_hello(profile)
 
     def runtime_hello(self, profile):
-        runtime_confirm.run(self, profile)
+        # Core discovers the fixture's single Runtime package before hello.
+        # Fail here, not after tapping a missing app and timing out.
+        if self.startup_log is not None:
+            with self.startup_log.open(errors='replace') as log:
+                for line in log:
+                    if 'Package discovery rejected:' in line:
+                        self.admission_diagnostic = line.strip()
+                        raise DeviceTestError(f'admission discovery failed: {self.admission_diagnostic}')
+        initial = self.snapshot()
+        if initial['inputBusy'] or any(initial[k] != v for k, v in HOME.items()):
+            raise RuntimeError('Host must boot idle on Watch Face')
+        run_runtime_hello(self, profile)
+        runtime_snapshots = [sample for sample in self.snapshots
+                             if sample.get('foregroundAppId') == 'espocket.app.hello_runtime']
+        if not runtime_snapshots:
+            raise RuntimeError('Runtime Hello produced no foreground package snapshot')
+        identity = {(sample.get('packageId'), sample.get('packageVersion'),
+                     sample.get('packageSha256'), sample.get('runtimeInstance'))
+                    for sample in runtime_snapshots}
+        if len(identity) != 1:
+            raise RuntimeError(f'Runtime package identity changed during attempt: {identity}')
+        package_id, version, digest, instance = next(iter(identity))
+        if not package_id or not version or not digest or not instance:
+            raise RuntimeError('Runtime snapshot omitted Core admission identity')
+        self.runtime_package_identity = {'id': package_id, 'version': version,
+                                         'artifactSha256': digest, 'instance': instance}
 
     def stop(self):
-        self.request('stop')
+        first = self.request('stop')
+        if not first.get('stopping'):
+            raise DeviceTestError('initial stop did not start teardown')
+        # The second response is delayed until product.stop() has completed;
+        # this is the verdict that belongs in attempt cleanup evidence.
+        verdict = self.request('stop')
+        if verdict.get('alreadyStopped') is not True or verdict.get('resourcesClean') is not True:
+            raise DeviceTestError('missing or unclean teardown verdict')
+        return verdict
 
 
 def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
@@ -136,12 +182,18 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                                   stderr=stderr) as process:
                 try:
                     client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0,
-                                        evidence_path=path)
+                                        startup_log=path / 'stderr.log', evidence_path=path)
                     client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
                     result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
                                             attempt_id=attempt_id, suite=suite)
                     for key in ('identity', 'status', 'error', 'steps', 'snapshots', 'cleanup', 'startedAt', 'finishedAt'):
                         report[key] = result[key]
+                    if getattr(client, 'runtime_package_identity', None):
+                        report['runtimePackage'] = client.runtime_package_identity
+                    if getattr(client, 'runtime_frame', None):
+                        report['runtimeFrame'] = {key: value for key, value in client.runtime_frame.items()
+                                                  if key not in ('bytes',)}
+                        report['visualVerified'] = True
                     report['frames'] = client.frame_records
                     if report['frames']:
                         report['evidenceType'] = 'rendered-frame'
@@ -160,10 +212,13 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                 if process.returncode or report.get('cleanupTimeout'):
                     report['status'] = 'FAIL'
                     report['error'] = report.get('error') or f'Host exit {process.returncode}'
+        if client.admission_diagnostic:
+            report.update(admissionPhase='discovery', admissionDiagnostic=client.admission_diagnostic)
         with (path / 'stderr.log').open('rb') as log:
             for line in log:
                 # Preserve the Owner diagnostic even if stop returned a generic error or a stale OK.
-                if b'Managed App stop failed:' in line or b'Circular Shell stop failed:' in line:
+                if (b'Managed App stop failed:' in line or b'Circular Shell stop failed:' in line or
+                        b'App stop failed: manifest=espocket.app.hello_runtime ' in line):
                     cleanup = report['cleanup']
                     cleanup.pop('stop', None)
                     detail = line.decode(errors='replace').strip()
@@ -182,7 +237,9 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
         (path / 'snapshot.initial.json').write_text(json.dumps(report['snapshots'][0]) + '\n')
     if final := report.get('cleanup', {}).get('finalSnapshot'):
         (path / 'snapshot.final.json').write_text(json.dumps(final) + '\n')
-    (path / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    (path / 'attempt.json').write_text(json.dumps({**report, 'status': report['status']}, indent=2, default=str) + '\n')
+    (path / 'attempt.json').write_text(json.dumps({**report, 'status': report['status']}, indent=2, default=str) + '\n')
+    (path / 'report.json').write_text(json.dumps(report, indent=2, default=str) + '\n')
     return report
 
 
@@ -191,7 +248,6 @@ if __name__ == '__main__':
     parser.add_argument('--binary', type=Path, default=ROOT / 'build/native/espocket_sim')
     parser.add_argument('--evidence', type=Path, default=ROOT / 'build/native-evidence')
     parser.add_argument('--profile', type=Path, default=PROFILE)
-    parser.add_argument('--retry-of')
     parser.add_argument('--suite', choices=('native-hello', 'runtime-hello'), default='native-hello')
     result = run_attempt(**vars(parser.parse_args()))
     print(result['attempt'], result['status'], result.get('error') or '')

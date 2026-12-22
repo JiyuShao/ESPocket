@@ -104,7 +104,7 @@ class DeviceTestRunner(UsbTestClient):
         native_hello.run_native_hello(self, profile)
 
     def runtime_hello(self, profile):
-        raise DeviceTestError('runtime-hello is not available on this supervisor')
+        native_hello.run_runtime_hello(self, profile)
 
     def release(self):
         return self.request('release')
@@ -186,7 +186,10 @@ class DeviceTestRunner(UsbTestClient):
             cleanup['tailLogError'] = f'{type(error).__name__}: {error}'
             failed = failed or 'device error after final snapshot'
         try:
-            self.stop()
+            stop_reply = self.stop()
+            if stop_reply is not None and stop_reply.get('ok') is not True:
+                raise DeviceTestError(f"stop failed: {stop_reply.get('error_code', 'unknown')}")
+            cleanup['stopReply'] = stop_reply
             cleanup['stop'] = 'ok'
         except (Exception, KeyboardInterrupt) as error:
             cleanup['stopError'] = f'{type(error).__name__}: {error}'
