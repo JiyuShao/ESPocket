@@ -83,9 +83,14 @@ class HostReplyTests(unittest.TestCase):
         self.assertIn('runtime-hello: unexpected frames: Extra', mismatches)
         self.assertIn('Runtime Hello: expected wrong, got actual', mismatches)
 
-    def test_golden_empty_result_fails(self):
-        self.assertEqual(compare_golden([], {'frames': {'runtime-hello': {'Runtime Hello': 'hash'}}}, 'runtime-hello'),
-                         ['runtime-hello: no rendered frames', 'runtime-hello: missing frames: Runtime Hello'])
+    def test_golden_invalid_sha_fails_closed(self):
+        self.assertIn('invalid golden SHA-256', compare_golden(
+            [], {'frames': {'runtime-hello': {'Runtime Hello': 'bad'}}}, 'runtime-hello'))
+
+    def test_golden_missing_suite_fails_closed(self):
+        self.assertEqual(compare_golden([], {'frames': {}}, 'runtime-hello'),
+                         ['runtime-hello: missing golden manifest'])
+
     def test_golden_cli_mismatch_returns_failure(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

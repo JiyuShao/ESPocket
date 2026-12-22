@@ -18,11 +18,29 @@ ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
 PROFILE = ROOT / 'firmware/test/device/profiles/circular-466.json'
 GOLDEN = ROOT / 'firmware/test/host/golden/host-frames.json'
+EXPECTED_FRAME_SIZE = 466
+
+
+def validate_frame_meta(meta):
+    if (not isinstance(meta, dict) or meta.get('width') != EXPECTED_FRAME_SIZE or
+            meta.get('height') != EXPECTED_FRAME_SIZE or
+            meta.get('size') != EXPECTED_FRAME_SIZE * EXPECTED_FRAME_SIZE * 2):
+        width = meta.get('width') if isinstance(meta, dict) else None
+        height = meta.get('height') if isinstance(meta, dict) else None
+        raise DeviceTestError(f'unexpected rendered frame size: {width}x{height}')
 
 
 def compare_golden(frames, golden, suite):
     """Return frame-key and SHA-256 mismatches for one stable-page suite."""
-    expected = golden.get('frames', {}).get(suite, {})
+    if not isinstance(golden, dict) or not isinstance(golden.get('frames'), dict):
+        return [f'{suite}: invalid golden manifest']
+    expected = golden['frames'].get(suite)
+    if not isinstance(expected, dict) or not expected:
+        return [f'{suite}: missing golden manifest']
+    if any(not isinstance(key, str) or not isinstance(value, str) or
+           len(value) != 64 or any(c not in '0123456789abcdef' for c in value)
+           for key, value in expected.items()):
+        return [f'{suite}: invalid golden SHA-256']
     actual_frames = [frame for frame in frames if frame.get('suite') == suite]
     expected_keys = set(expected)
     actual_keys = [frame.get('step') for frame in actual_frames]
@@ -46,14 +64,16 @@ def compare_golden(frames, golden, suite):
 
 
 def update_golden(golden_path, frames):
-    """Explicitly replace one suite in the manifest from a successful run."""
-    manifest = json.loads(golden_path.read_text()) if golden_path.is_file() else {'version': 1, 'frames': {}}
+    """Explicitly replace one suite in an existing valid manifest."""
+    if golden_path is None or not golden_path.is_file():
+        raise ValueError('golden manifest is required for --update-golden')
+    manifest = json.loads(golden_path.read_text())
+    if not isinstance(manifest, dict) or not isinstance(manifest.get('frames'), dict):
+        raise ValueError('invalid golden manifest')
     suite = frames[0]['suite'] if frames else None
-    if suite:
-        manifest.setdefault('frames', {})[suite] = {
-            frame['step']: frame['rawSha256'] for frame in frames
-        }
-    golden_path.parent.mkdir(parents=True, exist_ok=True)
+    if not suite:
+        raise ValueError('cannot update golden from an empty frame result')
+    manifest['frames'][suite] = {frame['step']: frame['rawSha256'] for frame in frames}
     golden_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
     return manifest
 
@@ -110,8 +130,11 @@ class HostClient(DeviceTestRunner):
 
     def _capture_frame(self, state, name):
         meta, raw = download_frame(self, chunk_size=512)
+        validate_frame_meta(meta)
         if self.evidence_path is None:
             return
+        if meta['width'] != EXPECTED_FRAME_SIZE or meta['height'] != EXPECTED_FRAME_SIZE:
+            raise DeviceTestError(f"unexpected rendered frame size: {meta['width']}x{meta['height']}")
         frame_dir = self.evidence_path / 'frames'
         frame_dir.mkdir(exist_ok=True)
         index = len(self.frame_records) + 1
@@ -193,7 +216,8 @@ class HostClient(DeviceTestRunner):
         return verdict
 
 
-def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
+def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello',
+                golden_path=None, update_golden_manifest=False):
     attempt_id = str(uuid.uuid4())
     path = evidence.resolve() / attempt_id
     path.mkdir(parents=True)
@@ -296,21 +320,31 @@ if __name__ == '__main__':
     run_args = {key: value for key, value in vars(args).items()
                 if key not in ('golden', 'update_golden')}
     result = run_attempt(**run_args)
-    if result['status'] == 'PASS':
-        if args.update_golden:
-            if not result.get('frames'):
-                result['status'] = 'FAIL'
-                result['error'] = f'{args.suite}: no rendered frames'
-            else:
+    if args.update_golden:
+        if not result.get('frames'):
+            result['status'] = 'FAIL'
+            result['error'] = f'{args.suite}: no rendered frames'
+        else:
+            try:
                 update_golden(args.golden, result['frames'])
-        elif args.golden.is_file():
-            mismatches = compare_golden(result.get('frames', []), json.loads(args.golden.read_text()), args.suite)
-            if mismatches:
+            except (OSError, ValueError, json.JSONDecodeError) as error:
                 result['status'] = 'FAIL'
-                result['error'] = 'golden mismatch: ' + '; '.join(mismatches)
-        if result['status'] != 'PASS':
-            attempt_path = args.evidence / result['attempt']
-            for report_name in ('attempt.json', 'report.json'):
-                (attempt_path / report_name).write_text(json.dumps(result, indent=2, default=str) + '\n')
+                result['error'] = f'golden update failed: {error}'
+    elif not args.golden.is_file():
+        result['status'] = 'FAIL'
+        result['error'] = f'golden comparison failed: missing manifest {args.golden}'
+    elif result['status'] == 'PASS':
+        try:
+            golden_data = json.loads(args.golden.read_text())
+            mismatches = compare_golden(result.get('frames', []), golden_data, args.suite)
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            mismatches = [f'{args.suite}: invalid golden manifest: {error}']
+        if mismatches:
+            result['status'] = 'FAIL'
+            result['error'] = 'golden mismatch: ' + '; '.join(mismatches)
+    if result['status'] != 'PASS':
+        attempt_path = args.evidence / result['attempt']
+        for report_name in ('attempt.json', 'report.json'):
+            (attempt_path / report_name).write_text(json.dumps(result, indent=2, default=str) + '\n')
     print(result['attempt'], result['status'], result.get('error') or '')
     sys.exit(result['status'] != 'PASS')
