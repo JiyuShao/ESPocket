@@ -1,0 +1,17 @@
+{
+  "frames": {
+    "native-hello": {
+      "Launcher to Native Hello Root": "3c6c47ad5c1c5e5961dfda34b688d149c8c8bc487c63f9545e4f01f3049959b3",
+      "Native Hello Detail Back to Root": "3c6c47ad5c1c5e5961dfda34b688d149c8c8bc487c63f9545e4f01f3049959b3",
+      "Native Hello Home": "72e8e6d0d9bf02e39438d1210d13ca0a76cf68586730b3edb633f2edf71662b8",
+      "Native Hello Root to Detail": "69c733559310dd0b928ae5036fb6d96084a1941efcc4d81a8da5abef190617d4",
+      "Watch Face to Launcher (Native Hello)": "05824f353fc1c805a8930da1ee1db08bc0e94c59a6b8a7834615a54055712e7d"
+    },
+    "runtime-hello": {
+      "Runtime Hello": "0ebbb81e1148aa3f78d25a54009f27c753747b172fc6cff9b3caed90ba5bd287",
+      "Runtime Hello Home": "72e8e6d0d9bf02e39438d1210d13ca0a76cf68586730b3edb633f2edf71662b8",
+      "Watch Face to Launcher (Runtime Hello)": "05824f353fc1c805a8930da1ee1db08bc0e94c59a6b8a7834615a54055712e7d"
+    }
+  },
+  "version": 1
+}

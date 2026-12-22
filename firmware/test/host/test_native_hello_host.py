@@ -14,7 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from firmware.test.device.support.usb_test_client import PREFIX
-from firmware.test.host.native_hello import HostClient, JsonLines, PROFILE, run_attempt
+from firmware.test.host.native_hello import HostClient, JsonLines, PROFILE, compare_golden, run_attempt
 
 BUILD = Path(os.environ.get('ESPOCKET_NATIVE_BUILD', ROOT / 'build/native'))
 BINARY = BUILD / 'espocket_sim'
@@ -74,6 +74,10 @@ class HostReplyTests(unittest.TestCase):
         self.writer.write(b'123456789\n')
         with self.assertRaisesRegex(RuntimeError, 'oversized Host reply'):
             self.wire.readline(8)
+    def test_golden_mismatch_is_reported(self):
+        frame = {'suite': 'runtime-hello', 'step': 'Runtime Hello', 'rawSha256': 'actual'}
+        self.assertEqual(compare_golden([frame], {'frames': {'runtime-hello': {'Runtime Hello': 'wrong'}}}),
+                         ['Runtime Hello: expected wrong, got actual'])
 
 
 class NativeHelloHostTests(unittest.TestCase):
@@ -127,7 +131,9 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertEqual(report['cleanup']['stop'], 'ok')
             self.assertEqual(report['cleanup']['stopReply'], json.loads((path / 'stdout.log').read_bytes().splitlines()[-1]))
             self.assertTrue(report['cleanup']['stopReply']['resourcesClean'])
-            self.assertEqual(report['runtimeFrame']['sha256'], hashlib.sha256((path / 'runtime.rgb565').read_bytes()).hexdigest())
+            frame_path = path / report['runtimeFrame']['rgb565']
+            self.assertTrue(frame_path.is_file())
+            self.assertEqual(report['runtimeFrame']['sha256'], hashlib.sha256(frame_path.read_bytes()).hexdigest())
             self.assertEqual(report['runtimeFrame']['packageVersion'], package['version'])
             self.assertEqual(report['runtimeFrame']['packageId'], package['id'])
             self.assertEqual(report['runtimeFrame']['packageSha256'], package['artifactSha256'])

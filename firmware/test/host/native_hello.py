@@ -17,6 +17,34 @@ from firmware.test.shared.native_hello import HOME, run_runtime_hello
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
 PROFILE = ROOT / 'firmware/test/device/profiles/circular-466.json'
+GOLDEN = ROOT / 'firmware/test/host/golden/host-frames.json'
+
+
+def compare_golden(frames, golden):
+    """Return stable-page frame mismatches against a SHA-256 golden manifest."""
+    expected = golden.get('frames', {})
+    mismatches = []
+    for frame in frames:
+        suite = expected.get(frame.get('suite', ''))
+        if suite is None:
+            continue
+        wanted = suite.get(frame['step'])
+        if wanted is not None and wanted != frame['rawSha256']:
+            mismatches.append(f"{frame['step']}: expected {wanted}, got {frame['rawSha256']}")
+    return mismatches
+
+
+def update_golden(golden_path, frames):
+    """Explicitly replace one suite in the manifest from a successful run."""
+    manifest = json.loads(golden_path.read_text()) if golden_path.is_file() else {'version': 1, 'frames': {}}
+    suite = frames[0]['suite'] if frames else None
+    if suite:
+        manifest.setdefault('frames', {})[suite] = {
+            frame['step']: frame['rawSha256'] for frame in frames
+        }
+    golden_path.parent.mkdir(parents=True, exist_ok=True)
+    golden_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+    return manifest
 
 
 class JsonLines:
@@ -66,6 +94,7 @@ class HostClient(DeviceTestRunner):
         self.evidence_path = evidence_path
         self.frame_records = []
         self.runtime_frame = None
+        self.current_suite = 'native-hello'
         self._runtime_frame_captured = False
 
     def _capture_frame(self, state, name):
@@ -82,7 +111,7 @@ class HostClient(DeviceTestRunner):
         self.frame_records.append({**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
                                    'rgb565': str(rgb565.relative_to(self.evidence_path)),
                                    'png': str(png.relative_to(self.evidence_path)),
-                                   'step': name, 'seq': state['seq']})
+                                   'step': name, 'suite': self.current_suite, 'seq': state['seq']})
 
     def _capture_runtime_frame(self, state):
         self._capture_frame(state, 'Runtime Hello')
@@ -184,6 +213,7 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                     client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0,
                                         startup_log=path / 'stderr.log', evidence_path=path)
                     client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
+                    client.current_suite = suite
                     result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
                                             attempt_id=attempt_id, suite=suite)
                     for key in ('identity', 'status', 'error', 'steps', 'snapshots', 'cleanup', 'startedAt', 'finishedAt'):
@@ -238,7 +268,6 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
     if final := report.get('cleanup', {}).get('finalSnapshot'):
         (path / 'snapshot.final.json').write_text(json.dumps(final) + '\n')
     (path / 'attempt.json').write_text(json.dumps({**report, 'status': report['status']}, indent=2, default=str) + '\n')
-    (path / 'attempt.json').write_text(json.dumps({**report, 'status': report['status']}, indent=2, default=str) + '\n')
     (path / 'report.json').write_text(json.dumps(report, indent=2, default=str) + '\n')
     return report
 
@@ -249,6 +278,23 @@ if __name__ == '__main__':
     parser.add_argument('--evidence', type=Path, default=ROOT / 'build/native-evidence')
     parser.add_argument('--profile', type=Path, default=PROFILE)
     parser.add_argument('--suite', choices=('native-hello', 'runtime-hello'), default='native-hello')
-    result = run_attempt(**vars(parser.parse_args()))
+    parser.add_argument('--golden', type=Path, default=GOLDEN)
+    parser.add_argument('--update-golden', action='store_true',
+                        help='replace the golden manifest from this successful run')
+    args = parser.parse_args()
+    run_args = {key: value for key, value in vars(args).items()
+                if key not in ('golden', 'update_golden')}
+    result = run_attempt(**run_args)
+    if result['status'] == 'PASS' and result.get('frames'):
+        if args.update_golden:
+            update_golden(args.golden, result['frames'])
+        elif args.golden.is_file():
+            mismatches = compare_golden(result['frames'], json.loads(args.golden.read_text()))
+            if mismatches:
+                result['status'] = 'FAIL'
+                result['error'] = 'golden mismatch: ' + '; '.join(mismatches)
+                attempt_path = args.evidence / result['attempt']
+                for report_name in ('attempt.json', 'report.json'):
+                    (attempt_path / report_name).write_text(json.dumps(result, indent=2, default=str) + '\n')
     print(result['attempt'], result['status'], result.get('error') or '')
     sys.exit(result['status'] != 'PASS')

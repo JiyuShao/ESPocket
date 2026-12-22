@@ -104,12 +104,12 @@ def main():
     if args.host:
         commands.extend([
             ('Host build', [sys.executable, '-B', 'scripts/firmware/build_host_sim.py', '--product-fixture',
-                            '--build-dir', 'build/native']),
+                            '--build-dir', 'build/host-profile']),
             ('Host Native Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
-                                   '--binary', 'build/native/espocket_sim', '--evidence', 'build/host-evidence',
+                                   '--binary', 'build/host-profile/espocket_sim', '--evidence', 'build/host-evidence',
                                    '--suite', 'native-hello']),
             ('Host Runtime Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
-                                    '--binary', 'build/native/espocket_sim', '--evidence', 'build/host-evidence',
+                                    '--binary', 'build/host-profile/espocket_sim', '--evidence', 'build/host-evidence',
                                     '--suite', 'runtime-hello']),
         ])
     environment = host_environment()
