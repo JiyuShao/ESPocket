@@ -78,6 +78,25 @@ def update_golden(golden_path, frames):
     return manifest
 
 
+def _apply_golden(report, golden_path, update_golden_manifest):
+    if update_golden_manifest:
+        if not report.get('frames'):
+            return 'golden update failed: no rendered frames'
+        try:
+            update_golden(golden_path, report['frames'])
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            return f'golden update failed: {error}'
+        return None
+    if golden_path is None or not golden_path.is_file():
+        return f'golden comparison failed: missing manifest {golden_path}'
+    try:
+        golden_data = json.loads(golden_path.read_text())
+        mismatches = compare_golden(report.get('frames', []), golden_data, report['testSuite'])
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        mismatches = [f'{report["testSuite"]}: invalid golden manifest: {error}']
+    return 'golden mismatch: ' + '; '.join(mismatches) if mismatches else None
+
+
 class JsonLines:
     """Adapt the existing framed client to the Host process, one request at a time."""
     def __init__(self, process, commands, responses):
@@ -320,28 +339,10 @@ if __name__ == '__main__':
     run_args = {key: value for key, value in vars(args).items()
                 if key not in ('golden', 'update_golden')}
     result = run_attempt(**run_args)
-    if args.update_golden:
-        if not result.get('frames'):
-            result['status'] = 'FAIL'
-            result['error'] = f'{args.suite}: no rendered frames'
-        else:
-            try:
-                update_golden(args.golden, result['frames'])
-            except (OSError, ValueError, json.JSONDecodeError) as error:
-                result['status'] = 'FAIL'
-                result['error'] = f'golden update failed: {error}'
-    elif not args.golden.is_file():
+    golden_error = _apply_golden(result, args.golden, args.update_golden)
+    if golden_error:
         result['status'] = 'FAIL'
-        result['error'] = f'golden comparison failed: missing manifest {args.golden}'
-    elif result['status'] == 'PASS':
-        try:
-            golden_data = json.loads(args.golden.read_text())
-            mismatches = compare_golden(result.get('frames', []), golden_data, args.suite)
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            mismatches = [f'{args.suite}: invalid golden manifest: {error}']
-        if mismatches:
-            result['status'] = 'FAIL'
-            result['error'] = 'golden mismatch: ' + '; '.join(mismatches)
+        result['error'] = golden_error
     if result['status'] != 'PASS':
         attempt_path = args.evidence / result['attempt']
         for report_name in ('attempt.json', 'report.json'):
