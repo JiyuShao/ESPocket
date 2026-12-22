@@ -2,7 +2,31 @@
 
 ## 状态
 
-设计已确认，代码尚未实现。本文是 `espocket_sim` 的实施规范，实施范围、Issue、状态和验收结果以 GitHub Issue 与 Pull Request 为准。
+已实现无窗口 Native Hello 产品切片。以下各节仍描述完整目标；Runtime Hello、帧导出、SDL 和 CI 不属于当前切片。
+
+### Native Hello 复跑
+
+在仓库根目录使用 Python 3.11+、`idf-component-manager==3.0.3`、Node/npm、CMake 3.20+ 和支持 C++23 的 Clang/libc++。第一次准备依赖需要组件注册表和锁定的 crypto 输入。
+
+```bash
+python3 scripts/firmware/prepare_host_dependencies.py
+python3 scripts/firmware/build_host_sim.py --product-fixture
+python3 -m firmware.test.host.native_hello
+ESPOCKET_NATIVE_BUILD=build/native python3 -m unittest firmware.test.host.test_native_hello_host
+```
+
+产品构建需要新目录（默认 `build/native`）。另用 `--build-dir build/other` 时，运行时指定 `--binary build/other/espocket_sim`，测试时指定对应的 `ESPOCKET_NATIVE_BUILD`。不带 `--product-fixture` 的默认构建只测试合成协议，不能作产品验收。设备使用受管 `run_device_tests.py --suite native-hello`，不发送 Host 的 `input_tick` 或 `stop`。
+
+JSONL 进程复用真实 Test Adapter、System、Shell、Native App 和 LVGL。Host 通过独立存储预置开发者模式，`input_tick` 仅推进合成触摸序列；Owner 超时、手势和显示任务仍使用单调实时时钟。当前使用替代字体，只记录 `Host` 观察，不生成帧或虚构 revision，不是 Physical Acceptance。
+
+每次启动在 `build/native-evidence/<attempt>/` 独立准备资源，`report.json` 用 `beforeSeq`、`afterSeq` 关联 `snapshots[].seq`，`observationSeq` 来自同一快照，`requestId` 对应 `command.jsonl` 和 `stdout.log` 的 `request_id`。例如注入清理失败后，使用打印出来的失败 ID 关联重试：
+
+```bash
+ESPOCKET_HOST_FAIL_RELEASE=1 ESPOCKET_HOST_FAIL_STOP=1 python3 -m firmware.test.host.native_hello
+python3 -m firmware.test.host.native_hello --retry-of FAILED_ATTEMPT_ID
+```
+
+第一条应非零退出并同时记录 `cleanup.releaseError`、`cleanup.stopError` 和最终快照；第二条另建目录，不修改第一条的 `FAIL`。
 
 ## 1. 范围
 
@@ -65,7 +89,7 @@ scripts/firmware/run_host_sim.py
 espocket_sim
 ```
 
-建议命令：
+以下是后续完整 Runner 的目标命令，不是当前切片的复跑入口：
 
 ```bash
 python3 scripts/firmware/build_host_sim.py \
@@ -167,7 +191,7 @@ public:
 
 必须支持：
 
-- `power_short`
+- `stimulus.powerShort`
 - screen off
 - wake
 - Home
@@ -209,19 +233,21 @@ attempt/storage/cache
 
 ## 7. Protocol v1
 
-Host Transport 复用设备 Test Protocol 的操作语义。
+Host Transport 复用设备 Test Protocol 的正式操作名；只有 `input_tick` 和 Host 进程生命周期属于 Host 控制面。
 
-| 操作 | 目的 |
-|---|---|
-| `hello` | 返回版本、identity、分辨率和 capabilities |
-| `snapshot` | 读取产品状态 |
-| `touch` | 注入正式触摸序列 |
-| `power_short` | 注入语义 PWR 短按 |
-| `input_tick` | 推进 HostClock 并执行待处理任务 |
-| `screenshot` | 创建冻结截图 |
-| `screenshot.read` | 分块读取 RGB565 |
-| `release` | 清除输入和截图资源 |
-| `stop` | 停止模拟器 |
+| 操作 | 归属 | 目的 |
+|---|---|---|
+| `hello` | 共用协议 | 返回版本、identity、分辨率和 capabilities |
+| `snapshot` | 共用协议 | 读取产品状态 |
+| `stimulus.touch` | 共用协议 | 注入正式触摸序列 |
+| `stimulus.powerShort` | 共用协议 | 注入语义 PWR 短按 |
+| `input_tick` | Host 控制 | 推进 HostClock 并执行待处理任务；不发送到设备 |
+| `screenshot` | 共用协议 | 创建冻结截图 |
+| `screenshot.read` | 共用协议 | 分块读取 RGB565 |
+| `release` | 共用协议 | 清除输入和截图资源，重复调用安全 |
+| `stop` | Host 生命周期 | 停止 `espocket_sim`；设备侧由 DeviceSupervisor 关闭连接 |
+
+Host 不接受旧的 `touch`、`power_short` 或把 `stop` 当作设备 Test Protocol 操作。旧 Host 调用必须在 transport seam 映射到正式操作名，不能让场景层携带两套命名。
 
 请求格式：
 
@@ -255,36 +281,40 @@ Host 测试可以默认开启开发者能力，但协议版本、能力协商和
 
 ## 8. Snapshot 契约
 
-Snapshot 至少包含：
+Snapshot 至少包含设备协议的正式字段；Host 证据记录在此基础上增加关联字段：
 
 ```json
 {
-  "observation_seq": 14,
-  "state_revision": 9,
-  "frame_revision": 12,
+  "seq": 14,
+  "observationSeq": 14,
+  "stateRevision": 9,
+  "frameRevision": 12,
   "surface": "watch_face",
-  "display_state": "on",
-  "foreground_app_id": "",
-  "page_id": "",
-  "can_back": false,
-  "back_pending": false,
-  "input_busy": false
+  "display": true,
+  "foregroundAppId": "",
+  "pageId": "",
+  "canBack": false,
+  "backPending": false,
+  "inputBusy": false
 }
 ```
+
+Host 兼容层可读取早期设计中的 `observation_seq`、`state_revision`、`frame_revision`、`display_state` 和 `foreground_app_id`，但对外只生成本节正式字段。设备 `snapshot` 的单调序号仍是 `seq`；Host 证据报告将其复制为 `observationSeq`，而不是改写设备响应。
 
 字段含义：
 
 | 字段 | 含义 |
 |---|---|
-| `observation_seq` | 对外观察序号 |
-| `state_revision` | 产品状态提交版本 |
-| `frame_revision` | framebuffer 提交版本 |
+| `observationSeq` | Host 证据中的观察序号，来源是设备 `snapshot.seq` 或 Host 采样器自己的单调序列 |
+| `stateRevision` | 产品状态提交版本，由 System/Shell Owner 递增；不由 `observationSeq` 推导 |
+| `frameRevision` | framebuffer 提交版本，由 Display Owner 递增；不由状态序号推导 |
 | `surface` | 当前 Shell Surface |
-| `foreground_app_id` | 当前前台 App |
-| `page_id` | 当前 App Page |
-| `can_back` | 当前是否允许 Back |
-| `back_pending` | Back 是否等待 App 结果 |
-| `input_busy` | 输入或 System 操作是否仍占用资源 |
+| `display` | 当前显示开关状态 |
+| `foregroundAppId` | 当前前台 App |
+| `pageId` | 当前 App Page |
+| `canBack` | 当前是否允许 Back |
+| `backPending` | Back 是否等待 App 结果 |
+| `inputBusy` | 输入或 System 操作是否仍占用资源 |
 
 测试必须等待目标状态和序号变化。输入响应成功本身不能作为业务 PASS。
 
@@ -303,7 +333,7 @@ pixel_format: rgb565
 ```text
 screenshot begin
   -> freeze framebuffer
-  -> return capture_id
+  -> return captureId
   -> screenshot.read by offset
   -> verify byte length
   -> verify SHA-256
@@ -312,9 +342,9 @@ screenshot begin
 
 截图必须记录：
 
-- `capture_id`
-- `state_revision`
-- `frame_revision`
+- `captureId`
+- `stateRevision`
+- `frameRevision`
 - width
 - height
 - pixel format
@@ -329,18 +359,24 @@ screenshot begin
 
 ```text
 InteractionClient
-  共享协议和场景语义
+  共用协议字段、输入和场景语义
 
 HostSupervisor
-  Host 进程生命周期
+  Host 进程生命周期、input_tick 和 Host 证据适配
 
 DeviceSupervisor
-  设备 lease、烧录、USB 和恢复
+  设备 lease、烧录、USB 和恢复；调用正式设备协议
 ```
 
-场景不直接访问 C++ 对象，也不复制导航逻辑。
+`firmware/test/shared/native_hello.py` 的 `run_native_hello` 是首条场景入口。它只依赖 `InteractionClient`，因此 Host 与 Device 都调用同一组步骤；Supervisor 只负责 transport、生命周期和证据边界，不复制导航逻辑。
 
-第一批场景：
+场景不直接访问 C++ 对象，也不复制导航规则。Native Hello 首条路径固定为：
+
+```text
+Watch Face → Launcher → Native Hello Root → Detail → Back → Home → release → stop
+```
+
+Host 结果只能标为 `Host` 或 `rendered-frame`，不能宣称 `Physical Acceptance`。
 
 ```text
 firmware/test/host_sim/scenarios/

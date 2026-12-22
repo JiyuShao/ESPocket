@@ -23,7 +23,24 @@ import sys
 import threading
 import uuid
 
-from state import Store, WorkflowError, canonical_json, git, new_id, now
+try:
+    from .state import Store, WorkflowError, canonical_json, git, new_id, now
+except ImportError:
+    from state import Store, WorkflowError, canonical_json, git, new_id, now
+
+
+def assert_public_candidate(manifest, handoff):
+    """Import the policy both as a package and from direct script execution."""
+    try:
+        from scripts.firmware.artifact_policy import assert_public_candidate as policy
+    except ImportError:
+        policy_path = Path(__file__).resolve().parents[1] / 'firmware' / 'artifact_policy.py'
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('espocket_artifact_policy', policy_path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        policy = module.assert_public_candidate
+    return policy(manifest, handoff)
 
 
 CHECK_RESOURCES = {"workers": 1, "cpu": 1, "memory_mb": 512, "disk_mb": 1024}
@@ -139,7 +156,6 @@ def within_scope(files, scopes):
 
 
 def active_claim(store, db, owner, generation, claim_id, token):
-    store.check_coordinator(db, owner, generation)
     claim = required(store.read(db, "claim", claim_id), "claim")
     if claim["status"] != "active" or claim["coordinator_generation"] != generation or claim["token"] != token:
         raise WorkflowError("Claim is inactive, fenced or has a stale token")
@@ -181,8 +197,8 @@ def reconcile_delivery(store, owner, generation, claim_id, token, commit, metada
     if not isinstance(reason, str) or not reason.strip():
         raise WorkflowError("Delivery reconciliation requires a reason")
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         claim = required(store.read(db, "claim", claim_id), "claim")
+
         if (claim["status"] != "released" or claim.get("result") != "delivered" or
                 not claim.get("ended_at") or claim["coordinator_generation"] != generation or claim["token"] != token):
             raise WorkflowError("Reconciliation requires a delivered release in the current generation with its token")
@@ -400,7 +416,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     identifier = new_id("check")
     snapshot = store.runtime_dir / "snapshots" / identifier
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         if delivery_id:
             delivery = immutable(store, db, "delivery", delivery_id)
             source_claim = store.read(db, "claim", delivery["claim_id"])
@@ -428,7 +443,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
         if overrides.get("ESPocket_PREPARE_IGNORED") == "true":
             ignored_dependencies = materialize_ignored_dependencies(source, snapshot)
             with store.transaction() as db:
-                store.check_coordinator(db, owner, generation)
                 operation['rebuildable_snapshot']['ignored_dependencies'] = ignored_dependencies
                 store.put(db, 'operation', operation['id'], operation)
         actual_env = {**os.environ, **overrides, "AGENT_ATTEMPT_DIR": str(directory)}
@@ -447,7 +461,6 @@ def check(store, owner, generation, checker, command_list, limitations, *, deliv
     if cleanup_unknown and not error:
         error = "Command cleanup could not confirm descendant termination; operation remains reserved"
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "check", identifier, {
             "id": identifier, "operation_id": operation["id"], "created_at": now(), "checker": checker,
             "checker_provenance": checker_provenance, "delivery_id": delivery_id,
@@ -581,7 +594,6 @@ def require_independent_identity(store, db, identity, delivery, role, *, claim_i
 
 def accept(store, owner, generation, delivery_id, attempt_id, reviewer, notes):
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         delivery = immutable(store, db, "delivery", delivery_id)
         require_independent_identity(store, db, reviewer, delivery, "reviewer")
         verified_check(store, db, attempt_id, delivery=delivery, commit=delivery["commit"])
@@ -624,8 +636,6 @@ def integration_fence(store, db, owner, generation, claim_id, token):
     claim = active_claim(store, db, owner, generation, claim_id, token)
     if claim["kind"] != "integration" or claim["resources"].get("integration", 0) < 1:
         raise WorkflowError("An active integration claim with a reserved integration resource is required")
-    if store.check_coordinator(db, owner, generation).get("stopping"):
-        raise WorkflowError("Coordinator requested stop; no further integration writes")
     return claim
 
 
@@ -686,9 +696,8 @@ def integrate(store, owner, generation, claim_id, token, delivery_ids):
                        "Implementation Owner must reconcile the retained Git state and evidence before further integration"}
         try:
             with store.transaction() as db:
-                store.check_coordinator(db, owner, generation)
+                integration_fence(store, db, owner, generation, claim_id, token)
                 if status == "integrated":
-                    integration_fence(store, db, owner, generation, claim_id, token)
                     clean_worktree(store, source, final, claim["branch"])
                 return store.save_record(db, "integration", identifier, payload)
         except WorkflowError as failure:
@@ -762,8 +771,6 @@ def reconcile_successor(store, owner, generation, predecessors, current_id, atte
     if not confirmed_stopped or not isinstance(reason, str) or not reason.strip():
         raise WorkflowError("Confirm stopped writers/descendants and explain explicit successor")
     with integration_writer(store), store.transaction() as db:
-        if store.check_coordinator(db, owner, generation).get("stopping"):
-            raise WorkflowError("Coordinator stopping; successor remains unrecorded")
         current, older, attempt = validate_successor(store, db, predecessors, current_id, attempt_id)
         edges = {}
         for row in store.rows(db, "integration-successor"):
@@ -853,7 +860,6 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
     if not isinstance(metadata.get("data"), dict) or not metadata["data"]:
         raise WorkflowError("Explicit data conditions are required")
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         source, commit = clean_worktree(store, worktree, commit)
         deliveries = [accepted_delivery(store, db, item) for item in delivery_ids]
         for delivery in deliveries:
@@ -893,53 +899,65 @@ def freeze(store, owner, generation, worktree, commit, delivery_ids, attempt_id,
             raise
 
 
-def candidate_manifest(directory):
-    """Validate the existing builder's archive; never manufacture a candidate."""
+def _image_manifest(directory, expected_kind="product_candidate", *, handoff="upload"):
+    """Validate immutable image identity and all archived artifact hashes."""
+    kinds = {"product_candidate": "built_candidate", "test_image": "built_test_image"}
+    if expected_kind not in kinds:
+        raise WorkflowError("Unknown image identity kind")
     directory = Path(directory)
     if directory.is_symlink():
-        raise WorkflowError("Build Candidate directory cannot be a symlink")
-    directory = directory.resolve()
-    manifest_path = directory / "manifest.json"
+        raise WorkflowError("Image directory cannot be a symlink")
+    directory = directory.resolve(); manifest_path = directory / "manifest.json"
     if not manifest_path.is_file() or manifest_path.is_symlink():
-        raise WorkflowError("Builder did not produce a safe candidate manifest")
-    manifest = json.loads(manifest_path.read_text())
-    if (type(manifest.get("schema_version")) is not int or manifest.get("schema_version") != 1 or manifest.get("status") != "built_candidate" or
-        manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
-        manifest.get("reliability_fixture") is not None):
-        raise WorkflowError("Expected an undeployed production Build Candidate")
-    artifacts = required(manifest.get("artifacts"), "candidate artifacts")
-    for name in ("configuration/sdkconfig", "configuration/dependencies.lock", "flasher_args.json",
-                 "flash_args", "project_description.json", "inputs/input-snapshot.json", "inputs/sdkconfig.original"):
-        required(artifacts.get(name), "candidate artifact " + name)
-    for name, identity in artifacts.items():
-        path_name(name)
-        path = directory / name
-        if (not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory) or
-            type(identity.get("bytes")) is not int or path.stat().st_size != identity.get("bytes") or digest(path) != identity.get("sha256")):
-            raise WorkflowError("Candidate artifact identity mismatch: " + name)
+        raise WorkflowError("Image manifest is missing; status BLOCKED")
+    manifest_bytes = manifest_path.read_bytes(); manifest = json.loads(manifest_bytes)
+    if (manifest.get("schema_version") != 1 or manifest.get("status") != kinds[expected_kind] or
+            manifest.get("deployed") is not False or manifest.get("physical_validation") is not False or
+            manifest.get("image_kind") != expected_kind):
+        raise WorkflowError("Image identity kind or lifecycle status mismatch")
+    payload = {key: manifest.get(key) for key in ("image_kind", "input_fingerprint", "patch_set", "reliability_fixture")}
+    identity = manifest.get("image_identity")
+    if not isinstance(identity, str) or not re.fullmatch(r"[0-9a-f]{64}", identity) or identity != hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest():
+        raise WorkflowError("Image identity is missing or does not match manifest")
+    fixture = manifest.get("reliability_fixture")
+    if expected_kind == "product_candidate" and fixture is not None:
+        raise WorkflowError("Test Image cannot be used as Product Candidate evidence")
+    if expected_kind == "test_image" and not fixture:
+        raise WorkflowError("Test Image must declare its diagnostic fixture")
+    artifacts = required(manifest.get("artifacts"), expected_kind + " artifacts")
+    for name in ("configuration/sdkconfig", "configuration/dependencies.lock", "flasher_args.json", "flash_args", "project_description.json", "inputs/input-snapshot.json", "inputs/sdkconfig.original"):
+        required(artifacts.get(name), "image artifact " + name)
+    for name, artifact in artifacts.items():
+        path_name(name); path = directory / name
+        if (not isinstance(artifact, dict) or not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(directory) or type(artifact.get("bytes")) is not int or path.stat().st_size != artifact.get("bytes") or digest(path) != artifact.get("sha256")):
+            raise WorkflowError("Image artifact identity mismatch: " + name)
     flash = required(manifest.get("flash_files"), "flash image map")
-    if not isinstance(flash, dict):
-        raise WorkflowError("Flash image map must be an object")
-    for offset, name in flash.items():
-        try:
-            address = int(offset, 0)
-        except (ValueError, TypeError):
-            raise WorkflowError("Invalid flash image offset") from None
-        if address < 0 or name not in artifacts or path_name(name).suffix != ".bin":
-            raise WorkflowError("Invalid flash image artifact")
-    if json.loads((directory / "flasher_args.json").read_text()).get("flash_files") != flash:
+    if not isinstance(flash, dict) or json.loads((directory / "flasher_args.json").read_text()).get("flash_files") != flash:
         raise WorkflowError("Flash image map disagrees with archived flasher arguments")
+    for offset, name in flash.items():
+        try: address = int(offset, 0)
+        except (ValueError, TypeError): raise WorkflowError("Invalid flash image offset") from None
+        if address < 0 or name not in artifacts or path_name(name).suffix != ".bin": raise WorkflowError("Invalid flash image artifact")
     project = json.loads((directory / "project_description.json").read_text()).get("project_name")
-    if not isinstance(project, str) or str(path_name(project + ".elf")) not in artifacts:
-        raise WorkflowError("Build Candidate lacks its exact project ELF")
-    snapshot = json.loads((directory / "inputs/input-snapshot.json").read_text())
-    fingerprint = snapshot.pop("input_fingerprint", None)
+    if not isinstance(project, str) or str(path_name(project + ".elf")) not in artifacts: raise WorkflowError("Image lacks its exact project ELF")
+    snapshot = json.loads((directory / "inputs/input-snapshot.json").read_text()); fingerprint = snapshot.pop("input_fingerprint", None)
     actual = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-    if fingerprint != actual or manifest.get("input_fingerprint") != actual:
-        raise WorkflowError("Build Candidate input fingerprint mismatch")
-    return {"directory": str(directory), "manifest_path": str(manifest_path),
-            "manifest_sha256": digest(manifest_path), "input_fingerprint": fingerprint,
-            "artifacts": artifacts, "flash_files": flash}
+    if fingerprint != actual or manifest.get("input_fingerprint") != actual: raise WorkflowError("Image input fingerprint mismatch")
+    assert_public_candidate(manifest, handoff)
+    return {"directory": str(directory), "manifest_path": str(manifest_path), "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "input_fingerprint": fingerprint, "identity_kind": "product-candidate" if expected_kind == "product_candidate" else "test-image", "image_kind": expected_kind, "image_identity": identity, "patch_set": manifest["patch_set"], "artifacts": artifacts, "flash_files": flash}
+
+
+def candidate_manifest(directory, *, handoff="upload"):
+    return _image_manifest(directory, "product_candidate", handoff=handoff)
+
+
+def test_image_manifest(directory):
+    return _image_manifest(directory, "test_image", handoff="screenshot")
+
+
+def image_manifest(directory):
+    kind = json.loads((Path(directory) / "manifest.json").read_text()).get("image_kind")
+    return _image_manifest(directory, kind)
 
 
 def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7200, environment=None,
@@ -957,7 +975,6 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
     if managed_components is not None:
         managed_components = Path(managed_components).resolve()
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         batch = immutable(store, db, "batch", batch_id)
         source, _ = clean_worktree(store, batch["worktree"], batch["commit"])
         verified_check(store, db, batch["check_id"], commit=batch["commit"])
@@ -1002,7 +1019,6 @@ def build(store, owner, generation, batch_id, workspace, sdkconfig, *, timeout=7
         candidate, error = None, str(failure)
     cleanup_unknown = bool(result and (result.get("cleanup_unknown") or result.get("cleanup_error")))
     with store.transaction() as db:
-        store.check_coordinator(db, owner, generation)
         record = store.save_record(db, "build", identifier, {
             "id": identifier, "created_at": now(), "batch_id": batch_id, "commit": batch["commit"],
             "ticket_map": batch["ticket_map"], "workspace": str(workspace), "patch_set": "production",

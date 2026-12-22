@@ -36,4 +36,4 @@ System 与 Settings 的内部组合另持有临时配对请求 token；它不属
 
 蓝牙遥控的模式、长按拖动、滚轮、空中鼠标校准、所选电脑和灵敏度属于 App。灵敏度以 bond identity 为键保存到 Core 提供的 AppData；密钥始终在 BLE bond store。忘记配对必须在 App 的明确确认页面执行，没有 AI 鼠标或配对接口。
 
-Host 测试执行实际板级适配、锁定传感器驱动、HID profile、后台 endpoint 和 App 方法，只替换 I²C、NimBLE、Core 与 GUI 等外部边界。它们不证明真实轴向、macOS/Windows 接受协议、物理按键释放、延迟或 Wi-Fi/聊天共存；这些证据归 [028/09](https://github.com/JiyuShao/ESPocket-Private/issues/153)。
+Host 测试执行实际板级适配、锁定传感器驱动、HID profile、后台 endpoint 和 App 方法，只替换 I²C、NimBLE、Core 与 GUI 等外部边界。它们不证明真实轴向、macOS/Windows 接受协议、物理按键释放、延迟或 Wi-Fi/聊天共存；这些证据归 [028/09](https://github.com/JiyuShao/ESPocket/issues/153)。

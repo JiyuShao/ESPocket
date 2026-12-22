@@ -3,7 +3,7 @@
 - Status: `accepted`
 - Recorded: 2026-11-19
 - Origin: 用户确认按计划把项目恢复为纯净 Matt + GitHub Issue 流程
-- Supersedes: [ADR-0032](0032-disabled-workflow-engine-manual-matt-github.md) 中“暂不迁移或删除 `.scratch`”的临时边界
+- Supersedes: the temporary pre-migration `.scratch` boundary
 
 ## Decision
 
@@ -11,11 +11,11 @@ GitHub Issue 是 ESPocket 的唯一业务任务来源。Matt 状态通过 Issue 
 
 历史 `.scratch` ticket、Spec 和 records 已完成到 GitHub Issue 的 201 条唯一映射，并通过 [迁移清单](../migrations/README.md) 以及 records SHA-256 清单留下路径、hash、Issue 编号和状态证据。删除前的完整仓库快照保存在 `pre-github-issue-migration` tag。工作树删除 `.scratch`，不再接受本地 ticket 创建或 records 作为业务状态输入。
 
-Workflow Engine、scheduler loop 和 LoopX 继续停用。执行 runtime 中的 claim、owner、generation、lease 和资源占用只表示临时执行事实，不写回 Matt 业务状态，也不构成任务看板。
+本地调度器和 LoopX 不属于业务入口。执行 runtime 中的 claim、owner、generation、lease 和资源占用只表示临时执行事实，不写回 Matt 业务状态，也不构成任务看板。
 
 ## 2026-11-20 退役更新
 
-日常工作由用户发起，使用 GitHub Issue、开发分支、本地校验和人工合并的 PR。在仓库删除 Workflow Engine、事件 CLI 和项目 Stop hook。旧运行数据及设备预约、串口占用、备份与恢复继续由原设备工具管理。
+日常工作由用户发起，使用 GitHub Issue、开发分支、本地校验和人工合并的 PR。在仓库不提供事件派工 CLI 或项目 Stop hook。旧运行数据及设备预约、串口占用、备份与恢复继续由原设备工具管理。
 
 ## Consequences
 

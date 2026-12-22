@@ -16,7 +16,7 @@ resources = {
 for app in ('hello', 'bubble_wrap', 'brick_breaker', 'pinball', 'water', 'solar_system', 'gravity_maze', 'ble_remote', 'nes_mario', 'weather'):
     resources[app + '_gui'] = product / 'native_apps' / app / 'resources/gui.json'
 resources['hello_card'] = product / 'native_apps/hello/resources/card.json'
-assembly = ['.section __TEXT,__const']
+assembly = ['.section __TEXT,__const' if sys.platform == 'darwin' else '.section .rodata']
 inventory = {}
 for name, path in resources.items():
     symbol = '_binary_' + name + '_json'

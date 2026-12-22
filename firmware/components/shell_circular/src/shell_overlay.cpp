@@ -545,9 +545,8 @@ std::expected<void, std::string> CircularShell::on_timer(
             }
             std::expected<void, std::string> result{};
             switch (intent) {
-            case GestureIntent::CompanionPet:
-            case GestureIntent::CompanionFeed:
-                interact_companion(intent);
+            case GestureIntent::WatchFaceExtensionTap:
+                dispatch_watch_face_extension_tap();
                 break;
             case GestureIntent::WatchFaceSelect:
             case GestureIntent::WatchFaceNext:

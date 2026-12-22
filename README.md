@@ -12,7 +12,7 @@ ESPocket brings a watch face, system navigation, apps, and device services toget
 
 Built on [ESP-Brookesia](https://github.com/espressif/esp-brookesia), ESPocket provides the product experience and integration. Brookesia supplies the application framework, runtimes, GUI, services, and hardware abstraction. The first implementation is **Circular Shell**, designed for the Waveshare ESP32-S3-Touch-AMOLED-1.75C.
 
-**Development status:** V0.x is under active development. Hardware coverage, app behavior, and device acceptance are tracked in the [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues). Some included apps and watch-face assets have unresolved redistribution rights; read the [third-party notices](THIRD_PARTY_NOTICES.md) before publishing source bundles or firmware.
+**Development status:** V0.x is under active development. Hardware coverage, app behavior, and device acceptance are tracked in the [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket/issues). Some included apps and watch-face assets have unresolved redistribution rights; read the [third-party notices](THIRD_PARTY_NOTICES.md) before publishing source bundles or firmware.
 
 [Get started](#getting-started) · [Explore the apps](#apps) · [Develop an app](#app-development) · [Documentation](#documentation) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
@@ -20,13 +20,9 @@ Built on [ESP-Brookesia](https://github.com/espressif/esp-brookesia), ESPocket p
 
 A monochrome system interface with app icons and watch-face artwork in color. These frames come from running development builds, cropped to the 466 × 466 circular display. Click an image to view its original size. The private Wi-Fi name is redacted.
 
-[Home Space](#home-space) · [Watch faces](#watch-faces) · [Companion interactions](#companion-interactions) · [Control Center & Settings](#control-center-and-settings) · [App Store & development examples](#app-store-and-development-examples) · [Games](#games) · [Tools & interactive toys](#tools-and-interactive-toys)
+[Home Space](#home-space) · [Watch faces](#watch-faces) · [Control Center & Settings](#control-center-and-settings) · [App Store & development examples](#app-store-and-development-examples) · [Games](#games) · [Tools & interactive toys](#tools-and-interactive-toys)
 
 ### Home Space
-
-| Pokémon Companions | Watch-face selector | Control Center · Quick Settings |
-| :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-home.png" alt="Pokémon Companions" width="220">](docs/assets/readme/companion-home.png) | [<img src="docs/assets/readme/watch-face-selector.png" alt="Watch-face selector" width="220">](docs/assets/readme/watch-face-selector.png) | [<img src="docs/assets/readme/quick-settings.png" alt="Control Center · Quick Settings" width="220">](docs/assets/readme/quick-settings.png) |
 
 | Launcher · system & Runtime | Launcher · games & tools | Launcher · more apps |
 | :---: | :---: | :---: |
@@ -41,27 +37,6 @@ The four static faces were sourced through [Chronos Dials](https://chronos.ke/di
 | [TIGER](https://chronos.ke/dials?share=0b2a257d5bc9e29403bb796d830acbd7) | [Blue Arctic](https://chronos.ke/dials?share=30390c0cbf27afd72c599e05d235485a) | [A Clean Outline](https://chronos.ke/dials?share=81137bc0581740d17aa68a1ec1cbaed8) | [BatSlap](https://chronos.ke/dials?share=0c5731999ed4308c631b42f951b7d3d7) |
 | :---: | :---: | :---: | :---: |
 | [<img src="docs/assets/readme/watch-face-tiger.png" alt="TIGER" width="220">](docs/assets/readme/watch-face-tiger.png) | [<img src="docs/assets/readme/watch-face-blue-arctic.png" alt="Blue Arctic" width="220">](docs/assets/readme/watch-face-blue-arctic.png) | [<img src="docs/assets/readme/watch-face-clean-outline.png" alt="A Clean Outline" width="220">](docs/assets/readme/watch-face-clean-outline.png) | [<img src="docs/assets/readme/watch-face-batslap.png" alt="BatSlap" width="220">](docs/assets/readme/watch-face-batslap.png) |
-
-### Companion interactions
-
-| Pet · heart response | Feed · berry response |
-| :---: | :---: |
-| [<img src="docs/assets/readme/companion-pet.png" alt="Pet · heart response" width="220">](docs/assets/readme/companion-pet.png) | [<img src="docs/assets/readme/companion-feed.png" alt="Feed · berry response" width="220">](docs/assets/readme/companion-feed.png) |
-
-<details>
-<summary>View all eight companion characters</summary>
-
-| Eevee | Snorlax | Bulbasaur | Charmander |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-eevee.png" alt="Eevee" width="220">](docs/assets/readme/companion-eevee.png) | [<img src="docs/assets/readme/companion-snorlax.png" alt="Snorlax" width="220">](docs/assets/readme/companion-snorlax.png) | [<img src="docs/assets/readme/companion-bulbasaur.png" alt="Bulbasaur" width="220">](docs/assets/readme/companion-bulbasaur.png) | [<img src="docs/assets/readme/companion-charmander.png" alt="Charmander" width="220">](docs/assets/readme/companion-charmander.png) |
-
-| Squirtle | Pikachu | Psyduck | Gengar |
-| :---: | :---: | :---: | :---: |
-| [<img src="docs/assets/readme/companion-squirtle.png" alt="Squirtle" width="220">](docs/assets/readme/companion-squirtle.png) | [<img src="docs/assets/readme/companion-pikachu.png" alt="Pikachu" width="220">](docs/assets/readme/companion-pikachu.png) | [<img src="docs/assets/readme/companion-psyduck.png" alt="Psyduck" width="220">](docs/assets/readme/companion-psyduck.png) | [<img src="docs/assets/readme/companion-gengar.png" alt="Gengar" width="220">](docs/assets/readme/companion-gengar.png) |
-
-</details>
-
-The interaction and eight-character samples use earlier development captures. Pokémon is experimental third-party character content. See the [source and rights notice](THIRD_PARTY_NOTICES.md#pokémon-companions); display or attribution does not establish redistribution permission.
 
 ### Control Center and Settings
 
@@ -101,7 +76,7 @@ Individual apps may use English or Chinese labels. Solar System currently shows 
 
 ### AI Native direction
 
-ESPocket's [AI Native design](docs/design/product/02-ai-native.md) defines how an Assistant can read registered context, request actions, and observe events through the same owners and permissions used by the UI. This is an evolving design and integration effort. The included AI Chatbot uses Brookesia's Agent services; online features require the selected provider's configuration or credentials.
+ESPocket's [AI Native design](docs/design/product/02-ai-native.md) defines how an Assistant can read registered context, request actions, and observe events through the same owners and permissions used by the UI. This is an evolving design and integration effort. The local AI Chatbot source uses Brookesia's Agent services; online features require the selected provider's configuration or credentials.
 
 ## Apps
 
@@ -111,7 +86,7 @@ ESPocket's [AI Native design](docs/design/product/02-ai-native.md) defines how a
 | Games | [Super Mario](firmware/native_apps/nes_mario/README.md), [Bubble Wrap](firmware/native_apps/bubble_wrap/README.md), [Brick Breaker](firmware/native_apps/brick_breaker/README.md), [Pinball](firmware/native_apps/pinball/README.md), [Gravity Maze](firmware/native_apps/gravity_maze/README.md) |
 | Interactive toys | [Water](firmware/native_apps/water/README.md), [Solar System](firmware/native_apps/solar_system/README.md) |
 | Device input | [BLE Remote](firmware/native_apps/ble_remote/README.md), with touchpad and IMU-based air-mouse modes |
-| Runtime Apps | Hello, [Calculator](firmware/runtime_apps/calculator/README.md), [AI Chatbot](firmware/runtime_apps/ai_chatbot/README.md) |
+| Runtime Apps | [Hello](firmware/runtime_apps/hello/src/PROVENANCE.md) by default; [Calculator](firmware/runtime_apps/calculator/README.md), [AI Chatbot](firmware/runtime_apps/ai_chatbot/README.md) are local development sources only |
 
 The app READMEs describe behavior, provenance, and validation limits. Many games and toys are adapted from [The-Badge](https://github.com/curisama/The-Badge); Settings and App Store build on Espressif's work. See [credits and licensing](#credits-and-licensing) for the distinction between project code and third-party content.
 
@@ -162,6 +137,13 @@ The product build applies the maintained, version-locked upstream fixes in an is
 
 For flashing, updating an existing device, and preserving installed apps and user data, follow the [firmware guide](firmware/README.md). The generated LittleFS image is a fresh filesystem; updating an existing device requires the documented backup and migration procedure.
 
+### Distribution profiles
+
+- **Standalone (default):** build the core checkout without an extension root or lock. The candidate manifest records `extensions.profile=standalone`, `extensions.count=0`, and `extensions.redistributable=true`. This is the public-delivery profile, not a clearance of other third-party content.
+- **Private (opt-in):** compose the core with a separate private [ESPocket-Extentions](https://github.com/JiyuShao/ESPocket-Extentions) checkout using `scripts/firmware/build_private_watch_face.py` as described in the [firmware guide](firmware/README.md#构建-profile-与私有扩展). The manifest records `extensions.profile=private`, `extensions.count>0`, and `extensions.redistributable=false`.
+
+Private builds are for local development and controlled testing only. Do not send them through upload, Catalog, BPK, release, or screenshot handoffs. Pokémon artwork, character names, recordings, trademarks, generated media, and screenshots from the private extension must not enter public source bundles, firmware, package catalogs, releases, or screenshots. ESPocket's Apache-2.0 license does not grant rights to those materials; see the [third-party notices](THIRD_PARTY_NOTICES.md).
+
 ### Find your way around
 
 - Swipe up from the watch face to open the launcher. Tap the bottom pager to cycle groups, or swipe left and right to move between groups.
@@ -178,16 +160,7 @@ The full interaction rules live in the [interaction model](docs/design/product/0
 
 **Runtime Apps** live in [`firmware/runtime_apps/`](firmware/runtime_apps/). Each maintained app owns its JavaScript, declarative GUI resources, and navigation declarations. Layout changes belong in the app's resources; third-party rectangular apps use a general safe viewport on the circular display.
 
-To package the maintained Chatbot and Calculator apps, first install the locked SDK:
-
-```bash
-cd firmware/runtime_apps/hello
-npm ci
-cd ../../..
-python3 scripts/firmware/prepare_local_runtime_apps.py
-```
-
-Packages are written to each app's `dist/` directory. These are unsigned development packages; installation through Core requires developer mode. Publishing packages also requires the appropriate redistribution rights and [release inputs](docs/development/runtime-release.md).
+For Runtime packaging, start with the [Hello Runtime example](firmware/runtime_apps/hello/). Calculator and AI Chatbot are excluded from the default LittleFS image, and the packaging tools reject those sources until their redistribution rights can be verified. See the [firmware guide](firmware/README.md#本地-runtime-app-包) and [Runtime release requirements](docs/development/runtime-release.md).
 
 Start with the [development contracts](docs/development/README.md) for navigation, Cards, suspension, native rendering, device input, and resource budgets.
 
@@ -204,12 +177,12 @@ Most detailed project documentation is currently in Chinese, with API names and 
 | [Development contracts](docs/development/README.md) | App APIs and device test protocols |
 | [Firmware guide](firmware/README.md) | Setup, builds, updates, and tests |
 | [Project vocabulary](GLOSSARY.md) | Shared terminology |
-| [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket-Private/issues) | Specs, tickets, dependencies, and acceptance evidence |
+| [Matt/GitHub Issues](https://github.com/JiyuShao/ESPocket/issues) | Specs, tickets, dependencies, and acceptance evidence |
 | [Repository scripts](scripts/README.md) | Checks, diagnostics, and maintenance tools |
 
 ## Contributing
 
-Contributions to apps, device support, tests, documentation, and translations are welcome. Read the relevant design documents and [work items](https://github.com/JiyuShao/ESPocket-Private/issues) before making a change. Contributor and agent conventions are linked from [AGENTS.md](AGENTS.md).
+Contributions to apps, device support, tests, documentation, and translations are welcome. Read the relevant design documents and [work items](https://github.com/JiyuShao/ESPocket/issues) before making a change. Contributor and agent conventions are linked from [AGENTS.md](AGENTS.md).
 
 For documentation changes, run:
 

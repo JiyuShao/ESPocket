@@ -30,10 +30,6 @@ class DeviceTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         self.store = Store(self.root)
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1})
-            self.store.put(db, 'control', 'budget', dict(workers=8, runtime_limit=9, cpu=8,
-                memory_mb=4096, disk_mb=4096, builds=1, integration=1))
         self.manager = device.DeviceManager(self.store, 'main', 1)
         self.request = dict(purpose='diagnostic', diagnostic_reason='Offline protocol/control fixture only', device_id='board-01', identity={'usb_serial': 'unit-a'}, port='/dev/offline-a',
             holder='device-worker', batch='batch-1', expected_image='image-a',
@@ -459,11 +455,11 @@ class DeviceTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, 'process group'):
                 device.require_managed('/dev/offline-a')
         stale = device.DeviceManager(self.store, 'main', 0)
-        with self.assertRaisesRegex(WorkflowError, 'stale'):
-            stale.acquire(self.request)
+        with self.assertRaisesRegex(WorkflowError, 'old coordinator'):
+            self.command(manager=stale)
         Path(self.request['profile']['path']).write_text('changed')
         with self.assertRaisesRegex(WorkflowError, 'fingerprint'):
-            self.command('screenshot')
+            self.command()
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
     def test_failed_command_requires_explicit_recovery_and_preserves_attempt(self):
@@ -559,12 +555,16 @@ class DeviceTests(unittest.TestCase):
                 time.sleep(.01)
             self.assertTrue(ready.exists())
             with self.store.transaction() as db:
-                self.store.put(db, 'control', 'coordinator', {'owner': 'next', 'generation': 2})
+                lease = self.store.read(db, 'device', 'board-01')
+                self.store.put(db, 'device', 'board-01', {**lease, 'coordinator_owner': 'next', 'coordinator_generation': 2})
             result = pending.result(timeout=4)
         self.assertEqual(result['status'], 'FAIL')
-        self.assertIn('stale', result['error'])
+        self.assertIn('old coordinator', result['error'])
         self.assertFalse(device._group_alive(result['process_group']))
-        self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
+        retained = self.store.get('device', 'board-01')
+        self.assertEqual(retained['state'], 'held')
+        self.assertEqual(retained['coordinator_generation'], 2)
+        self.assertEqual(retained['operation_id'], self.lease['operation_id'])
         current = device.DeviceManager(self.store, 'next', 2)
         self.recovery_restore(manager=current)
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'released')
@@ -609,6 +609,8 @@ class DeviceTests(unittest.TestCase):
         self.acquire()
         self.command()
         native = {'status': 'PASS', 'identity': {'image_identity': 'image-a'},
+                  'identity_kind': 'test-image', 'candidate_manifest_sha256': 'fixture-manifest',
+                  'artifact_sha256': self.request['candidate']['sha256'],
                   'inputType': 'synthetic-input', 'physicalInputVerified': False}
         code = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
                 "from device import publish_managed_report;publish_managed_report(" + repr(native) +
@@ -621,8 +623,8 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(result['report']['native_report']['inputType'], 'synthetic-input')
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
-    def test_timeout_and_coordinator_stop_cancel_process_group(self):
-        for reason in ('timeout', 'stop'):
+    def test_timeout_and_lease_state_change_cancel_process_group(self):
+        for reason in ('timeout', 'recovery'):
             with self.subTest(reason=reason):
                 self.acquire()
                 ready = self.root / ('cancel-' + reason)
@@ -637,9 +639,11 @@ class DeviceTests(unittest.TestCase):
                             time.sleep(.01)
                         self.assertTrue(ready.exists())
                         with self.store.transaction() as db:
-                            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
+                            lease = self.store.read(db, 'device', 'board-01')
+                            self.store.put(db, 'device', 'board-01', {**lease, 'state': 'recovery'})
                         result = pending.result(timeout=3)
                 self.assertEqual(result['status'], 'FAIL')
+                self.assertIn('timed out' if reason == 'timeout' else 'recovery handling', result['error'])
                 self.assertFalse(device._group_alive(result['process_group']))
                 self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
                 self.recovery_restore()
@@ -682,11 +686,9 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'held')
 
     @unittest.skipUnless(PROCESS_INSPECTION_AVAILABLE, "Live subprocess tests need process-inspection permission")
-    def test_recovery_restore_under_stop_retains_lease_and_operation_until_consumed(self):
+    def test_recovery_restore_retains_lease_and_operation_until_consumed(self):
         first = self.acquire()
         failed = self.command(code='raise SystemExit(9)')
-        with self.store.transaction() as db:
-            self.store.put(db, 'control', 'coordinator', {'owner': 'main', 'generation': 1, 'stopping': True})
         ready = self.root / 'recovery-ready'
         report = self.report('restore')
         code = ("import sys,time,pathlib;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
@@ -712,6 +714,9 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.store.get('device', 'board-01')['state'], 'recovery')
         with self.assertRaises(WorkflowError):
             self.manager.recover('board-01', report)
+        stale = device.DeviceManager(self.store, 'other', first['coordinator_generation'])
+        with self.assertRaisesRegex(WorkflowError, 'stale'):
+            stale.recover('board-01', attempt_id=result['id'])
         restored = self.manager.recover('board-01', attempt_id=result['id'])
         self.assertEqual(restored['state'], 'released')
         self.assertEqual(self.store.get('operation', first['operation_id'])['status'], 'released')
@@ -728,9 +733,10 @@ class DeviceTests(unittest.TestCase):
         for stage in ('deploy', 'test', 'manual', 'screenshot'):
             with self.assertRaisesRegex(WorkflowError, 'only allow'):
                 self.command(stage, recovery=True, confirmed_stopped=True)
-        stale = device.DeviceManager(self.store, 'main', 0)
-        with self.assertRaisesRegex(WorkflowError, 'stale'):
-            self.command('restore', recovery=True, confirmed_stopped=True, manager=stale)
+        for owner, generation in (('main', 0), ('other', 1)):
+            stale = device.DeviceManager(self.store, owner, generation)
+            with self.subTest(owner=owner, generation=generation), self.assertRaisesRegex(WorkflowError, 'stale'):
+                self.command('restore', recovery=True, confirmed_stopped=True, manager=stale)
         denied = ("import sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
                   "from device import require_managed;require_managed('/dev/offline-a')")
         result = self.command('monitor', code=denied, recovery=True, confirmed_stopped=True)
@@ -774,14 +780,18 @@ class DeviceTests(unittest.TestCase):
                  'project_description.json': b'{"project_name":"fixture"}', 'fixture.elf': b'offline ELF',
                  'inputs/input-snapshot.json': json.dumps(snapshot).encode(),
                  'inputs/sdkconfig.original': b'CONFIG_TEST=y', 'app.bin': b'offline firmware fixture'}
-        manifest = {'schema_version': 1, 'status': 'built_candidate', 'deployed': False,
-                    'physical_validation': False, 'reliability_fixture': None, 'input_fingerprint': fingerprint,
+        manifest = {'schema_version': 1, 'status': 'built_candidate', 'image_kind': 'product_candidate', 'deployed': False,
+                    'physical_validation': False, 'reliability_fixture': None, 'patch_set': 'production', 'input_fingerprint': fingerprint,
+                    'extensions': {'profile': 'standalone', 'count': 0, 'redistributable': True},
                     'flash_files': {'0x10000': 'app.bin'}, 'artifacts': {}}
         for name, content in files.items():
             target = directory / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(content)
             manifest['artifacts'][name] = {'bytes': len(content), 'sha256': hashlib.sha256(content).hexdigest()}
+        manifest['image_identity'] = hashlib.sha256(json.dumps(
+            {key: manifest.get(key) for key in ('image_kind', 'input_fingerprint', 'patch_set', 'reliability_fixture')},
+            sort_keys=True, separators=(',', ':')).encode()).hexdigest()
         (directory / 'manifest.json').write_text(json.dumps(manifest))
         candidate = integration.candidate_manifest(directory)
         profile = Path(self.request['profile']['path'])
@@ -815,6 +825,29 @@ class DeviceTests(unittest.TestCase):
                 'candidate': {'path': str(directory / 'app.bin'), 'sha256': manifest['artifacts']['app.bin']['sha256']},
                 'expected_image': manifest['artifacts']['fixture.elf']['sha256'][:9]}
 
+    def test_screenshot_guard_requires_the_immutable_build_for_the_verified_lease(self):
+        request = self.acceptance_request()
+        lease = self.manager.acquire(request)
+        with self.store.transaction() as db:
+            current = self.store.read(db, 'device', 'board-01')
+            current.update(candidate_verified=True, command={'stage': 'screenshot', 'pgid': os.getpgrp()})
+            self.store.put(db, 'device', 'board-01', current)
+            build = self.store.read(db, 'build', request['build_id'])
+        env = {'ESPOCKET_DEVICE_ROOT': str(self.root), 'ESPOCKET_DEVICE_ID': 'board-01',
+               'ESPOCKET_DEVICE_TOKEN': lease['token'], 'ESPOCKET_DEVICE_GENERATION': str(lease['generation'])}
+        with patch.dict(os.environ, env), patch.object(device, '_CONNECTIONS', {}):
+            candidate = build['candidate']
+            args = {'expected_image': request['expected_image'], 'stages': ('screenshot',)}
+            for field in ('manifest_sha256', 'input_fingerprint', 'artifacts'):
+                with self.subTest(field=field), self.assertRaisesRegex(WorkflowError, 'immutable build'):
+                    device.require_managed(request['port'], screenshot_candidate={**candidate, field: None}, **args)
+            try:
+                self.assertEqual(device.require_managed(request['port'], screenshot_candidate=candidate,
+                                                        **args)['build_id'], request['build_id'])
+            finally:
+                for stream in device._CONNECTIONS.values():
+                    stream.close()
+
     def test_acceptance_binds_build_manifest_profile_configuration_and_data(self):
         request = self.acceptance_request()
         wrong = self.reference('unfrozen-profile.json')
@@ -827,6 +860,26 @@ class DeviceTests(unittest.TestCase):
         result = self.manager.acquire(request)
         self.assertEqual(result['purpose'], 'acceptance')
         self.assertFalse(result['physical_verified'])
+
+    def test_acceptance_reports_require_product_candidate_identity(self):
+        request = self.acceptance_request()
+        lease = self.manager.acquire(request)
+        valid = {'status': 'PASS', 'device_identity': request['identity'],
+                 'data_conditions_checked': True, 'backup_ready': True,
+                 'rollback_ready': True, 'external_port_free': True,
+                 'hello_image': request['expected_image'],
+                 'partition_table_sha256': 'partition-sha',
+                 'deployed_artifact_sha256': request['candidate']['sha256'],
+                 'identity_kind': 'product-candidate',
+                 'candidate_manifest_sha256': lease['candidate_manifest_sha256'],
+                 'artifact_sha256': request['candidate']['sha256']}
+        for update in ({'identity_kind': None}, {'identity_kind': 'test-image'},
+                       {'candidate_manifest_sha256': 'wrong'}, {'artifact_sha256': 'wrong'}):
+            with self.subTest(update=update):
+                with self.assertRaisesRegex(WorkflowError, 'Product Candidate'):
+                    device.DeviceManager._report(lease, 'preflight', {**valid, **update})
+        device.DeviceManager._report(lease, 'preflight', valid)
+        self.assertTrue(lease['preflight_ok'])
 
     def test_acceptance_requires_built_batch_and_diagnostic_cannot_accept(self):
         request = {**self.request, 'purpose': 'acceptance'}
@@ -961,6 +1014,9 @@ class DeviceTests(unittest.TestCase):
             ordinary = self.manager._lease(db, 'board-01', lease['token'], lease['generation'])
         self.assertEqual(ordinary['state'], 'held')
         preflight = {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'identity_kind': 'product-candidate',
+                     'candidate_manifest_sha256': promoted['candidate_manifest_sha256'],
+                     'artifact_sha256': promoted['candidate_artifact_sha256'],
                      'bootloader_identity': 'bootloader-fixed',
                      'partition_table_sha256': 'partition-fixed', 'backup_sha256': backup['sha256'],
                      'readback_sha256': verify['sha256']}
@@ -973,6 +1029,9 @@ class DeviceTests(unittest.TestCase):
             with self.assertRaisesRegex(WorkflowError, '^Deployment hello/artifact fingerprint mismatch$'):
                 device.DeviceManager._report(current, 'deploy',
                     {'status': 'PASS', 'device_identity': acceptance['identity'],
+                     'identity_kind': 'product-candidate',
+                     'candidate_manifest_sha256': current['candidate_manifest_sha256'],
+                     'artifact_sha256': current['candidate_artifact_sha256'],
                      'hello_image': 'old-image', 'deployed_artifact_sha256': acceptance['candidate']['sha256'],
                      'filesystem_action': 'migrate'})
 
@@ -1070,7 +1129,10 @@ class DeviceTests(unittest.TestCase):
                             'deployed_artifact_sha256': request['candidate']['sha256'],
                             'filesystem_action': mode}),
                 ('test', {'hello_image': request['expected_image']})):
-            report.update(status='PASS', device_identity=request['identity'])
+            report.update(status='PASS', device_identity=request['identity'],
+                         identity_kind='product-candidate',
+                         candidate_manifest_sha256=self.lease['candidate_manifest_sha256'],
+                         artifact_sha256=self.lease['candidate_artifact_sha256'])
             code = ("import json,os,sys;sys.path.insert(0," + repr(str(SOURCE.parent)) + ");"
                     "from device import require_managed;lease=require_managed('/dev/offline-a',"
                     "expected_image=" + repr(request['expected_image']) + ",stages=(" + repr(stage) + ",));"
@@ -1225,6 +1287,9 @@ class DeviceTests(unittest.TestCase):
         before = self.promotion_snapshot()
         report = {'status': 'PASS', 'device_identity': promoted['identity'],
                   'hello_image': promoted['expected_image'],
+                  'identity_kind': 'product-candidate',
+                  'candidate_manifest_sha256': promoted['candidate_manifest_sha256'],
+                  'artifact_sha256': promoted['candidate_artifact_sha256'],
                   'deployed_artifact_sha256': promoted['candidate']['sha256'], 'filesystem_action': 'fresh'}
         with self.assertRaisesRegex(WorkflowError,
                 '^Deployment must record filesystem action; fresh LittleFS is not migration$'):
@@ -1259,8 +1324,11 @@ class DeviceTests(unittest.TestCase):
         result = subprocess.run([sys.executable, str(parser), '--self-test'], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('parser self-test', result.stdout)
+        manifest = self.root / 'screenshot-candidate.json'
+        manifest.write_text(json.dumps({'extensions': {'profile': 'standalone', 'count': 0, 'redistributable': True}}))
         commands = [('run_device_tests.py', '--port', '/dev/offline', '--device-id', 'board-01', '--expected-image', 'image-a'),
-                    ('capture_device_screen.py', '--port', '/dev/offline', '--expected-image', 'image-a'),
+                    ('capture_device_screen.py', '--port', '/dev/offline', '--expected-image', 'image-a',
+                     '--candidate-manifest', str(manifest)),
                     ('diagnose_syscore_boot.py', '--port', '/dev/offline'),
                     ('run_keyboard_isolation_probe.py', '--port', '/dev/offline', '--device-id', 'board-01',
                      '--expected-image', 'image-a', '--output', str(self.root / 'probe')),

@@ -16,6 +16,11 @@ include("${PROJECT_DIR}/runtime_apps/builtin_apps.cmake")
 set(espocket_runtime_resource_arguments)
 foreach(espocket_builtin_app IN LISTS espocket_builtin_apps)
     set(espocket_builtin_source "${PROJECT_DIR}/runtime_apps/${espocket_builtin_app}/src")
+    execute_process(
+        COMMAND "${PYTHON}" "${PROJECT_DIR}/../scripts/firmware/artifact_policy.py"
+            "${espocket_builtin_source}" staging
+        COMMAND_ERROR_IS_FATAL ANY
+    )
     file(READ "${espocket_builtin_source}/manifest.json" espocket_builtin_manifest)
     string(JSON espocket_builtin_id GET "${espocket_builtin_manifest}" package id)
     brookesia_stage_runtime_app_package(

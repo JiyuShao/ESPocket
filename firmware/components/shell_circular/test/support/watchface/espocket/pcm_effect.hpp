@@ -1,13 +1,14 @@
 #pragma once
 #include <span>
 #include <string>
-#include <cstdint>
+#include <utility>
 namespace espocket {
 class PcmEffect {
 public:
     explicit PcmEffect(std::string) {}
-    bool play(std::span<const int16_t>) { return false; }
+    bool play(std::span<const int16_t>) { return true; }
     void poll() {}
-    void close() {}
+    void close() { ++closes; }
+    inline static int closes = 0;
 };
 }
