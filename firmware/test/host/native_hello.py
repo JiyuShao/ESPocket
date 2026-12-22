@@ -11,6 +11,8 @@ import uuid
 
 from firmware.test.device.support.device_test_runner import DeviceTestRunner
 from firmware.test.device.support.usb_test_client import DeviceTestError, PREFIX
+from scripts.firmware.capture_device_screen import download_frame, encode_png, rgb565_to_rgb
+from firmware.test.device.e2e import runtime_confirm
 from firmware.test.shared.native_hello import HOME
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -58,6 +60,35 @@ class JsonLines:
 
 
 class HostClient(DeviceTestRunner):
+    def __init__(self, *args, evidence_path=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.evidence_path = evidence_path
+        self.frame_records = []
+
+    def stimulate(self, name, op, expected, *, quiet_window=0, **parameters):
+        state = super().stimulate(name, op, expected, quiet_window=quiet_window, **parameters)
+        if self.evidence_path is not None:
+            frame_dir = self.evidence_path / 'frames'
+            frame_dir.mkdir(exist_ok=True)
+            index = len(self.frame_records) + 1
+            meta, raw = download_frame(self, chunk_size=512)
+            rgb565 = frame_dir / f'frame-{index:03d}.rgb565'
+            png = frame_dir / f'frame-{index:03d}.png'
+            rgb565.write_bytes(raw)
+            png.write_bytes(encode_png(meta['width'], meta['height'], rgb565_to_rgb(raw)))
+            self.frame_records.append({**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
+                                       'rgb565': str(rgb565.relative_to(self.evidence_path)),
+                                       'png': str(png.relative_to(self.evidence_path)),
+                                       'step': name, 'seq': state['seq']})
+        return state
+
+    def capture_frame(self, path):
+        meta, raw = download_frame(self, chunk_size=512)
+        (path / 'frame.rgb565').write_bytes(raw)
+        (path / 'frame.png').write_bytes(encode_png(meta['width'], meta['height'], rgb565_to_rgb(raw)))
+        return {**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
+                'rgb565': 'frame.rgb565', 'png': 'frame.png'}
+
     def snapshot(self):
         state = super().snapshot()
         state.update(observationSeq=state['seq'], requestId=self.request_id)
@@ -69,17 +100,21 @@ class HostClient(DeviceTestRunner):
             raise RuntimeError('Host must boot idle on Watch Face')
         super().native_hello(profile)
 
+    def runtime_hello(self, profile):
+        runtime_confirm.run(self, profile)
+
     def stop(self):
         self.request('stop')
 
 
-def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None):
+def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
     attempt_id = str(uuid.uuid4())
     path = evidence.resolve() / attempt_id
     path.mkdir(parents=True)
-    report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': 'native-hello',
+    report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': suite,
               'status': 'FAIL', 'physicalInputVerified': False, 'visualVerified': False,
-              'limitations': 'Owner snapshots only; no rendered frame or physical acceptance.'}
+              'evidenceType': 'Host',
+              'limitations': 'Host and rendered-frame evidence do not prove Physical Acceptance.'}
     (path / 'attempt.json').write_text(json.dumps({**report, 'status': 'RUNNING'}, indent=2) + '\n')
     try:
         profile_bytes = profile.read_bytes()
@@ -100,12 +135,16 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None):
             with subprocess.Popen([binary.resolve(), storage], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=stderr) as process:
                 try:
-                    client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0)
+                    client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0,
+                                        evidence_path=path)
                     client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
                     result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
-                                            attempt_id=attempt_id, suite='native-hello')
+                                            attempt_id=attempt_id, suite=suite)
                     for key in ('identity', 'status', 'error', 'steps', 'snapshots', 'cleanup', 'startedAt', 'finishedAt'):
                         report[key] = result[key]
+                    report['frames'] = client.frame_records
+                    if report['frames']:
+                        report['evidenceType'] = 'rendered-frame'
                 finally:
                     try:
                         process.stdin.close()
@@ -153,6 +192,7 @@ if __name__ == '__main__':
     parser.add_argument('--evidence', type=Path, default=ROOT / 'build/native-evidence')
     parser.add_argument('--profile', type=Path, default=PROFILE)
     parser.add_argument('--retry-of')
+    parser.add_argument('--suite', choices=('native-hello', 'runtime-hello'), default='native-hello')
     result = run_attempt(**vars(parser.parse_args()))
     print(result['attempt'], result['status'], result.get('error') or '')
     sys.exit(result['status'] != 'PASS')

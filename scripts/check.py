@@ -77,6 +77,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--diagrams', action='store_true',
                         help='also check architecture diagrams (requires Node and Chrome)')
+    parser.add_argument('--host', action='store_true',
+                        help='build and run the real Linux headless Host suites')
     args = parser.parse_args()
     commands = [
         ('Markdown', [sys.executable, '-B', 'scripts/docs/check.py', '--markdown']),
@@ -97,6 +99,17 @@ def main():
     if args.diagrams:
         commands.append(('Architecture diagrams', [sys.executable, '-B',
                                                    'scripts/docs/check.py', '--diagrams']))
+    if args.host:
+        commands.extend([
+            ('Host build', [sys.executable, '-B', 'scripts/firmware/build_host_sim.py', '--product-fixture',
+                            '--build-dir', 'build/native']),
+            ('Host Native Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
+                                   '--binary', 'build/native/espocket_sim', '--evidence', 'build/host-evidence',
+                                   '--suite', 'native-hello']),
+            ('Host Runtime Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
+                                    '--binary', 'build/native/espocket_sim', '--evidence', 'build/host-evidence',
+                                    '--suite', 'runtime-hello']),
+        ])
     environment = host_environment()
     failed = []
     for name, command in commands:
