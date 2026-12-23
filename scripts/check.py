@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -74,10 +75,18 @@ def host_environment() -> dict[str, str]:
 
 
 def main():
+    host_environment_overrides = {}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--diagrams', action='store_true',
                         help='also check architecture diagrams (requires Node and Chrome)')
+    parser.add_argument('--host', action='store_true',
+                        help='build and run the real Linux headless Host suites')
     args = parser.parse_args()
+    if args.host:
+        (ROOT / 'build').mkdir(exist_ok=True)
+        host_build = Path(tempfile.mkdtemp(prefix='host-profile-', dir=ROOT / 'build'))
+    else:
+        host_build = ROOT / 'build/host-profile'
     commands = [
         ('Markdown', [sys.executable, '-B', 'scripts/docs/check.py', '--markdown']),
         ('Lifecycle parser', [sys.executable, '-B',
@@ -88,7 +97,9 @@ def main():
     test_directories = sorted((ROOT / 'firmware/components').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/native_apps').glob('*/test'))
     test_directories += sorted((ROOT / 'firmware/runtime_apps').glob('*/test'))
-    test_directories.append(ROOT / 'firmware/test/host')
+    host_tests = ROOT / 'firmware/test/host'
+    if not args.host:
+        test_directories.append(host_tests)
     for directory in test_directories:
         commands.append((str(directory.relative_to(ROOT)), [
             sys.executable, '-B', '-m', 'unittest', 'discover',
@@ -97,12 +108,32 @@ def main():
     if args.diagrams:
         commands.append(('Architecture diagrams', [sys.executable, '-B',
                                                    'scripts/docs/check.py', '--diagrams']))
+    host_tests = ROOT / 'firmware/test/host'
+    if args.host:
+        commands.extend([
+            ('Host build', [sys.executable, '-B', 'scripts/firmware/build_host_sim.py', '--product-fixture',
+                            '--build-dir', str(host_build)]),
+            ('Host unit', [sys.executable, '-B', '-m', 'unittest', 'discover',
+                           '-s', str(host_tests), '-p', 'test_*.py']),
+            ('Host Native Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
+                                   '--binary', str(host_build / 'espocket_sim'), '--evidence', 'build/host-evidence',
+                                   '--suite', 'native-hello']),
+            ('Host Runtime Hello', [sys.executable, '-B', '-m', 'firmware.test.host.native_hello',
+                                    '--binary', str(host_build / 'espocket_sim'), '--evidence', 'build/host-evidence',
+                                    '--suite', 'runtime-hello']),
+        ])
     environment = host_environment()
+    if args.host:
+        host_environment_overrides['ESPOCKET_NATIVE_BUILD'] = str(host_build)
+        environment.update(host_environment_overrides)
     failed = []
-    for name, command in commands:
-        print(f'Checking {name}', flush=True)
+    for index, (name, command) in enumerate(commands):
+        print(f"Checking {name}", flush=True)
         if subprocess.run(command, cwd=ROOT, env=environment).returncode:
             failed.append(name)
+            if args.host and name == 'Host build':
+                print('Host build failed; stopping Host unit and E2E checks.', file=sys.stderr)
+                break
     if failed:
         print('Failed: ' + ', '.join(failed), file=sys.stderr)
         return 1

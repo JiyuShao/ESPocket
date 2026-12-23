@@ -14,7 +14,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from firmware.test.device.support.usb_test_client import PREFIX
-from firmware.test.host.native_hello import HostClient, JsonLines, PROFILE, run_attempt
+from firmware.test.host.native_hello import HostClient, JsonLines, PROFILE, compare_golden, run_attempt
 
 BUILD = Path(os.environ.get('ESPOCKET_NATIVE_BUILD', ROOT / 'build/native'))
 BINARY = BUILD / 'espocket_sim'
@@ -74,6 +74,38 @@ class HostReplyTests(unittest.TestCase):
         self.writer.write(b'123456789\n')
         with self.assertRaisesRegex(RuntimeError, 'oversized Host reply'):
             self.wire.readline(8)
+    def test_golden_mismatch_reports_hash_and_missing_extra_keys(self):
+        frames = [{'suite': 'runtime-hello', 'step': 'Runtime Hello', 'rawSha256': 'a' * 64},
+                  {'suite': 'runtime-hello', 'step': 'Extra', 'rawSha256': 'b' * 64}]
+        golden = {'frames': {'runtime-hello': {'Runtime Hello': 'c' * 64, 'Missing': 'd' * 64}}}
+        mismatches = compare_golden(frames, golden, 'runtime-hello')
+        self.assertIn('runtime-hello: missing frames: Missing', mismatches)
+        self.assertIn('runtime-hello: unexpected frames: Extra', mismatches)
+        self.assertIn('Runtime Hello: expected ' + 'c' * 64 + ', got ' + 'a' * 64, mismatches)
+
+    def test_golden_invalid_sha_fails_closed(self):
+        self.assertIn('runtime-hello: invalid golden SHA-256', compare_golden(
+            [], {'frames': {'runtime-hello': {'Runtime Hello': 'bad'}}}, 'runtime-hello'))
+
+    def test_golden_missing_suite_fails_closed(self):
+        self.assertEqual(compare_golden([], {'frames': {}}, 'runtime-hello'),
+                         ['runtime-hello: missing golden manifest'])
+
+    def test_golden_cli_mismatch_returns_failure(self):
+        if not BINARY.is_file():
+            self.skipTest('product Host binary is not prepared')
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            golden = root / 'wrong-golden.json'
+            golden.write_text(json.dumps({'frames': {
+                'native-hello': {'Watch Face to Launcher (Native Hello)': 'wrong'},
+            }}))
+            result = subprocess.run([
+                sys.executable, '-m', 'firmware.test.host.native_hello',
+                '--binary', str(BINARY), '--evidence', str(root / 'evidence'),
+                '--suite', 'native-hello', '--golden', str(golden),
+            ], cwd=ROOT, capture_output=True, text=True)
+            self.assertNotEqual(result.returncode, 0)
 
 
 class NativeHelloHostTests(unittest.TestCase):
@@ -127,7 +159,9 @@ class NativeHelloHostTests(unittest.TestCase):
             self.assertEqual(report['cleanup']['stop'], 'ok')
             self.assertEqual(report['cleanup']['stopReply'], json.loads((path / 'stdout.log').read_bytes().splitlines()[-1]))
             self.assertTrue(report['cleanup']['stopReply']['resourcesClean'])
-            self.assertEqual(report['runtimeFrame']['sha256'], hashlib.sha256((path / 'runtime.rgb565').read_bytes()).hexdigest())
+            frame_path = path / report['runtimeFrame']['rgb565']
+            self.assertTrue(frame_path.is_file())
+            self.assertEqual(report['runtimeFrame']['sha256'], hashlib.sha256(frame_path.read_bytes()).hexdigest())
             self.assertEqual(report['runtimeFrame']['packageVersion'], package['version'])
             self.assertEqual(report['runtimeFrame']['packageId'], package['id'])
             self.assertEqual(report['runtimeFrame']['packageSha256'], package['artifactSha256'])

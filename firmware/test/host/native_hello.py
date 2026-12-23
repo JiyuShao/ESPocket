@@ -11,11 +11,90 @@ import uuid
 
 from firmware.test.device.support.device_test_runner import DeviceTestRunner
 from firmware.test.device.support.usb_test_client import DeviceTestError, PREFIX
+from scripts.firmware.capture_device_screen import download_frame, encode_png, rgb565_to_rgb
 from firmware.test.shared.native_hello import HOME, run_runtime_hello
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURE = ROOT / 'firmware/test/host/fixtures/real_product_assembly_failure'
 PROFILE = ROOT / 'firmware/test/device/profiles/circular-466.json'
+GOLDEN = ROOT / 'firmware/test/host/golden/host-frames.json'
+EXPECTED_FRAME_SIZE = 466
+
+
+def validate_frame_meta(meta):
+    if (not isinstance(meta, dict) or meta.get('width') != EXPECTED_FRAME_SIZE or
+            meta.get('height') != EXPECTED_FRAME_SIZE or
+            meta.get('size') != EXPECTED_FRAME_SIZE * EXPECTED_FRAME_SIZE * 2):
+        width = meta.get('width') if isinstance(meta, dict) else None
+        height = meta.get('height') if isinstance(meta, dict) else None
+        raise DeviceTestError(f'unexpected rendered frame size: {width}x{height}')
+
+
+def compare_golden(frames, golden, suite):
+    """Return frame-key and SHA-256 mismatches for one stable-page suite."""
+    if not isinstance(golden, dict) or not isinstance(golden.get('frames'), dict):
+        return [f'{suite}: invalid golden manifest']
+    expected = golden['frames'].get(suite)
+    if not isinstance(expected, dict) or not expected:
+        return [f'{suite}: missing golden manifest']
+    if any(not isinstance(key, str) or not isinstance(value, str) or
+           len(value) != 64 or any(c not in '0123456789abcdef' for c in value)
+           for key, value in expected.items()):
+        return [f'{suite}: invalid golden SHA-256']
+    actual_frames = [frame for frame in frames if frame.get('suite') == suite]
+    expected_keys = set(expected)
+    actual_keys = [frame.get('step') for frame in actual_frames]
+    actual_key_set = set(actual_keys)
+    mismatches = []
+    if not actual_frames:
+        mismatches.append(f'{suite}: no rendered frames')
+    missing = sorted(expected_keys - actual_key_set)
+    extra = sorted(actual_key_set - expected_keys)
+    if missing:
+        mismatches.append(f'{suite}: missing frames: {", ".join(missing)}')
+    if extra:
+        mismatches.append(f'{suite}: unexpected frames: {", ".join(extra)}')
+    if len(actual_keys) != len(actual_key_set):
+        mismatches.append(f'{suite}: duplicate frame keys')
+    for frame in actual_frames:
+        wanted = expected.get(frame.get('step'))
+        if wanted is not None and wanted != frame['rawSha256']:
+            mismatches.append(f"{frame['step']}: expected {wanted}, got {frame['rawSha256']}")
+    return mismatches
+
+
+def update_golden(golden_path, frames):
+    """Explicitly replace one suite in an existing valid manifest."""
+    if golden_path is None or not golden_path.is_file():
+        raise ValueError('golden manifest is required for --update-golden')
+    manifest = json.loads(golden_path.read_text())
+    if not isinstance(manifest, dict) or not isinstance(manifest.get('frames'), dict):
+        raise ValueError('invalid golden manifest')
+    suite = frames[0]['suite'] if frames else None
+    if not suite:
+        raise ValueError('cannot update golden from an empty frame result')
+    manifest['frames'][suite] = {frame['step']: frame['rawSha256'] for frame in frames}
+    golden_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
+    return manifest
+
+
+def _apply_golden(report, golden_path, update_golden_manifest):
+    if update_golden_manifest:
+        if not report.get('frames'):
+            return 'golden update failed: no rendered frames'
+        try:
+            update_golden(golden_path, report['frames'])
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            return f'golden update failed: {error}'
+        return None
+    if golden_path is None or not golden_path.is_file():
+        return f'golden comparison failed: missing manifest {golden_path}'
+    try:
+        golden_data = json.loads(golden_path.read_text())
+        mismatches = compare_golden(report.get('frames', []), golden_data, report['testSuite'])
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        mismatches = [f'{report["testSuite"]}: invalid golden manifest: {error}']
+    return 'golden mismatch: ' + '; '.join(mismatches) if mismatches else None
 
 
 class JsonLines:
@@ -58,42 +137,49 @@ class JsonLines:
 
 
 class HostClient(DeviceTestRunner):
-    def __init__(self, *args, startup_log=None, **kwargs):
+    def __init__(self, *args, startup_log=None, evidence_path=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.startup_log = startup_log
         self.admission_diagnostic = None
+        self.evidence_path = evidence_path
+        self.frame_records = []
         self.runtime_frame = None
+        self.current_suite = 'native-hello'
         self._runtime_frame_captured = False
 
+    def _capture_frame(self, state, name):
+        meta, raw = download_frame(self, chunk_size=512)
+        validate_frame_meta(meta)
+        if self.evidence_path is None:
+            return
+        if meta['width'] != EXPECTED_FRAME_SIZE or meta['height'] != EXPECTED_FRAME_SIZE:
+            raise DeviceTestError(f"unexpected rendered frame size: {meta['width']}x{meta['height']}")
+        frame_dir = self.evidence_path / 'frames'
+        frame_dir.mkdir(exist_ok=True)
+        index = len(self.frame_records) + 1
+        rgb565 = frame_dir / f'frame-{index:03d}.rgb565'
+        png = frame_dir / f'frame-{index:03d}.png'
+        rgb565.write_bytes(raw)
+        png.write_bytes(encode_png(meta['width'], meta['height'], rgb565_to_rgb(raw)))
+        self.frame_records.append({**meta, 'rawSha256': hashlib.sha256(raw).hexdigest(),
+                                   'rgb565': str(rgb565.relative_to(self.evidence_path)),
+                                   'png': str(png.relative_to(self.evidence_path)),
+                                   'step': name, 'suite': self.current_suite, 'seq': state['seq']})
+
     def _capture_runtime_frame(self, state):
-        meta = self.request('screenshot').get('screenshot')
-        if not isinstance(meta, dict) or meta.get('format') != 'rgb565le':
-            raise DeviceTestError('invalid Runtime screenshot metadata')
-        width, height, size, capture_id = (meta.get(key) for key in ('width', 'height', 'size', 'capture_id'))
-        if any(type(value) is not int for value in (width, height, size, capture_id)) or \
-                not 0 < width <= 1024 or not 0 < height <= 1024 or size != width * height * 2 or capture_id <= 0:
-            raise DeviceTestError('invalid Runtime screenshot dimensions or identity')
-        raw = bytearray()
-        while len(raw) < size:
-            offset = len(raw)
-            length = min(512, size - offset)
-            reply = self.request('screenshot.read', capture_id=capture_id, offset=offset, length=length)
-            if reply.get('capture_id') != capture_id or reply.get('offset') != offset:
-                raise DeviceTestError('Runtime screenshot chunk identity mismatch')
-            try:
-                chunk = bytes.fromhex(reply['pixel_hex'])
-            except (KeyError, TypeError, ValueError) as error:
-                raise DeviceTestError('invalid Runtime screenshot pixels') from error
-            if len(chunk) != length:
-                raise DeviceTestError('truncated Runtime screenshot chunk')
-            raw.extend(chunk)
-        digest = hashlib.sha256(raw).hexdigest()
-        if digest != meta.get('sha256'):
-            raise DeviceTestError('Runtime screenshot digest mismatch')
-        self.runtime_frame = {'captureId': capture_id, 'width': width, 'height': height,
-                              'sha256': digest, 'format': meta['format'], 'bytes': bytes(raw),
-                              'packageId': state.get('packageId'), 'packageVersion': state.get('packageVersion'),
-                              'packageSha256': state.get('packageSha256'), 'runtimeInstance': state.get('runtimeInstance')}
+        self._capture_frame(state, 'Runtime Hello')
+        if self.frame_records:
+            latest = self.frame_records[-1]
+            self.runtime_frame = {**latest, 'packageId': state.get('packageId'),
+                                  'packageVersion': state.get('packageVersion'),
+                                  'packageSha256': state.get('packageSha256'),
+                                  'runtimeInstance': state.get('runtimeInstance')}
+
+    def stimulate(self, name, op, expected, *, quiet_window=0, **parameters):
+        state = super().stimulate(name, op, expected, quiet_window=quiet_window, **parameters)
+        if state.get('foregroundAppId') != 'espocket.app.hello_runtime' or not self._runtime_frame_captured:
+            self._capture_frame(state, name)
+        return state
 
     def snapshot(self):
         state = super().snapshot()
@@ -149,14 +235,15 @@ class HostClient(DeviceTestRunner):
         return verdict
 
 
-def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello'):
+def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='native-hello',
+                golden_path=None, update_golden_manifest=False):
     attempt_id = str(uuid.uuid4())
     path = evidence.resolve() / attempt_id
     path.mkdir(parents=True)
     report = {'attempt': attempt_id, 'retryOf': retry_of, 'backend': 'Host', 'testSuite': suite,
               'status': 'FAIL', 'physicalInputVerified': False, 'visualVerified': False,
-              'evidenceType': 'rendered-frame' if suite == 'runtime-hello' else 'Host',
-              'limitations': 'Rendered RGB565 frame is Host evidence; no physical acceptance.' if suite == 'runtime-hello' else 'Owner snapshots only; no rendered frame or physical acceptance.'}
+              'evidenceType': 'Host',
+              'limitations': 'Host and rendered-frame evidence do not prove Physical Acceptance.'}
     (path / 'attempt.json').write_text(json.dumps({**report, 'status': 'RUNNING'}, indent=2) + '\n')
     try:
         profile_bytes = profile.read_bytes()
@@ -178,8 +265,9 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                                   stderr=stderr) as process:
                 try:
                     client = HostClient(JsonLines(process, commands, responses), raw, request_seed=0,
-                                        startup_log=path / 'stderr.log')
+                                        startup_log=path / 'stderr.log', evidence_path=path)
                     client.sleep = lambda seconds: client.request('input_tick', advance_ms=round(seconds * 1000))
+                    client.current_suite = suite
                     result = client.attempt(profile_data, device_id=None, expected_image='espocket-host-product',
                                             attempt_id=attempt_id, suite=suite)
                     for key in ('identity', 'status', 'error', 'steps', 'snapshots', 'cleanup', 'startedAt', 'finishedAt'):
@@ -187,12 +275,12 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
                     if getattr(client, 'runtime_package_identity', None):
                         report['runtimePackage'] = client.runtime_package_identity
                     if getattr(client, 'runtime_frame', None):
-                        frame = {key: value for key, value in client.runtime_frame.items() if key != 'bytes'}
-                        frame_path = path / 'runtime.rgb565'
-                        frame_path.write_bytes(client.runtime_frame['bytes'])
-                        frame['path'] = frame_path.name
-                        report['runtimeFrame'] = frame
+                        report['runtimeFrame'] = {key: value for key, value in client.runtime_frame.items()
+                                                  if key not in ('bytes',)}
                         report['visualVerified'] = True
+                    report['frames'] = client.frame_records
+                    if report['frames']:
+                        report['evidenceType'] = 'rendered-frame'
                 finally:
                     try:
                         process.stdin.close()
@@ -234,7 +322,7 @@ def run_attempt(binary, evidence, *, profile=PROFILE, retry_of=None, suite='nati
     if final := report.get('cleanup', {}).get('finalSnapshot'):
         (path / 'snapshot.final.json').write_text(json.dumps(final) + '\n')
     (path / 'attempt.json').write_text(json.dumps({**report, 'status': report['status']}, indent=2, default=str) + '\n')
-    (path / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+    (path / 'report.json').write_text(json.dumps(report, indent=2, default=str) + '\n')
     return report
 
 
@@ -244,6 +332,20 @@ if __name__ == '__main__':
     parser.add_argument('--evidence', type=Path, default=ROOT / 'build/native-evidence')
     parser.add_argument('--profile', type=Path, default=PROFILE)
     parser.add_argument('--suite', choices=('native-hello', 'runtime-hello'), default='native-hello')
-    result = run_attempt(**vars(parser.parse_args()))
+    parser.add_argument('--golden', type=Path, default=GOLDEN)
+    parser.add_argument('--update-golden', action='store_true',
+                        help='replace the golden manifest from this successful run')
+    args = parser.parse_args()
+    run_args = {key: value for key, value in vars(args).items()
+                if key not in ('golden', 'update_golden')}
+    result = run_attempt(**run_args)
+    golden_error = _apply_golden(result, args.golden, args.update_golden)
+    if golden_error:
+        result['status'] = 'FAIL'
+        result['error'] = golden_error
+    if result['status'] != 'PASS':
+        attempt_path = args.evidence / result['attempt']
+        for report_name in ('attempt.json', 'report.json'):
+            (attempt_path / report_name).write_text(json.dumps(result, indent=2, default=str) + '\n')
     print(result['attempt'], result['status'], result.get('error') or '')
     sys.exit(result['status'] != 'PASS')
